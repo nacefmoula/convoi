@@ -14,11 +14,11 @@ fi
 
 # 2. Le port de l'API doit être libre
 PORT="${PORT:-$(grep -E '^PORT=' server/.env | cut -d= -f2 || true)}"
-PORT="${PORT:-3000}"
+PORT="${PORT:-3001}"
 if [ -n "$(ss -Hltn "sport = :$PORT")" ]; then
   echo "Le port $PORT est déjà utilisé." >&2
   docker ps --filter "publish=$PORT" --format '  Conteneur Docker concerné : {{.Names}}' >&2
-  echo "Libérez-le, ou lancez : PORT=3001 ./demarrer.sh" >&2
+  echo "Libérez-le, ou lancez : PORT=3002 ./demarrer.sh" >&2
   exit 1
 fi
 export PORT

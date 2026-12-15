@@ -20,7 +20,7 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swagger));
 
   // 0.0.0.0 : nécessaire pour tester avec un téléphone sur le même Wi-Fi
-  await app.listen(Number(config.get('PORT', 3000)), '0.0.0.0');
+  await app.listen(Number(config.get('PORT', 3001)), '0.0.0.0');
 }
 
 void bootstrap();

@@ -3,3 +3,6 @@ dist/
 .env
 *.log
 server/uploads/
+
+# Documents confidentiels : restent sur le poste
+docs/*.pdf
