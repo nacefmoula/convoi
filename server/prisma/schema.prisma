@@ -1,0 +1,870 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Enums ----------
+enum Role {
+  SUPER_ADMIN
+  EXPLOITATION
+  RH
+  PARC
+  COMPTA
+  CONDUCTEUR
+}
+
+enum Platform {
+  ANDROID
+  IOS
+}
+
+enum DriverStatus {
+  ACTIVE
+  SUSPENDED
+  LEFT
+}
+
+enum DriverDocumentType {
+  PERMIS_CE
+  CARTE_CONDUCTEUR
+  FIMO_CQC
+  FCO
+  VISITE_MEDICALE
+  AUTRE
+}
+
+enum VehicleDocumentType {
+  CARTE_GRISE
+  ASSURANCE
+  CONTROLE_TECHNIQUE
+  TACHYGRAPHE
+  AUTRE
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  IN_MAINTENANCE
+  IMMOBILIZED
+  RETIRED
+}
+
+enum AssignmentStatus {
+  PLANNED
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+enum DutyStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum InspectionType {
+  DEPARTURE
+  RETURN
+}
+
+enum PhotoPosition {
+  FRONT
+  REAR
+  LEFT
+  RIGHT
+  DAMAGE
+  OTHER
+}
+
+enum RequestStatus {
+  OPEN
+  IN_PROGRESS
+  CLOSED
+}
+
+enum MissionStatus {
+  DRAFT
+  PLANNED
+  IN_PROGRESS
+  DELIVERED
+  CANCELLED
+}
+
+enum WaybillStatus {
+  TO_ASSIGN
+  ASSIGNED
+}
+
+enum WaybillPageKind {
+  DOCUMENT
+  CARGO
+  RESERVE
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REFUSED
+  CONVERTED
+}
+
+enum InvoiceType {
+  INVOICE
+  CREDIT_NOTE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+enum ExpenseCategory {
+  PEAGE
+  CARBURANT
+  REPAS
+  HEBERGEMENT
+  PARKING
+  AUTRE
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REIMBURSED
+}
+
+enum LeaveType {
+  CONGES_PAYES
+  RTT
+  SANS_SOLDE
+  MALADIE
+  AUTRE
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AlertType {
+  SOS
+  DRIVER_DOCUMENT
+  VEHICLE_DOCUMENT
+  GPS_LOST
+  BREAKDOWN
+  MAINTENANCE_REQUEST
+}
+
+enum SosNature {
+  ACCIDENT
+  AGRESSION
+  PANNE
+  MALAISE
+  AUTRE
+}
+
+enum RatingCriterion {
+  PONCTUALITE
+  CONDUITE_ECO
+  TEMPS_TRAVAIL
+  TEMPS_CONDUITE
+  COMMUNICATION_CLIENT
+  RELATION_ENTREPRISE
+}
+
+// ---------- Comptes ----------
+model User {
+  id                  String    @id @default(uuid())
+  email               String    @unique // identifiant de connexion
+  passwordHash        String? // null tant que le compte n'est pas activé
+  role                Role
+  firstName           String
+  lastName            String
+  phone               String?
+  isActive            Boolean   @default(true)
+  activationCodeHash  String?
+  activationExpiresAt DateTime?
+  tokenVersion        Int       @default(0) // augmenté pour révoquer les sessions ouvertes
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  driver           Driver?
+  auditLogs        AuditLog[]
+  messagesSent     Message[]
+  waybillsAssigned Waybill[]
+  alertsHandled    Alert[]
+  filesUploaded    FileAsset[]
+}
+
+model Driver {
+  id           String       @id @default(uuid())
+  userId       String       @unique
+  user         User         @relation(fields: [userId], references: [id])
+  employeeNo   String?      @unique
+  birthDate    DateTime?    @db.Date
+  hiredAt      DateTime?    @db.Date
+  contractType String?
+  address      String?
+  photoId      String?      @unique
+  photo        FileAsset?   @relation("DriverPhoto", fields: [photoId], references: [id])
+  status       DriverStatus @default(ACTIVE)
+  leaveBalance Decimal      @default(0) @db.Decimal(5, 2) // en jours ouvrés
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  documents           DriverDocument[]
+  devices             Device[]
+  assignments         Assignment[]
+  dutySessions        DutySession[]
+  inspections         Inspection[]
+  breakdowns          Breakdown[]
+  maintenanceRequests MaintenanceRequest[]
+  missions            Mission[]
+  waybills            Waybill[]
+  expenses            Expense[]
+  leaves              Leave[]
+  receipts            MessageReceipt[]
+  alerts              Alert[]
+  appointments        Appointment[]
+  warnings            Warning[]
+  ratings             MonthlyRating[]
+  positions           GpsPosition[]
+  files               FileAsset[]          @relation("DriverFiles")
+}
+
+model Device {
+  id               String    @id @default(uuid())
+  driverId         String
+  driver           Driver    @relation(fields: [driverId], references: [id])
+  installationId   String // identifiant généré par l'application
+  name             String
+  platform         Platform
+  refreshTokenHash String?
+  lastSeenAt       DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  dutySessions DutySession[]
+
+  @@unique([driverId, installationId])
+}
+
+model DriverDocument {
+  id         String             @id @default(uuid())
+  driverId   String
+  driver     Driver             @relation(fields: [driverId], references: [id])
+  type       DriverDocumentType
+  number     String?
+  issuedAt   DateTime?          @db.Date
+  expiresAt  DateTime?          @db.Date // null = « à planifier » ou sans échéance
+  fileId     String?            @unique
+  file       FileAsset?         @relation(fields: [fileId], references: [id])
+  archivedAt DateTime? // ancien document conservé après renouvellement
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  alerts Alert[]
+
+  @@index([driverId, type])
+  @@index([expiresAt])
+}
+
+// Métadonnées de tout fichier stocké par StorageService
+model FileAsset {
+  id            String     @id @default(uuid())
+  storageKey    String     @unique
+  originalName  String
+  mimeType      String
+  sizeBytes     Int
+  uploadedById  String?
+  uploadedBy    User?      @relation(fields: [uploadedById], references: [id])
+  ownerDriverId String? // sert au contrôle d'accès du conducteur
+  ownerDriver   Driver?    @relation("DriverFiles", fields: [ownerDriverId], references: [id])
+  breakdownId   String?
+  breakdown     Breakdown? @relation(fields: [breakdownId], references: [id])
+  alertId       String?
+  alert         Alert?     @relation(fields: [alertId], references: [id])
+  createdAt     DateTime   @default(now())
+
+  driverPhoto         Driver?          @relation("DriverPhoto")
+  driverDocument      DriverDocument?
+  vehicleDocument     VehicleDocument?
+  truckPhoto          Truck?
+  trailerPhoto        Trailer?
+  inspectionPhoto     InspectionPhoto?
+  inspectionSignature Inspection?
+  waybillPage         WaybillPage?
+  invoicePdf          Invoice?
+  expenseReceipt      Expense?
+  contractFile        Contract?
+}
+
+// ---------- Parc ----------
+model Truck {
+  id                String        @id @default(uuid())
+  code              String        @unique // T-4521
+  plate             String        @unique
+  brand             String
+  model             String
+  vin               String?       @unique
+  firstRegisteredAt DateTime?     @db.Date
+  mileageKm         Int           @default(0)
+  nextMaintenanceKm Int?
+  nextMaintenanceAt DateTime?     @db.Date
+  status            VehicleStatus @default(AVAILABLE)
+  photoId           String?       @unique
+  photo             FileAsset?    @relation(fields: [photoId], references: [id])
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  documents           VehicleDocument[]
+  assignments         Assignment[]
+  inspections         Inspection[]
+  breakdowns          Breakdown[]
+  maintenanceRequests MaintenanceRequest[]
+}
+
+model Trailer {
+  id                String        @id @default(uuid())
+  code              String        @unique // R-1180
+  plate             String        @unique
+  kind              String // tautliner, frigo, benne...
+  brand             String?
+  vin               String?       @unique
+  firstRegisteredAt DateTime?     @db.Date
+  nextMaintenanceAt DateTime?     @db.Date
+  status            VehicleStatus @default(AVAILABLE)
+  photoId           String?       @unique
+  photo             FileAsset?    @relation(fields: [photoId], references: [id])
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  documents           VehicleDocument[]
+  assignments         Assignment[]
+  inspections         Inspection[]
+  breakdowns          Breakdown[]
+  maintenanceRequests MaintenanceRequest[]
+}
+
+// Exactement un des deux : truckId ou trailerId (contrainte CHECK en SQL)
+model VehicleDocument {
+  id        String              @id @default(uuid())
+  truckId   String?
+  truck     Truck?              @relation(fields: [truckId], references: [id])
+  trailerId String?
+  trailer   Trailer?            @relation(fields: [trailerId], references: [id])
+  type      VehicleDocumentType
+  number    String?
+  expiresAt DateTime?           @db.Date
+  fileId    String?             @unique
+  file      FileAsset?          @relation(fields: [fileId], references: [id])
+  createdAt DateTime            @default(now())
+
+  alerts Alert[]
+
+  @@index([expiresAt])
+}
+
+// ---------- Affectation et service ----------
+// Réservation camion + remorque sur une période (souvent plusieurs jours)
+model Assignment {
+  id          String           @id @default(uuid())
+  driverId    String
+  driver      Driver           @relation(fields: [driverId], references: [id])
+  truckId     String
+  truck       Truck            @relation(fields: [truckId], references: [id])
+  trailerId   String?
+  trailer     Trailer?         @relation(fields: [trailerId], references: [id])
+  startAt     DateTime
+  endAt       DateTime
+  status      AssignmentStatus @default(PLANNED)
+  forced      Boolean          @default(false)
+  forceReason String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  dutySessions DutySession[]
+  inspections  Inspection[]
+
+  @@index([driverId, startAt])
+  @@index([truckId, startAt])
+  @@index([trailerId, startAt])
+}
+
+// Une prise de service : de « Démarrer » à « Fin de service »
+model DutySession {
+  id           String     @id @default(uuid())
+  driverId     String
+  driver       Driver     @relation(fields: [driverId], references: [id])
+  assignmentId String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id])
+  deviceId     String // seul appareil autorisé à envoyer des positions
+  device       Device     @relation(fields: [deviceId], references: [id])
+  status       DutyStatus @default(ACTIVE)
+  startedAt    DateTime   @default(now())
+  pausedAt     DateTime?
+  endedAt      DateTime?
+
+  positions GpsPosition[]
+
+  @@index([driverId, startedAt])
+  @@index([status])
+}
+
+model GpsPosition {
+  id            BigInt      @id @default(autoincrement())
+  dutySessionId String
+  dutySession   DutySession @relation(fields: [dutySessionId], references: [id])
+  driverId      String
+  driver        Driver      @relation(fields: [driverId], references: [id])
+  latitude      Float
+  longitude     Float
+  speedKmh      Float?
+  heading       Float?
+  accuracyM     Float?
+  recordedAt    DateTime
+
+  @@unique([dutySessionId, recordedAt]) // un renvoi ne crée pas de doublon
+  @@index([driverId, recordedAt])
+  @@index([recordedAt]) // purge à 60 jours
+}
+
+// Exactement un des deux : truckId ou trailerId (contrainte CHECK en SQL)
+model Inspection {
+  id            String         @id @default(uuid())
+  assignmentId  String
+  assignment    Assignment     @relation(fields: [assignmentId], references: [id])
+  driverId      String
+  driver        Driver         @relation(fields: [driverId], references: [id])
+  truckId       String?
+  truck         Truck?         @relation(fields: [truckId], references: [id])
+  trailerId     String?
+  trailer       Trailer?       @relation(fields: [trailerId], references: [id])
+  type          InspectionType @default(DEPARTURE)
+  mileageKm     Int?
+  fuelPercent   Int?
+  adBluePercent Int?
+  checklist     Json // [{ code, label, ok }]
+  hasDamage     Boolean        @default(false)
+  comment       String?
+  signatureId   String?        @unique
+  signature     FileAsset?     @relation(fields: [signatureId], references: [id])
+  signedAt      DateTime?
+  createdAt     DateTime       @default(now())
+
+  photos InspectionPhoto[]
+
+  @@index([truckId, createdAt])
+  @@index([trailerId, createdAt])
+}
+
+model InspectionPhoto {
+  id           String        @id @default(uuid())
+  inspectionId String
+  inspection   Inspection    @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  position     PhotoPosition
+  fileId       String        @unique
+  file         FileAsset     @relation(fields: [fileId], references: [id])
+}
+
+model Breakdown {
+  id          String        @id @default(uuid())
+  driverId    String
+  driver      Driver        @relation(fields: [driverId], references: [id])
+  truckId     String?
+  truck       Truck?        @relation(fields: [truckId], references: [id])
+  trailerId   String?
+  trailer     Trailer?      @relation(fields: [trailerId], references: [id])
+  category    String // freins, pneu, moteur...
+  description String
+  immobilized Boolean       @default(false)
+  status      RequestStatus @default(OPEN)
+  createdAt   DateTime      @default(now())
+  closedAt    DateTime?
+
+  photos              FileAsset[]
+  maintenanceRequests MaintenanceRequest[]
+}
+
+model MaintenanceRequest {
+  id          String        @id @default(uuid())
+  driverId    String?
+  driver      Driver?       @relation(fields: [driverId], references: [id])
+  truckId     String?
+  truck       Truck?        @relation(fields: [truckId], references: [id])
+  trailerId   String?
+  trailer     Trailer?      @relation(fields: [trailerId], references: [id])
+  breakdownId String?
+  breakdown   Breakdown?    @relation(fields: [breakdownId], references: [id])
+  description String
+  status      RequestStatus @default(OPEN)
+  resolution  String?
+  createdAt   DateTime      @default(now())
+  closedAt    DateTime?
+}
+
+// ---------- Clients, missions, lettres de voiture ----------
+model Client {
+  id               String   @id @default(uuid())
+  name             String
+  siret            String?  @unique
+  vatNumber        String?
+  address          String
+  postalCode       String
+  city             String
+  country          String   @default("FR")
+  contactName      String?
+  email            String?
+  phone            String?
+  paymentTermsDays Int      @default(30)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  contracts Contract[]
+  missions  Mission[]
+  waybills  Waybill[]
+  quotes    Quote[]
+  invoices  Invoice[]
+}
+
+model Contract {
+  id               String     @id @default(uuid())
+  number           String     @unique // CT-2026-04
+  clientId         String
+  client           Client     @relation(fields: [clientId], references: [id])
+  label            String?
+  startDate        DateTime   @db.Date
+  endDate          DateTime?  @db.Date
+  paymentTermsDays Int? // remplace le délai du client
+  fileId           String?    @unique
+  file             FileAsset? @relation(fields: [fileId], references: [id])
+
+  waybills Waybill[]
+  invoices Invoice[]
+}
+
+model Mission {
+  id              String        @id @default(uuid())
+  reference       String        @unique // M-2026-0001
+  clientId        String
+  client          Client        @relation(fields: [clientId], references: [id])
+  driverId        String?
+  driver          Driver?       @relation(fields: [driverId], references: [id])
+  pickupAddress   String
+  pickupCity      String
+  pickupAt        DateTime
+  deliveryAddress String
+  deliveryCity    String
+  deliveryAt      DateTime
+  goods           String?
+  weightKg        Int?
+  instructions    String?
+  status          MissionStatus @default(DRAFT)
+  startedAt       DateTime?
+  deliveredAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  waybills Waybill[]
+
+  @@index([driverId, pickupAt])
+}
+
+model Waybill {
+  id            String        @id @default(uuid())
+  number        String? // numéro CMR lu sur le document
+  driverId      String
+  driver        Driver        @relation(fields: [driverId], references: [id])
+  missionId     String?
+  mission       Mission?      @relation(fields: [missionId], references: [id])
+  clientId      String?
+  client        Client?       @relation(fields: [clientId], references: [id])
+  contractId    String?
+  contract      Contract?     @relation(fields: [contractId], references: [id])
+  clientHint    String? // client indiqué librement par le conducteur
+  hasReserve    Boolean       @default(false)
+  reserveReason String?
+  status        WaybillStatus @default(TO_ASSIGN)
+  assignedById  String?
+  assignedBy    User?         @relation(fields: [assignedById], references: [id])
+  assignedAt    DateTime?
+  scannedAt     DateTime      @default(now())
+
+  pages        WaybillPage[]
+  invoiceLines InvoiceLine[] // « facturée » se déduit de ce lien
+
+  @@index([status, scannedAt])
+}
+
+model WaybillPage {
+  id        String          @id @default(uuid())
+  waybillId String
+  waybill   Waybill         @relation(fields: [waybillId], references: [id], onDelete: Cascade)
+  kind      WaybillPageKind @default(DOCUMENT)
+  position  Int
+  fileId    String          @unique
+  file      FileAsset       @relation(fields: [fileId], references: [id])
+
+  @@unique([waybillId, kind, position])
+}
+
+// ---------- Devis et factures ----------
+model Quote {
+  id         String      @id @default(uuid())
+  number     String      @unique // D-2026-0001
+  clientId   String
+  client     Client      @relation(fields: [clientId], references: [id])
+  issueDate  DateTime    @db.Date
+  validUntil DateTime    @db.Date
+  status     QuoteStatus @default(DRAFT)
+  notes      String?
+  totalHt    Decimal     @default(0) @db.Decimal(12, 2)
+  totalVat   Decimal     @default(0) @db.Decimal(12, 2)
+  totalTtc   Decimal     @default(0) @db.Decimal(12, 2)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  lines   QuoteLine[]
+  invoice Invoice?
+}
+
+model QuoteLine {
+  id          String  @id @default(uuid())
+  quoteId     String
+  quote       Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  position    Int
+  designation String
+  quantity    Decimal @db.Decimal(10, 2)
+  unit        String? // h, km, palette...
+  unitPriceHt Decimal @db.Decimal(12, 2)
+  vatRate     Decimal @db.Decimal(5, 2)
+}
+
+model Invoice {
+  id                String        @id @default(uuid())
+  type              InvoiceType   @default(INVOICE)
+  number            String?       @unique // attribué à l'émission, jamais au brouillon
+  status            InvoiceStatus @default(DRAFT)
+  clientId          String
+  client            Client        @relation(fields: [clientId], references: [id])
+  contractId        String?
+  contract          Contract?     @relation(fields: [contractId], references: [id])
+  quoteId           String?       @unique
+  quote             Quote?        @relation(fields: [quoteId], references: [id])
+  creditedInvoiceId String? // avoir : facture d'origine
+  creditedInvoice   Invoice?      @relation("CreditNotes", fields: [creditedInvoiceId], references: [id])
+  creditNotes       Invoice[]     @relation("CreditNotes")
+  issueDate         DateTime?     @db.Date
+  dueDate           DateTime?     @db.Date
+  clientSnapshot    Json? // nom, adresse, TVA du client figés à l'émission
+  vatExemptionNote  String? // mention obligatoire si TVA à 0 %
+  totalHt           Decimal       @default(0) @db.Decimal(12, 2)
+  totalVat          Decimal       @default(0) @db.Decimal(12, 2)
+  totalTtc          Decimal       @default(0) @db.Decimal(12, 2)
+  paymentStatus     PaymentStatus @default(UNPAID)
+  paidAmount        Decimal       @default(0) @db.Decimal(12, 2)
+  paidAt            DateTime?     @db.Date
+  pdfId             String?       @unique
+  pdf               FileAsset?    @relation(fields: [pdfId], references: [id])
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  lines InvoiceLine[]
+
+  @@index([clientId, issueDate])
+}
+
+model InvoiceLine {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  waybillId   String? // lettre de voiture jointe au PDF
+  waybill     Waybill? @relation(fields: [waybillId], references: [id])
+  position    Int
+  designation String
+  quantity    Decimal  @db.Decimal(10, 2)
+  unit        String?
+  unitPriceHt Decimal  @db.Decimal(12, 2)
+  vatRate     Decimal  @db.Decimal(5, 2)
+}
+
+// Compteur verrouillé dans la transaction d'émission : pas de trou
+model NumberSequence {
+  prefix    String // F, AV, D, M
+  year      Int
+  lastValue Int    @default(0)
+
+  @@id([prefix, year])
+}
+
+// ---------- RH ----------
+model Expense {
+  id              String          @id @default(uuid())
+  driverId        String
+  driver          Driver          @relation(fields: [driverId], references: [id])
+  category        ExpenseCategory
+  amountTtc       Decimal         @db.Decimal(10, 2)
+  spentAt         DateTime        @db.Date
+  comment         String?
+  receiptId       String?         @unique
+  receipt         FileAsset?      @relation(fields: [receiptId], references: [id])
+  status          ExpenseStatus   @default(PENDING)
+  rejectionReason String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+model Leave {
+  id           String      @id @default(uuid())
+  driverId     String
+  driver       Driver      @relation(fields: [driverId], references: [id])
+  type         LeaveType
+  startDate    DateTime    @db.Date
+  endDate      DateTime    @db.Date
+  days         Decimal     @db.Decimal(5, 2) // calculé par le serveur
+  status       LeaveStatus @default(PENDING)
+  comment      String?
+  decisionNote String?
+  decidedAt    DateTime?
+  createdAt    DateTime    @default(now())
+}
+
+model Appointment {
+  id             String    @id @default(uuid())
+  driverId       String
+  driver         Driver    @relation(fields: [driverId], references: [id])
+  subject        String // évaluation, formation FCO, visite médicale...
+  scheduledAt    DateTime
+  location       String?
+  notes          String?
+  acknowledgedAt DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model Warning {
+  id             String    @id @default(uuid())
+  driverId       String
+  driver         Driver    @relation(fields: [driverId], references: [id])
+  reason         String
+  description    String?
+  occurredAt     DateTime  @db.Date
+  acknowledgedAt DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+// Jamais exposé au rôle CONDUCTEUR
+model MonthlyRating {
+  id          String   @id @default(uuid())
+  driverId    String
+  driver      Driver   @relation(fields: [driverId], references: [id])
+  month       DateTime @db.Date // premier jour du mois
+  globalScore Decimal  @db.Decimal(3, 1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  scores MonthlyRatingScore[]
+
+  @@unique([driverId, month])
+}
+
+model MonthlyRatingScore {
+  id          String          @id @default(uuid())
+  ratingId    String
+  rating      MonthlyRating   @relation(fields: [ratingId], references: [id], onDelete: Cascade)
+  criterion   RatingCriterion
+  score       Decimal         @db.Decimal(3, 1) // 0 à 10
+  coefficient Decimal         @db.Decimal(4, 2) // copié des paramètres à la saisie
+  comment     String?
+
+  @@unique([ratingId, criterion])
+}
+
+// ---------- Messages et alertes ----------
+model Message {
+  id        String   @id @default(uuid())
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id])
+  subject   String?
+  body      String
+  createdAt DateTime @default(now())
+
+  receipts MessageReceipt[] // une ligne par destinataire
+}
+
+model MessageReceipt {
+  id          String    @id @default(uuid())
+  messageId   String
+  message     Message   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  driverId    String
+  driver      Driver    @relation(fields: [driverId], references: [id])
+  deliveredAt DateTime?
+  readAt      DateTime?
+
+  @@unique([messageId, driverId])
+  @@index([driverId, readAt])
+}
+
+model Alert {
+  id                String           @id @default(uuid())
+  type              AlertType
+  title             String
+  description       String?
+  status            RequestStatus    @default(OPEN)
+  driverId          String?
+  driver            Driver?          @relation(fields: [driverId], references: [id])
+  driverDocumentId  String?
+  driverDocument    DriverDocument?  @relation(fields: [driverDocumentId], references: [id])
+  vehicleDocumentId String?
+  vehicleDocument   VehicleDocument? @relation(fields: [vehicleDocumentId], references: [id])
+  thresholdDays     Int? // 90, 60, 30, 7, 0
+  sosNature         SosNature?
+  latitude          Float? // position ponctuelle du SOS
+  longitude         Float?
+  dedupeKey         String?          @unique // évite deux alertes pour un même seuil
+  handledById       String?
+  handledBy         User?            @relation(fields: [handledById], references: [id])
+  resolutionNote    String?
+  createdAt         DateTime         @default(now())
+  closedAt          DateTime?
+
+  photos FileAsset[]
+
+  @@index([status, type, createdAt])
+}
+
+// ---------- Système ----------
+model AppSetting {
+  key       String   @id // alertThresholds, blockingDocuments, ratingCoefficients, checklists, company
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String // CREATE, UPDATE, DELETE, LOGIN...
+  entity    String
+  entityId  String?
+  before    Json?
+  after     Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

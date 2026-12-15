@@ -1,0 +1,222 @@
+/**
+ * Données de démonstration (fictives).
+ * Relançable sans risque : chaque élément n'est créé que s'il n'existe pas,
+ * et les modifications faites dans l'application ne sont jamais écrasées.
+ */
+import { DriverDocumentType, PrismaClient, Role, VehicleDocumentType, VehicleStatus } from '@prisma/client';
+import { hashPassword } from '../src/common/password';
+
+const prisma = new PrismaClient();
+const DEMO_PASSWORD = 'Demo1234!';
+
+/** Identifiant fixe, pour retrouver les éléments d'un lancement à l'autre. */
+const sid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/** Date relative à aujourd'hui, pour que les alertes restent parlantes le jour de la démo. */
+const inDays = (days: number) => {
+  const date = new Date();
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date;
+};
+
+const OFFICE = [
+  { email: 'admin@convoi.example', role: Role.SUPER_ADMIN, firstName: 'Admin', lastName: 'Convoi' },
+  { email: 'exploitation@convoi.example', role: Role.EXPLOITATION, firstName: 'Sophie', lastName: 'Bernard' },
+  { email: 'rh@convoi.example', role: Role.RH, firstName: 'Julie', lastName: 'Moreau' },
+  { email: 'parc@convoi.example', role: Role.PARC, firstName: 'Thierry', lastName: 'Faure' },
+  { email: 'compta@convoi.example', role: Role.COMPTA, firstName: 'Nadia', lastName: 'Lambert' },
+];
+
+type Doc = [DriverDocumentType, number | null, string?]; // type, expire dans N jours, numéro
+
+const DRIVERS: { email: string; firstName: string; lastName: string; phone: string; docs: Doc[] }[] = [
+  {
+    email: 'm.martin@convoi.example',
+    firstName: 'Marc',
+    lastName: 'Martin',
+    phone: '06 00 00 00 01',
+    docs: [
+      ['PERMIS_CE', 870, '12AB34567'],
+      ['CARTE_CONDUCTEUR', 12, 'F0000123456'],
+      ['FIMO_CQC', -36, 'FI-2021-889'],
+      ['VISITE_MEDICALE', 270],
+    ],
+  },
+  {
+    email: 'k.diallo@convoi.example',
+    firstName: 'Karim',
+    lastName: 'Diallo',
+    phone: '06 00 00 00 02',
+    docs: [['PERMIS_CE', 900], ['CARTE_CONDUCTEUR', 27], ['FIMO_CQC', 700], ['VISITE_MEDICALE', 400]],
+  },
+  {
+    email: 'l.petit@convoi.example',
+    firstName: 'Louis',
+    lastName: 'Petit',
+    phone: '06 00 00 00 03',
+    docs: [['PERMIS_CE', 49], ['CARTE_CONDUCTEUR', 600], ['FIMO_CQC', 500], ['VISITE_MEDICALE', 320]],
+  },
+  {
+    email: 's.roche@convoi.example',
+    firstName: 'Sami',
+    lastName: 'Roche',
+    phone: '06 00 00 00 04',
+    docs: [['PERMIS_CE', 1200], ['CARTE_CONDUCTEUR', 800], ['FCO', 90], ['VISITE_MEDICALE', 210]],
+  },
+  {
+    email: 'p.garcia@convoi.example',
+    firstName: 'Paul',
+    lastName: 'Garcia',
+    phone: '06 00 00 00 05',
+    docs: [['PERMIS_CE', 1500], ['CARTE_CONDUCTEUR', 950], ['FIMO_CQC', 640], ['VISITE_MEDICALE', 25]],
+  },
+];
+
+const TRUCKS = [
+  { code: 'T-4521', plate: 'AB-123-CD', brand: 'Renault Trucks', model: 'T 480', mileageKm: 412380, nextMaintenanceKm: 420000 },
+  { code: 'T-3310', plate: 'EF-456-GH', brand: 'DAF', model: 'XF 480', mileageKm: 268900, nextMaintenanceKm: 300000 },
+  { code: 'T-2207', plate: 'IJ-789-KL', brand: 'Volvo', model: 'FH 500', mileageKm: 521040, nextMaintenanceKm: 540000 },
+  { code: 'T-5102', plate: 'MN-012-PQ', brand: 'Scania', model: 'R 450', mileageKm: 98750, nextMaintenanceKm: 120000 },
+  { code: 'T-1198', plate: 'QR-345-ST', brand: 'Mercedes-Benz', model: 'Actros 1845', mileageKm: 634200, nextMaintenanceKm: 640000, status: VehicleStatus.IN_MAINTENANCE },
+];
+
+const TRAILERS = [
+  { code: 'R-1180', plate: 'BC-234-DE', kind: 'Semi tautliner', brand: 'Krone' },
+  { code: 'R-1145', plate: 'FG-567-HJ', kind: 'Semi frigorifique', brand: 'Schmitz Cargobull' },
+  { code: 'R-2042', plate: 'KL-890-MN', kind: 'Semi tautliner', brand: 'Schmitz Cargobull' },
+  { code: 'R-3007', plate: 'PQ-123-RS', kind: 'Porte-conteneur', brand: 'Lecitrailer' },
+  { code: 'R-1201', plate: 'TV-456-WX', kind: 'Semi benne', brand: 'Benalu' },
+];
+
+const CLIENTS = [
+  { id: sid(101), name: 'Logistik Est', address: '12 rue des Entrepôts', postalCode: '21000', city: 'Dijon', contactName: 'Claire Vautrin', email: 'exploitation@logistik-est.example' },
+  { id: sid(102), name: 'Brasserie Nord', address: '4 boulevard des Malteries', postalCode: '51100', city: 'Reims', contactName: 'Hugo Lemaire', email: 'transport@brasserie-nord.example' },
+  { id: sid(103), name: 'Matériaux Rhône', address: '80 avenue de la Carrière', postalCode: '69007', city: 'Lyon', contactName: 'Inès Perrin', email: 'appro@materiaux-rhone.example' },
+  { id: sid(104), name: 'Agro Alpes', address: '3 chemin des Silos', postalCode: '38000', city: 'Grenoble', contactName: 'Yann Morel', email: 'quai@agro-alpes.example' },
+];
+
+const checklist = (items: string[]) => items.map((label, i) => ({ code: `C${i + 1}`, label }));
+
+const SETTINGS: Record<string, object> = {
+  alertThresholds: [90, 60, 30, 7, 0],
+  blockingDocuments: [], // aucun document ne bloque le démarrage par défaut
+  ratingCoefficients: {
+    PONCTUALITE: 2,
+    CONDUITE_ECO: 1,
+    TEMPS_TRAVAIL: 2,
+    TEMPS_CONDUITE: 2,
+    COMMUNICATION_CLIENT: 1,
+    RELATION_ENTREPRISE: 1,
+  },
+  checklists: {
+    truck: checklist(['Pneus et feux OK', 'Cabine propre', 'Niveaux vérifiés', 'Extincteur et gilet présents']),
+    trailer: checklist(['Pneus et feux OK', 'Bâche et portes en bon état', 'Béquilles et attelage OK', 'Sangles présentes']),
+  },
+  company: {
+    name: 'Convoi',
+    legalForm: 'SASU',
+    address: '1 rue Exemple',
+    postalCode: '69400',
+    city: 'Villefranche-sur-Saône',
+    rcs: 'RCS Lyon 000 000 000',
+    website: 'www.convoi.example',
+    capital: 'À COMPLÉTER',
+    siret: 'À COMPLÉTER',
+    vatNumber: 'À COMPLÉTER',
+    iban: 'À COMPLÉTER',
+    bic: 'À COMPLÉTER',
+    latePenalty: 'À COMPLÉTER',
+    discountTerms: 'À COMPLÉTER',
+    recoveryFee: 'À COMPLÉTER',
+  },
+};
+
+async function main() {
+  const passwordHash = await hashPassword(DEMO_PASSWORD);
+
+  for (const user of OFFICE) {
+    await prisma.user.upsert({ where: { email: user.email }, update: {}, create: { ...user, passwordHash } });
+  }
+
+  for (const [i, { docs, email, firstName, lastName, phone }] of DRIVERS.entries()) {
+    const { driver } = await prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: {
+        email,
+        firstName,
+        lastName,
+        phone,
+        passwordHash,
+        role: Role.CONDUCTEUR,
+        driver: {
+          create: {
+            employeeNo: `Convoi-${String(i + 1).padStart(3, '0')}`,
+            hiredAt: new Date('2025-03-03'),
+            contractType: 'CDI',
+            leaveBalance: 14,
+          },
+        },
+      },
+      select: { driver: { select: { id: true } } },
+    });
+    if (!driver) continue;
+
+    for (const [j, [type, days, number]] of docs.entries()) {
+      const id = sid(1000 + i * 10 + j);
+      const expiresAt = days === null ? null : inDays(days);
+      await prisma.driverDocument.upsert({
+        where: { id },
+        update: {},
+        create: { id, driverId: driver.id, type, number, expiresAt },
+      });
+    }
+  }
+
+  for (const truck of TRUCKS) {
+    await prisma.truck.upsert({ where: { code: truck.code }, update: {}, create: truck });
+  }
+  for (const trailer of TRAILERS) {
+    await prisma.trailer.upsert({ where: { code: trailer.code }, update: {}, create: trailer });
+  }
+
+  const t4521 = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-4521' } });
+  const vehicleDocs: [VehicleDocumentType, number | null][] = [
+    ['CARTE_GRISE', null],
+    ['ASSURANCE', 200],
+    ['CONTROLE_TECHNIQUE', 40],
+    ['TACHYGRAPHE', 300],
+  ];
+  for (const [i, [type, days]] of vehicleDocs.entries()) {
+    const id = sid(2000 + i);
+    const expiresAt = days === null ? null : inDays(days);
+    await prisma.vehicleDocument.upsert({
+      where: { id },
+      update: {},
+      create: { id, truckId: t4521.id, type, expiresAt },
+    });
+  }
+
+  for (const client of CLIENTS) {
+    await prisma.client.upsert({ where: { id: client.id }, update: {}, create: client });
+  }
+  await prisma.contract.upsert({
+    where: { number: 'CT-2026-04' },
+    update: {},
+    create: { number: 'CT-2026-04', clientId: sid(101), label: 'Transports réguliers Lyon - Dijon', startDate: new Date('2026-01-01') },
+  });
+
+  for (const [key, value] of Object.entries(SETTINGS)) {
+    await prisma.appSetting.upsert({ where: { key }, update: {}, create: { key, value } });
+  }
+
+  console.log(`Données de démonstration prêtes (mot de passe des comptes : ${DEMO_PASSWORD}).`);
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());

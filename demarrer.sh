@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Lance la démonstration en local : base de données, boîte e-mail et API.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# 1. Configuration locale, avec des secrets aléatoires au premier lancement
+if [ ! -f server/.env ]; then
+  sed -e "s|^JWT_ACCESS_SECRET=.*|JWT_ACCESS_SECRET=$(openssl rand -hex 32)|" \
+      -e "s|^JWT_REFRESH_SECRET=.*|JWT_REFRESH_SECRET=$(openssl rand -hex 32)|" \
+      server/.env.example > server/.env
+  chmod 600 server/.env
+  echo "server/.env créé."
+fi
+
+# 2. Le port de l'API doit être libre
+PORT="${PORT:-$(grep -E '^PORT=' server/.env | cut -d= -f2 || true)}"
+PORT="${PORT:-3000}"
+if [ -n "$(ss -Hltn "sport = :$PORT")" ]; then
+  echo "Le port $PORT est déjà utilisé." >&2
+  docker ps --filter "publish=$PORT" --format '  Conteneur Docker concerné : {{.Names}}' >&2
+  echo "Libérez-le, ou lancez : PORT=3001 ./demarrer.sh" >&2
+  exit 1
+fi
+export PORT
+
+# 3. PostgreSQL et Mailpit
+docker compose up -d --wait
+
+# 4. API
+cd server
+npm install --no-audit --no-fund
+npx prisma generate
+npx prisma migrate deploy
+npm run seed
+
+echo
+echo "API     : http://localhost:$PORT/api"
+echo "Swagger : http://localhost:$PORT/docs"
+echo "Mailpit : http://localhost:8025"
+echo
+exec npm run start:dev
