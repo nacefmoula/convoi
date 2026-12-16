@@ -1,12 +1,16 @@
-import { Button, Space, Tooltip } from 'antd';
+import { Button, Tooltip } from 'antd';
+import { ArrowLeftRight, Ban } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { api, useAction, type Params } from '../api';
 import { useCan } from '../auth';
-import { day, driverName } from '../format';
+import { day } from '../format';
 import { ASSIGNMENT_STATUS } from '../labels';
 import type { Assignment } from '../types';
-import { PagedTable, StatusTag, useConfirm } from './ui';
+import { PersonCell } from './DriverCells';
+import type { Filters } from './filters';
+import { PagedTable, RowActions, StatusTag, useConfirm } from './ui';
 
-export function AssignmentTable({ params, onEdit }: { params?: Params; onEdit?: (assignment: Assignment) => void }) {
+export function AssignmentTable({ params, filters, toolbar, emptyAction, onEdit }: { params?: Params; filters?: Filters<object>; toolbar?: ReactNode; emptyAction?: ReactNode; onEdit?: (assignment: Assignment) => void }) {
   const canEdit = useCan('EXPLOITATION');
   const { run } = useAction();
   const confirm = useConfirm();
@@ -15,13 +19,14 @@ export function AssignmentTable({ params, onEdit }: { params?: Params; onEdit?: 
     <PagedTable<Assignment>
       path="/assignments"
       params={params}
-      empty="Aucune affectation"
+      filters={filters}
+      toolbar={toolbar}
+      empty="Aucune affectation. Le conducteur choisit son camion dans l'application, ou vous le faites ici."
+      emptyIcon={ArrowLeftRight}
+      emptyAction={emptyAction}
       columns={[
-        { title: 'Conducteur', render: (_, a) => driverName(a.driver) },
-        { title: 'Camion', render: (_, a) => a.truck.code },
-        { title: 'Remorque', render: (_, a) => a.trailer?.code ?? '-' },
-        { title: 'Du', dataIndex: 'from', render: day },
-        { title: 'Au', dataIndex: 'to', render: day },
+        { title: 'Conducteur', render: (_, a) => <PersonCell person={a.driver.user} detail={`${a.truck.code}${a.trailer ? ` + ${a.trailer.code}` : ', sans remorque'}`} /> },
+        { title: 'Période', render: (_, a) => `${day(a.from)} → ${day(a.to)}` },
         {
           title: 'Statut',
           render: (_, a) => (
@@ -34,15 +39,17 @@ export function AssignmentTable({ params, onEdit }: { params?: Params; onEdit?: 
         ...(canEdit
           ? [{
               title: '',
-              render: (_: unknown, a: Assignment) => live(a) && (
-                <Space>
-                  {onEdit && <Button size="small" onClick={() => onEdit(a)}>Modifier</Button>}
-                  <Button size="small" danger onClick={() => confirm(
-                    "Terminer l'affectation ?", `${a.truck.code}${a.trailer ? ` et ${a.trailer.code}` : ''} seront de nouveau disponibles.`,
-                    () => run(() => api.post(`/assignments/${a.id}/end`), 'Affectation terminée'), true,
-                  )}>Terminer</Button>
-                </Space>
-              ),
+              align: 'right' as const,
+              render: (_: unknown, a: Assignment) => {
+                if (!live(a)) return null;
+                const end = () => confirm(
+                  "Terminer l'affectation ?", `${a.truck.code}${a.trailer ? ` et ${a.trailer.code}` : ''} seront de nouveau disponibles.`,
+                  () => run(() => api.post(`/assignments/${a.id}/end`), 'Affectation terminée'), true,
+                );
+                return onEdit
+                  ? <RowActions menu={[{ key: 'end', label: "Terminer l'affectation", icon: <Ban />, danger: true, onClick: end }]}><Button size="small" onClick={() => onEdit(a)}>Modifier</Button></RowActions>
+                  : <Button size="small" danger onClick={end}>Terminer</Button>;
+              },
             }]
           : []),
       ]}

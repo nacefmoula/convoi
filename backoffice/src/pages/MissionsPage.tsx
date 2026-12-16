@@ -1,25 +1,35 @@
-import { Button, Select } from 'antd';
+import { Button } from 'antd';
 import { useState } from 'react';
+import { statusChips, useFilters } from '../components/filters';
 import MissionForm from '../components/MissionForm';
 import { MissionTable } from '../components/MissionTable';
 import { ClientSelect, DriverSelect } from '../components/selects';
-import { PageHeader } from '../components/ui';
-import { MISSION_STATUS, options } from '../labels';
+import { Chips, PageHeader } from '../components/ui';
+import { useCounts } from '../components/useCounts';
+import { count } from '../format';
+import { MISSION_STATUS } from '../labels';
 
 export default function MissionsPage() {
-  const [status, setStatus] = useState<string>();
-  const [driverId, setDriverId] = useState<string>();
-  const [clientId, setClientId] = useState<string>();
+  const filters = useFilters<{ status: string; driverId?: string; clientId?: string }>('missions', { status: '' });
+  const { values, set } = filters;
   const [creating, setCreating] = useState(false);
+  const { missions: waiting } = useCounts();
+  const create = <Button type="primary" onClick={() => setCreating(true)}>Nouvelle mission</Button>;
   return (
     <>
-      <PageHeader title="Missions">
-        <ClientSelect value={clientId} onChange={setClientId} style={{ width: 200 }} />
-        <DriverSelect value={driverId} onChange={setDriverId} style={{ width: 180 }} />
-        <Select allowClear placeholder="Statut" options={options(MISSION_STATUS)} value={status} onChange={setStatus} style={{ width: 130 }} />
-        <Button type="primary" onClick={() => setCreating(true)}>Nouvelle mission</Button>
-      </PageHeader>
-      <MissionTable params={{ status, driverId, clientId }} />
+      <PageHeader title="Missions" subtitle={waiting ? `${count(waiting, 'mission')} sans conducteur.` : 'Toutes les missions ont un conducteur.'}>{create}</PageHeader>
+      <MissionTable
+        params={values}
+        filters={filters}
+        emptyAction={<Button onClick={() => setCreating(true)}>Nouvelle mission</Button>}
+        toolbar={(
+          <>
+            <Chips value={values.status} options={statusChips(MISSION_STATUS, 'Toutes')} onChange={(status) => set({ status })} />
+            <ClientSelect value={values.clientId} onChange={(clientId) => set({ clientId })} style={{ width: 190 }} />
+            <DriverSelect value={values.driverId} onChange={(driverId) => set({ driverId })} style={{ width: 170 }} />
+          </>
+        )}
+      />
       {creating && <MissionForm onClose={() => setCreating(false)} />}
     </>
   );

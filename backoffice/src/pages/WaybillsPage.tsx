@@ -1,12 +1,14 @@
-import { Button, Segmented, Tooltip } from 'antd';
-import { OctagonAlert } from 'lucide-react';
+import { Button, Tooltip } from 'antd';
+import { Euro, Inbox, OctagonAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api, useAction } from '../api';
 import { useCan } from '../auth';
-import { PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
+import { useFilters } from '../components/filters';
+import { Chips, ObjectCell, PagedTable, PageHeader, RowActions, rowLink, StatusTag } from '../components/ui';
+import { useCounts } from '../components/useCounts';
 import WaybillDrawer from '../components/WaybillDrawer';
-import { dateTime, driverName } from '../format';
+import { count, dateTime, driverName } from '../format';
 import { WAYBILL_STATUS } from '../labels';
 import type { Invoice, Waybill } from '../types';
 
@@ -18,7 +20,9 @@ export default function WaybillsPage() {
   const navigate = useNavigate();
   const exploitation = useCan('EXPLOITATION');
   const compta = useCan('COMPTA');
-  const [box, setBox] = useState<Box>(exploitation ? 'TO_ASSIGN' : 'TO_INVOICE');
+  const filters = useFilters<{ box: Box }>('lettres-de-voiture', { box: exploitation ? 'TO_ASSIGN' : 'TO_INVOICE' });
+  const { box } = filters.values;
+  const { waybills: waiting } = useCounts();
   const [search, setSearch] = useSearchParams(); // lettre ouverte : ?lettre=...
   const setOpened = (lettre: string | null) => setSearch(lettre ? { lettre } : {}, { replace: true });
   const [selected, setSelected] = useState<Waybill[]>([]);
@@ -33,28 +37,25 @@ export default function WaybillsPage() {
 
   return (
     <>
-      <PageHeader title="Lettres de voiture">
-        <Segmented<Box>
-          value={box}
-          onChange={(value) => {
-            setBox(value);
-            setSelected([]);
-          }}
-          options={[{ value: 'TO_ASSIGN', label: 'À affecter' }, { value: 'TO_INVOICE', label: 'À facturer' }, { value: 'ALL', label: 'Toutes' }]}
-        />
-        {compta && box === 'TO_INVOICE' && (
-          <Tooltip title={oneClient ? '' : 'Choisissez des lettres du même client'}>
-            <Button type="primary" disabled={!selected.length || !oneClient} loading={pending} onClick={() => void invoice()}>
-              Générer une facture{selected.length ? ` (${selected.length})` : ''}
-            </Button>
-          </Tooltip>
-        )}
-      </PageHeader>
+      <PageHeader title="Lettres de voiture" subtitle={waiting === undefined ? undefined
+        : waiting ? `${count(waiting, 'lettre')} à ${exploitation ? 'affecter' : 'facturer'}.` : `Aucune lettre à ${exploitation ? 'affecter' : 'facturer'}. Tout est à jour.`} />
       <PagedTable<Waybill>
         path="/waybills"
         params={FILTERS[box]}
         every={20}
-        empty={box === 'TO_ASSIGN' ? 'Aucune lettre de voiture à affecter' : 'Aucune lettre de voiture'}
+        filters={filters}
+        toolbar={(
+          <Chips<Box>
+            value={box}
+            onChange={(value) => {
+              filters.set({ box: value });
+              setSelected([]);
+            }}
+            options={[{ value: 'TO_ASSIGN', label: 'À affecter' }, { value: 'TO_INVOICE', label: 'À facturer' }, { value: 'ALL', label: 'Toutes' }]}
+          />
+        )}
+        emptyIcon={Inbox}
+        empty={box === 'TO_ASSIGN' ? 'Aucune lettre à affecter. Tout est à jour.' : box === 'TO_INVOICE' ? 'Aucune lettre à facturer. Tout est à jour.' : "Aucune lettre de voiture. Elles arrivent de l'application des conducteurs."}
         onRow={rowLink(({ id }) => setOpened(id))}
         rowSelection={compta && box === 'TO_INVOICE' ? {
           selectedRowKeys: selected.map((w) => w.id),
@@ -62,16 +63,36 @@ export default function WaybillsPage() {
           onChange: (_, rows) => setSelected(rows),
         } : undefined}
         columns={[
-          { title: 'Reçue le', dataIndex: 'scannedAt', render: dateTime },
-          { title: 'N° CMR', dataIndex: 'number', render: (v: string | null) => v || '-' },
+          { title: 'Lettre de voiture', render: (_, w) => <ObjectCell icon={Inbox} title={w.number ? `N° ${w.number}` : 'Sans numéro'} detail={`Reçue le ${dateTime(w.scannedAt)}`} /> },
+          { title: 'Client', render: (_, w) => <>{w.client ? <strong>{w.client.name}</strong> : w.clientHint ? `« ${w.clientHint} »` : 'À choisir'}<div className="muted">{w.contract && `Contrat ${w.contract.number}`}</div></> },
           { title: 'Conducteur', render: (_, w) => driverName(w.driver) },
-          { title: 'Réserve', render: (_, w) => (w.hasReserve ? <StatusTag tone="red" icon={OctagonAlert}>Réserve</StatusTag> : 'Non') },
-          { title: 'Client', render: (_, w) => w.client?.name ?? (w.clientHint ? `« ${w.clientHint} »` : 'À choisir') },
-          { title: 'Contrat', render: (_, w) => w.contract?.number ?? '-' },
-          { title: 'Mission', render: (_, w) => w.mission?.reference ?? '-' },
-          { title: 'Statut', render: (_, w) => <><StatusTag labels={WAYBILL_STATUS} value={w.status} />{w.invoiced && <StatusTag>Facturée</StatusTag>}</> },
+          { title: 'Mission', render: (_, w) => (w.mission ? <>{w.mission.pickupCity} → {w.mission.deliveryCity}<div className="muted">{w.mission.reference}</div></> : '-') },
+          {
+            title: 'Statut',
+            render: (_, w) => (
+              <>
+                <StatusTag labels={WAYBILL_STATUS} value={w.status} />
+                {w.hasReserve && <StatusTag tone="red" icon={OctagonAlert}>Réserve</StatusTag>}
+                {w.invoiced && <StatusTag icon={Euro}>Facturée</StatusTag>}
+              </>
+            ),
+          },
+          ...(exploitation ? [{
+            title: '',
+            align: 'right' as const,
+            render: (_: unknown, w: Waybill) => w.status === 'TO_ASSIGN' && <RowActions><Button size="small" onClick={() => setOpened(w.id)}>Rattacher</Button></RowActions>,
+          }] : []),
         ]}
       />
+      {selected.length > 0 && (
+        <div className="bulk-bar" role="region" aria-label="Sélection">
+          <strong>{count(selected.length, 'lettre sélectionnée')}</strong>
+          <Button type="text" onClick={() => setSelected([])}>Tout désélectionner</Button>
+          <Tooltip title={oneClient ? '' : 'Choisissez des lettres du même client'}>
+            <Button type="primary" disabled={!oneClient} loading={pending} onClick={() => void invoice()}>Générer une facture</Button>
+          </Tooltip>
+        </div>
+      )}
       <WaybillDrawer id={search.get('lettre')} onClose={() => setOpened(null)} />
     </>
   );

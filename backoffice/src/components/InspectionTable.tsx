@@ -1,18 +1,19 @@
-import { CircleCheck, CircleX } from 'lucide-react';
+import { CircleCheck, CircleX, ClipboardCheck, Container, Truck } from 'lucide-react';
 import { Descriptions, Drawer, Flex, Image, Typography } from 'antd';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Params } from '../api';
 import { dateTime, driverName, integer } from '../format';
 import { INSPECTION_TYPE, PHOTO_POSITION } from '../labels';
 import { RED, GREEN } from '../tokens';
 import type { Inspection } from '../types';
 import { FileView } from './files';
-import { PagedTable, rowLink, StatusTag } from './ui';
+import type { Filters } from './filters';
+import { ObjectCell, PagedTable, rowLink, StatusTag } from './ui';
 
 const ORDER = Object.keys(PHOTO_POSITION);
 
 /** États des lieux, avec le détail et les photos au clic. */
-export function InspectionTable({ params }: { params?: Params }) {
+export function InspectionTable({ params, filters, toolbar }: { params?: Params; filters?: Filters<object>; toolbar?: ReactNode }) {
   const [opened, setOpened] = useState<Inspection | null>(null);
   const damage = (i: Inspection) => (i.hasDamage ? <StatusTag tone="red">Dégât signalé</StatusTag> : <StatusTag tone="green">Aucun dégât</StatusTag>);
   return (
@@ -20,12 +21,13 @@ export function InspectionTable({ params }: { params?: Params }) {
       <PagedTable<Inspection>
         path="/inspections"
         params={params}
-        empty="Aucun état des lieux pour le moment : ils arrivent de l'application mobile"
+        filters={filters}
+        toolbar={toolbar}
+        emptyIcon={ClipboardCheck}
+        empty="Aucun état des lieux. Ils arrivent de l'application des conducteurs, au changement de camion."
         onRow={rowLink(setOpened)}
         columns={[
-          { title: 'Date', dataIndex: 'createdAt', render: dateTime },
-          { title: 'Type', dataIndex: 'type', render: (v: string) => INSPECTION_TYPE[v] },
-          { title: 'Véhicule', render: (_, i) => (i.truck ?? i.trailer)?.code },
+          { title: 'Véhicule', render: (_, i) => <ObjectCell icon={i.truck ? Truck : Container} title={(i.truck ?? i.trailer)?.code} detail={`${INSPECTION_TYPE[i.type]}, ${dateTime(i.createdAt)}`} /> },
           { title: 'Conducteur', render: (_, i) => driverName(i.driver) },
           { title: 'Kilométrage', align: 'right', render: (_, i) => (i.mileageKm == null ? '-' : `${integer(i.mileageKm)} km`) },
           { title: 'État', render: (_, i) => damage(i) },

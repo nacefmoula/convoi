@@ -1,56 +1,93 @@
-import { Button, Select, type TableProps } from 'antd';
-import { ClockAlert } from 'lucide-react';
-import { useState } from 'react';
+import { Button, type TableProps } from 'antd';
+import { ClockAlert, Euro } from 'lucide-react';
+import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { useFilters } from '../components/filters';
 import { ClientSelect } from '../components/selects';
-import { DataTable, PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
+import { Chips, DataTable, ObjectCell, PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
 import { useUnpaid } from '../components/useUnpaid';
-import { day, euros } from '../format';
-import { INVOICE_STATUS, INVOICE_TYPE, options, PAYMENT_STATUS } from '../labels';
+import { count, day, euros } from '../format';
 import { lateDays } from '../invoices';
+import { INVOICE_STATUS, PAYMENT_STATUS } from '../labels';
 import type { Invoice } from '../types';
+
+type View = 'ALL' | 'UNPAID' | 'LATE' | 'DRAFT' | 'PAID' | 'CREDIT';
+/** Vues lues par pages ; « à encaisser » et « en retard » se calculent sur le reste dû. */
+const VIEWS: Record<View, object | null> = {
+  ALL: {},
+  UNPAID: null,
+  LATE: null,
+  DRAFT: { status: 'DRAFT' },
+  PAID: { type: 'INVOICE', paymentStatus: 'PAID' },
+  CREDIT: { type: 'CREDIT_NOTE' },
+};
 
 export default function InvoicesPage() {
   const navigate = useNavigate();
-  const [search] = useSearchParams();
-  const [onlyUnpaid, setOnlyUnpaid] = useState(search.has('impayees')); // lien du tableau de bord
-  const unpaid = useUnpaid(onlyUnpaid);
-  const [type, setType] = useState<string>();
-  const [status, setStatus] = useState<string>();
-  const [paymentStatus, setPaymentStatus] = useState<string>();
-  const [clientId, setClientId] = useState<string>();
-  const open = rowLink<Invoice>(({ id }) => void navigate(`/factures/${id}`));
+  const [search, setSearch] = useSearchParams();
+  const filters = useFilters<{ view: View; clientId?: string }>('factures', { view: 'ALL' });
+  const { view, clientId } = filters.values;
+  const unpaid = useUnpaid(true);
+  const late = unpaid?.filter((i) => lateDays(i) > 0);
+
+  // Lien du tableau de bord
+  const fromDashboard = search.has('impayees');
+  useEffect(() => {
+    if (!fromDashboard) return;
+    filters.set({ view: 'UNPAID' });
+    setSearch({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromDashboard]);
+
+  const create = () => void navigate('/factures/nouvelle');
+  const list = {
+    columns: COLUMNS,
+    onRow: rowLink<Invoice>(({ id }) => void navigate(`/factures/${id}`)),
+    filters,
+    emptyIcon: Euro,
+    toolbar: (
+      <>
+        <Chips<View>
+          value={view}
+          onChange={(next) => filters.set({ view: next })}
+          options={[
+            { value: 'ALL', label: 'Toutes' },
+            { value: 'UNPAID', label: `À encaisser ${unpaid?.length ?? ''}` },
+            { value: 'LATE', label: `En retard ${late?.length ?? ''}` },
+            { value: 'DRAFT', label: 'Brouillons' },
+            { value: 'PAID', label: 'Payées' },
+            { value: 'CREDIT', label: 'Avoirs' },
+          ]}
+        />
+        <ClientSelect value={clientId} onChange={(value) => filters.set({ clientId: value })} style={{ width: 220 }} />
+      </>
+    ),
+  };
+  const params = VIEWS[view];
+  const due = unpaid?.reduce((sum, i) => sum + Number(i.balanceDue), 0) ?? 0;
   return (
     <>
-      <PageHeader title="Factures et avoirs">
-        <ClientSelect value={clientId} onChange={setClientId} style={{ width: 200 }} />
-        {!onlyUnpaid && (
-          <>
-            <Select allowClear placeholder="Type" options={options(INVOICE_TYPE)} value={type} onChange={setType} style={{ width: 110 }} />
-            <Select allowClear placeholder="Statut" options={options(INVOICE_STATUS)} value={status} onChange={setStatus} style={{ width: 120 }} />
-            <Select allowClear placeholder="Paiement" options={options(PAYMENT_STATUS)} value={paymentStatus} onChange={setPaymentStatus} style={{ width: 120 }} />
-          </>
-        )}
-        <Button type={onlyUnpaid ? 'default' : 'text'} onClick={() => setOnlyUnpaid(!onlyUnpaid)}>{onlyUnpaid ? 'Voir toutes les factures' : 'Impayées'}</Button>
-        <Button type="primary" onClick={() => void navigate('/factures/nouvelle')}>Nouvelle facture</Button>
+      <PageHeader title="Factures et avoirs" subtitle={unpaid && (unpaid.length ? `${count(unpaid.length, 'facture')} à encaisser, ${euros(due)}.` : 'Toutes les factures sont payées.')}>
+        <Button type="primary" onClick={create}>Nouvelle facture</Button>
       </PageHeader>
-      {onlyUnpaid
-        ? <DataTable<Invoice> loading={!unpaid} items={unpaid?.filter((i) => !clientId || i.clientId === clientId)} empty="Aucune facture impayée" columns={COLUMNS} onRow={open} pagination={{ pageSize: 20, hideOnSinglePage: true }} />
-        : <PagedTable<Invoice> path="/invoices" params={{ type, status, paymentStatus, clientId }} empty="Aucune facture" columns={COLUMNS} onRow={open} />}
+      {params
+        ? <PagedTable<Invoice> {...list} path="/invoices" params={{ ...params, clientId }} empty="Aucune facture. Créez-la directement, ou à partir d'un devis accepté." emptyAction={<Button onClick={create}>Nouvelle facture</Button>} />
+        : <DataTable<Invoice> {...list} loading={!unpaid} items={(view === 'LATE' ? late : unpaid)?.filter((i) => !clientId || i.clientId === clientId)} pagination={{ pageSize: 20, hideOnSinglePage: true }} />}
     </>
   );
 }
 
 const COLUMNS: TableProps<Invoice>['columns'] = [
-  { title: 'N°', dataIndex: 'number', render: (v: string | null) => v ?? 'Sans numéro' },
-  { title: 'Type', dataIndex: 'type', render: (v: string) => INVOICE_TYPE[v] },
-  { title: 'Client', render: (_, i) => i.client.name },
+  { title: 'Facture', render: (_, i) => <ObjectCell icon={Euro} title={`${i.type === 'CREDIT_NOTE' ? 'Avoir ' : ''}${i.number ?? 'Sans numéro'}`} detail={i.client.name} /> },
   { title: 'Émise le', dataIndex: 'issueDate', render: day },
-  { title: 'Échéance', dataIndex: 'dueDate', render: (v: string | null, i) => <>{day(v)} {lateDays(i) > 0 && <StatusTag tone="red" icon={ClockAlert}>En retard (J+{lateDays(i)})</StatusTag>}</> },
+  { title: 'Échéance', dataIndex: 'dueDate', render: day },
   { title: 'Total TTC', dataIndex: 'totalTtc', align: 'right', render: euros },
   { title: 'Reste dû', align: 'right', render: (_, i) => (i.type === 'INVOICE' && i.status === 'ISSUED' ? euros(i.balanceDue) : '-') },
   { title: 'Statut', dataIndex: 'status', render: (v: string) => <StatusTag labels={INVOICE_STATUS} value={v} /> },
-  { title: 'Paiement', render: (_, i) => <PaymentTag invoice={i} /> },
+  {
+    title: 'Paiement',
+    render: (_, i) => (lateDays(i) > 0 ? <StatusTag tone="red" icon={ClockAlert}>En retard (J+{lateDays(i)})</StatusTag> : <PaymentTag invoice={i} />),
+  },
 ];
 
 /** Une facture entièrement annulée par un avoir n'a plus rien à payer. */

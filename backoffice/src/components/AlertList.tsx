@@ -1,5 +1,5 @@
 import { IdCard, LocateOff, Siren, Truck, Wrench } from 'lucide-react';
-import { Button, Empty, Flex, Form, Input, Typography } from 'antd';
+import { Button, Flex, Form, Input } from 'antd';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -8,7 +8,7 @@ import { dateTime } from '../format';
 import { ALERT_TYPE } from '../labels';
 import type { Tone } from '../tokens';
 import type { Alert, Page, Role } from '../types';
-import { dueText, FormModal, IconBadge, Loaded, StatusTag } from './ui';
+import { dueText, EmptyState, FormModal, IconBadge, Loaded, StatusTag } from './ui';
 
 /** Mêmes règles que l'API : l'exploitation voit les alertes de documents, mais ne les clôture pas. */
 const MANAGEABLE: Partial<Record<Role, string[]>> = {
@@ -42,7 +42,7 @@ function split({ title, description }: Alert) {
 }
 
 /** Alertes non closes, SOS en tête et en rouge. */
-export default function AlertList({ max }: { max?: number }) {
+export default function AlertList() {
   const { role } = useUser();
   const query = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, every: 20 });
   const { run, pending } = useAction();
@@ -51,11 +51,11 @@ export default function AlertList({ max }: { max?: number }) {
   return (
     <Loaded query={query}>
       {({ items }) => {
-        if (!items.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Aucune alerte ouverte" />;
+        if (!items.length) return <EmptyState text="Aucune alerte ouverte. Tout est à jour." />;
         const sorted = [...items].sort((a, b) => Number(b.type === 'SOS') - Number(a.type === 'SOS'));
         return (
           <Flex vertical gap="small">
-            {sorted.slice(0, max).map((alert) => {
+            {sorted.map((alert) => {
               const isSos = alert.type === 'SOS';
               const path = target(alert, role);
               const manageable = role === 'SUPER_ADMIN' || MANAGEABLE[role]?.includes(alert.type);
@@ -74,7 +74,7 @@ export default function AlertList({ max }: { max?: number }) {
                     </Flex>
                     <div className="muted">{detail}</div>
                     {alert.daysLeft == null && <div className="muted">{dateTime(alert.createdAt)}</div>}
-                    {manageable && !max && (
+                    {manageable && (
                       <Flex gap="small" style={{ marginTop: 4 }}>
                         {alert.status === 'OPEN' && (
                           <Button size="small" disabled={pending} onClick={() => void run(() => api.post(`/alerts/${alert.id}/take`), 'Alerte prise en charge')}>
@@ -88,7 +88,6 @@ export default function AlertList({ max }: { max?: number }) {
                 </div>
               );
             })}
-            {max && items.length > max ? <Typography.Text type="secondary"><Link to="#alertes">Voir les {items.length} alertes</Link></Typography.Text> : null}
             <FormModal<{ note?: string }>
               title="Clôturer l'alerte"
               open={!!closing}

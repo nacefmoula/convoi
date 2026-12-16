@@ -1,4 +1,4 @@
-import { App, Button, Descriptions, Flex, Tabs } from 'antd';
+import { Alert, App, Button, Descriptions, Flex, Tabs } from 'antd';
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
@@ -9,7 +9,7 @@ import DocumentsPanel from '../components/DocumentsPanel';
 import DriverFields from '../components/DriverFields';
 import { MissionTable } from '../components/MissionTable';
 import PhotoCard from '../components/PhotoCard';
-import { DriverDocumentsTag } from '../components/DriverCells';
+import { DriverDocumentsTag, dueDocuments, dueLabel } from '../components/DriverCells';
 import { DataTable, FormModal, Loaded, PageHeader, Section, StatusTag, useConfirm } from '../components/ui';
 import { dateTime, day, toDay } from '../format';
 import { DRIVER_DOCUMENTS, DRIVER_STATUS } from '../labels';
@@ -31,6 +31,8 @@ function DriverDetail({ driver }: { driver: Driver }) {
   const { run, pending } = useAction();
   const confirm = useConfirm();
 
+  const due = dueDocuments(driver);
+
   const newCode = () => confirm(
     "Créer un nouveau code d'activation ?",
     "Il permet au conducteur de choisir un nouveau mot de passe. L'ancien code ne sera plus valable.",
@@ -45,11 +47,17 @@ function DriverDetail({ driver }: { driver: Driver }) {
     <>
       <PageHeader
         title={`${driver.firstName} ${driver.lastName}`}
+        subtitle={[driver.employeeNo && `Matricule ${driver.employeeNo}`, driver.phone, driver.email].filter(Boolean).join(' · ')}
         tags={<><StatusTag labels={DRIVER_STATUS} value={driver.status} /><DriverDocumentsTag driver={driver} /></>}
       >
         <Button onClick={newCode}>Nouveau code d'activation</Button>
         <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
       </PageHeader>
+      {due.length > 0 && (
+        <Alert showIcon style={{ marginBottom: 16 }} type={due[0].status === 'EXPIRED' ? 'error' : 'warning'}
+          title={due.map(dueLabel).join(', ')}
+          action={<Button size="small" onClick={() => setSearch({ onglet: 'documents' })}>{rh ? 'Renouveler' : 'Voir les documents'}</Button>} />
+      )}
       <Tabs
         activeKey={search.get('onglet') ?? 'infos'}
         onChange={(onglet) => setSearch({ onglet }, { replace: true })}

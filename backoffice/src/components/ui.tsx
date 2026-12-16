@@ -1,12 +1,15 @@
-import { App, Button, Card, DatePicker, Empty, Flex, Form, Modal, Result, Spin, Table, Typography, Upload } from 'antd';
-import type { TableProps } from 'antd';
+import {
+  App, Button, Card, Checkbox, DatePicker, Dropdown, Flex, Form, Modal, Popover, Result, Skeleton, Space, Table, Tooltip, Typography, Upload,
+  type MenuProps, type TableProps,
+} from 'antd';
 import type { UseQueryResult } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Check, CircleCheck, CircleDot, Clock, FileX, Minus, Siren, TriangleAlert, Upload as UploadIcon, type LucideIcon } from 'lucide-react';
+import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
+import { Check, CircleCheck, CircleDot, Clock, Columns3, Ellipsis, FileX, Minus, Rows3, Rows4, SearchX, Siren, TriangleAlert, Upload as UploadIcon, type LucideIcon } from 'lucide-react';
 import { useApi, type Params } from '../api';
 import type { Labels } from '../labels';
 import { TONES, type Tone } from '../tokens';
+import { ClearFilters, type Filters } from './filters';
 import type { DocumentState, Page } from '../types';
 
 /** Titre de page, sous-titre d'une ligne, actions à droite. */
@@ -87,16 +90,26 @@ export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; child
   if (query.isError) {
     return <Result status="warning" title={query.error.message} extra={<Button onClick={() => void query.refetch()}>Réessayer</Button>} />;
   }
-  return <Flex justify="center" style={{ padding: 48 }}><Spin size="large" /></Flex>;
+  return <Skeleton active paragraph={{ rows: 6 }} />;
+}
+
+interface ListProps {
+  /** Phrase affichée quand la liste est vide. */
+  empty?: string;
+  emptyIcon?: LucideIcon;
+  /** Action proposée quand la liste est vide. */
+  emptyAction?: ReactNode;
+  /** Filtres de la page : ajoute la barre d'outils (filtres, colonnes, densité). */
+  filters?: Filters<object>;
+  toolbar?: ReactNode;
 }
 
 /** Tableau d'une route paginée de l'API. */
-export function PagedTable<T extends { id: string }>({ path, params, every, empty, ...table }: {
+export function PagedTable<T extends { id: string }>({ path, params, every, ...table }: {
   path: string;
   params?: Params;
   every?: number;
-  empty?: string;
-} & Omit<TableProps<T>, 'dataSource' | 'rowKey' | 'pagination' | 'loading'>) {
+} & ListProps & Omit<TableProps<T>, 'dataSource' | 'rowKey' | 'pagination' | 'loading'>) {
   const filters = JSON.stringify(params ?? {});
   const [position, setPosition] = useState({ filters, page: 1, pageSize: 20 });
   // Un filtre qui change ramène à la première page
@@ -107,7 +120,6 @@ export function PagedTable<T extends { id: string }>({ path, params, every, empt
       {...table}
       query={query}
       items={query.data?.items}
-      empty={empty}
       pagination={{
         current: page,
         pageSize: position.pageSize,
@@ -121,29 +133,98 @@ export function PagedTable<T extends { id: string }>({ path, params, every, empt
   );
 }
 
-export function DataTable<T extends { id: string }>({ query, items, empty, loading, ...table }: {
+const DENSITY = 'convoi.densite';
+/** Lignes grises affichées pendant le premier chargement. */
+const SKELETON = Array.from({ length: 6 }, (_, i) => ({ id: `attente-${i}` }));
+
+export function DataTable<T extends { id: string }>({ query, items, empty = 'Aucun élément.', emptyIcon, emptyAction, filters, toolbar, loading, columns = [], onRow, rowSelection, ...table }: {
   /** Absente si les lignes sont déjà chargées. */
   query?: UseQueryResult<unknown>;
   items?: T[];
-  empty?: string;
-} & Omit<TableProps<T>, 'dataSource' | 'rowKey'>) {
+} & ListProps & Omit<TableProps<T>, 'dataSource' | 'rowKey'>) {
+  const [compact, setCompact] = useState(localStorage.getItem(DENSITY) === 'compact');
+  const [hidden, setHidden] = useState<string[]>([]);
   if (query?.isError && !items) return <Loaded query={query}>{() => null}</Loaded>;
+
+  const waiting = query ? query.isPending : !!loading;
+  // La première colonne dit de quoi parle la ligne : elle ne se masque pas
+  const optional = columns.slice(1).flatMap(({ title }) => (typeof title === 'string' && title ? [title] : []));
+  const shown = columns.filter(({ title }) => !hidden.includes(title as string));
+  const toggleDensity = () => {
+    localStorage.setItem(DENSITY, compact ? 'confortable' : 'compact');
+    setCompact(!compact);
+  };
   return (
-    <Table<T>
-      rowKey="id"
-      size="middle"
-      scroll={{ x: 'max-content' }}
-      pagination={false}
-      {...table}
-      dataSource={items}
-      loading={query ? query.isPending : loading}
-      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty ?? 'Aucun élément'} /> }}
-    />
+    <>
+      {filters && (
+        <div className="table-tools">
+          {toolbar}
+          <ClearFilters filters={filters} />
+          <span style={{ marginLeft: 'auto' }} />
+          <Popover trigger="click" placement="bottomRight" title="Colonnes affichées" content={(
+            <Checkbox.Group style={{ display: 'grid', gap: 8 }} options={optional} value={optional.filter((title) => !hidden.includes(title))}
+              onChange={(kept) => setHidden(optional.filter((title) => !kept.includes(title)))} />
+          )}>
+            <Button type="text" icon={<Columns3 />} aria-label="Choisir les colonnes" />
+          </Popover>
+          <Tooltip title={compact ? 'Lignes confortables' : 'Lignes compactes'}>
+            <Button type="text" icon={compact ? <Rows3 /> : <Rows4 />} aria-label={compact ? 'Lignes confortables' : 'Lignes compactes'} onClick={toggleDensity} />
+          </Tooltip>
+        </div>
+      )}
+      <Table<T>
+        rowKey="id"
+        size="middle"
+        className={compact ? 'table-compact' : undefined}
+        scroll={{ x: 'max-content' }}
+        sticky={filters && { getContainer: () => document.querySelector('main') ?? document.body }}
+        pagination={false}
+        {...table}
+        {...(waiting
+          ? { dataSource: SKELETON as T[], columns: shown.map(({ title, align }, i) => ({ title, align, render: () => <Skeleton.Input active size="small" style={{ width: i ? 90 : 200 }} /> })) }
+          : { dataSource: items, columns: shown, onRow, rowSelection })}
+        locale={{
+          emptyText: filters?.active
+            ? <EmptyState icon={SearchX} text="Aucun résultat avec ces filtres."><Button onClick={filters.clear}>Effacer les filtres</Button></EmptyState>
+            : <EmptyState icon={emptyIcon} text={empty}>{emptyAction}</EmptyState>,
+        }}
+      />
+    </>
   );
 }
 
-/** Ligne de tableau qui s'ouvre au clic. */
-export const rowLink = <T,>(open: (record: T) => void) => (record: T) => ({ className: 'clickable', onClick: () => open(record) });
+/** Ligne de tableau qui s'ouvre au clic, ou avec Entrée au clavier. */
+export const rowLink = <T,>(open: (record: T) => void) => (record: T) => ({
+  className: 'clickable',
+  tabIndex: 0,
+  onClick: () => open(record),
+  onKeyDown: (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && event.target === event.currentTarget) open(record);
+  },
+});
+
+/** Première colonne d'une liste : icône (ou avatar), nom en gras, précision en gris dessous. */
+export const ObjectCell = ({ icon: Icon, avatar, title, detail }: { icon?: LucideIcon; avatar?: ReactNode; title: ReactNode; detail?: ReactNode }) => (
+  <Flex align="center" gap={12}>
+    {avatar ?? (Icon && <IconBadge tone="neutral" small><Icon /></IconBadge>)}
+    <div>
+      <strong>{title}</strong>
+      <div className="muted">{detail}</div>
+    </div>
+  </Flex>
+);
+
+/** Fin de ligne : une action visible, les autres dans « … ». Un clic ici n'ouvre pas la ligne. */
+export const RowActions = ({ children, menu }: { children?: ReactNode; menu?: MenuProps['items'] }) => (
+  <Space onClick={(event) => event.stopPropagation()}>
+    {children}
+    {menu && menu.length > 0 && (
+      <Dropdown trigger={['click']} menu={{ items: menu }}>
+        <Button size="small" type="text" icon={<Ellipsis />} aria-label="Autres actions" />
+      </Dropdown>
+    )}
+  </Space>
+);
 
 interface FormModalProps<T> {
   title: string;
@@ -167,6 +248,7 @@ function OpenFormModal<T extends object>({ title, onClose, initialValues, onSubm
       <Form
         form={form}
         layout="vertical"
+        validateTrigger="onBlur"
         initialValues={initialValues}
         onFinish={(values: T) => void onSubmit(values).then((ok) => ok && onClose())}
         style={{ marginTop: 16 }}

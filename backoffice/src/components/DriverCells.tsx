@@ -1,19 +1,18 @@
-import { Avatar, Flex, Tooltip } from 'antd';
+import { Avatar, Tooltip } from 'antd';
+import type { ReactNode } from 'react';
 import { day, fullName } from '../format';
 import { DRIVER_DOCUMENTS } from '../labels';
 import { TONES } from '../tokens';
 import type { DocumentItem, Driver } from '../types';
-import { DocumentTag, dueText, StatusTag } from './ui';
+import { DocumentTag, dueText, ObjectCell, StatusTag } from './ui';
 
-/** Initiales, nom en gras et e-mail en dessous. */
-export const PersonCell = ({ person }: { person: { firstName: string; lastName: string; email: string } }) => (
-  <Flex align="center" gap={12}>
-    <Avatar style={{ flex: 'none', ...TONES.blue, fontWeight: 600 }}>{person.firstName[0]}{person.lastName[0]}</Avatar>
-    <div>
-      <strong>{fullName(person)}</strong>
-      <div className="muted">{person.email}</div>
-    </div>
-  </Flex>
+/** Initiales, nom en gras et précision en dessous. */
+export const PersonCell = ({ person, detail }: { person: { firstName: string; lastName: string }; detail?: ReactNode }) => (
+  <ObjectCell
+    avatar={<Avatar style={{ flex: 'none', ...TONES.blue, fontWeight: 600 }}>{person.firstName[0]}{person.lastName[0]}</Avatar>}
+    title={fullName(person)}
+    detail={detail}
+  />
 );
 
 /** « Carte conducteur J-12 », « FIMO expirée » : seul le permis s'accorde au masculin. */
@@ -23,11 +22,13 @@ export function dueLabel({ type, daysLeft }: DocumentItem) {
   return daysLeft === 0 ? `${name} : aujourd'hui` : `${name} ${dueText(daysLeft!)}`;
 }
 
+/** Documents expirés ou à renouveler, du plus urgent au moins urgent. */
+export const dueDocuments = ({ documents }: Pick<Driver, 'documents'>) =>
+  documents.filter((d) => d.status === 'EXPIRED' || d.status === 'EXPIRING').sort((a, b) => a.daysLeft! - b.daysLeft!);
+
 /** Le document le plus urgent ; l'info-bulle liste tous ceux qui sont expirés ou à renouveler. */
 export function DriverDocumentsTag({ driver: { documents, documentStatus } }: { driver: Driver }) {
-  const due = documents
-    .filter((d) => d.status === 'EXPIRED' || d.status === 'EXPIRING')
-    .sort((a, b) => a.daysLeft! - b.daysLeft!);
+  const due = dueDocuments({ documents });
   if (!due.length) return <DocumentTag status={documentStatus} />;
   return (
     <Tooltip title={due.map((d) => <div key={d.id}>{dueLabel(d)} ({day(d.expiresAt)})</div>)}>

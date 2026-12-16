@@ -1,27 +1,37 @@
-import { Alert, Button, Col, Form, Input, Modal, Row, Select } from 'antd';
+import { Alert, Button, Col, Form, Input, Modal, Row } from 'antd';
 import { useState } from 'react';
 import { api, ApiError, useAction } from '../api';
 import { useCan } from '../auth';
 import { AssignmentTable } from '../components/AssignmentTable';
+import { statusChips, useFilters } from '../components/filters';
 import { DriverSelect, VehicleSelect } from '../components/selects';
-import { DayPicker, PageHeader, required } from '../components/ui';
+import { Chips, DayPicker, PageHeader, required } from '../components/ui';
 import { day, driverName, todayIso } from '../format';
-import { ASSIGNMENT_STATUS, options } from '../labels';
+import { ASSIGNMENT_STATUS } from '../labels';
 import type { Assignment } from '../types';
 
 export default function AssignmentsPage() {
   const canEdit = useCan('EXPLOITATION');
-  const [status, setStatus] = useState<string>();
-  const [truckId, setTruckId] = useState<string>();
+  const filters = useFilters<{ status: string; truckId?: string }>('affectations', { status: '' });
+  const { values, set } = filters;
   const [editing, setEditing] = useState<Assignment | 'new' | null>(null);
   return (
     <>
-      <PageHeader title="Affectations">
-        <VehicleSelect kind="trucks" value={truckId} onChange={setTruckId} style={{ width: 200 }} />
-        <Select allowClear placeholder="Statut" options={options(ASSIGNMENT_STATUS)} value={status} onChange={setStatus} style={{ width: 140 }} />
+      <PageHeader title="Affectations" subtitle="Quel conducteur roule avec quel camion, et jusqu'à quand.">
         {canEdit && <Button type="primary" onClick={() => setEditing('new')}>Nouvelle affectation</Button>}
       </PageHeader>
-      <AssignmentTable params={{ status, truckId }} onEdit={setEditing} />
+      <AssignmentTable
+        params={values}
+        filters={filters}
+        onEdit={setEditing}
+        emptyAction={canEdit && <Button onClick={() => setEditing('new')}>Nouvelle affectation</Button>}
+        toolbar={(
+          <>
+            <Chips value={values.status} options={statusChips(ASSIGNMENT_STATUS, 'Toutes')} onChange={(status) => set({ status })} />
+            <VehicleSelect kind="trucks" value={values.truckId} onChange={(truckId) => set({ truckId })} style={{ width: 200 }} />
+          </>
+        )}
+      />
       {editing && <AssignmentModal assignment={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </>
   );

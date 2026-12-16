@@ -28,3 +28,5 @@ export const todayIso = () => dayjs().format('YYYY-MM-DD');
 export const fullName = (person: { firstName: string; lastName: string }) => `${person.lastName} ${person.firstName}`;
 export const driverName = (driver?: { user: { firstName: string; lastName: string } } | null) =>
   driver ? fullName(driver.user) : '-';
+/** « 2 missions », « 1 mission ». */
+export const count = (n: number, word: string) => `${integer(n)} ${word.split(' ').map((w) => (n > 1 ? `${w}s` : w)).join(' ')}`;

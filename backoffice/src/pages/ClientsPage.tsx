@@ -1,19 +1,22 @@
-import { Button, Input, Switch, Typography } from 'antd';
+import { Button } from 'antd';
+import { Building2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import ClientFields, { clientBody } from '../components/ClientFields';
-import { DataTable, FormModal, PageHeader, rowLink, StatusTag } from '../components/ui';
+import { SearchField, useFilters } from '../components/filters';
+import { Chips, DataTable, FormModal, ObjectCell, PageHeader, rowLink, StatusTag } from '../components/ui';
+import { count } from '../format';
 import type { Client } from '../types';
 
 export default function ClientsPage() {
   const navigate = useNavigate();
   const canEdit = useCan('COMPTA');
-  const [search, setSearch] = useState('');
-  const [includeInactive, setIncludeInactive] = useState(false);
+  const filters = useFilters('clients', { search: '', inactive: false });
+  const { values, set } = filters;
   const [creating, setCreating] = useState(false);
-  const query = useApi<Client[]>('/clients', { params: { search, includeInactive: includeInactive || undefined } });
+  const query = useApi<Client[]>('/clients', { params: { search: values.search, includeInactive: values.inactive || undefined } });
   const { run, pending } = useAction();
 
   const create = (values: Partial<Client>) =>
@@ -24,23 +27,29 @@ export default function ClientsPage() {
 
   return (
     <>
-      <PageHeader title="Clients et contrats">
-        <span><Switch size="small" checked={includeInactive} onChange={setIncludeInactive} /> Inactifs</span>
-        <Input.Search placeholder="Nom ou ville" allowClear onSearch={setSearch} style={{ width: 220 }} />
+      <PageHeader title="Clients et contrats" subtitle={query.data && `${count(query.data.length, 'client')}.`}>
         {canEdit && <Button type="primary" onClick={() => setCreating(true)}>Nouveau client</Button>}
       </PageHeader>
       <DataTable<Client>
         query={query}
         items={query.data}
+        filters={filters}
+        toolbar={(
+          <>
+            <SearchField value={values.search} onChange={(search) => set({ search })} placeholder="Nom ou ville" />
+            <Chips value={values.inactive ? 'ALL' : 'ACTIVE'} options={[{ value: 'ACTIVE', label: 'Actifs' }, { value: 'ALL', label: 'Avec les inactifs' }]} onChange={(value) => set({ inactive: value === 'ALL' })} />
+          </>
+        )}
+        empty="Aucun client. Ajoutez le premier pour créer des missions et des factures."
+        emptyIcon={Building2}
+        emptyAction={canEdit && <Button onClick={() => setCreating(true)}>Nouveau client</Button>}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
         onRow={rowLink(({ id }) => void navigate(`/clients/${id}`))}
         columns={[
-          { title: 'Nom', render: (_, c) => <><Typography.Text strong>{c.name}</Typography.Text> {!c.isActive && <StatusTag>Inactif</StatusTag>}</> },
-          { title: 'Ville', render: (_, c) => `${c.postalCode} ${c.city}` },
-          { title: 'Contact', dataIndex: 'contactName', render: (v: string | null) => v || '-' },
-          { title: 'E-mail', dataIndex: 'email', render: (v: string | null) => v || '-' },
+          { title: 'Client', render: (_, c) => <ObjectCell icon={Building2} title={<>{c.name} {!c.isActive && <StatusTag>Inactif</StatusTag>}</>} detail={`${c.postalCode} ${c.city}`} /> },
+          { title: 'Contact', render: (_, c) => <>{c.contactName || '-'}<div className="muted">{c.email}</div></> },
           { title: 'Téléphone', dataIndex: 'phone', render: (v: string | null) => v || '-' },
-          { title: 'Paiement', dataIndex: 'paymentTermsDays', render: (v: number) => `${v} jours` },
+          { title: 'Délai de paiement', dataIndex: 'paymentTermsDays', align: 'right', render: (v: number) => `${v} jours` },
         ]}
       />
       <FormModal<Partial<Client>> title="Nouveau client" open={creating} onClose={() => setCreating(false)} pending={pending} width={640} okText="Créer"

@@ -15,7 +15,9 @@ export function AuthProvider({ children }: { children: (user: SessionUser | null
       const next = session.get()?.user ?? null;
       setUser((current) => {
         if (current?.id === next?.id) return current;
-        client.clear(); // aucune donnée d'un compte ne reste pour le suivant
+        // Aucune donnée ni filtre d'un compte ne reste pour le suivant
+        client.clear();
+        sessionStorage.clear();
         return next;
       });
     };
