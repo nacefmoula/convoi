@@ -332,6 +332,36 @@ void main() {
     expect(sent['status'], 'CANCELLED');
   });
 
+  testWidgets('note de frais : photo d\'abord, envoi repris sans doublon', (tester) async {
+    await start(tester);
+    await tap(tester, 'Profil');
+    await tap(tester, 'Mes notes de frais');
+    await tap(tester, 'Ajouter une note');
+    await tap(tester, 'Photographier le justificatif');
+    await tap(tester, "Autoriser l'appareil photo");
+    await tap(tester, 'Péage');
+    Future<void> amount(String value) async {
+      await tester.enterText(find.byType(TextField).first, value);
+      await tester.pumpAndSettle();
+    }
+
+    await amount('0');
+    await tap(tester, 'Envoyer la note');
+    expect(api.uploads, isEmpty, reason: 'montant nul');
+    await amount('38,40');
+    api.offline = true;
+    await tap(tester, 'Envoyer la note');
+    expect(api.expenses, isEmpty);
+    api.offline = false;
+    await tap(tester, 'Envoyer la note');
+    final sent = api.uploads.map((u) => u.$2).toList();
+    expect(sent, hasLength(2));
+    expect(sent.map((s) => s['requestId']).toSet(), hasLength(1));
+    expect((sent.last['category'], sent.last['amountTtc'], sent.last['spentAt']), ('PEAGE', '38.40', isoDay(DateTime.now())));
+    expect(api.uploads.last.$3, ['file']);
+    expect(find.text('38,40\u00A0€'), findsNWidgets(2), reason: 'la note et le total à rembourser');
+  });
+
   testWidgets('kilométrage : inférieur refusé ; inhabituel à confirmer ; confirmation transmise', (tester) async {
     await start(tester);
     await tap(tester, 'Démarrer mon service');

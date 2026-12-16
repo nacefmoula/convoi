@@ -74,6 +74,12 @@ final leavesProvider = FutureProvider.autoDispose<Leaves>((ref) async {
   return Leaves.fromJson(await ref.watch(apiProvider).get('/me/leaves') as Json);
 });
 
+final expensesProvider = FutureProvider.autoDispose<List<Expense>>((ref) async {
+  _user(ref);
+  _repeat(ref);
+  return listOf(await ref.watch(apiProvider).get('/me/expenses'), Expense.fromJson);
+});
+
 /// SOS non clos, ou `null`. Relu plus souvent tant que le bureau n'a pas clos : le conducteur attend une réponse.
 final sosProvider = AsyncNotifierProvider<SosController, Sos?>(SosController.new);
 

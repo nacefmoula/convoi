@@ -207,6 +207,23 @@ export interface Leave {
   impact: { absent: number; missions: number } | null;
 }
 
+export interface Expense {
+  id: string;
+  category: string;
+  amountTtc: string;
+  spentAt: string;
+  comment: string | null;
+  receiptId: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REIMBURSED';
+  rejectionReason: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  reimbursedAt: string | null;
+  driver: DriverRef;
+  decidedBy: { firstName: string; lastName: string } | null;
+}
+export type ExpensePage = Page<Expense> & { totalTtc: string };
+
 export interface Message {
   id: string;
   subject: string | null;

@@ -190,6 +190,41 @@ class Leave {
   final String? note;
 }
 
+enum ExpenseCategory {
+  toll('PEAGE', 'Péage'),
+  fuel('CARBURANT', 'Carburant'),
+  meal('REPAS', 'Repas'),
+  hotel('HEBERGEMENT', 'Hébergement'),
+  parking('PARKING', 'Parking'),
+  other('AUTRE', 'Autre');
+
+  const ExpenseCategory(this.code, this.label);
+  final String code, label;
+}
+
+enum ExpenseStatus { pending, approved, rejected, reimbursed }
+
+class Expense {
+  Expense.fromJson(Json json)
+      : category = ExpenseCategory.values.firstWhere((c) => c.code == json['category'], orElse: () => ExpenseCategory.other),
+        status = switch (json['status']) {
+          'APPROVED' => ExpenseStatus.approved,
+          'REJECTED' => ExpenseStatus.rejected,
+          'REIMBURSED' => ExpenseStatus.reimbursed,
+          _ => ExpenseStatus.pending,
+        },
+        amount = _number(json['amountTtc']),
+        day = Leave._day(json['spentAt']),
+        reason = json['rejectionReason'] as String?;
+  final ExpenseCategory category;
+  final ExpenseStatus status;
+  final double amount;
+  final DateTime day;
+
+  /// Motif d'un refus.
+  final String? reason;
+}
+
 class Leaves {
   Leaves.fromJson(Json json) : balance = _number(json['balance']), pendingDays = _number(json['pendingDays']), items = listOf(json['items'], Leave.fromJson);
 

@@ -60,7 +60,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       const SizedBox(height: 16),
       AppCard(children: [
         Text('Mes démarches', style: text.titleLarge),
-        for (final (icon, label, path) in const [(LucideIcons.palmtree, 'Mes congés', '/conges')])
+        for (final (icon, label, path) in const [(LucideIcons.palmtree, 'Mes congés', '/conges'), (LucideIcons.receiptEuro, 'Mes notes de frais', '/frais')])
           InkWell(
             onTap: () => context.push(path),
             child: ConstrainedBox(

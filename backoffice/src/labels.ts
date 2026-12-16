@@ -109,6 +109,20 @@ export const ALERT_STATUS: Labels = {
   CLOSED: { text: 'Clôturée', tone: 'neutral', icon: Check },
 };
 
+export const EXPENSE_CATEGORY: Record<string, string> = {
+  PEAGE: 'Péage',
+  CARBURANT: 'Carburant',
+  REPAS: 'Repas',
+  HEBERGEMENT: 'Hébergement',
+  PARKING: 'Parking',
+  AUTRE: 'Autre',
+};
+export const EXPENSE_STATUS: Labels = {
+  PENDING: { text: 'En attente', tone: 'gold', icon: Clock },
+  APPROVED: { text: 'Validée', tone: 'blue', icon: Check },
+  REIMBURSED: { text: 'Remboursée', tone: 'green', icon: CircleCheck },
+  REJECTED: { text: 'Refusée', tone: 'red', icon: X },
+};
 export const LEAVE_TYPE: Record<string, string> = {
   CONGES_PAYES: 'Congés payés',
   RTT: 'RTT',

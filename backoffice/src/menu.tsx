@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Building2, CalendarClock, ClipboardCheck, Container, Euro, FileClock, FileText, GraduationCap, History, Inbox, KeyRound, LayoutDashboard, MapPin, MessageSquare, Navigation, Package, Palmtree, Receipt, Settings, Siren, Star, Truck, Users, Wrench } from 'lucide-react';
+import { ArrowLeftRight, Building2, CalendarClock, ClipboardCheck, Container, Euro, FileClock, FileText, GraduationCap, History, Inbox, KeyRound, LayoutDashboard, MapPin, MessageSquare, Navigation, Package, Palmtree, ReceiptEuro, Settings, Siren, Star, Truck, Users, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Role } from './types';
 
@@ -13,7 +13,7 @@ export interface MenuEntry {
   count?: CountKey;
 }
 
-export type CountKey = 'leaves' | 'urgent' | 'missions' | 'documents' | 'waybills';
+export type CountKey = 'expenses' | 'leaves' | 'urgent' | 'missions' | 'documents' | 'waybills';
 
 const ALL: Role[] = ['EXPLOITATION', 'RH', 'PARC', 'COMPTA'];
 
@@ -58,7 +58,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
       { label: 'Clients et contrats', icon: <Building2 />, roles: ['COMPTA', 'EXPLOITATION'], path: '/clients' },
       { label: 'Devis', icon: <FileText />, roles: ['COMPTA'], path: '/devis' },
       { label: 'Factures', icon: <Euro />, roles: ['COMPTA'], path: '/factures' },
-      { label: 'Notes de frais', icon: <Receipt />, roles: ['COMPTA'] },
+      { label: 'Notes de frais', icon: <ReceiptEuro />, roles: ['COMPTA'], path: '/notes-de-frais', count: 'expenses' },
     ],
   },
   {

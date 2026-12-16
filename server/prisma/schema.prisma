@@ -208,6 +208,7 @@ model User {
   waybillsAssigned Waybill[]
   alertsHandled    Alert[]
   leavesDecided    Leave[]
+  expensesDecided  Expense[]
   filesUploaded    FileAsset[]
 }
 
@@ -746,8 +747,16 @@ model Expense {
   receipt         FileAsset?      @relation(fields: [receiptId], references: [id])
   status          ExpenseStatus   @default(PENDING)
   rejectionReason String?
+  decidedById     String?
+  decidedBy       User?           @relation(fields: [decidedById], references: [id])
+  decidedAt       DateTime?
+  reimbursedAt    DateTime?
+  requestId       String?         @unique // choisi par l'application : un renvoi ne crée pas une seconde note
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
+
+  @@index([driverId, spentAt])
+  @@index([status, createdAt])
 }
 
 model Leave {

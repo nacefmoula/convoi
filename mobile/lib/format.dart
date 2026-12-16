@@ -28,6 +28,12 @@ String fullDay(DateTime day) => '${const ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.'
 /// « 7 jours », « 1 jour », « 2,5 jours »
 String dayCount(num n) => '${n == n.roundToDouble() ? n.toInt() : n.toString().replaceAll('.', ',')} jour${n >= 2 ? 's' : ''}';
 
+/// « 2 646,00 € »
+String euros(double amount) {
+  final [units, cents] = amount.toStringAsFixed(2).split('.');
+  return '${units.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}\u00A0')},$cents\u00A0€';
+}
+
 /// « 2026-12-19 » → « 19/12 »
 String shortDay(String iso) => '${iso.substring(8, 10)}/${iso.substring(5, 7)}';
 

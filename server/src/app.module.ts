@@ -17,6 +17,7 @@ import { FleetModule } from './modules/fleet/fleet.module';
 import { GpsModule } from './modules/gps/gps.module';
 import { HealthController } from './modules/health/health.controller';
 import { InspectionsModule } from './modules/inspections/inspections.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
 import { LeavesModule } from './modules/leaves/leaves.module';
 import { MessagesModule } from './modules/messages/messages.module';
 import { MissionsModule } from './modules/missions/missions.module';
@@ -45,6 +46,7 @@ import { BillingModule } from './modules/billing/billing.module';
     DutyModule,
     InspectionsModule,
     GpsModule,
+    ExpensesModule,
     LeavesModule,
     MessagesModule,
     MissionsModule,

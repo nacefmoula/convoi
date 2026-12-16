@@ -69,6 +69,8 @@ class FakeApi implements Api {
         'pendingDays': leaves.where((l) => l['status'] == 'PENDING').length * 4,
       };
 
+  final expenses = <Map<String, dynamic>>[];
+
   static const _truck = {'id': 't1', 'code': 'T-4521', 'plate': 'AB-123-CD', 'brand': 'Renault Trucks', 'model': 'T 480'};
   static const _trailer = {'id': 'r1', 'code': 'R-1180', 'plate': 'BC-234-DE', 'kind': 'Semi tautliner'};
 
@@ -119,6 +121,7 @@ class FakeApi implements Api {
       '/me/waybills' => {'items': letters},
       '/me/leaves' => _leaves,
       '/me/leaves/days' => {'days': 4},
+      '/me/expenses' => expenses,
       '/me/messages' => {'items': messages},
       '/me/sos/current' => {'sos': sos},
       _ => throw ApiException('Route inconnue : $path', status: 404),
@@ -169,6 +172,10 @@ class FakeApi implements Api {
   Future<dynamic> upload(String path, Map<String, Object?> fields, List<Upload> files) async {
     uploads.add((path, fields, [for (final file in files) file.field]));
     if (path == '/me/sos/s1/photos') return sos = {...sos!, 'photos': [...sos!['photos'] as List, {'id': 'p'}]};
+    if (path == '/me/expenses') {
+      if (offline) throw ApiException('Pas de connexion avec le bureau.');
+      expenses.insert(0, {...fields, 'status': 'PENDING', 'rejectionReason': null});
+    }
     if (path == '/me/inspections') inspected.add(fields['target']! as String);
     if (path == '/me/waybills') {
       letters.add({

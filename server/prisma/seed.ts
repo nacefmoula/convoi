@@ -377,6 +377,26 @@ async function seedLeaves() {
   await add(sid(7003), 'l.petit@convoi.example', ...week(0), { comment: 'Fêtes de fin d’année en famille' });
 }
 
+/** Notes de frais : une à valider (Karim), une à rembourser (Paul), une déjà remboursée (Marc). */
+async function seedExpenses() {
+  const files = new FilesService(prisma, new LocalStorageService(new ConfigService()));
+  const compta = await prisma.user.findUniqueOrThrow({ where: { email: 'compta@convoi.example' } });
+  const decided = { decidedById: compta.id, decidedAt: new Date() };
+  const add = async (id: string, email: string, photo: string, days: number, data: Pick<Prisma.ExpenseUncheckedCreateInput, 'category' | 'amountTtc'> & Partial<Prisma.ExpenseUncheckedCreateInput>) => {
+    const driver = await prisma.driver.findFirst({ where: { user: { email } } });
+    if (!driver || (await prisma.expense.count({ where: { id } }))) return;
+    const actor = { id: driver.userId, role: Role.CONDUCTEUR, driverId: driver.id, deviceId: null, ip: null };
+    await files.transaction(actor, async (tx, ops) => {
+      const buffer = readFileSync(join(__dirname, 'demo', photo));
+      const receiptId = await ops.add({ buffer, originalname: photo, size: buffer.length }, { ownerDriverId: driver.id, imageOnly: true });
+      await tx.expense.create({ data: { ...data, id, driverId: driver.id, spentAt: inDays(days), receiptId } });
+    });
+  };
+  await add(sid(8001), 'k.diallo@convoi.example', 'ticket-peage.jpg', -1, { category: 'PEAGE', amountTtc: 38.4, comment: 'Badge télépéage en panne' });
+  await add(sid(8002), 'p.garcia@convoi.example', 'ticket-repas.jpg', -2, { category: 'REPAS', amountTtc: 15.9, status: 'APPROVED', ...decided });
+  await add(sid(8003), 'm.martin@convoi.example', 'ticket-repas.jpg', -9, { category: 'REPAS', amountTtc: 15.9, status: 'REIMBURSED', reimbursedAt: at(-3, 10), ...decided });
+}
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -460,6 +480,7 @@ async function main() {
   await seedBilling();
   await seedMessages();
   await seedLeaves();
+  await seedExpenses();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${DEMO_PASSWORD}).`);
 }

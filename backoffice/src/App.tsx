@@ -12,6 +12,7 @@ import DashboardPage from './pages/DashboardPage';
 import DocumentAlertsPage from './pages/DocumentAlertsPage';
 import DriverPage from './pages/DriverPage';
 import DriversPage from './pages/DriversPage';
+import ExpensesPage from './pages/ExpensesPage';
 import InspectionsPage from './pages/InspectionsPage';
 import InvoicePage from './pages/InvoicePage';
 import InvoicesPage from './pages/InvoicesPage';
@@ -50,6 +51,7 @@ const PAGES: Record<string, ReactNode> = {
   '/devis/:id': <QuotePage />,
   '/factures': <InvoicesPage />,
   '/factures/:id': <InvoicePage />,
+  '/notes-de-frais': <ExpensesPage />,
   '/parametres': <SettingsPage />,
 };
 

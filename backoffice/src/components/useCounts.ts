@@ -1,7 +1,7 @@
 import { useApi } from '../api';
 import { useCan } from '../auth';
 import type { CountKey } from '../menu';
-import type { Alert, ExpiringDocument, Leave, Mission, Page, Waybill } from '../types';
+import type { Alert, ExpensePage, ExpiringDocument, Leave, Mission, Page, Waybill } from '../types';
 
 /** Travail en attente, selon le rôle : pastilles du menu et tableau de bord. */
 export function useCounts(): Partial<Record<CountKey, number>> {
@@ -13,5 +13,6 @@ export function useCounts(): Partial<Record<CountKey, number>> {
   const waybills = useApi<Page<Waybill>>('/waybills', { params: { ...box, pageSize: 1 }, enabled: useCan('EXPLOITATION', 'COMPTA'), every: 30 });
   const urgent = useApi<Page<Alert>>('/alerts', { params: { urgent: true, status: 'OPEN', pageSize: 1 }, enabled: exploitation, every: 20 });
   const leaves = useApi<Page<Leave>>('/leaves', { params: { status: 'PENDING', pageSize: 1 }, enabled: useCan('RH'), every: 30 });
-  return { leaves: leaves.data?.total, urgent: urgent.data?.total, missions: missions.data?.total, documents: documents.data?.length, waybills: waybills.data?.total };
+  const expenses = useApi<ExpensePage>('/expenses', { params: { status: 'PENDING', pageSize: 1 }, enabled: useCan('COMPTA'), every: 30 });
+  return { expenses: expenses.data?.total, leaves: leaves.data?.total, urgent: urgent.data?.total, missions: missions.data?.total, documents: documents.data?.length, waybills: waybills.data?.total };
 }
