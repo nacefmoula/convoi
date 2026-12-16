@@ -1,3 +1,16 @@
+:root {
+  --blue: #123ca3;
+  --blue-soft: #e8edf8;
+  --red: #e51b24;
+  --red-soft: #fdecec;
+  --gold: #c99724;
+  --ink: #111;
+  --ink-2: #4b5563;
+  --ink-3: #8a93a3;
+  --line: #e5e7eb;
+  --bg-page: #f5f6f8;
+  --shadow: 0 1px 2px rgba(17, 17, 17, 0.06), 0 1px 3px rgba(17, 17, 17, 0.04);
+}
 html,
 body,
 #root,
@@ -23,37 +36,98 @@ body,
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 .muted {
-  color: #666;
+  color: var(--ink-2);
   font-size: 13px;
 }
 
-/* Étiquette de statut (StatusTag) ; gris par défaut */
+/* Icônes Lucide : 16 px dans le texte, trait de 1,75 */
+.lucide {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+  vertical-align: -3px;
+}
+
+/* Étiquette de statut (StatusTag) */
 .status-tag {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-inline-end: 6px;
-  padding: 2px 9px;
-  border-radius: 10px;
-  background: #ececec;
-  color: #555;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 18px;
   white-space: nowrap;
+}
+.status-tag .lucide {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+
+/* Chiffres alignés en colonne */
+.ant-table,
+.ant-descriptions,
+.ant-input-number-input,
+.muted {
+  font-variant-numeric: tabular-nums;
+}
+.ant-table-wrapper .ant-table-thead > tr > th {
+  padding-block: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+.ant-table-wrapper .ant-table-tbody > tr > td {
+  height: 48px;
+  box-sizing: border-box;
+}
+.ant-card,
+.ant-table-wrapper {
+  box-shadow: var(--shadow);
+}
+.ant-table-wrapper {
+  border-radius: 8px;
+}
+.ant-card .ant-table-wrapper {
+  box-shadow: none;
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 .icon-badge {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  font-size: 22px;
+}
+.icon-badge .lucide {
+  width: 22px;
+  height: 22px;
 }
 .icon-badge-small {
-  width: 34px;
-  height: 34px;
-  font-size: 16px;
+  width: 32px;
+  height: 32px;
+}
+.icon-badge-small .lucide {
+  width: 16px;
+  height: 16px;
 }
 
 /* Menu latéral */
@@ -66,7 +140,7 @@ body,
   padding: 18px 10px 12px;
 }
 .side-menu .ant-menu-item-selected {
-  box-shadow: inset 3px 0 0 #c99724;
+  box-shadow: inset 3px 0 0 var(--gold);
 }
 
 /* Tableau de bord */
@@ -80,7 +154,7 @@ body,
   display: flex;
   gap: 14px;
   padding: 18px 16px;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -88,7 +162,7 @@ body,
 .figure:hover,
 .figure:focus-visible {
   border-color: #123ca3;
-  box-shadow: 0 4px 14px rgba(17, 17, 17, 0.08);
+  box-shadow: var(--shadow);
 }
 .figure > span:last-child > span {
   display: block;
@@ -98,15 +172,16 @@ body,
 }
 .figure-value {
   color: #111;
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 42px;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 40px;
+  font-variant-numeric: tabular-nums;
 }
 .alert-row {
   display: flex;
   gap: 12px;
   padding: 10px 4px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--line);
 }
 .alert-sos {
   padding-inline: 12px;
@@ -123,7 +198,7 @@ body,
   gap: 12px;
   align-items: center;
   padding: 10px 0;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--line);
 }
 .today-mission:last-child {
   border-bottom: 0;

@@ -1,4 +1,4 @@
-import { SearchOutlined } from '@ant-design/icons';
+import { Search } from 'lucide-react';
 import { AutoComplete, Input } from 'antd';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -45,7 +45,7 @@ export default function GlobalSearch() {
       }}
       notFoundContent={ready && ![drivers, trucks, trailers, clients].some((s) => s.isFetching) ? 'Aucun résultat' : null}
     >
-      <Input prefix={<SearchOutlined />} placeholder="Rechercher un conducteur, un camion, un client" allowClear maxLength={40} />
+      <Input prefix={<Search />} placeholder="Rechercher un conducteur, un camion, un client" allowClear maxLength={40} />
     </AutoComplete>
   );
 }

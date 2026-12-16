@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Empty, Flex, Image, Spin } from 'antd';
-import { FilePdfOutlined, PaperClipOutlined } from '@ant-design/icons';
+import { FileDown, Paperclip } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../api';
 
@@ -54,7 +54,7 @@ export function CopyLink({ fileId, children = 'Voir' }: { fileId: string | null;
   const open = useOpenFile();
   if (!fileId) return <>-</>;
   return (
-    <Button type="link" size="small" icon={<PaperClipOutlined />} style={{ padding: 0 }}
+    <Button type="link" size="small" icon={<Paperclip />} style={{ padding: 0 }}
       onClick={(event) => { event.stopPropagation(); void open(`/files/${fileId}`); }}>
       {children}
     </Button>
@@ -63,5 +63,5 @@ export function CopyLink({ fileId, children = 'Voir' }: { fileId: string | null;
 
 export function PdfButton({ path, before }: { path: string; before?: () => Promise<boolean> }) {
   const open = useOpenFile();
-  return <Button icon={<FilePdfOutlined />} onClick={() => void open(path, before)}>PDF</Button>;
+  return <Button icon={<FileDown />} onClick={() => void open(path, before)}>PDF</Button>;
 }

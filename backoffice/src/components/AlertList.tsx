@@ -1,11 +1,12 @@
-import { AlertFilled, DisconnectOutlined, IdcardOutlined, ToolOutlined, TruckOutlined } from '@ant-design/icons';
+import { IdCard, LocateOff, Siren, Truck, Wrench } from 'lucide-react';
 import { Button, Empty, Flex, Form, Input, Typography } from 'antd';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { useUser } from '../auth';
 import { dateTime } from '../format';
-import { ALERT_TYPE, BLACK, BLUE, GOLD, RED } from '../labels';
+import { ALERT_TYPE } from '../labels';
+import type { Tone } from '../tokens';
 import type { Alert, Page, Role } from '../types';
 import { dueText, FormModal, IconBadge, Loaded, StatusTag } from './ui';
 
@@ -25,13 +26,13 @@ function target({ type, driverId, vehicleDocument }: Alert, role: Role): string 
 }
 
 /** Icône et couleur de chaque type d'alerte : elles remplacent l'étiquette de type. */
-const LOOK: Record<string, { icon: ReactNode; color: string }> = {
-  SOS: { icon: <AlertFilled />, color: RED },
-  DRIVER_DOCUMENT: { icon: <IdcardOutlined />, color: GOLD },
-  VEHICLE_DOCUMENT: { icon: <TruckOutlined />, color: BLUE },
-  GPS_LOST: { icon: <DisconnectOutlined />, color: BLACK },
-  BREAKDOWN: { icon: <ToolOutlined />, color: BLUE },
-  MAINTENANCE_REQUEST: { icon: <ToolOutlined />, color: BLUE },
+const LOOK: Record<string, { icon: ReactNode; tone: Tone }> = {
+  SOS: { icon: <Siren />, tone: 'sos' },
+  DRIVER_DOCUMENT: { icon: <IdCard />, tone: 'gold' },
+  VEHICLE_DOCUMENT: { icon: <Truck />, tone: 'blue' },
+  GPS_LOST: { icon: <LocateOff />, tone: 'red' },
+  BREAKDOWN: { icon: <Wrench />, tone: 'blue' },
+  MAINTENANCE_REQUEST: { icon: <Wrench />, tone: 'blue' },
 };
 
 /** L'API écrit « Permis C+E — Marc Martin : échéance le … » : l'objet en titre, le reste en détail. */
@@ -59,16 +60,16 @@ export default function AlertList({ max }: { max?: number }) {
               const path = target(alert, role);
               const manageable = role === 'SUPER_ADMIN' || MANAGEABLE[role]?.includes(alert.type);
               const { subject, detail } = split(alert);
-              const { icon, color } = LOOK[alert.type] ?? LOOK.SOS;
+              const { icon, tone } = LOOK[alert.type] ?? LOOK.SOS;
               return (
                 <div key={alert.id} className={isSos ? 'alert-row alert-sos' : 'alert-row'}>
-                  <IconBadge color={color} label={ALERT_TYPE[alert.type] ?? alert.type} small>{icon}</IconBadge>
+                  <IconBadge tone={tone} label={ALERT_TYPE[alert.type] ?? alert.type} small>{icon}</IconBadge>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Flex justify="space-between" gap="small">
                       {path ? <Link to={path} className="alert-title">{subject}</Link> : <span className="alert-title">{subject}</span>}
                       <span>
-                        {alert.status === 'IN_PROGRESS' && <StatusTag color={BLUE}>Prise en charge</StatusTag>}
-                        {alert.daysLeft != null && <StatusTag color={alert.daysLeft < 0 ? RED : GOLD}>{dueText(alert.daysLeft)}</StatusTag>}
+                        {alert.status === 'IN_PROGRESS' && <StatusTag tone="blue">Prise en charge</StatusTag>}
+                        {alert.daysLeft != null && <StatusTag tone={alert.daysLeft < 0 ? 'red' : 'gold'}>{dueText(alert.daysLeft)}</StatusTag>}
                       </span>
                     </Flex>
                     <div className="muted">{detail}</div>

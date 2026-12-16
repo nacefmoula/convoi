@@ -1,4 +1,4 @@
-import { EditOutlined, EllipsisOutlined, StopOutlined } from '@ant-design/icons';
+import { Ban, Ellipsis, Pencil } from 'lucide-react';
 import { Button, Dropdown, Form, Space, Typography } from 'antd';
 import { useState } from 'react';
 import { api, useAction, type Params } from '../api';
@@ -48,12 +48,12 @@ export function MissionTable({ params }: { params?: Params }) {
                     trigger={['click']}
                     menu={{
                       items: [
-                        ...(open ? [{ key: 'edit', label: 'Modifier', icon: <EditOutlined />, onClick: () => setEditing(m) }] : []),
-                        { key: 'cancel', label: 'Annuler la mission', icon: <StopOutlined />, danger: true, onClick: cancel },
+                        ...(open ? [{ key: 'edit', label: 'Modifier', icon: <Pencil />, onClick: () => setEditing(m) }] : []),
+                        { key: 'cancel', label: 'Annuler la mission', icon: <Ban />, danger: true, onClick: cancel },
                       ],
                     }}
                   >
-                    <Button size="small" type="text" icon={<EllipsisOutlined />} aria-label="Autres actions" />
+                    <Button size="small" type="text" icon={<Ellipsis />} aria-label="Autres actions" />
                   </Dropdown>
                 </Space>
               );

@@ -1,11 +1,13 @@
 import { Button, Select, type TableProps } from 'antd';
+import dayjs from 'dayjs';
+import { ClockAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { ClientSelect } from '../components/selects';
 import { DataTable, PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
 import { useUnpaid } from '../components/useUnpaid';
 import { day, euros, todayIso } from '../format';
-import { INVOICE_STATUS, INVOICE_TYPE, options, PAYMENT_STATUS, RED } from '../labels';
+import { INVOICE_STATUS, INVOICE_TYPE, options, PAYMENT_STATUS } from '../labels';
 import type { Invoice } from '../types';
 
 export default function InvoicesPage() {
@@ -44,7 +46,7 @@ const COLUMNS: TableProps<Invoice>['columns'] = [
   { title: 'Type', dataIndex: 'type', render: (v: string) => INVOICE_TYPE[v] },
   { title: 'Client', render: (_, i) => i.client.name },
   { title: 'Émise le', dataIndex: 'issueDate', render: day },
-  { title: 'Échéance', dataIndex: 'dueDate', render: (v: string | null, i) => <>{day(v)} {late(i) && <StatusTag color={RED}>En retard</StatusTag>}</> },
+  { title: 'Échéance', dataIndex: 'dueDate', render: (v: string | null, i) => <>{day(v)} {late(i) && <StatusTag tone="red" icon={ClockAlert}>En retard (J+{dayjs().diff(dayjs(v!.slice(0, 10)), 'day')})</StatusTag>}</> },
   { title: 'Total TTC', dataIndex: 'totalTtc', align: 'right', render: euros },
   { title: 'Reste dû', align: 'right', render: (_, i) => (i.type === 'INVOICE' && i.status === 'ISSUED' ? euros(i.balanceDue) : '-') },
   { title: 'Statut', dataIndex: 'status', render: (v: string) => <StatusTag labels={INVOICE_STATUS} value={v} /> },

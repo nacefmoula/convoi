@@ -1,13 +1,14 @@
 import { Avatar, Flex, Tooltip } from 'antd';
 import { day, fullName } from '../format';
-import { BLUE, DRIVER_DOCUMENTS, GOLD, RED } from '../labels';
+import { DRIVER_DOCUMENTS } from '../labels';
+import { TONES } from '../tokens';
 import type { DocumentItem, Driver } from '../types';
 import { DocumentTag, dueText, StatusTag } from './ui';
 
 /** Initiales, nom en gras et e-mail en dessous. */
 export const PersonCell = ({ person }: { person: { firstName: string; lastName: string; email: string } }) => (
   <Flex align="center" gap={12}>
-    <Avatar style={{ flex: 'none', background: `${BLUE}1a`, color: BLUE, fontWeight: 600 }}>{person.firstName[0]}{person.lastName[0]}</Avatar>
+    <Avatar style={{ flex: 'none', ...TONES.blue, fontWeight: 600 }}>{person.firstName[0]}{person.lastName[0]}</Avatar>
     <div>
       <strong>{fullName(person)}</strong>
       <div className="muted">{person.email}</div>
@@ -32,7 +33,7 @@ export function DriverDocumentsTag({ driver: { documents, documentStatus } }: { 
     <Tooltip title={due.map((d) => <div key={d.id}>{dueLabel(d)} ({day(d.expiresAt)})</div>)}>
       {/* Tooltip a besoin d'un élément qui reçoit la souris */}
       <span>
-        <StatusTag color={due[0].status === 'EXPIRED' ? RED : GOLD}>{dueLabel(due[0])}</StatusTag>
+        <StatusTag tone={due[0].status === 'EXPIRED' ? 'red' : 'gold'}>{dueLabel(due[0])}</StatusTag>
         {due.length > 1 && <span className="muted">+{due.length - 1}</span>}
       </span>
     </Tooltip>

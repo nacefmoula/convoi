@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import { dateTime, driverName } from '../format';
-import { GREEN } from '../labels';
 import type { Waybill } from '../types';
 import { FileView } from './files';
 import { ClientSelect, ContractSelect, MissionSelect } from './selects';
@@ -90,7 +89,7 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
         ]}
       />
       {waybill.hasReserve && <Alert type="error" showIcon title="Réserve" description={waybill.reserveReason} style={{ marginBottom: 16 }} />}
-      {waybill.status === 'ASSIGNED' && <StatusTag color={GREEN} style={{ marginBottom: 16 }}>Affectée</StatusTag>}
+      {waybill.status === 'ASSIGNED' && <StatusTag tone="green" style={{ marginBottom: 16 }}>Affectée</StatusTag>}
       {waybill.invoiced && <StatusTag style={{ marginBottom: 16 }}>Facturée : rattachement figé</StatusTag>}
       {canAssign && (
         <Form

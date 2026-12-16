@@ -2,7 +2,7 @@ import { Alert, Button, Form, Input, Typography } from 'antd';
 import { useState } from 'react';
 import { ApiError, login } from '../api';
 import { required } from '../components/ui';
-import { GOLD } from '../labels';
+import { GOLD } from '../tokens';
 
 export default function LoginPage() {
   const [error, setError] = useState<string>();
@@ -25,7 +25,7 @@ export default function LoginPage() {
     <div className="login">
       <aside className="login-panel">
         <Road />
-        <img src="/logo-convoi-panneau.png" alt="Convoi" />
+        <img src="/logo-convoi-blanc.png" alt="Convoi" />
         <p>Du premier transport à la facture</p>
       </aside>
       <main className="login-main">

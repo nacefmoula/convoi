@@ -1,9 +1,10 @@
-import { CheckCircleFilled, CloseCircleFilled } from '@ant-design/icons';
+import { CircleCheck, CircleX } from 'lucide-react';
 import { Descriptions, Drawer, Flex, Image, Typography } from 'antd';
 import { useState } from 'react';
 import type { Params } from '../api';
 import { dateTime, driverName, integer } from '../format';
-import { GREEN, INSPECTION_TYPE, PHOTO_POSITION, RED } from '../labels';
+import { INSPECTION_TYPE, PHOTO_POSITION } from '../labels';
+import { RED, GREEN } from '../tokens';
 import type { Inspection } from '../types';
 import { FileView } from './files';
 import { PagedTable, rowLink, StatusTag } from './ui';
@@ -13,7 +14,7 @@ const ORDER = Object.keys(PHOTO_POSITION);
 /** États des lieux, avec le détail et les photos au clic. */
 export function InspectionTable({ params }: { params?: Params }) {
   const [opened, setOpened] = useState<Inspection | null>(null);
-  const damage = (i: Inspection) => (i.hasDamage ? <StatusTag color={RED}>Dégât signalé</StatusTag> : <StatusTag color={GREEN}>Aucun dégât</StatusTag>);
+  const damage = (i: Inspection) => (i.hasDamage ? <StatusTag tone="red">Dégât signalé</StatusTag> : <StatusTag tone="green">Aucun dégât</StatusTag>);
   return (
     <>
       <PagedTable<Inspection>
@@ -48,7 +49,7 @@ export function InspectionTable({ params }: { params?: Params }) {
             <Typography.Title level={5}>Points de contrôle</Typography.Title>
             {opened.checklist.map((item) => (
               <div key={item.code}>
-                {item.ok ? <CheckCircleFilled style={{ color: GREEN }} /> : <CloseCircleFilled style={{ color: RED }} />} {item.label}{!item.ok && ' : non conforme'}
+                {item.ok ? <CircleCheck style={{ color: GREEN }} /> : <CircleX style={{ color: RED }} />} {item.label}{!item.ok && ' : non conforme'}
               </div>
             ))}
             <Typography.Title level={5}>Photos</Typography.Title>

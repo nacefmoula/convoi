@@ -3,9 +3,10 @@ import type { TableProps } from 'antd';
 import type { UseQueryResult } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { UploadOutlined } from '@ant-design/icons';
+import { Check, CircleDot, Clock, FileX, Minus, Siren, TriangleAlert, Upload as UploadIcon, type LucideIcon } from 'lucide-react';
 import { useApi, type Params } from '../api';
-import { BLUE, GOLD, GREEN, RED, type Labels } from '../labels';
+import type { Labels } from '../labels';
+import { TONES, type Tone } from '../tokens';
 import type { DocumentState, Page } from '../types';
 
 /** Titre de page, avec ses actions à droite. */
@@ -19,19 +20,18 @@ export const PageHeader = ({ title, tags, children }: { title: ReactNode; tags?:
   </Flex>
 );
 
-/** Texte plus foncé que la couleur de la charte, pour rester lisible sur le fond teinté. */
-const TAG_TEXT: Record<string, string> = { [GREEN]: '#1D6B40', [GOLD]: '#7A580B', [RED]: '#B8121A', [BLUE]: BLUE };
+const TONE_ICON: Record<Tone, LucideIcon> = { blue: CircleDot, blueLight: CircleDot, gold: Clock, red: TriangleAlert, green: Check, neutral: Minus, sos: Siren };
 
-/** Étiquette de statut, la seule du back-office : une valeur avec son dictionnaire, ou une couleur et un texte. */
-export function StatusTag({ labels, value, color = labels?.[value ?? '']?.color, style, children, ...rest }: {
+/** Étiquette de statut, la seule du back-office : une valeur avec son dictionnaire, ou une famille de couleur et un texte. */
+export function StatusTag({ labels, value = '', tone = labels?.[value]?.tone ?? 'neutral', icon: Icon = labels?.[value]?.icon ?? TONE_ICON[tone], style, children, ...rest }: {
   labels?: Labels;
   value?: string;
-  color?: string;
+  tone?: Tone;
+  icon?: LucideIcon;
 } & ComponentProps<'span'>) { // le reste (souris, ref) sert aux info-bulles
-  const text = color && TAG_TEXT[color];
   return (
-    <span {...rest} className="status-tag" style={{ ...(text && { color: text, background: `${color}1f` }), ...style }}>
-      {children ?? labels?.[value ?? '']?.text ?? value}
+    <span {...rest} className="status-tag" style={{ ...TONES[tone], ...style }}>
+      <Icon aria-hidden />{children ?? labels?.[value]?.text ?? value}
     </span>
   );
 }
@@ -41,16 +41,16 @@ export const dueText = (daysLeft: number) => (daysLeft < 0 ? 'Expiré' : daysLef
 
 /** État d'un document : Valide, J-12, Expiré. */
 export function DocumentTag({ status, daysLeft }: { status: DocumentState | null; daysLeft?: number | null }) {
-  if (!status) return <StatusTag>Aucun document</StatusTag>;
-  if (status === 'EXPIRED') return <StatusTag color={RED}>Expiré</StatusTag>;
-  if (status === 'EXPIRING') return <StatusTag color={GOLD}>{daysLeft == null ? 'À renouveler' : dueText(daysLeft)}</StatusTag>;
-  if (status === 'VALID') return <StatusTag color={GREEN}>Valide</StatusTag>;
+  if (!status) return <StatusTag icon={FileX}>Aucun document</StatusTag>;
+  if (status === 'EXPIRED') return <StatusTag tone="red">Expiré</StatusTag>;
+  if (status === 'EXPIRING') return <StatusTag tone="gold">{daysLeft == null ? 'À renouveler' : dueText(daysLeft)}</StatusTag>;
+  if (status === 'VALID') return <StatusTag tone="green">Valide</StatusTag>;
   return <StatusTag>Sans échéance</StatusTag>;
 }
 
 /** Icône dans un rond teinté. */
-export const IconBadge = ({ color, label, small, children }: { color: string; label?: string; small?: boolean; children: ReactNode }) => (
-  <span className={small ? 'icon-badge icon-badge-small' : 'icon-badge'} style={{ color, background: `${color}1a` }} title={label} role={label && 'img'} aria-label={label}>
+export const IconBadge = ({ tone, label, small, children }: { tone: Tone; label?: string; small?: boolean; children: ReactNode }) => (
+  <span className={small ? 'icon-badge icon-badge-small' : 'icon-badge'} style={TONES[tone]} title={label} role={label && 'img'} aria-label={label}>
     {children}
   </span>
 );
@@ -201,7 +201,7 @@ export const FileInput = ({ value, onChange, accept = 'image/jpeg,image/png,imag
     }}
     onRemove={() => onChange?.(undefined)}
   >
-    <Button icon={<UploadOutlined />}>Choisir un fichier</Button>
+    <Button icon={<UploadIcon />}>Choisir un fichier</Button>
   </Upload>
 );
 

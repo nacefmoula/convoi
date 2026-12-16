@@ -2,11 +2,13 @@ import L from 'leaflet';
 import { useEffect, useRef } from 'react';
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
 import { dateTime } from '../format';
-import { BLUE, GOLD, RED } from '../labels';
+import { DUTY_STATUS } from '../labels';
+import { BLUE, RED, GOLD } from '../tokens';
 import type { LiveSession } from '../types';
 
-export const sessionColor = ({ gpsLost, status }: LiveSession) => (gpsLost ? RED : status === 'PAUSED' ? GOLD : BLUE);
-export const sessionText = ({ gpsLost, status }: LiveSession) => (gpsLost ? 'GPS coupé' : status === 'PAUSED' ? 'En pause' : 'En service');
+/** Clé de DUTY_STATUS. */
+export const dutyState = ({ gpsLost, status }: LiveSession) => (gpsLost ? 'LOST' : status);
+const PIN_COLOR: Record<string, string> = { ACTIVE: BLUE, PAUSED: GOLD, LOST: RED };
 
 const pin = (session: LiveSession) =>
   L.divIcon({
@@ -16,7 +18,7 @@ const pin = (session: LiveSession) =>
     html: Object.assign(document.createElement('div'), {
       className: 'truck-pin',
       textContent: session.truck.code,
-      style: `background:${sessionColor(session)}`,
+      style: `background:${PIN_COLOR[dutyState(session)]}`,
     }),
   });
 
@@ -81,7 +83,7 @@ export default function LiveMap({ sessions, height, track, focus, onSelect }: {
           eventHandlers={{ click: () => onSelect?.(session.sessionId) }}
         >
           <Popup>
-            <strong>{session.driver.firstName} {session.driver.lastName}</strong> - {sessionText(session)}
+            <strong>{session.driver.firstName} {session.driver.lastName}</strong> - {DUTY_STATUS[dutyState(session)].text}
             <br />{session.truck.code} ({session.truck.plate}){session.trailer && ` + ${session.trailer.code}`}
             <br />{session.position!.speedKmh ?? 0} km/h
             <br />Position du {dateTime(session.position!.recordedAt)}

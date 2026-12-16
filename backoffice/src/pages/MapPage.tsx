@@ -1,10 +1,11 @@
 import { Card, Empty, Flex, Segmented, Typography } from 'antd';
 import { useState } from 'react';
 import { useApi } from '../api';
-import LiveMap, { sessionColor, sessionText } from '../components/LiveMap';
+import LiveMap, { dutyState } from '../components/LiveMap';
 import { Loaded, PageHeader, StatusTag } from '../components/ui';
 import { dateTime, fullName } from '../format';
-import { BLUE } from '../labels';
+import { DUTY_STATUS } from '../labels';
+import { BLUE } from '../tokens';
 import type { Driver, LiveSession, Page } from '../types';
 
 type Filter = 'ALL' | 'DUTY' | 'LOST';
@@ -57,7 +58,7 @@ export default function MapPage() {
                     background: selected === session.sessionId ? '#eef2fb' : '#fff',
                   }}
                 >
-                  <Flex justify="space-between"><strong>{fullName(session.driver)}</strong><StatusTag color={sessionColor(session)}>{sessionText(session)}</StatusTag></Flex>
+                  <Flex justify="space-between"><strong>{fullName(session.driver)}</strong><StatusTag labels={DUTY_STATUS} value={dutyState(session)} /></Flex>
                   {session.truck.code}{session.trailer && ` + ${session.trailer.code}`} · {session.position?.speedKmh ?? 0} km/h
                   <br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {session.position ? `Position du ${dateTime(session.position.recordedAt)}` : 'Aucune position reçue'}
@@ -66,7 +67,7 @@ export default function MapPage() {
               ))}
               {filter === 'ALL' && off.map((driver) => (
                 <Flex key={driver.id} justify="space-between" style={{ padding: '6px 10px' }}>
-                  <Typography.Text type="secondary">{fullName(driver)}</Typography.Text><StatusTag>Hors service</StatusTag>
+                  <Typography.Text type="secondary">{fullName(driver)}</Typography.Text><StatusTag labels={DUTY_STATUS} value="OFF" />
                 </Flex>
               ))}
               {!shown.length && filter !== 'ALL' && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Aucun conducteur" />}

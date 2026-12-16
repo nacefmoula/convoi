@@ -2,7 +2,7 @@ import { Button, Space, Tooltip } from 'antd';
 import { api, useAction, type Params } from '../api';
 import { useCan } from '../auth';
 import { day, driverName } from '../format';
-import { ASSIGNMENT_STATUS, GOLD } from '../labels';
+import { ASSIGNMENT_STATUS } from '../labels';
 import type { Assignment } from '../types';
 import { PagedTable, StatusTag, useConfirm } from './ui';
 
@@ -27,7 +27,7 @@ export function AssignmentTable({ params, onEdit }: { params?: Params; onEdit?: 
           render: (_, a) => (
             <>
               <StatusTag labels={ASSIGNMENT_STATUS} value={a.status} />
-              {a.forced && <Tooltip title={`Motif : ${a.forceReason}`}><StatusTag color={GOLD}>Forcée</StatusTag></Tooltip>}
+              {a.forced && <Tooltip title={`Motif : ${a.forceReason}`}><StatusTag tone="gold">Forcée</StatusTag></Tooltip>}
             </>
           ),
         },

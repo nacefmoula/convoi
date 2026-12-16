@@ -1,4 +1,4 @@
-import { MailOutlined } from '@ant-design/icons';
+import { Mail } from 'lucide-react';
 import { Button, Form, Input } from 'antd';
 import { useState } from 'react';
 import { api, useAction } from '../api';
@@ -10,7 +10,7 @@ export default function SendButton({ path, email, before }: { path: string; emai
   const { run, pending } = useAction();
   return (
     <>
-      <Button icon={<MailOutlined />} onClick={() => void (before ? before() : Promise.resolve(true)).then((ok) => ok && setOpen(true))}>Envoyer</Button>
+      <Button icon={<Mail />} onClick={() => void (before ? before() : Promise.resolve(true)).then((ok) => ok && setOpen(true))}>Envoyer</Button>
       <FormModal<{ to: string; message?: string }>
         title="Envoyer par e-mail" open={open} onClose={() => setOpen(false)} pending={pending} okText="Envoyer"
         initialValues={{ to: email ?? undefined }}

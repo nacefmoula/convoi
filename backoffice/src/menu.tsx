@@ -1,8 +1,4 @@
-import {
-  AlertOutlined, AuditOutlined, CalendarOutlined, CarOutlined, ContainerOutlined, CreditCardOutlined, DashboardOutlined,
-  EnvironmentOutlined, EuroOutlined, FileDoneOutlined, FileProtectOutlined, FileTextOutlined, InboxOutlined, MessageOutlined,
-  ScheduleOutlined, SettingOutlined, ShopOutlined, StarOutlined, SwapOutlined, TeamOutlined, ToolOutlined, WarningOutlined,
-} from '@ant-design/icons';
+import { ArrowLeftRight, Building2, CalendarClock, ClipboardCheck, Container, Euro, FileClock, FileText, GraduationCap, History, Inbox, KeyRound, LayoutDashboard, MapPin, MessageSquare, Navigation, Package, Palmtree, Receipt, Settings, Siren, Star, Truck, Users, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Role } from './types';
 
@@ -18,54 +14,54 @@ export interface MenuEntry {
 const ALL: Role[] = ['EXPLOITATION', 'RH', 'PARC', 'COMPTA'];
 
 export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
-  { title: null, entries: [{ label: 'Tableau de bord', icon: <DashboardOutlined />, roles: ALL, path: '/' }] },
+  { title: null, entries: [{ label: 'Tableau de bord', icon: <LayoutDashboard />, roles: ALL, path: '/' }] },
   {
     title: 'Exploitation',
     entries: [
-      { label: 'Carte live', icon: <EnvironmentOutlined />, roles: ['EXPLOITATION'], path: '/carte' },
-      { label: 'Affectations', icon: <SwapOutlined />, roles: ['EXPLOITATION', 'PARC'], path: '/affectations' },
-      { label: 'Missions', icon: <ScheduleOutlined />, roles: ['EXPLOITATION'], path: '/missions' },
-      { label: 'États des lieux', icon: <FileDoneOutlined />, roles: ['EXPLOITATION', 'PARC'], path: '/etats-des-lieux' },
-      { label: 'Alertes urgentes', icon: <AlertOutlined />, roles: ['EXPLOITATION'] },
-      { label: 'Messagerie', icon: <MessageOutlined />, roles: ['EXPLOITATION'] },
+      { label: 'Carte live', icon: <MapPin />, roles: ['EXPLOITATION'], path: '/carte' },
+      { label: 'Affectations', icon: <ArrowLeftRight />, roles: ['EXPLOITATION', 'PARC'], path: '/affectations' },
+      { label: 'Missions', icon: <Navigation />, roles: ['EXPLOITATION'], path: '/missions' },
+      { label: 'États des lieux', icon: <ClipboardCheck />, roles: ['EXPLOITATION', 'PARC'], path: '/etats-des-lieux' },
+      { label: 'Alertes urgentes', icon: <Siren />, roles: ['EXPLOITATION'] },
+      { label: 'Messagerie', icon: <MessageSquare />, roles: ['EXPLOITATION'] },
     ],
   },
   {
     title: 'Conducteurs',
     entries: [
-      { label: 'Conducteurs', icon: <TeamOutlined />, roles: ['EXPLOITATION', 'RH'], path: '/conducteurs' },
-      { label: 'Alertes documents', icon: <WarningOutlined />, roles: ['EXPLOITATION', 'RH'], path: '/alertes-documents' },
-      { label: 'Planification FCO', icon: <ScheduleOutlined />, roles: ['RH'] },
-      { label: 'Congés', icon: <CalendarOutlined />, roles: ['RH'] },
-      { label: 'Notation', icon: <StarOutlined />, roles: ['RH'] },
-      { label: 'RDV et avertissements', icon: <FileProtectOutlined />, roles: ['RH'] },
+      { label: 'Conducteurs', icon: <Users />, roles: ['EXPLOITATION', 'RH'], path: '/conducteurs' },
+      { label: 'Alertes documents', icon: <FileClock />, roles: ['EXPLOITATION', 'RH'], path: '/alertes-documents' },
+      { label: 'Planification FCO', icon: <GraduationCap />, roles: ['RH'] },
+      { label: 'Congés', icon: <Palmtree />, roles: ['RH'] },
+      { label: 'Notation', icon: <Star />, roles: ['RH'] },
+      { label: 'RDV et avertissements', icon: <CalendarClock />, roles: ['RH'] },
     ],
   },
   {
     title: 'Parc',
     entries: [
-      { label: 'Camions', icon: <CarOutlined />, roles: ['PARC', 'EXPLOITATION'], path: '/camions' },
-      { label: 'Remorques', icon: <ContainerOutlined />, roles: ['PARC', 'EXPLOITATION'], path: '/remorques' },
-      { label: 'Matériels', icon: <InboxOutlined />, roles: ['PARC'] },
-      { label: 'Maintenance et pannes', icon: <ToolOutlined />, roles: ['PARC'] },
-      { label: 'LLD / LOA', icon: <CreditCardOutlined />, roles: ['PARC'] },
+      { label: 'Camions', icon: <Truck />, roles: ['PARC', 'EXPLOITATION'], path: '/camions' },
+      { label: 'Remorques', icon: <Container />, roles: ['PARC', 'EXPLOITATION'], path: '/remorques' },
+      { label: 'Matériels', icon: <Package />, roles: ['PARC'] },
+      { label: 'Maintenance et pannes', icon: <Wrench />, roles: ['PARC'] },
+      { label: 'LLD / LOA', icon: <KeyRound />, roles: ['PARC'] },
     ],
   },
   {
     title: 'Commerce',
     entries: [
-      { label: 'Lettres de voiture', icon: <InboxOutlined />, roles: ['EXPLOITATION', 'COMPTA'], path: '/lettres-de-voiture' },
-      { label: 'Clients et contrats', icon: <ShopOutlined />, roles: ['COMPTA', 'EXPLOITATION'], path: '/clients' },
-      { label: 'Devis', icon: <FileTextOutlined />, roles: ['COMPTA'], path: '/devis' },
-      { label: 'Factures', icon: <EuroOutlined />, roles: ['COMPTA'], path: '/factures' },
-      { label: 'Notes de frais', icon: <CreditCardOutlined />, roles: ['COMPTA'] },
+      { label: 'Lettres de voiture', icon: <Inbox />, roles: ['EXPLOITATION', 'COMPTA'], path: '/lettres-de-voiture' },
+      { label: 'Clients et contrats', icon: <Building2 />, roles: ['COMPTA', 'EXPLOITATION'], path: '/clients' },
+      { label: 'Devis', icon: <FileText />, roles: ['COMPTA'], path: '/devis' },
+      { label: 'Factures', icon: <Euro />, roles: ['COMPTA'], path: '/factures' },
+      { label: 'Notes de frais', icon: <Receipt />, roles: ['COMPTA'] },
     ],
   },
   {
     title: 'Administration',
     entries: [
-      { label: 'Paramètres', icon: <SettingOutlined />, roles: [], path: '/parametres' },
-      { label: "Journal d'audit", icon: <AuditOutlined />, roles: [] },
+      { label: 'Paramètres', icon: <Settings />, roles: [], path: '/parametres' },
+      { label: "Journal d'audit", icon: <History />, roles: [] },
     ],
   },
 ];

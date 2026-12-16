@@ -1,4 +1,4 @@
-import { BellOutlined, EuroOutlined, IdcardOutlined, InboxOutlined, TruckOutlined } from '@ant-design/icons';
+import { Bell, Euro, IdCard, Inbox, Truck } from 'lucide-react';
 import { Col, Row } from 'antd';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -10,7 +10,7 @@ import TodayMissions from '../components/TodayMissions';
 import { IconBadge, PageHeader, Section } from '../components/ui';
 import { useUnpaid } from '../components/useUnpaid';
 import { euros } from '../format';
-import { BLUE, GOLD, RED } from '../labels';
+import type { Tone } from '../tokens';
 import type { Alert, ExpiringDocument, LiveSession, Page, Waybill } from '../types';
 
 export default function DashboardPage() {
@@ -34,11 +34,11 @@ export default function DashboardPage() {
     <>
       <PageHeader title={`Bonjour ${user.firstName}`} />
       <div className="figures">
-        {exploitation && <Figure icon={<TruckOutlined />} title="Conducteurs en service" value={live.data?.length} to="/carte" color={BLUE} note={lost ? `${lost} hors GPS` : 'GPS actif pour tous'} />}
-        {canAlerts && <Figure icon={<BellOutlined />} title="Alertes ouvertes" value={alerts.data?.total} to="/#alertes" color={RED} note="À traiter" />}
-        {canDocuments && <Figure icon={<IdcardOutlined />} title="Documents à échéance" value={documents.data?.length} to="/alertes-documents" color={GOLD} note={`dont ${expired ?? 0} expiré(s)`} />}
-        {canInvoices && <Figure icon={<EuroOutlined />} title="Factures impayées" value={unpaid?.length} to="/factures?impayees=1" color={RED} note={unpaid && `${euros(unpaid.reduce((sum, i) => sum + Number(i.balanceDue), 0))} à encaisser`} />}
-        {canWaybills && <Figure icon={<InboxOutlined />} title="Lettres de voiture à affecter" value={waybills.data?.total} to="/lettres-de-voiture" color={GOLD} note="Boîte « à affecter »" />}
+        {exploitation && <Figure icon={<Truck />} title="Conducteurs en service" value={live.data?.length} to="/carte" tone="blue" note={lost ? `${lost} hors GPS` : 'GPS actif pour tous'} />}
+        {canAlerts && <Figure icon={<Bell />} title="Alertes ouvertes" value={alerts.data?.total} to="/#alertes" tone="red" note="À traiter" />}
+        {canDocuments && <Figure icon={<IdCard />} title="Documents à échéance" value={documents.data?.length} to="/alertes-documents" tone="gold" note={`dont ${expired ?? 0} expiré(s)`} />}
+        {canInvoices && <Figure icon={<Euro />} title="Factures impayées" value={unpaid?.length} to="/factures?impayees=1" tone="red" note={unpaid && `${euros(unpaid.reduce((sum, i) => sum + Number(i.balanceDue), 0))} à encaisser`} />}
+        {canWaybills && <Figure icon={<Inbox />} title="Lettres de voiture à affecter" value={waybills.data?.total} to="/lettres-de-voiture" tone="gold" note="Boîte « à affecter »" />}
       </div>
       <Row gutter={16}>
         {exploitation && (
@@ -59,10 +59,10 @@ export default function DashboardPage() {
   );
 }
 
-function Figure({ icon, title, value, color, note, to }: { icon: ReactNode; title: string; value?: number; color: string; note?: ReactNode; to: string }) {
+function Figure({ icon, title, value, tone, note, to }: { icon: ReactNode; title: string; value?: number; tone: Tone; note?: ReactNode; to: string }) {
   return (
     <Link to={to} className="figure">
-      <IconBadge color={color}>{icon}</IconBadge>
+      <IconBadge tone={tone}>{icon}</IconBadge>
       <span>
         <span className="figure-title">{title}</span>
         <span className="figure-value">{value ?? '-'}</span>

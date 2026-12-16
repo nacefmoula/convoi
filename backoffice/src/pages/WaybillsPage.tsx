@@ -1,4 +1,5 @@
 import { Button, Segmented, Tooltip } from 'antd';
+import { OctagonAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api, useAction } from '../api';
@@ -6,7 +7,7 @@ import { useCan } from '../auth';
 import { PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
 import WaybillDrawer from '../components/WaybillDrawer';
 import { dateTime, driverName } from '../format';
-import { RED, WAYBILL_STATUS } from '../labels';
+import { WAYBILL_STATUS } from '../labels';
 import type { Invoice, Waybill } from '../types';
 
 type Box = 'TO_ASSIGN' | 'TO_INVOICE' | 'ALL';
@@ -63,7 +64,7 @@ export default function WaybillsPage() {
           { title: 'Reçue le', dataIndex: 'scannedAt', render: dateTime },
           { title: 'N° CMR', dataIndex: 'number', render: (v: string | null) => v || '-' },
           { title: 'Conducteur', render: (_, w) => driverName(w.driver) },
-          { title: 'Réserve', render: (_, w) => (w.hasReserve ? <StatusTag color={RED}>Réserve</StatusTag> : 'Non') },
+          { title: 'Réserve', render: (_, w) => (w.hasReserve ? <StatusTag tone="red" icon={OctagonAlert}>Réserve</StatusTag> : 'Non') },
           { title: 'Client', render: (_, w) => w.client?.name ?? (w.clientHint ? `« ${w.clientHint} »` : 'À choisir') },
           { title: 'Contrat', render: (_, w) => w.contract?.number ?? '-' },
           { title: 'Mission', render: (_, w) => w.mission?.reference ?? '-' },

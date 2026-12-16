@@ -12,7 +12,7 @@ import PhotoCard from '../components/PhotoCard';
 import { DriverDocumentsTag } from '../components/DriverCells';
 import { DataTable, FormModal, Loaded, PageHeader, Section, StatusTag, useConfirm } from '../components/ui';
 import { dateTime, day, toDay } from '../format';
-import { DRIVER_DOCUMENTS, DRIVER_STATUS, GREEN } from '../labels';
+import { DRIVER_DOCUMENTS, DRIVER_STATUS } from '../labels';
 import type { Activation, Device, Driver } from '../types';
 
 /** Fiche conducteur (W5). */
@@ -120,7 +120,7 @@ function Devices({ driverId }: { driverId: string }) {
           { title: 'Système', dataIndex: 'platform', render: (v: string) => (v === 'IOS' ? 'iOS' : 'Android') },
           { title: 'Première connexion', dataIndex: 'createdAt', render: dateTime },
           { title: 'Dernière activité', dataIndex: 'lastSeenAt', render: dateTime },
-          { title: 'État', render: (_, d) => (d.revokedAt ? <StatusTag>Révoqué le {dateTime(d.revokedAt)}</StatusTag> : <StatusTag color={GREEN}>Autorisé</StatusTag>) },
+          { title: 'État', render: (_, d) => (d.revokedAt ? <StatusTag>Révoqué le {dateTime(d.revokedAt)}</StatusTag> : <StatusTag tone="green">Autorisé</StatusTag>) },
           {
             title: '',
             render: (_, d) => !d.revokedAt && (

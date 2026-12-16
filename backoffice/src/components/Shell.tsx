@@ -1,9 +1,10 @@
-import { BellOutlined, ClockCircleOutlined, DownOutlined, LogoutOutlined } from '@ant-design/icons';
+import { Bell, ChevronDown, Clock, LogOut } from 'lucide-react';
 import { Avatar, Badge, Button, Drawer, Dropdown, Flex, Layout, Menu, type MenuProps } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { logout, useAction, useApi } from '../api';
 import { allowed, useCan, useUser } from '../auth';
-import { BLUE, ROLES } from '../labels';
+import { ROLES } from '../labels';
+import { BLUE } from '../tokens';
 import { MENU } from '../menu';
 import type { Alert, Page } from '../types';
 import AlertList from './AlertList';
@@ -28,7 +29,7 @@ export default function Shell() {
   if (soon.length) {
     items.push({ type: 'divider' }, {
       key: 'soon',
-      icon: <ClockCircleOutlined />,
+      icon: <Clock />,
       label: 'Bientôt disponible',
       children: soon.map(({ label, icon }) => ({ key: label, icon, label, disabled: true })),
     });
@@ -49,13 +50,13 @@ export default function Shell() {
               menu={{
                 items: [
                   { key: 'email', label: user.email, disabled: true },
-                  { key: 'logout', label: 'Se déconnecter', icon: <LogoutOutlined />, onClick: () => void run(logout) },
+                  { key: 'logout', label: 'Se déconnecter', icon: <LogOut />, onClick: () => void run(logout) },
                 ],
               }}
             >
               <Button type="text" style={{ height: 44 }}>
                 <Avatar size="small" style={{ background: BLUE }}>{user.firstName[0]}{user.lastName[0]}</Avatar>
-                {ROLES[user.role]} <DownOutlined />
+                {ROLES[user.role]} <ChevronDown />
               </Button>
             </Dropdown>
           </Flex>
@@ -78,7 +79,7 @@ function AlertBell() {
   return (
     <>
       <Badge count={data?.total} size="small">
-        <Button shape="circle" icon={<BellOutlined />} aria-label="Alertes" onClick={() => void navigate({ pathname, search, hash: 'alertes' })} />
+        <Button shape="circle" icon={<Bell />} aria-label="Alertes" onClick={() => void navigate({ pathname, search, hash: 'alertes' })} />
       </Badge>
       <Drawer title="Alertes ouvertes" size={460} open={hash === '#alertes'} onClose={() => void navigate({ pathname, search }, { replace: true })}>
         <AlertList />

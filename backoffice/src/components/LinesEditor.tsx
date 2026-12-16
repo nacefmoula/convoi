@@ -1,4 +1,4 @@
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { Plus, Trash2 } from 'lucide-react';
 import { Button, Flex, Form, Input, InputNumber, Select, Table, Typography } from 'antd';
 import { euros } from '../format';
 import type { Line } from '../types';
@@ -59,12 +59,12 @@ export function LinesEditor() {
                     <Select options={VAT_RATES.map((value) => ({ value, label: `${String(value).replace('.', ',')} %` }))} />
                   </Form.Item>
                   <div style={{ textAlign: 'right', lineHeight: '32px' }}>{euros(lineTotal(lines[name]))}</div>
-                  <Button type="text" danger icon={<DeleteOutlined />} aria-label="Supprimer la ligne" onClick={() => remove(name)} />
+                  <Button type="text" danger icon={<Trash2 />} aria-label="Supprimer la ligne" onClick={() => remove(name)} />
                   <Form.Item name={[name, 'waybillId']} hidden><Input /></Form.Item>
                 </div>
               ))}
               <Form.ErrorList errors={errors} />
-              <Button icon={<PlusOutlined />} onClick={() => add(NEW_LINE)}>Ajouter une ligne</Button>
+              <Button icon={<Plus />} onClick={() => add(NEW_LINE)}>Ajouter une ligne</Button>
             </>
           )}
         </Form.List>

@@ -1,15 +1,12 @@
+import {
+  ArrowLeftRight, Calendar, Check, CircleCheck, Clock, File, Inbox, LocateOff, LogOut, Moon, Navigation, Pause, Send, TriangleAlert, Truck, UserPlus, Wrench, X,
+  type LucideIcon,
+} from 'lucide-react';
+import type { Tone } from './tokens';
 import type { Role } from './types';
 
-// Charte : vert = valide, or = attention ou échéance proche, rouge = urgence, expiré ou réserve,
-// bleu = prévu ou en cours, gris = brouillon ou terminé
-export const BLUE = '#123CA3';
-export const RED = '#E51B24';
-export const GOLD = '#C99724';
-export const BLACK = '#111111';
-export const GREEN = '#2E8B57';
-const GREY = 'default';
-
-export type Labels = Record<string, { text: string; color: string }>;
+/** Statut : toujours une couleur, une icône et un libellé (DESIGN.md § 5). */
+export type Labels = Record<string, { text: string; tone: Tone; icon: LucideIcon }>;
 
 export const ROLES: Record<Role, string> = {
   SUPER_ADMIN: 'Administrateur',
@@ -21,9 +18,9 @@ export const ROLES: Record<Role, string> = {
 };
 
 export const DRIVER_STATUS: Labels = {
-  ACTIVE: { text: 'Actif', color: GREEN },
-  SUSPENDED: { text: 'Suspendu', color: GOLD },
-  LEFT: { text: 'Sorti', color: GREY },
+  ACTIVE: { text: 'Actif', tone: 'green', icon: CircleCheck },
+  SUSPENDED: { text: 'Suspendu', tone: 'gold', icon: Pause },
+  LEFT: { text: 'Sorti', tone: 'neutral', icon: LogOut },
 };
 export const DRIVER_DOCUMENTS: Record<string, string> = {
   PERMIS_CE: 'Permis C+E',
@@ -41,23 +38,23 @@ export const VEHICLE_DOCUMENTS: Record<string, string> = {
   AUTRE: 'Autre',
 };
 export const VEHICLE_STATUS: Labels = {
-  AVAILABLE: { text: 'Disponible', color: GREEN },
-  IN_MAINTENANCE: { text: 'En maintenance', color: GOLD },
-  IMMOBILIZED: { text: 'Immobilisé', color: RED },
-  RETIRED: { text: 'Retiré', color: GREY },
+  AVAILABLE: { text: 'Disponible', tone: 'green', icon: Check },
+  IN_MAINTENANCE: { text: 'En maintenance', tone: 'gold', icon: Wrench },
+  IMMOBILIZED: { text: 'Immobilisé', tone: 'red', icon: TriangleAlert },
+  RETIRED: { text: 'Retiré', tone: 'neutral', icon: X },
 };
 export const ASSIGNMENT_STATUS: Labels = {
-  PLANNED: { text: 'Prévue', color: BLUE },
-  ACTIVE: { text: 'En cours', color: BLUE },
-  ENDED: { text: 'Terminée', color: GREY },
-  CANCELLED: { text: 'Annulée', color: GREY },
+  PLANNED: { text: 'Prévue', tone: 'blueLight', icon: Calendar },
+  ACTIVE: { text: 'En cours', tone: 'blue', icon: Truck },
+  ENDED: { text: 'Terminée', tone: 'neutral', icon: Check },
+  CANCELLED: { text: 'Annulée', tone: 'neutral', icon: X },
 };
 export const MISSION_STATUS: Labels = {
-  DRAFT: { text: 'À affecter', color: GOLD },
-  PLANNED: { text: 'Prévue', color: BLUE },
-  IN_PROGRESS: { text: 'En cours', color: BLUE },
-  DELIVERED: { text: 'Livrée', color: GREEN },
-  CANCELLED: { text: 'Annulée', color: GREY },
+  DRAFT: { text: 'À affecter', tone: 'gold', icon: UserPlus },
+  PLANNED: { text: 'Prévue', tone: 'blueLight', icon: Calendar },
+  IN_PROGRESS: { text: 'En cours', tone: 'blue', icon: Navigation },
+  DELIVERED: { text: 'Livrée', tone: 'green', icon: CircleCheck },
+  CANCELLED: { text: 'Annulée', tone: 'neutral', icon: X },
 };
 export const INSPECTION_TYPE: Record<string, string> = { DEPARTURE: 'Départ', RETURN: 'Retour' };
 export const PHOTO_POSITION: Record<string, string> = {
@@ -68,26 +65,33 @@ export const PHOTO_POSITION: Record<string, string> = {
   DAMAGE: 'Dégât',
   OTHER: 'Autre',
 };
+/** État d'un conducteur sur la carte. */
+export const DUTY_STATUS: Labels = {
+  ACTIVE: { text: 'En service', tone: 'blue', icon: Truck },
+  PAUSED: { text: 'Pause', tone: 'gold', icon: Pause },
+  LOST: { text: 'GPS coupé', tone: 'red', icon: LocateOff },
+  OFF: { text: 'Hors service', tone: 'neutral', icon: Moon },
+};
 export const WAYBILL_STATUS: Labels = {
-  TO_ASSIGN: { text: 'À affecter', color: GOLD },
-  ASSIGNED: { text: 'Affectée', color: GREEN },
+  TO_ASSIGN: { text: 'À affecter', tone: 'gold', icon: Inbox },
+  ASSIGNED: { text: 'Affectée', tone: 'green', icon: Check },
 };
 export const QUOTE_STATUS: Labels = {
-  DRAFT: { text: 'Brouillon', color: GREY },
-  SENT: { text: 'Envoyé', color: BLUE },
-  ACCEPTED: { text: 'Accepté', color: GREEN },
-  REFUSED: { text: 'Refusé', color: RED },
-  CONVERTED: { text: 'Converti', color: GREEN },
+  DRAFT: { text: 'Brouillon', tone: 'neutral', icon: File },
+  SENT: { text: 'Envoyé', tone: 'blue', icon: Send },
+  ACCEPTED: { text: 'Accepté', tone: 'green', icon: Check },
+  REFUSED: { text: 'Refusé', tone: 'red', icon: X },
+  CONVERTED: { text: 'Converti', tone: 'green', icon: ArrowLeftRight },
 };
 export const INVOICE_STATUS: Labels = {
-  DRAFT: { text: 'Brouillon', color: GREY },
-  ISSUED: { text: 'Émise', color: BLUE },
+  DRAFT: { text: 'Brouillon', tone: 'neutral', icon: File },
+  ISSUED: { text: 'Émise', tone: 'blue', icon: Send },
 };
 export const INVOICE_TYPE: Record<string, string> = { INVOICE: 'Facture', CREDIT_NOTE: 'Avoir' };
 export const PAYMENT_STATUS: Labels = {
-  UNPAID: { text: 'À payer', color: GOLD },
-  PARTIAL: { text: 'Partiel', color: GOLD },
-  PAID: { text: 'Payée', color: GREEN },
+  UNPAID: { text: 'À payer', tone: 'gold', icon: Clock },
+  PARTIAL: { text: 'Partiel', tone: 'gold', icon: Clock },
+  PAID: { text: 'Payée', tone: 'green', icon: Check },
 };
 export const ALERT_TYPE: Record<string, string> = {
   SOS: 'SOS',
