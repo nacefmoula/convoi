@@ -109,6 +109,20 @@ export const ALERT_STATUS: Labels = {
   CLOSED: { text: 'Clôturée', tone: 'neutral', icon: Check },
 };
 
+export const BREAKDOWN_CATEGORY: Record<string, string> = {
+  FREINS: 'Freins',
+  PNEU: 'Pneu',
+  MOTEUR: 'Moteur',
+  ECLAIRAGE: 'Éclairage',
+  ATTELAGE: 'Attelage',
+  CARROSSERIE: 'Carrosserie',
+  AUTRE: 'Autre panne',
+};
+export const REPAIR_STATUS: Labels = {
+  OPEN: { text: 'À traiter', tone: 'gold', icon: Clock },
+  IN_PROGRESS: { text: 'En cours', tone: 'blue', icon: Wrench },
+  CLOSED: { text: 'Clôturée', tone: 'neutral', icon: Check },
+};
 export const EXPENSE_CATEGORY: Record<string, string> = {
   PEAGE: 'Péage',
   CARBURANT: 'Carburant',

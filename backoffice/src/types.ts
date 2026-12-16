@@ -180,7 +180,9 @@ export interface Alert {
   createdAt: string;
   daysLeft: number | null;
   vehicleDocument: { truck: Ref | null; trailer: Ref | null } | null;
-  /** Camion d'un relevé kilométrique inhabituel. */
+  breakdownId?: string | null;
+  maintenanceRequestId?: string | null;
+  /** Camion d'un relevé kilométrique inhabituel ou d'une panne. */
   truck: Ref | null;
   /** Photos d'un SOS. */
   photos: { id: string }[];
@@ -205,6 +207,31 @@ export interface Leave {
   decidedBy: { firstName: string; lastName: string } | null;
   /** Demande en attente : autres conducteurs absents et missions déjà données sur la période. */
   impact: { absent: number; missions: number } | null;
+}
+
+type VehicleRef = Ref & { plate: string; status: string };
+interface Repair {
+  id: string;
+  description: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'CLOSED';
+  resolution: string | null;
+  createdAt: string;
+  closedAt: string | null;
+  truck: VehicleRef | null;
+  trailer: VehicleRef | null;
+  handledBy: { firstName: string; lastName: string } | null;
+}
+export interface Breakdown extends Repair {
+  category: string;
+  immobilized: boolean;
+  driver: { id: string; user: { firstName: string; lastName: string; phone: string | null } };
+  photos: { id: string }[];
+  maintenanceRequests: { id: string; status: string; description: string }[];
+}
+export interface MaintenanceRequest extends Repair {
+  /** Absent : demande ouverte par le parc. */
+  driver: Breakdown['driver'] | null;
+  breakdown: { id: string; category: string } | null;
 }
 
 export interface Expense {

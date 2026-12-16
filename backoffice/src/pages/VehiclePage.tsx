@@ -7,6 +7,7 @@ import { AssignmentTable } from '../components/AssignmentTable';
 import DocumentsPanel from '../components/DocumentsPanel';
 import { InspectionTable } from '../components/InspectionTable';
 import PhotoCard from '../components/PhotoCard';
+import { BreakdownTable, RepairDrawers, RequestTable } from '../components/Repairs';
 import { DocumentTag, FormModal, Loaded, PageHeader, StatusTag, useConfirm } from '../components/ui';
 import VehicleFields, { VEHICLE_TEXT, type VehicleKind } from '../components/VehicleFields';
 import { day, driverName, integer, toDay } from '../format';
@@ -96,11 +97,12 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
           },
           { key: 'affectations', label: 'Affectations', children: <AssignmentTable params={params} /> },
           { key: 'inspections', label: 'États des lieux', children: <InspectionTable params={params} /> },
-          soon('maintenance', 'Maintenance'),
+          { key: 'pannes', label: 'Pannes', children: <BreakdownTable params={params} /> },
+          { key: 'maintenance', label: 'Maintenance', children: <RequestTable params={params} /> },
           soon('lld', 'LLD / LOA'),
-          soon('pannes', 'Pannes'),
         ]}
       />
+      <RepairDrawers />
       <FormModal title={`Modifier ${vehicle.code}`} open={editing} onClose={() => setEditing(false)} pending={pending} width={640}
         initialValues={{ ...vehicle, firstRegisteredAt: toDay(vehicle.firstRegisteredAt), nextMaintenanceAt: toDay(vehicle.nextMaintenanceAt) }}
         onSubmit={(values) => run(() => api.patch(`/${kind}/${vehicle.id}`, emptyToNull(values)), 'Modifications enregistrées')}>

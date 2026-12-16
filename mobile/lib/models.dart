@@ -225,6 +225,41 @@ class Expense {
   final String? reason;
 }
 
+enum BreakdownCategory {
+  brakes('FREINS', 'Freins'),
+  tyre('PNEU', 'Pneu'),
+  engine('MOTEUR', 'Moteur'),
+  lights('ECLAIRAGE', 'Éclairage'),
+  coupling('ATTELAGE', 'Attelage'),
+  body('CARROSSERIE', 'Carrosserie'),
+  other('AUTRE', 'Autre panne');
+
+  const BreakdownCategory(this.code, this.label);
+  final String code, label;
+}
+
+enum RepairStatus { open, inProgress, closed }
+
+/// Panne déclarée ou demande de maintenance, et ce que le parc en a fait.
+class Repair {
+  Repair.fromJson(Json json)
+      : title = switch (json['category']) {
+          null => 'Demande de maintenance',
+          final code => BreakdownCategory.values.firstWhere((c) => c.code == code, orElse: () => BreakdownCategory.other).label,
+        },
+        vehicle = ((json['truck'] ?? json['trailer']) as Json)['code'] as String,
+        description = json['description'] as String,
+        immobilized = json['immobilized'] == true,
+        status = switch (json['status']) { 'IN_PROGRESS' => RepairStatus.inProgress, 'CLOSED' => RepairStatus.closed, _ => RepairStatus.open },
+        resolution = json['resolution'] as String?,
+        sentAt = _date(json['createdAt'])!;
+  final String title, vehicle, description;
+  final String? resolution;
+  final bool immobilized;
+  final RepairStatus status;
+  final DateTime sentAt;
+}
+
 class Leaves {
   Leaves.fromJson(Json json) : balance = _number(json['balance']), pendingDays = _number(json['pendingDays']), items = listOf(json['items'], Leave.fromJson);
 

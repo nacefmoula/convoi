@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { useCan, useUser } from '../auth';
 import { count, day, driverName, euros, fromNow, period } from '../format';
-import { ALERT_TYPE, EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../labels';
+import { EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../labels';
 import { lateDays } from '../invoices';
 import type { Tone } from '../tokens';
 import type { Alert, ExpensePage, ExpiringDocument, Leave, Mission, Page, Waybill } from '../types';
@@ -107,7 +107,12 @@ export default function Todo() {
       key: a.id, icon: <Gauge />, tone: 'gold', title: a.title.replace(' — ', ', '), detail: a.description ?? '', action: go(`/camions/${a.truck?.id}`, 'Vérifier'),
     })),
     ...ofType('BREAKDOWN', 'MAINTENANCE_REQUEST').map((a): Task => ({
-      key: a.id, icon: <Wrench />, tone: 'gold', title: ALERT_TYPE[a.type], detail: a.title, action: go('#alertes', 'Ouvrir'),
+      key: a.id,
+      icon: <Wrench />,
+      tone: a.title.startsWith('Véhicule immobilisé') ? 'red' : 'gold',
+      title: a.title.replace(' — ', ', ').replace(' : ', ', '),
+      detail: a.description ?? '',
+      action: go(a.breakdownId ? `/maintenance?panne=${a.breakdownId}` : `/maintenance?onglet=demandes&demande=${a.maintenanceRequestId}`, a.status === 'OPEN' && parc ? 'Traiter' : 'Suivre'),
     })),
     ...(leaves.data?.items ?? []).map((l): Task => ({
       key: l.id,

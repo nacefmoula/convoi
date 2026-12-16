@@ -18,6 +18,7 @@ import InvoicePage from './pages/InvoicePage';
 import InvoicesPage from './pages/InvoicesPage';
 import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
+import MaintenancePage from './pages/MaintenancePage';
 import MapPage from './pages/MapPage';
 import MessagesPage from './pages/MessagesPage';
 import MissionsPage from './pages/MissionsPage';
@@ -44,6 +45,7 @@ const PAGES: Record<string, ReactNode> = {
   '/camions/:id': <VehiclePage key="trucks" kind="trucks" />,
   '/remorques': <VehiclesPage key="trailers" kind="trailers" />,
   '/remorques/:id': <VehiclePage key="trailers" kind="trailers" />,
+  '/maintenance': <MaintenancePage />,
   '/lettres-de-voiture': <WaybillsPage />,
   '/clients': <ClientsPage />,
   '/clients/:id': <ClientPage />,

@@ -1,7 +1,7 @@
 import { Button, Flex } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { alertLook, alertTarget, canManage, splitAlert } from '../alerts';
+import { alertLook, alertTarget, canManage, isRepair, splitAlert } from '../alerts';
 import { api, useAction, useApi } from '../api';
 import { useUser } from '../auth';
 import { dateTime } from '../format';
@@ -43,6 +43,7 @@ export default function AlertList() {
                     </Flex>
                     <div className="muted">{detail}</div>
                     {alert.daysLeft == null && <div className="muted">{dateTime(alert.createdAt)}</div>}
+                    {isRepair(alert) && path && <Link to={path}><Button size="small" style={{ marginTop: 4 }}>{role === 'EXPLOITATION' ? 'Voir la panne' : 'Traiter'}</Button></Link>}
                     {manageable && (
                       <Flex gap="small" style={{ marginTop: 4 }}>
                         {alert.status === 'OPEN' && (

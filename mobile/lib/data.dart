@@ -80,6 +80,14 @@ final expensesProvider = FutureProvider.autoDispose<List<Expense>>((ref) async {
   return listOf(await ref.watch(apiProvider).get('/me/expenses'), Expense.fromJson);
 });
 
+/// Pannes et demandes de maintenance, de la plus récente à la plus ancienne.
+final repairsProvider = FutureProvider.autoDispose<List<Repair>>((ref) async {
+  _user(ref);
+  _repeat(ref);
+  final answer = await ref.watch(apiProvider).get('/me/repairs') as Json;
+  return [...listOf(answer['breakdowns'], Repair.fromJson), ...listOf(answer['requests'], Repair.fromJson)]..sort((a, b) => b.sentAt.compareTo(a.sentAt));
+});
+
 /// SOS non clos, ou `null`. Relu plus souvent tant que le bureau n'a pas clos : le conducteur attend une réponse.
 final sosProvider = AsyncNotifierProvider<SosController, Sos?>(SosController.new);
 

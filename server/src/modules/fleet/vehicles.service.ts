@@ -2,6 +2,8 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma, VehicleStatus } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { toDate } from '../../common/dates';
+import { requireNoImmobilizingBreakdown } from '../../common/breakdown-check';
+import { lockRows } from '../../common/lock';
 import { expiryStatus, worstStatus } from '../../common/expiry';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
@@ -90,6 +92,10 @@ export class VehiclesService {
   async update(kind: VehicleKind, id: string, dto: VehicleInput, actor: AuthUser) {
     const before = await this.find(kind, id);
     await this.prisma.$transaction(async (tx) => {
+      if (dto.status === 'AVAILABLE' && before.status !== 'AVAILABLE') {
+        await lockRows(tx, VEHICLE[kind].entity, [id]);
+        await requireNoImmobilizingBreakdown(tx, { [VEHICLE[kind].key]: id });
+      }
       const after = await this.model(kind, tx).update({ where: { id }, data: toData(dto) });
       await this.audit.log({ actor, action: 'UPDATE', entity: VEHICLE[kind].entity, entityId: id, before, after }, tx);
       if (kind === 'truck' && after.mileageKm !== before.mileageKm) {

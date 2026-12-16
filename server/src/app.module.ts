@@ -21,6 +21,7 @@ import { ExpensesModule } from './modules/expenses/expenses.module';
 import { LeavesModule } from './modules/leaves/leaves.module';
 import { MessagesModule } from './modules/messages/messages.module';
 import { MissionsModule } from './modules/missions/missions.module';
+import { RepairsModule } from './modules/repairs/repairs.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { UsersModule } from './modules/users/users.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
@@ -47,6 +48,7 @@ import { BillingModule } from './modules/billing/billing.module';
     InspectionsModule,
     GpsModule,
     ExpensesModule,
+    RepairsModule,
     LeavesModule,
     MessagesModule,
     MissionsModule,

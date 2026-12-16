@@ -362,6 +362,37 @@ void main() {
     expect(find.text('38,40\u00A0€'), findsNWidgets(2), reason: 'la note et le total à rembourser');
   });
 
+  testWidgets('panne : véhicule immobilisé confirmé, photos ; puis demande de maintenance', (tester) async {
+    api
+      ..onDuty = true
+      ..inspected.addAll(['truck', 'trailer']);
+    await start(tester);
+    await tap(tester, 'Déclarer une panne');
+    await tap(tester, 'Freins');
+    await tester.enterText(find.byType(TextField).first, 'Perte de pression');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Ajouter une photo');
+    await tap(tester, "Autoriser l'appareil photo");
+    await tap(tester, 'Non, il ne peut plus rouler');
+    await tap(tester, 'Envoyer la déclaration');
+    expect(api.uploads, isEmpty, reason: 'immobiliser un camion se confirme');
+    await tap(tester, 'Envoyer');
+    final sent = api.uploads.single;
+    expect((sent.$2['target'], sent.$2['category'], sent.$2['immobilized']), ('truck', 'FREINS', true));
+    expect(sent.$3, ['photos']);
+
+    await tap(tester, 'Profil');
+    await tap(tester, 'Pannes et maintenance');
+    expect(find.text('Véhicule immobilisé'), findsOneWidget);
+    await tap(tester, 'Demander une maintenance');
+    await tap(tester, 'Remorque R-1180');
+    await tester.enterText(find.byType(TextField).first, 'Bâche déchirée');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Envoyer la demande');
+    expect(api.requests.single['target'], 'trailer');
+    expect(find.textContaining('Bâche déchirée'), findsOneWidget);
+  });
+
   testWidgets('kilométrage : inférieur refusé ; inhabituel à confirmer ; confirmation transmise', (tester) async {
     await start(tester);
     await tap(tester, 'Démarrer mon service');

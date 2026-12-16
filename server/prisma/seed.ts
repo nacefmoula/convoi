@@ -397,6 +397,36 @@ async function seedExpenses() {
   await add(sid(8003), 'm.martin@convoi.example', 'ticket-repas.jpg', -9, { category: 'REPAS', amountTtc: 15.9, status: 'REIMBURSED', reimbursedAt: at(-3, 10), ...decided });
 }
 
+/** Le camion T-1198, déjà à l'atelier, et un petit défaut signalé sur une remorque. Ceux de Marc restent disponibles. */
+async function seedRepairs() {
+  const parc = await prisma.user.findUniqueOrThrow({ where: { email: 'parc@convoi.example' } });
+  const paul = await prisma.driver.findFirst({ where: { user: { email: 'p.garcia@convoi.example' } } });
+  const karim = await prisma.driver.findFirst({ where: { user: { email: 'k.diallo@convoi.example' } } });
+  const truck = await prisma.truck.findUnique({ where: { code: 'T-1198' } });
+  const trailer = await prisma.trailer.findUnique({ where: { code: 'R-1145' } });
+
+  if (paul && truck?.status === 'IN_MAINTENANCE' && !(await prisma.breakdown.count({ where: { id: sid(9001) } }))) {
+    const description = 'Voyant moteur allumé et perte de puissance en montée';
+    const followed = { status: 'IN_PROGRESS' as const, handledById: parc.id, createdAt: at(-2, 15) };
+    await prisma.breakdown.create({
+      data: {
+        ...followed, id: sid(9001), driverId: paul.id, truckId: truck.id, category: 'MOTEUR', description, immobilized: true,
+        alert: { create: { ...followed, type: 'BREAKDOWN', title: 'Véhicule immobilisé — T-1198 : Moteur', description: `Paul Garcia : ${description}`, driverId: paul.id, truckId: truck.id } },
+        maintenanceRequests: { create: { id: sid(9101), truckId: truck.id, description: 'Diagnostic moteur et remplacement du turbo', status: 'IN_PROGRESS', handledById: parc.id, createdAt: at(-1, 9) } },
+      },
+    });
+  }
+  if (karim && trailer && !(await prisma.maintenanceRequest.count({ where: { id: sid(9102) } }))) {
+    const description = 'Joint de porte arrière abîmé, le froid s’échappe';
+    await prisma.maintenanceRequest.create({
+      data: {
+        id: sid(9102), driverId: karim.id, trailerId: trailer.id, description, createdAt: at(-1, 18),
+        alert: { create: { type: 'MAINTENANCE_REQUEST', title: 'Demande de maintenance — R-1145', description: `Karim Diallo : ${description}`, driverId: karim.id, createdAt: at(-1, 18) } },
+      },
+    });
+  }
+}
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -481,6 +511,7 @@ async function main() {
   await seedMessages();
   await seedLeaves();
   await seedExpenses();
+  await seedRepairs();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${DEMO_PASSWORD}).`);
 }

@@ -13,7 +13,7 @@ export interface MenuEntry {
   count?: CountKey;
 }
 
-export type CountKey = 'expenses' | 'leaves' | 'urgent' | 'missions' | 'documents' | 'waybills';
+export type CountKey = 'repairs' | 'expenses' | 'leaves' | 'urgent' | 'missions' | 'documents' | 'waybills';
 
 const ALL: Role[] = ['EXPLOITATION', 'RH', 'PARC', 'COMPTA'];
 
@@ -47,7 +47,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
       { label: 'Camions', icon: <Truck />, roles: ['PARC', 'EXPLOITATION'], path: '/camions' },
       { label: 'Remorques', icon: <Container />, roles: ['PARC', 'EXPLOITATION'], path: '/remorques' },
       { label: 'Matériels', icon: <Package />, roles: ['PARC'] },
-      { label: 'Maintenance et pannes', icon: <Wrench />, roles: ['PARC'] },
+      { label: 'Maintenance', icon: <Wrench />, roles: ['PARC', 'EXPLOITATION'], path: '/maintenance', count: 'repairs' },
       { label: 'LLD / LOA', icon: <KeyRound />, roles: ['PARC'] },
     ],
   },

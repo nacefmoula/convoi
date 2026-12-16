@@ -24,6 +24,7 @@ const LINKS = {
   invoicePdf: { select: { id: true } },
   contractFile: { select: { id: true } },
   alert: { select: { id: true } },
+  breakdown: { select: { id: true } },
   expenseReceipt: { select: { id: true } },
 } satisfies Prisma.FileAssetInclude;
 
@@ -100,7 +101,7 @@ function canRead(user: AuthUser, file: Prisma.FileAssetGetPayload<{ include: typ
     return vehiclePhoto || (user.driverId !== null && file.ownerDriverId === user.driverId);
   }
   if (file.driverDocument || file.driverPhoto) return user.role === Role.RH || user.role === Role.EXPLOITATION;
-  if (file.vehicleDocument || vehiclePhoto || file.inspectionPhoto || file.inspectionSignature) {
+  if (file.vehicleDocument || vehiclePhoto || file.inspectionPhoto || file.inspectionSignature || file.breakdown) {
     return user.role === Role.PARC || user.role === Role.EXPLOITATION;
   }
   if (file.alert) return user.role === Role.EXPLOITATION; // photos d'un SOS

@@ -160,6 +160,8 @@ class _OnDutyState extends ConsumerState<_OnDuty> {
           Expanded(child: OutlinedButton.icon(style: compact, onPressed: _pending ? null : end, icon: const Icon(LucideIcons.square), label: const Text('Terminer'))),
         ]),
       ]),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(onPressed: () => context.push('/panne'), icon: const Icon(LucideIcons.wrench), label: const Text('Déclarer une panne')),
       if (!duty.thisDevice) ...[
         const SizedBox(height: 12),
         const Notice("Service démarré sur un autre appareil : c'est lui qui envoie votre position.", icon: LucideIcons.smartphone),

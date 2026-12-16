@@ -15,6 +15,7 @@ import 'screens/login_screens.dart';
 import 'screens/message_screens.dart';
 import 'screens/mission_screens.dart';
 import 'screens/profile_screen.dart';
+import 'screens/repair_screens.dart';
 import 'screens/shell.dart';
 import 'screens/sos_screen.dart';
 import 'screens/training_screen.dart';
@@ -70,6 +71,9 @@ final routerProvider = Provider((ref) {
       GoRoute(path: '/conge', builder: (_, _) => const AskLeaveScreen()),
       GoRoute(path: '/frais', builder: (_, _) => const ExpensesScreen()),
       GoRoute(path: '/note-de-frais', builder: (_, _) => const AddExpenseScreen()),
+      GoRoute(path: '/pannes', builder: (_, _) => const RepairsScreen()),
+      GoRoute(path: '/panne', builder: (_, _) => const ReportScreen()),
+      GoRoute(path: '/maintenance', builder: (_, _) => const ReportScreen(maintenance: true)),
       GoRoute(path: '/messages', builder: (_, _) => const MessagesScreen()),
       GoRoute(path: '/message/:id', builder: (_, state) => MessageScreen(state.pathParameters['id']!)),
       GoRoute(path: '/lettre', builder: (_, state) => ScanScreen(missionId: state.uri.queryParameters['mission'])),

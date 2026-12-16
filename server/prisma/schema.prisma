@@ -85,6 +85,16 @@ enum RequestStatus {
   CLOSED
 }
 
+enum BreakdownCategory {
+  FREINS
+  PNEU
+  MOTEUR
+  ECLAIRAGE
+  ATTELAGE
+  CARROSSERIE
+  AUTRE
+}
+
 enum MissionStatus {
   DRAFT
   PLANNED
@@ -202,14 +212,16 @@ model User {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  driver           Driver?
-  auditLogs        AuditLog[]
-  messagesSent     Message[]
-  waybillsAssigned Waybill[]
-  alertsHandled    Alert[]
-  leavesDecided    Leave[]
-  expensesDecided  Expense[]
-  filesUploaded    FileAsset[]
+  driver              Driver?
+  auditLogs           AuditLog[]
+  messagesSent        Message[]
+  waybillsAssigned    Waybill[]
+  alertsHandled       Alert[]
+  leavesDecided       Leave[]
+  expensesDecided     Expense[]
+  breakdownsHandled   Breakdown[]          @relation("BreakdownHandler")
+  maintenancesHandled MaintenanceRequest[] @relation("MaintenanceHandler")
+  filesUploaded       FileAsset[]
 }
 
 model Driver {
@@ -487,22 +499,31 @@ model InspectionPhoto {
 }
 
 model Breakdown {
-  id          String        @id @default(uuid())
+  id          String            @id @default(uuid())
   driverId    String
-  driver      Driver        @relation(fields: [driverId], references: [id])
+  driver      Driver            @relation(fields: [driverId], references: [id])
   truckId     String?
-  truck       Truck?        @relation(fields: [truckId], references: [id])
+  truck       Truck?            @relation(fields: [truckId], references: [id])
   trailerId   String?
-  trailer     Trailer?      @relation(fields: [trailerId], references: [id])
-  category    String // freins, pneu, moteur...
+  trailer     Trailer?          @relation(fields: [trailerId], references: [id])
+  category    BreakdownCategory
   description String
-  immobilized Boolean       @default(false)
-  status      RequestStatus @default(OPEN)
-  createdAt   DateTime      @default(now())
+  immobilized Boolean           @default(false) // le véhicule ne peut plus rouler
+  status      RequestStatus     @default(OPEN)
+  handledById String?
+  handledBy   User?             @relation("BreakdownHandler", fields: [handledById], references: [id])
+  resolution  String? // ce qui a été fait, montré au conducteur
+  requestId   String?           @unique // choisi par l'application : un renvoi ne crée pas une seconde panne
+  createdAt   DateTime          @default(now())
   closedAt    DateTime?
 
   photos              FileAsset[]
   maintenanceRequests MaintenanceRequest[]
+  alert               Alert?
+
+  @@index([status, createdAt])
+  @@index([truckId])
+  @@index([trailerId])
 }
 
 model MaintenanceRequest {
@@ -517,9 +538,18 @@ model MaintenanceRequest {
   breakdown   Breakdown?    @relation(fields: [breakdownId], references: [id])
   description String
   status      RequestStatus @default(OPEN)
+  handledById String?
+  handledBy   User?         @relation("MaintenanceHandler", fields: [handledById], references: [id])
   resolution  String?
+  requestId   String?       @unique
   createdAt   DateTime      @default(now())
   closedAt    DateTime?
+
+  alert Alert?
+
+  @@index([status, createdAt])
+  @@index([truckId])
+  @@index([trailerId])
 }
 
 // ---------- Clients, missions, lettres de voiture ----------
@@ -855,29 +885,33 @@ model MessageReceipt {
 }
 
 model Alert {
-  id                String           @id @default(uuid())
-  type              AlertType
-  title             String
-  description       String?
-  status            RequestStatus    @default(OPEN)
-  driverId          String?
-  driver            Driver?          @relation(fields: [driverId], references: [id])
-  driverDocumentId  String?
-  driverDocument    DriverDocument?  @relation(fields: [driverDocumentId], references: [id])
-  vehicleDocumentId String?
-  vehicleDocument   VehicleDocument? @relation(fields: [vehicleDocumentId], references: [id])
-  truckId           String? // relevé inhabituel
-  truck             Truck?           @relation(fields: [truckId], references: [id])
-  thresholdDays     Int? // 90, 60, 30, 7, 0
-  sosNature         SosNature?
-  latitude          Float? // position ponctuelle du SOS
-  longitude         Float?
-  dedupeKey         String?          @unique // évite deux alertes pour un même seuil
-  handledById       String?
-  handledBy         User?            @relation(fields: [handledById], references: [id])
-  resolutionNote    String?
-  createdAt         DateTime         @default(now())
-  closedAt          DateTime?
+  id                   String              @id @default(uuid())
+  type                 AlertType
+  title                String
+  description          String?
+  status               RequestStatus       @default(OPEN)
+  driverId             String?
+  driver               Driver?             @relation(fields: [driverId], references: [id])
+  driverDocumentId     String?
+  driverDocument       DriverDocument?     @relation(fields: [driverDocumentId], references: [id])
+  vehicleDocumentId    String?
+  vehicleDocument      VehicleDocument?    @relation(fields: [vehicleDocumentId], references: [id])
+  truckId              String? // relevé inhabituel
+  truck                Truck?              @relation(fields: [truckId], references: [id])
+  breakdownId          String?             @unique // l'alerte suit la panne : prise en charge et clôture ensemble
+  breakdown            Breakdown?          @relation(fields: [breakdownId], references: [id])
+  maintenanceRequestId String?             @unique
+  maintenanceRequest   MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id])
+  thresholdDays        Int? // 90, 60, 30, 7, 0
+  sosNature            SosNature?
+  latitude             Float? // position ponctuelle du SOS
+  longitude            Float?
+  dedupeKey            String?             @unique // évite deux alertes pour un même seuil
+  handledById          String?
+  handledBy            User?               @relation(fields: [handledById], references: [id])
+  resolutionNote       String?
+  createdAt            DateTime            @default(now())
+  closedAt             DateTime?
 
   photos FileAsset[]
 

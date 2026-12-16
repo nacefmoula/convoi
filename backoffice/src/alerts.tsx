@@ -7,13 +7,17 @@ import type { Alert, Role } from './types';
 const MANAGEABLE: Partial<Record<Role, string[]>> = {
   EXPLOITATION: ['SOS', 'GPS_LOST'],
   RH: ['DRIVER_DOCUMENT'],
-  PARC: ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST', 'MILEAGE'],
+  PARC: ['VEHICLE_DOCUMENT', 'MILEAGE'],
 };
-export const canManage = (alert: Alert, role: Role) => role === 'SUPER_ADMIN' || !!MANAGEABLE[role]?.includes(alert.type);
+/** Une panne se traite dans « Maintenance » : son alerte suit toute seule. */
+export const isRepair = ({ breakdownId, maintenanceRequestId }: Alert) => !!(breakdownId || maintenanceRequestId);
+export const canManage = (alert: Alert, role: Role) => !isRepair(alert) && (role === 'SUPER_ADMIN' || !!MANAGEABLE[role]?.includes(alert.type));
 
 /** Page à ouvrir pour traiter l'alerte. */
-export function alertTarget({ id, type, driverId, truck, vehicleDocument }: Alert, role: Role): string | null {
+export function alertTarget({ id, type, driverId, truck, vehicleDocument, breakdownId, maintenanceRequestId }: Alert, role: Role): string | null {
   if (type === 'SOS') return `/carte?sos=${id}`;
+  if (breakdownId) return `/maintenance?panne=${breakdownId}`;
+  if (maintenanceRequestId) return `/maintenance?onglet=demandes&demande=${maintenanceRequestId}`;
   if (truck) return `/camions/${truck.id}`;
   if (type === 'GPS_LOST') return '/carte?vue=LOST';
   if (vehicleDocument?.truck) return `/camions/${vehicleDocument.truck.id}`;
@@ -27,7 +31,7 @@ const LOOK: Record<string, { icon: ReactNode; tone: Tone }> = {
   DRIVER_DOCUMENT: { icon: <IdCard />, tone: 'gold' },
   VEHICLE_DOCUMENT: { icon: <Truck />, tone: 'blue' },
   GPS_LOST: { icon: <LocateOff />, tone: 'red' },
-  BREAKDOWN: { icon: <Wrench />, tone: 'blue' },
+  BREAKDOWN: { icon: <Wrench />, tone: 'red' },
   MAINTENANCE_REQUEST: { icon: <Wrench />, tone: 'blue' },
   MILEAGE: { icon: <Gauge />, tone: 'gold' },
 };

@@ -71,6 +71,13 @@ class FakeApi implements Api {
 
   final expenses = <Map<String, dynamic>>[];
 
+  /// Pannes et demandes de maintenance.
+  final breakdowns = <Map<String, dynamic>>[], requests = <Map<String, dynamic>>[];
+  Map<String, dynamic> _repair(Map<dynamic, dynamic> sent) => {
+        ...sent.cast(), 'status': 'OPEN', 'resolution': null, 'createdAt': DateTime.now().toIso8601String(),
+        'truck': sent['target'] == 'truck' ? _truck : null, 'trailer': sent['target'] == 'trailer' ? _trailer : null,
+      };
+
   static const _truck = {'id': 't1', 'code': 'T-4521', 'plate': 'AB-123-CD', 'brand': 'Renault Trucks', 'model': 'T 480'};
   static const _trailer = {'id': 'r1', 'code': 'R-1180', 'plate': 'BC-234-DE', 'kind': 'Semi tautliner'};
 
@@ -122,6 +129,7 @@ class FakeApi implements Api {
       '/me/leaves' => _leaves,
       '/me/leaves/days' => {'days': 4},
       '/me/expenses' => expenses,
+      '/me/repairs' => {'breakdowns': breakdowns, 'requests': requests},
       '/me/messages' => {'items': messages},
       '/me/sos/current' => {'sos': sos},
       _ => throw ApiException('Route inconnue : $path', status: 404),
@@ -149,6 +157,8 @@ class FakeApi implements Api {
         sosCalls.add((body! as Map).cast());
         if (offline) throw ApiException('Pas de connexion avec le bureau.');
         return sos = {'id': 's1', 'sosNature': sosCalls.last['nature'], 'status': 'OPEN', 'createdAt': DateTime.now().toIso8601String(), 'photos': <dynamic>[]};
+      case '/me/maintenance-requests':
+        requests.insert(0, _repair(body! as Map));
       case '/me/duty/start':
         if (inspected.length < 2) throw ApiException('État des lieux obligatoire', status: 409);
         onDuty = active = true;
@@ -176,6 +186,7 @@ class FakeApi implements Api {
       if (offline) throw ApiException('Pas de connexion avec le bureau.');
       expenses.insert(0, {...fields, 'status': 'PENDING', 'rejectionReason': null});
     }
+    if (path == '/me/breakdowns') breakdowns.insert(0, _repair(fields));
     if (path == '/me/inspections') inspected.add(fields['target']! as String);
     if (path == '/me/waybills') {
       letters.add({

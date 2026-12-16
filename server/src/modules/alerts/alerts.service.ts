@@ -6,6 +6,7 @@ import {
   OnApplicationBootstrap,
   OnModuleDestroy,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { AlertType, Prisma, RequestStatus, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
@@ -22,7 +23,8 @@ const PARC_TYPES: AlertType[] = ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_R
 /** Types d'alertes consultables par rôle. */
 const VISIBLE: Record<Role, AlertType[]> = {
   SUPER_ADMIN: ALL,
-  EXPLOITATION: ['SOS', 'GPS_LOST', 'DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT'],
+  // Une panne peut arrêter une mission : l'exploitation la voit, le parc la traite
+  EXPLOITATION: ['SOS', 'GPS_LOST', 'BREAKDOWN', 'DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT'],
   RH: ['DRIVER_DOCUMENT'],
   PARC: PARC_TYPES,
   COMPTA: [],
@@ -195,6 +197,9 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!before) throw new NotFoundException('Alerte introuvable');
     if (!MANAGEABLE[user.role].includes(before.type)) throw new ForbiddenException('Accès refusé pour votre rôle');
     if (before.status === 'CLOSED') throw new BadRequestException('Cette alerte est déjà close');
+    if (before.breakdownId || before.maintenanceRequestId) {
+      throw new ConflictException('Traitez-la dans « Maintenance » : l’alerte suivra');
+    }
 
     await this.prisma.$transaction(async (tx) => {
       const after = await tx.alert.update({
