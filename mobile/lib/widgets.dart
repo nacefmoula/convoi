@@ -1,6 +1,10 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'api.dart';
+import 'models.dart';
 import 'theme.dart';
 
 /// Icône dans un rond doux.
@@ -114,4 +118,267 @@ class ActionButton extends StatelessWidget {
         onPressed: pending ? null : onPressed,
         child: pending ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)) : Text(label, textAlign: TextAlign.center),
       );
+}
+
+/// Carte blanche (ou sombre) à bord fin.
+class AppCard extends StatelessWidget {
+  const AppCard({super.key, required this.children, this.onTap, this.selected = false});
+  final List<Widget> children;
+  final VoidCallback? onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Convoi.of(context);
+    return Material(
+      color: selected ? c.blueSoft : c.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: selected ? c.blue : c.line, width: selected ? 2 : 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+      ),
+    );
+  }
+}
+
+enum Tone { neutral, blue, gold, red, green }
+
+/// Étiquette de statut : mêmes libellés, icônes et couleurs que le back-office.
+class StatusTag extends StatelessWidget {
+  const StatusTag(this.label, this.icon, this.tone, {super.key});
+  final String label;
+  final IconData icon;
+  final Tone tone;
+
+  static StatusTag mission(MissionStatus status) => switch (status) {
+        MissionStatus.planned => const StatusTag('Prévue', LucideIcons.calendar, Tone.blue),
+        MissionStatus.inProgress => const StatusTag('En cours', LucideIcons.navigation, Tone.blue),
+        MissionStatus.delivered => const StatusTag('Livrée', LucideIcons.circleCheck, Tone.green),
+        MissionStatus.cancelled => const StatusTag('Annulée', LucideIcons.x, Tone.neutral),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Convoi.of(context);
+    final (color, background) = switch (tone) {
+      Tone.neutral => (c.ink2, c.line),
+      Tone.blue => (Theme.of(context).brightness == Brightness.dark ? const Color(0xFF9DB4F5) : c.blue, c.blueSoft),
+      Tone.gold => (c.goldText, c.goldSoft),
+      Tone.red => (c.red, c.redSoft),
+      Tone.green => (c.success, c.successSoft),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(999)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 6),
+        Flexible(child: Text(label, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: color, fontWeight: FontWeight.w600))),
+      ]),
+    );
+  }
+}
+
+/// Écran d'une étape : retour et titre en haut, contenu qui défile, actions toujours en bas.
+class StepPage extends StatelessWidget {
+  const StepPage({super.key, required this.title, this.step, required this.children, this.actions = const [], this.onBack});
+  final String title;
+
+  /// « Étape 2 / 5 »
+  final String? step;
+  final List<Widget> children, actions;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    Widget narrow(Widget child) => Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: child));
+    return Scaffold(
+      body: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 24, 0),
+            child: Row(children: [
+              IconButton(
+                onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+                icon: const Icon(LucideIcons.arrowLeft), tooltip: 'Retour', constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+              ),
+              const SizedBox(width: 4),
+              Expanded(child: Text(title, style: text.titleLarge)),
+              if (step != null) Text(step!, style: text.bodySmall),
+            ]),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+              children: [for (final child in children) narrow(child)],
+            ),
+          ),
+          if (actions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              child: narrow(Column(children: [for (final (i, action) in actions.indexed) ...[if (i > 0) const SizedBox(height: 12), action]])),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Réponse par grosses cibles : une seule choisie. `null` : pas encore de réponse.
+class Choices<T> extends StatelessWidget {
+  const Choices({super.key, required this.options, required this.value, required this.onChanged});
+  final Map<T, String> options;
+  final T? value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Convoi.of(context);
+    return Row(children: [
+      for (final (i, MapEntry(:key, value: label)) in options.entries.indexed) ...[
+        if (i > 0) const SizedBox(width: 12),
+        Expanded(
+          child: Semantics(
+            selected: key == value,
+            child: OutlinedButton(
+              onPressed: () => onChanged(key),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 56), padding: const EdgeInsets.symmetric(horizontal: 4),
+                backgroundColor: key == value ? c.blue : c.card, foregroundColor: key == value ? Colors.white : c.ink,
+                side: BorderSide(color: key == value ? c.blue : c.line, width: 2),
+              ),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+            ),
+          ),
+        ),
+      ],
+    ]);
+  }
+}
+
+/// Photos déjà prises, avec suppression, et bouton pour en ajouter.
+class PhotoStrip extends StatelessWidget {
+  const PhotoStrip({super.key, required this.photos, required this.addLabel, required this.onAdd, required this.onRemove});
+  final List<Uint8List> photos;
+  final String addLabel;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onRemove;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (photos.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Wrap(spacing: 12, runSpacing: 12, children: [
+              for (final (i, photo) in photos.indexed)
+                Stack(children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(photo, width: 132, height: 168, fit: BoxFit.cover, cacheWidth: 400)),
+                  Positioned(
+                    right: 0, top: 0,
+                    child: IconButton.filled(
+                      onPressed: () => onRemove(i), tooltip: 'Supprimer la photo ${i + 1}',
+                      style: IconButton.styleFrom(minimumSize: const Size(56, 56), backgroundColor: Colors.black54, foregroundColor: Colors.white),
+                      icon: const Icon(LucideIcons.trash2),
+                    ),
+                  ),
+                ]),
+            ]),
+          ),
+        OutlinedButton.icon(onPressed: onAdd, icon: const Icon(LucideIcons.camera), label: Text(addLabel)),
+      ]);
+}
+
+/// Message court en haut de l'écran, pour ne pas recouvrir le bouton principal : succès (coche) ou erreur.
+void say(BuildContext context, String message, {bool error = false}) {
+  final c = Convoi.of(context);
+  final screen = MediaQuery.of(context);
+  final below = screen.size.height - screen.viewInsets.bottom - screen.padding.top - 200;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      duration: Duration(seconds: error ? 6 : 2),
+      behavior: SnackBarBehavior.floating,
+      margin: EdgeInsets.fromLTRB(24, 0, 24, below.clamp(0, double.infinity)),
+      backgroundColor: error ? c.redSoft : c.successSoft,
+      content: Row(children: [
+        Icon(error ? LucideIcons.triangleAlert : LucideIcons.check, color: error ? c.red : c.success),
+        const SizedBox(width: 12),
+        Expanded(child: Text(message, style: TextStyle(fontFamily: 'Inter', fontSize: 17, color: c.ink))),
+      ]),
+    ));
+  if (!error) HapticFeedback.mediumImpact();
+}
+
+/// Lance une action de l'API et affiche l'erreur éventuelle. Vrai si elle a réussi.
+Future<bool> attempt(BuildContext context, Future<void> Function() action) async {
+  try {
+    await action();
+    return true;
+  } on ApiException catch (error) {
+    if (context.mounted) say(context, error.message, error: true);
+    return false;
+  }
+}
+
+Future<bool> confirm(BuildContext context, {required String title, required String message, required String yes, String no = 'Annuler'}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title, style: Theme.of(context).textTheme.titleLarge),
+        content: Text(message, style: Theme.of(context).textTheme.bodyLarge),
+        actionsOverflowButtonSpacing: 12,
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(no)),
+          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(64, 56)), onPressed: () => Navigator.pop(context, true), child: Text(yes)),
+        ],
+      ),
+    ) ??
+    false;
+
+/// Empêche de perdre des photos par un retour involontaire. Le retour recule d'abord d'une étape.
+class KeepWork extends StatelessWidget {
+  const KeepWork({super.key, required this.dirty, required this.onStepBack, required this.child});
+  final bool dirty;
+
+  /// Absent à la première étape.
+  final VoidCallback? onStepBack;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: !dirty && onStepBack == null,
+        onPopInvokedWithResult: (popped, _) async {
+          if (popped) return;
+          if (onStepBack != null) return onStepBack!();
+          final leave = await confirm(context, title: 'Quitter sans envoyer ?', message: 'Vos photos et vos réponses seront perdues.', yes: 'Quitter', no: 'Continuer');
+          if (leave && context.mounted) Navigator.of(context).pop();
+        },
+        child: child,
+      );
+}
+
+/// Contenu chargé depuis l'API : attente, erreur avec « Réessayer », ou données.
+class Loaded<T> extends StatelessWidget {
+  const Loaded(this.value, {super.key, required this.retry, required this.builder});
+  final AsyncValue<T> value;
+  final VoidCallback retry;
+  final Widget Function(T data) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    // Une relecture ratée garde les dernières données à l'écran
+    if (value.hasValue) return builder(value.requireValue);
+    if (!value.hasError) return const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()));
+    final error = value.error;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Notice(error is ApiException ? error.message : "Ces informations n'ont pas pu être lues.", icon: LucideIcons.cloudOff),
+      const SizedBox(height: 12),
+      OutlinedButton(onPressed: retry, child: const Text('Réessayer')),
+    ]);
+  }
 }

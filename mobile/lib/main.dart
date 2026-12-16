@@ -3,12 +3,20 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'access.dart';
+import 'data.dart';
 import 'screens/access_screens.dart';
+import 'screens/duty_screens.dart';
 import 'screens/home_screen.dart';
+import 'screens/inspection_screen.dart';
 import 'screens/login_screens.dart';
+import 'screens/mission_screens.dart';
+import 'screens/profile_screen.dart';
+import 'screens/shell.dart';
 import 'screens/training_screen.dart';
+import 'screens/waybill_screens.dart';
 import 'session.dart';
 import 'theme.dart';
+import 'tracking.dart';
 
 void main() => runApp(const ProviderScope(child: ConvoiApp()));
 
@@ -23,14 +31,36 @@ String? guard(AsyncValue<Session> session, String path) {
   return steps.contains(path) ? '/' : null;
 }
 
+final _messages = GlobalKey<ScaffoldMessengerState>();
+
+/// Ouvrir un écran retire le message de l'écran précédent : il recouvrirait le nouveau.
+class _ClearMessages extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _messages.currentState?.removeCurrentSnackBar());
+}
+
 final routerProvider = Provider((ref) {
   final changed = ValueNotifier(0);
   ref.listen(sessionProvider, (_, _) => changed.value++);
   final router = GoRouter(
     refreshListenable: changed,
+    observers: [_ClearMessages()],
     redirect: (context, state) => guard(ref.read(sessionProvider), state.uri.path),
     routes: [
-      GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, tabs) => Shell(tabs),
+        branches: [
+          for (final (path, screen) in const [('/', HomeScreen()), ('/missions', MissionsScreen()), ('/lettres', WaybillsScreen()), ('/profil', ProfileScreen())])
+            StatefulShellBranch(routes: [GoRoute(path: path, builder: (_, _) => screen)]),
+        ],
+      ),
+      GoRoute(path: '/service', builder: (_, _) => const StartDutyScreen()),
+      GoRoute(path: '/camion', builder: (_, _) => const ChooseVehicleScreen()),
+      GoRoute(path: '/localisation', builder: (_, _) => const LocationRequiredScreen()),
+      GoRoute(path: '/etat-des-lieux/:target', builder: (_, state) => InspectionScreen(truck: state.pathParameters['target'] == 'truck')),
+      GoRoute(path: '/mission/:id', builder: (_, state) => MissionScreen(state.pathParameters['id']!)),
+      GoRoute(path: '/lettre', builder: (_, state) => ScanScreen(missionId: state.uri.queryParameters['mission'])),
       GoRoute(path: '/attente', builder: (_, _) => const Scaffold(body: Center(child: CircularProgressIndicator()))),
       GoRoute(path: '/connexion', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/activation', builder: (_, _) => const LoginScreen(key: ValueKey('activation'), activation: true)),
@@ -53,11 +83,21 @@ class ConvoiApp extends ConsumerWidget {
   const ConvoiApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
-        title: 'Convoi Conducteur',
-        debugShowCheckedModeBanner: false,
-        theme: convoiTheme(Brightness.light),
-        darkTheme: convoiTheme(Brightness.dark),
-        routerConfig: ref.watch(routerProvider),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final onDuty = ref.watch(dutyProvider.select((d) => d.value != null));
+    // Écouté ici, à la racine : le suivi continue quel que soit l'écran affiché
+    final driving = ref.watch(gpsProvider.select((g) => g.driving));
+    return MaterialApp.router(
+      title: 'Convoi Conducteur',
+      scaffoldMessengerKey: _messages,
+      debugShowCheckedModeBanner: false,
+      theme: convoiTheme(Brightness.light),
+      darkTheme: convoiTheme(Brightness.dark),
+      // Sombre en service (cabine de nuit), sinon comme le téléphone
+      themeMode: onDuty ? ThemeMode.dark : ThemeMode.system,
+      routerConfig: ref.watch(routerProvider),
+      // L'écran en cours est gardé dessous : il revient tel quel à l'arrêt
+      builder: (context, child) => Stack(children: [child!, if (driving) const Positioned.fill(child: DrivingScreen())]),
+    );
+  }
 }

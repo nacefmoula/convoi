@@ -24,8 +24,22 @@ final apiProvider = Provider((ref) => Api(ref.watch(storeProvider)));
 
 /// Message d'erreur affichable tel quel au conducteur.
 class ApiException implements Exception {
-  ApiException(this.message);
+  ApiException(this.message, {this.status});
   final String message;
+
+  /// Code de réponse du serveur ; absent sans réseau.
+  final int? status;
+  bool get offline => status == null;
+  @override
+  String toString() => message;
+}
+
+/// Photo ou signature à envoyer, dans le champ [field] du formulaire.
+class Upload {
+  const Upload(this.field, this.bytes, {this.png = false});
+  final String field;
+  final Uint8List bytes;
+  final bool png;
 }
 
 /// Accès à l'API. Le jeton d'accès est renouvelé une fois quand il a expiré.
@@ -41,6 +55,8 @@ class Api {
         if (error.response?.statusCode != 401 || !await _renew()) return handler.next(error);
         try {
           final options = error.requestOptions..headers['Authorization'] = 'Bearer ${await _store.read('accessToken')}';
+          // Un formulaire déjà parti ne se renvoie pas tel quel
+          if (options.data case final FormData form) options.data = form.clone();
           handler.resolve(await _plain.fetch(options));
         } on DioException catch (again) {
           handler.next(again);
@@ -50,6 +66,10 @@ class Api {
   }
 
   final Store _store;
+
+  /// Session refusée par le bureau (expirée, appareil révoqué) : retour à la connexion.
+  void Function()? onExpired;
+
   static final _options = BaseOptions(
     baseUrl: apiUrl, connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 20),
   );
@@ -65,7 +85,9 @@ class Api {
       final response = await _plain.post<Map<String, dynamic>>('/auth/refresh', data: {'refreshToken': refreshToken});
       await _store.write('accessToken', response.data!['accessToken'] as String);
       return true;
-    } on DioException {
+    } on DioException catch (error) {
+      // Sans réseau, la session reste valable : on réessaiera
+      if (error.response?.statusCode case 401 || 403) onExpired?.call();
       return false;
     }
   }
@@ -81,11 +103,28 @@ class Api {
         final List<dynamic> list => list.join('\n'),
         _ when error.response == null => 'Pas de connexion avec le bureau. Vérifiez votre réseau, puis réessayez.',
         _ => 'Le serveur a rencontré un problème. Réessayez dans un instant.',
-      });
+      }, status: error.response?.statusCode);
     }
   }
 
   Future<Map<String, dynamic>> login(Map<String, dynamic> body) => _run(() => _plain.post('/auth/login', data: body));
   Future<void> activate(Map<String, dynamic> body) => _run<dynamic>(() => _plain.post('/auth/activate', data: body));
   Future<void> logout() => _run<dynamic>(() => _dio.post('/auth/logout'));
+
+  Future<dynamic> get(String path, {Map<String, dynamic>? query}) => _run<dynamic>(() => _dio.get(path, queryParameters: query));
+  Future<dynamic> post(String path, [Object? body]) => _run<dynamic>(() => _dio.post(path, data: body));
+
+  /// Formulaire avec photos. Les champs vides ne sont pas envoyés.
+  Future<dynamic> upload(String path, Map<String, Object?> fields, List<Upload> files) {
+    final form = FormData();
+    for (final MapEntry(:key, :value) in fields.entries) {
+      if (value != null && value != '') form.fields.add(MapEntry(key, '$value'));
+    }
+    for (final (i, file) in files.indexed) {
+      final name = '${file.field}-${i + 1}.${file.png ? 'png' : 'jpg'}';
+      form.files.add(MapEntry(file.field, MultipartFile.fromBytes(file.bytes, filename: name)));
+    }
+    const slow = Duration(minutes: 2); // réseau mobile en zone rurale
+    return _run<dynamic>(() => _dio.post(path, data: form, options: Options(sendTimeout: slow, receiveTimeout: slow)));
+  }
 }

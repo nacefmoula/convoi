@@ -1,0 +1,333 @@
+import 'dart:convert';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../data.dart';
+import '../photos.dart';
+import '../theme.dart';
+import '../widgets.dart';
+
+enum _Step { photos, checklist, counters, damage, signature }
+
+/// État des lieux de départ, en étapes courtes : 4 photos, contrôles, compteur, dégâts, signature.
+class InspectionScreen extends ConsumerStatefulWidget {
+  const InspectionScreen({super.key, required this.truck});
+
+  /// Faux : remorque.
+  final bool truck;
+
+  @override
+  ConsumerState<InspectionScreen> createState() => _InspectionScreenState();
+}
+
+class _InspectionScreenState extends ConsumerState<InspectionScreen> {
+  static const _levels = {10: '10 %', 25: '25 %', 50: '50 %', 75: '75 %', 100: 'Plein'};
+
+  late final _steps = [for (final step in _Step.values) if (widget.truck || step != _Step.counters) step];
+  int _index = 0;
+
+  /// Champ du formulaire => photo, dans l'ordre du tour du véhicule.
+  final _photos = <String, Uint8List>{};
+  String _view = 'front';
+  final _answers = <String, bool>{};
+  final _mileage = TextEditingController();
+  int? _fuel, _adBlue;
+  bool? _hasDamage;
+  final _damage = <Uint8List>[];
+  final _comment = TextEditingController();
+  final _signature = SignatureController();
+  bool _pending = false;
+
+  late final _views = {
+    'front': widget.truck ? 'Face avant du camion' : 'Face avant de la remorque',
+    'left': 'Côté gauche',
+    'rear': 'Arrière',
+    'right': 'Côté droit',
+  };
+
+  @override
+  void dispose() {
+    _mileage.dispose();
+    _comment.dispose();
+    _signature.dispose();
+    super.dispose();
+  }
+
+  void _next() {
+    FocusScope.of(context).unfocus();
+    setState(() => _index++);
+  }
+
+  Future<void> _shoot() async {
+    final photo = await takePhoto(context, ref);
+    if (photo == null || !mounted) return;
+    setState(() {
+      _photos[_view] = photo;
+      _view = _views.keys.firstWhere((v) => !_photos.containsKey(v), orElse: () => _view);
+    });
+  }
+
+  Future<void> _send() async {
+    setState(() => _pending = true);
+    final signature = await _signature.png();
+    if (!mounted) return;
+    final assignment = ref.read(checksProvider).value?.assignment;
+    final ok = await attempt(context, () async {
+      if (assignment == null) throw ApiException("Votre affectation a changé. Revenez à l'écran précédent.");
+      await ref.read(apiProvider).upload('/me/inspections', {
+        'assignmentId': assignment.id,
+        'target': widget.truck ? 'truck' : 'trailer',
+        'checklist': jsonEncode([for (final MapEntry(:key, :value) in _answers.entries) {'code': key, 'ok': value}]),
+        if (widget.truck) ...{'mileageKm': _mileage.text, 'fuelPercent': _fuel, 'adBluePercent': _adBlue},
+        'hasDamage': _hasDamage,
+        'comment': _comment.text.trim(),
+      }, [
+        for (final MapEntry(:key, :value) in _photos.entries) Upload(key, value),
+        if (_hasDamage!) for (final photo in _damage) Upload('damage', photo),
+        Upload('signature', signature, png: true),
+      ]);
+    });
+    if (!mounted) return;
+    setState(() => _pending = false);
+    if (!ok) return;
+    say(context, 'État des lieux envoyé');
+    context.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Gardé actif pendant toute la saisie : il donne la liste des contrôles et l'affectation
+    final checks = ref.watch(checksProvider).value;
+    final items = (widget.truck ? checks?.truckList : checks?.trailerList) ?? const [];
+    final text = Theme.of(context).textTheme;
+    final c = Convoi.of(context);
+
+    final (List<Widget> children, List<Widget> actions) = switch (_steps[_index]) {
+      _Step.photos => _photoStep(text, c),
+      _Step.checklist => (
+          [
+            for (final item in items) ...[
+              Text(item.label, style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              Choices(options: const {true: 'OK', false: 'Problème'}, value: _answers[item.code], onChanged: (ok) => setState(() => _answers[item.code] = ok)),
+              const SizedBox(height: 24),
+            ],
+          ],
+          [FilledButton(onPressed: items.isEmpty || items.any((i) => !_answers.containsKey(i.code)) ? null : _next, child: const Text('Continuer'))],
+        ),
+      _Step.counters => (
+          [
+            TextField(
+              controller: _mileage, onChanged: (_) => setState(() {}),
+              keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+              decoration: const InputDecoration(labelText: 'Kilométrage au compteur', suffixText: 'km'),
+            ),
+            const SizedBox(height: 24),
+            Text('Gasoil', style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Choices(options: _levels, value: _fuel, onChanged: (v) => setState(() => _fuel = v)),
+            const SizedBox(height: 24),
+            Text('AdBlue', style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Choices(options: _levels, value: _adBlue, onChanged: (v) => setState(() => _adBlue = v)),
+          ],
+          [FilledButton(onPressed: _mileage.text.isEmpty || _fuel == null || _adBlue == null ? null : _next, child: const Text('Continuer'))],
+        ),
+      _Step.damage => (
+          [
+            Text('Avez-vous vu un dégât ?', style: text.headlineMedium),
+            const SizedBox(height: 16),
+            Choices(options: const {false: 'Non', true: 'Oui'}, value: _hasDamage, onChanged: (v) => setState(() => _hasDamage = v)),
+            if (_hasDamage ?? false) ...[
+              const SizedBox(height: 24),
+              PhotoStrip(
+                photos: _damage, addLabel: _damage.isEmpty ? 'Photographier le dégât' : '+ Photo',
+                onAdd: () async {
+                  if (_damage.length >= 10) return say(context, '10 photos au maximum.', error: true);
+                  final photo = await takePhoto(context, ref);
+                  if (photo != null && mounted) setState(() => _damage.add(photo));
+                },
+                onRemove: (i) => setState(() => _damage.removeAt(i)),
+              ),
+            ],
+            const SizedBox(height: 24),
+            TextField(controller: _comment, maxLength: 1000, minLines: 2, maxLines: 5, decoration: const InputDecoration(labelText: 'Remarque (facultatif)', alignLabelWithHint: true)),
+          ],
+          [FilledButton(onPressed: _hasDamage == null || (_hasDamage! && _damage.isEmpty) ? null : _next, child: const Text('Continuer'))],
+        ),
+      _Step.signature => (
+          [
+            const Text("Je confirme l'état du véhicule décrit dans cet état des lieux."),
+            const SizedBox(height: 16),
+            SignaturePad(_signature),
+          ],
+          [
+            ListenableBuilder(
+              listenable: _signature,
+              builder: (_, _) => FilledButton(
+                onPressed: _pending || _signature.isEmpty ? null : _send,
+                child: _pending ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)) : const Text('Signer et envoyer'),
+              ),
+            ),
+            TextButton(onPressed: _pending ? null : _signature.clear, child: const Text('Effacer la signature')),
+          ],
+        ),
+    };
+
+    return KeepWork(
+      dirty: _photos.isNotEmpty,
+      onStepBack: _index == 0 ? null : () => _pending ? null : setState(() => _index--),
+      child: StepPage(title: widget.truck ? 'État des lieux du camion' : 'État des lieux de la remorque', step: '${_index + 1} / ${_steps.length}', actions: actions, children: children),
+    );
+  }
+
+  (List<Widget>, List<Widget>) _photoStep(TextTheme text, Convoi c) {
+    final photo = _photos[_view];
+    final complete = _photos.length == _views.length;
+    return (
+      [
+        Text(_views[_view]!, style: text.headlineMedium),
+        Text('Photo ${_views.keys.toList().indexOf(_view) + 1} / ${_views.length}', style: text.bodySmall),
+        const SizedBox(height: 12),
+        AspectRatio(
+          aspectRatio: 4 / 3,
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: c.line, width: 2)),
+            child: photo == null
+                ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(widget.truck ? LucideIcons.truck : LucideIcons.container, size: 72, color: c.blue),
+                    const SizedBox(height: 12),
+                    const Text('Cadrez le véhicule en entier'),
+                  ])
+                : Image.memory(photo, fit: BoxFit.cover, cacheWidth: 1200, gaplessPlayback: true),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          for (final (i, MapEntry(:key, :value)) in _views.entries.indexed) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(
+              child: Semantics(
+                button: true, label: value, selected: key == _view,
+                child: GestureDetector(
+                  onTap: () => setState(() => _view = key),
+                  child: Container(
+                    height: 72, clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(8), border: Border.all(color: key == _view ? c.blue : c.line, width: key == _view ? 3 : 1)),
+                    child: _photos[key] == null ? Icon(LucideIcons.camera, color: c.ink2) : Image.memory(_photos[key]!, fit: BoxFit.cover, cacheWidth: 240, gaplessPlayback: true),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ]),
+      ],
+      [
+        if (complete) FilledButton(onPressed: _next, child: const Text('Continuer')),
+        if (photo == null)
+          FilledButton.icon(onPressed: _shoot, icon: const Icon(LucideIcons.camera), label: const Text('Prendre la photo'))
+        else
+          OutlinedButton.icon(onPressed: _shoot, icon: const Icon(LucideIcons.refreshCw), label: const Text('Reprendre cette photo')),
+      ],
+    );
+  }
+}
+
+/// Traits de la signature, et leur image PNG.
+class SignatureController extends ChangeNotifier {
+  final strokes = <List<Offset>>[];
+  Size size = Size.zero;
+
+  bool get isEmpty => strokes.every((s) => s.length < 2);
+
+  void down(Offset at) {
+    strokes.add([at]);
+    notifyListeners();
+  }
+
+  void move(Offset at) {
+    strokes.last.add(at);
+    notifyListeners();
+  }
+
+  void clear() {
+    strokes.clear();
+    notifyListeners();
+  }
+
+  void paint(Canvas canvas) {
+    final pen = Paint()
+      ..color = Colors.black
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    for (final stroke in strokes) {
+      canvas.drawPath(Path()..addPolygon(stroke, false), pen);
+    }
+  }
+
+  /// Encre noire sur fond blanc : lisible dans le back-office comme à l'impression.
+  Future<Uint8List> png() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(2)
+      ..drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    paint(canvas);
+    final image = await recorder.endRecording().toImage((size.width * 2).ceil(), (size.height * 2).ceil());
+    return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+  }
+}
+
+class SignaturePad extends StatelessWidget {
+  const SignaturePad(this.controller, {super.key});
+  final SignatureController controller;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        // Visible en entier même sur un petit téléphone
+        height: (MediaQuery.sizeOf(context).height * 0.32).clamp(160, 280), clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Convoi.of(context).ink2, width: 2)),
+        child: LayoutBuilder(builder: (context, box) {
+          controller.size = box.biggest;
+          return Semantics(
+            label: 'Zone de signature',
+            // Prioritaire sur le défilement de la page
+            child: RawGestureDetector(
+              gestures: {
+                _Pen: GestureRecognizerFactoryWithHandlers<_Pen>(_Pen.new, (pen) => pen
+                  ..onDown = ((d) => controller.down(d.localPosition))
+                  ..onUpdate = (d) => controller.move(d.localPosition)),
+              },
+              child: CustomPaint(painter: _Ink(controller), size: Size.infinite),
+            ),
+          );
+        }),
+      );
+}
+
+class _Pen extends PanGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
+class _Ink extends CustomPainter {
+  _Ink(this.controller) : super(repaint: controller);
+  final SignatureController controller;
+
+  @override
+  void paint(Canvas canvas, Size size) => controller.paint(canvas);
+  @override
+  bool shouldRepaint(_Ink old) => false;
+}

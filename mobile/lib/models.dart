@@ -1,0 +1,143 @@
+/// Ce que l'API renvoie au conducteur, réduit à ce que l'application affiche.
+typedef Json = Map<String, dynamic>;
+
+DateTime? _date(Object? value) => value == null ? null : DateTime.parse(value as String);
+List<T> listOf<T>(Object? value, T Function(Json) read) => [for (final item in value! as List<dynamic>) read(item as Json)];
+
+class Vehicle {
+  Vehicle.fromJson(Json json)
+      : id = json['id'] as String,
+        code = json['code'] as String,
+        plate = json['plate'] as String,
+        detail = [json['brand'], json['model'], json['kind']].whereType<String>().join(' '),
+        inspectionRequired = json['inspectionRequired'] == true;
+  final String id, code, plate, detail;
+  final bool inspectionRequired;
+
+  static Vehicle? maybe(Object? json) => json == null ? null : Vehicle.fromJson(json as Json);
+}
+
+/// Service ouvert.
+class Duty {
+  Duty.fromJson(Json json)
+      : active = json['status'] == 'ACTIVE',
+        startedAt = _date(json['startedAt'])!,
+        thisDevice = json['thisDevice'] == true,
+        truck = Vehicle.fromJson((json['assignment'] as Json)['truck'] as Json),
+        trailer = Vehicle.maybe((json['assignment'] as Json)['trailer']);
+
+  /// Faux : en pause.
+  final bool active;
+
+  /// Seul l'appareil qui a démarré le service envoie la position.
+  final bool thisDevice;
+  final DateTime startedAt;
+  final Vehicle truck;
+  final Vehicle? trailer;
+}
+
+class Assignment {
+  Assignment.fromJson(Json json)
+      : id = json['id'] as String,
+        from = json['from'] as String,
+        to = json['to'] as String,
+        truck = Vehicle.fromJson(json['truck'] as Json),
+        trailer = Vehicle.maybe(json['trailer']);
+  final String id, from, to;
+  final Vehicle truck;
+  final Vehicle? trailer;
+}
+
+class CheckItem {
+  CheckItem.fromJson(Json json) : code = json['code'] as String, label = json['label'] as String;
+  final String code, label;
+}
+
+class DocumentCheck {
+  DocumentCheck.fromJson(Json json) : label = json['label'] as String, status = json['status'] as String;
+  final String label, status;
+}
+
+/// Camion ou remorque : état des lieux à faire avant de démarrer ?
+class InspectionNeed {
+  InspectionNeed.fromJson(Json json) : required = json['required'] == true, done = json['done'] == true;
+  final bool required, done;
+  bool get todo => required && !done;
+}
+
+/// Contrôles avant de démarrer le service.
+class DutyChecks {
+  DutyChecks.fromJson(Json json)
+      : assignment = json['assignment'] == null ? null : Assignment.fromJson(json['assignment'] as Json),
+        documents = listOf(json['documents'], DocumentCheck.fromJson),
+        truck = _need(json, 'truck'),
+        trailer = _need(json, 'trailer'),
+        truckList = listOf((json['checklists'] as Json)['truck'], CheckItem.fromJson),
+        trailerList = listOf((json['checklists'] as Json)['trailer'], CheckItem.fromJson),
+        canStart = json['canStart'] == true,
+        blockers = (json['blockers'] as List<dynamic>).cast<String>();
+
+  static InspectionNeed? _need(Json json, String target) {
+    final need = (json['inspections'] as Json?)?[target];
+    return need == null ? null : InspectionNeed.fromJson(need as Json);
+  }
+
+  final Assignment? assignment;
+  final List<DocumentCheck> documents;
+  final InspectionNeed? truck, trailer;
+  final List<CheckItem> truckList, trailerList;
+  final bool canStart;
+  final List<String> blockers;
+}
+
+enum MissionStatus { planned, inProgress, delivered, cancelled }
+
+class Mission {
+  Mission.fromJson(Json json)
+      : id = json['id'] as String,
+        reference = json['reference'] as String,
+        client = (json['client'] as Json)['name'] as String,
+        pickupAddress = json['pickupAddress'] as String,
+        pickupCity = json['pickupCity'] as String,
+        deliveryAddress = json['deliveryAddress'] as String,
+        deliveryCity = json['deliveryCity'] as String,
+        pickupAt = _date(json['pickupAt'])!,
+        deliveryAt = _date(json['deliveryAt'])!,
+        deliveredAt = _date(json['deliveredAt']),
+        goods = json['goods'] as String?,
+        weightKg = (json['weightKg'] as num?)?.toInt(),
+        instructions = json['instructions'] as String?,
+        status = switch (json['status']) {
+          'IN_PROGRESS' => MissionStatus.inProgress,
+          'DELIVERED' => MissionStatus.delivered,
+          'CANCELLED' => MissionStatus.cancelled,
+          _ => MissionStatus.planned,
+        };
+  final String id, reference, client, pickupAddress, pickupCity, deliveryAddress, deliveryCity;
+  final DateTime pickupAt, deliveryAt;
+  final DateTime? deliveredAt;
+  final String? goods, instructions;
+  final int? weightKg;
+  final MissionStatus status;
+
+  String get route => '$pickupCity → $deliveryCity';
+  bool get open => status == MissionStatus.planned || status == MissionStatus.inProgress;
+}
+
+class Waybill {
+  Waybill.fromJson(Json json)
+      : id = json['id'] as String,
+        number = json['number'] as String?,
+        missionId = json['missionId'] as String?,
+        missionReference = (json['mission'] as Json?)?['reference'] as String?,
+        client = (json['client'] as Json?)?['name'] as String? ?? json['clientHint'] as String?,
+        hasReserve = json['hasReserve'] == true,
+        reserveReason = json['reserveReason'] as String?,
+        scannedAt = _date(json['scannedAt'])!,
+        pages = (json['pages'] as List<dynamic>).where((p) => (p as Json)['kind'] == 'DOCUMENT').length;
+  final String id;
+  final String? number, missionId, missionReference, client, reserveReason;
+  final bool hasReserve;
+  final DateTime scannedAt;
+  final int pages;
+}

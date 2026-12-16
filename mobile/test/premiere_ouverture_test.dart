@@ -5,48 +5,7 @@ import 'package:convoi_conducteur/api.dart';
 import 'package:convoi_conducteur/main.dart';
 import 'package:material_ui/material_ui.dart';
 
-class FakeStore implements Store {
-  final data = <String, String>{};
-  @override
-  Future<String?> read(String key) async => data[key];
-  @override
-  Future<void> write(String key, String value) async => data[key] = value;
-  @override
-  Future<void> delete(String key) async => data.remove(key);
-}
-
-class FakeApi implements Api {
-  @override
-  Future<Map<String, dynamic>> login(Map<String, dynamic> body) async {
-    if (body['password'] != 'Demo1234!') throw ApiException('Identifiant ou mot de passe incorrect');
-    return {
-      'accessToken': 'a', 'refreshToken': 'r',
-      'user': {'id': 'u1', 'email': body['email'], 'firstName': 'Marc', 'role': (body['email'] as String).startsWith('admin') ? 'SUPER_ADMIN' : 'CONDUCTEUR'},
-    };
-  }
-
-  @override
-  Future<void> activate(Map<String, dynamic> body) async {}
-  @override
-  Future<void> logout() async {}
-}
-
-class FakeAccess implements AccessService {
-  FakeAccess(this.answers);
-  /// Réponse du conducteur à chaque demande.
-  final Map<Access, AccessState> answers;
-  final asked = <Access>[];
-  @override
-  Future<AccessState> status(Access access) async => asked.contains(access) ? answers[access]! : AccessState.missing;
-  @override
-  Future<AccessState> request(Access access) async {
-    asked.add(access);
-    return answers[access]!;
-  }
-
-  @override
-  Future<void> openSettings() async {}
-}
+import 'support/fakes.dart';
 
 void main() {
   late FakeStore store;
@@ -116,6 +75,7 @@ void main() {
     for (final label in ['Autoriser la localisation', 'Autoriser les notifications', "Autoriser l'arrière-plan"]) {
       await tap(tester, label);
     }
+    await tap(tester, 'Profil');
     await tester.scrollUntilVisible(find.text('Revoir la formation'), 200, scrollable: find.byType(Scrollable).first);
     await tap(tester, 'Revoir la formation');
     expect(find.text('Bienvenue chez Convoi, Marc'), findsOneWidget);

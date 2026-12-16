@@ -1,0 +1,28 @@
+/// Dates et durées en français (DESIGN.md § 9), à l'heure de l'appareil.
+String _two(int n) => n.toString().padLeft(2, '0');
+
+String hour(DateTime at) => '${_two(at.toLocal().hour)}:${_two(at.toLocal().minute)}';
+
+/// « aujourd'hui 14:00 », « demain 07:30 », « mar. 17/12 08:00 »
+String moment(DateTime at, {DateTime? now}) {
+  final local = at.toLocal(), today = (now ?? DateTime.now()).toLocal();
+  final days = DateTime.utc(local.year, local.month, local.day).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+  final day = switch (days) {
+    0 => "aujourd'hui",
+    1 => 'demain',
+    -1 => 'hier',
+    _ => '${const ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'][local.weekday - 1]} ${_two(local.day)}/${_two(local.month)}',
+  };
+  return '$day ${hour(at)}';
+}
+
+/// « 3 h 05 » ou « 12 min »
+String lasted(Duration d) => d.inHours > 0 ? '${d.inHours} h ${_two(d.inMinutes % 60)}' : '${d.isNegative ? 0 : d.inMinutes} min';
+
+/// Jour attendu par l'API : 2026-12-16
+String isoDay(DateTime day) => '${day.year}-${_two(day.month)}-${_two(day.day)}';
+
+/// « 2026-12-19 » → « 19/12 »
+String shortDay(String iso) => '${iso.substring(8, 10)}/${iso.substring(5, 7)}';
+
+String capitalized(String text) => text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);

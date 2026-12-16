@@ -1,0 +1,152 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:convoi_conducteur/access.dart';
+import 'package:convoi_conducteur/api.dart';
+import 'package:convoi_conducteur/location.dart';
+import 'package:convoi_conducteur/photos.dart';
+
+class FakeStore implements Store {
+  final data = <String, String>{};
+  @override
+  Future<String?> read(String key) async => data[key];
+  @override
+  Future<void> write(String key, String value) async => data[key] = value;
+  @override
+  Future<void> delete(String key) async => data.remove(key);
+}
+
+class FakeAccess implements AccessService {
+  FakeAccess(this.answers);
+
+  /// Réponse du conducteur à chaque demande.
+  final Map<Access, AccessState> answers;
+  final asked = <Access>[];
+  @override
+  Future<AccessState> status(Access access) async => asked.contains(access) ? answers[access]! : AccessState.missing;
+  @override
+  Future<AccessState> request(Access access) async {
+    asked.add(access);
+    return answers[access]!;
+  }
+
+  @override
+  Future<void> openSettings() async {}
+}
+
+/// Bureau simulé, avec les mêmes règles que l'API : état des lieux avant le service, service avant la mission.
+class FakeApi implements Api {
+  @override
+  void Function()? onExpired;
+
+  bool onDuty = false, active = true;
+  final inspected = <String>{};
+  String mission = 'PLANNED';
+  final letters = <Map<String, dynamic>>[];
+  final uploads = <(String, Map<String, Object?>, List<String>)>[];
+  final positions = <dynamic>[];
+
+  static const _truck = {'id': 't1', 'code': 'T-4521', 'plate': 'AB-123-CD', 'brand': 'Renault Trucks', 'model': 'T 480'};
+  static const _trailer = {'id': 'r1', 'code': 'R-1180', 'plate': 'BC-234-DE', 'kind': 'Semi tautliner'};
+
+  Map<String, dynamic> get _duty => {
+        'session': onDuty
+            ? {
+                'status': active ? 'ACTIVE' : 'PAUSED', 'startedAt': DateTime.now().toIso8601String(), 'thisDevice': true,
+                'assignment': {'truck': _truck, 'trailer': _trailer},
+              }
+            : null,
+      };
+
+  @override
+  Future<Map<String, dynamic>> login(Map<String, dynamic> body) async {
+    if (body['password'] != 'Demo1234!') throw ApiException('Identifiant ou mot de passe incorrect', status: 401);
+    return {
+      'accessToken': 'a', 'refreshToken': 'r',
+      'user': {'id': 'u1', 'email': body['email'], 'firstName': 'Marc', 'role': (body['email'] as String).startsWith('admin') ? 'SUPER_ADMIN' : 'CONDUCTEUR'},
+    };
+  }
+
+  @override
+  Future<void> activate(Map<String, dynamic> body) async {}
+  @override
+  Future<void> logout() async {}
+
+  @override
+  Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
+    final todo = [for (final target in ['truck', 'trailer']) if (!inspected.contains(target)) target];
+    final items = [{'code': 'C1', 'label': 'Pneus et feux OK'}];
+    return jsonDecode(jsonEncode(switch (path) {
+      '/me/duty/current' => _duty,
+      '/me/duty/checks' => {
+          'assignment': {'id': 'a1', 'from': '2026-12-16', 'to': '2026-12-20', 'truck': _truck, 'trailer': _trailer},
+          'documents': [{'label': 'FIMO / FCO', 'status': 'EXPIRED'}],
+          'inspections': {for (final target in ['truck', 'trailer']) target: {'required': true, 'done': inspected.contains(target)}},
+          'checklists': {'truck': items, 'trailer': items},
+          'canStart': todo.isEmpty && !onDuty,
+          'blockers': [for (final target in todo) 'État des lieux obligatoire : $target'],
+        },
+      '/me/missions' => [
+          {
+            'id': 'm1', 'reference': 'M-2026-0002', 'client': {'name': 'Brasserie Nord'}, 'status': mission,
+            'pickupAddress': '80 avenue de la Carrière', 'pickupCity': 'Lyon', 'pickupAt': '2026-12-16T19:00:00Z',
+            'deliveryAddress': '4 boulevard des Malteries', 'deliveryCity': 'Reims', 'deliveryAt': '2026-12-17T01:00:00Z',
+          },
+        ],
+      '/me/waybills' => {'items': letters},
+      _ => throw ApiException('Route inconnue : $path', status: 404),
+    }));
+  }
+
+  @override
+  Future<dynamic> post(String path, [Object? body]) async {
+    switch (path) {
+      case '/me/duty/start':
+        if (inspected.length < 2) throw ApiException('État des lieux obligatoire', status: 409);
+        onDuty = active = true;
+      case '/me/duty/pause':
+        active = false;
+      case '/me/duty/resume':
+        active = true;
+      case '/me/duty/end':
+        onDuty = false;
+      case '/me/missions/m1/start':
+        mission = 'IN_PROGRESS';
+      case '/me/missions/m1/deliver':
+        mission = 'DELIVERED';
+      case '/me/positions':
+        positions.addAll((body! as Map)['positions'] as List);
+    }
+    return _duty;
+  }
+
+  @override
+  Future<dynamic> upload(String path, Map<String, Object?> fields, List<Upload> files) async {
+    uploads.add((path, fields, [for (final file in files) file.field]));
+    if (path == '/me/inspections') inspected.add(fields['target']! as String);
+    if (path == '/me/waybills') {
+      letters.add({
+        'id': 'w${letters.length}', 'number': fields['number'], 'missionId': fields['missionId'], 'hasReserve': fields['hasReserve'],
+        'reserveReason': fields['reserveReason'], 'scannedAt': DateTime.now().toIso8601String(), 'pages': [{'kind': 'DOCUMENT'}],
+      });
+    }
+  }
+}
+
+class FakeCamera implements Camera {
+  /// Plus petit PNG valide : 1 pixel.
+  static final pixel = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+  @override
+  Future<Uint8List?> take() async => pixel;
+}
+
+class FakeLocation implements LocationSource {
+  FakeLocation(this.places);
+  final Stream<Place> places;
+  @override
+  Future<Place> current() async => Place(latitude: 45.764, longitude: 4.8357, at: DateTime.now());
+  @override
+  Stream<Place> watch() => places;
+  @override
+  Future<void> openSettings() async {}
+}

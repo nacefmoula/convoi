@@ -28,6 +28,7 @@ class SessionController extends AsyncNotifier<Session> {
 
   @override
   Future<Session> build() async {
+    _api.onExpired = _forget;
     final saved = await _store.read('user');
     return saved == null ? const Session() : _load(User.fromJson(jsonDecode(saved) as Map<String, dynamic>));
   }
@@ -81,6 +82,10 @@ class SessionController extends AsyncNotifier<Session> {
     } on ApiException {
       // Sans réseau, on oublie tout de même la session sur l'appareil
     }
+    await _forget();
+  }
+
+  Future<void> _forget() async {
     for (final key in ['accessToken', 'refreshToken', 'user']) {
       await _store.delete(key);
     }

@@ -1,0 +1,178 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:convoi_conducteur/access.dart';
+import 'package:convoi_conducteur/api.dart';
+import 'package:convoi_conducteur/format.dart';
+import 'package:convoi_conducteur/location.dart';
+import 'package:convoi_conducteur/main.dart';
+import 'package:convoi_conducteur/photos.dart';
+import 'package:convoi_conducteur/screens/inspection_screen.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/fakes.dart';
+
+void main() {
+  late FakeApi api;
+  late StreamController<Place> gps;
+
+  Future<void> start(WidgetTester tester, {Size size = const Size(390, 844)}) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = FakeStore()
+      ..data.addAll({'user': '{"id":"u1","firstName":"Marc","email":"m.martin@convoi.example"}', 'trained.u1': 'oui', 'access.u1': 'oui'});
+    final access = FakeAccess({for (final a in Access.values) a: AccessState.granted})..asked.addAll(Access.firstRun);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        storeProvider.overrideWithValue(store),
+        apiProvider.overrideWithValue(api),
+        accessServiceProvider.overrideWithValue(access),
+        cameraProvider.overrideWithValue(FakeCamera()),
+        locationProvider.overrideWithValue(FakeLocation(gps.stream)),
+      ],
+      child: const ConvoiApp(),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String label) async {
+    if (find.text(label).evaluate().isEmpty) {
+      // Plus bas dans une liste, pas encore construit
+      await tester.scrollUntilVisible(find.text(label), 100, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+    }
+    final target = find.text(label).last;
+    if (target.hitTestable().evaluate().isEmpty) {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> inspect(WidgetTester tester, {required bool truck}) async {
+    await tap(tester, truck ? "Faire l'état des lieux du camion" : "Faire l'état des lieux de la remorque");
+    for (var i = 0; i < 4; i++) {
+      await tap(tester, 'Prendre la photo');
+      // La première fois, l'écran d'explication vient avant l'appareil photo
+      if (truck && i == 0) await tap(tester, "Autoriser l'appareil photo");
+    }
+    await tap(tester, 'Continuer');
+    await tap(tester, 'OK');
+    await tap(tester, 'Continuer');
+    if (truck) {
+      await tester.enterText(find.byType(TextField), '412500');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('75 %').first);
+      await tester.tap(find.text('50 %').last);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Continuer');
+    }
+    await tap(tester, 'Non');
+    await tap(tester, 'Continuer');
+    await tester.ensureVisible(find.byType(SignaturePad));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(SignaturePad), const Offset(80, 30));
+    await tester.pumpAndSettle();
+    // La signature devient une vraie image : il faut du temps réel
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Signer et envoyer'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+  }
+
+  setUp(() {
+    api = FakeApi();
+    gps = StreamController.broadcast();
+  });
+  tearDown(() => gps.close());
+
+  for (final (name, size) in const [('téléphone', Size(390, 844)), ('petit téléphone', Size(320, 568)), ('tablette en paysage', Size(1280, 800))]) {
+    testWidgets('parcours de démonstration complet sur $name', (tester) async {
+      await start(tester, size: size);
+      await tap(tester, 'Démarrer mon service');
+      await inspect(tester, truck: true);
+      await inspect(tester, truck: false);
+      expect(api.uploads.first.$2['mileageKm'], '412500');
+      expect(api.uploads.first.$3, ['front', 'left', 'rear', 'right', 'signature']);
+
+      await tap(tester, 'Démarrer mon service');
+      expect(api.onDuty, isTrue);
+      expect(find.text('En service'), findsOneWidget);
+
+      await tap(tester, 'Lyon → Reims');
+      await tap(tester, 'Commencer la mission');
+      await tap(tester, 'Scanner la lettre');
+      await tap(tester, 'Photographier la lettre');
+      await tap(tester, '+ Page');
+      await tap(tester, 'Continuer');
+      await tap(tester, 'Passer');
+      await tap(tester, 'Oui, réserve');
+      await tap(tester, 'Envoyer la lettre');
+      expect(api.letters, isEmpty, reason: 'motif et photo obligatoires');
+      await tester.enterText(find.byType(TextField), '2 palettes abîmées');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Photographier le dégât');
+      await tap(tester, 'Envoyer la lettre');
+      expect(api.uploads.last.$3, ['pages', 'pages', 'reserve']);
+      expect(api.uploads.last.$2['missionId'], 'm1');
+
+      await tester.scrollUntilVisible(find.text('Réserve'), 100, scrollable: find.byType(Scrollable).first);
+      await tap(tester, 'Livré');
+      expect(api.mission, 'DELIVERED');
+    });
+  }
+
+  testWidgets('GPS : 10 s en roulant, 60 s à l\'arrêt, rien en pause, écran réduit au-delà de 10 km/h', (tester) async {
+    api
+      ..onDuty = true
+      ..inspected.addAll(['truck', 'trailer']);
+    await start(tester);
+    Future<void> at(double speed) async {
+      gps.add(Place(latitude: 45, longitude: 4, at: DateTime.now(), speedKmh: speed));
+      await tester.pumpAndSettle();
+    }
+
+    await at(0);
+    await at(0);
+    expect(api.positions, hasLength(1), reason: 'à l\'arrêt, une seule position par minute');
+    expect(find.text('GPS actif'), findsOneWidget);
+
+    await at(50);
+    expect(find.text('Reims'), findsOneWidget);
+    expect(find.textContaining("revient à l'arrêt"), findsOneWidget);
+    await at(0);
+    expect(find.textContaining("revient à l'arrêt"), findsNothing);
+
+    await tap(tester, 'Pause');
+    final before = api.positions.length;
+    await at(0);
+    expect(gps.hasListener, isFalse, reason: 'le GPS est vraiment arrêté en pause');
+    expect(api.positions, hasLength(before));
+  });
+
+  testWidgets('quitter un état des lieux commencé demande confirmation', (tester) async {
+    await start(tester);
+    await tap(tester, 'Démarrer mon service');
+    await tap(tester, "Faire l'état des lieux du camion");
+    await tap(tester, 'Prendre la photo');
+    await tap(tester, "Autoriser l'appareil photo");
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quitter sans envoyer ?'), findsOneWidget);
+    await tap(tester, 'Quitter');
+    expect(find.text("Faire l'état des lieux du camion"), findsOneWidget);
+  });
+
+  test('dates en français', () {
+    final now = DateTime(2026, 12, 16, 12);
+    expect(moment(DateTime(2026, 12, 16, 14), now: now), "aujourd'hui 14:00");
+    expect(moment(DateTime(2026, 12, 17, 7, 30), now: now), 'demain 07:30');
+    expect(moment(DateTime(2026, 12, 22, 8), now: now), 'mar. 22/12 08:00');
+    expect(lasted(const Duration(hours: 3, minutes: 5)), '3 h 05');
+  });
+}
