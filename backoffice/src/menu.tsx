@@ -27,7 +27,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
       { label: 'Missions', icon: <Navigation />, roles: ['EXPLOITATION'], path: '/missions', count: 'missions' },
       { label: 'États des lieux', icon: <ClipboardCheck />, roles: ['EXPLOITATION', 'PARC'], path: '/etats-des-lieux' },
       { label: 'Alertes urgentes', icon: <Siren />, roles: ['EXPLOITATION'], path: '/alertes-urgentes', count: 'urgent' },
-      { label: 'Messagerie', icon: <MessageSquare />, roles: ['EXPLOITATION'] },
+      { label: 'Messagerie', icon: <MessageSquare />, roles: ['EXPLOITATION'], path: '/messagerie' },
     ],
   },
   {

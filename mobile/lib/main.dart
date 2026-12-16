@@ -4,11 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'access.dart';
 import 'data.dart';
+import 'messages.dart';
 import 'screens/access_screens.dart';
 import 'screens/duty_screens.dart';
 import 'screens/home_screen.dart';
 import 'screens/inspection_screen.dart';
 import 'screens/login_screens.dart';
+import 'screens/message_screens.dart';
 import 'screens/mission_screens.dart';
 import 'screens/profile_screen.dart';
 import 'screens/shell.dart';
@@ -62,6 +64,8 @@ final routerProvider = Provider((ref) {
       GoRoute(path: '/localisation', builder: (_, _) => const LocationRequiredScreen()),
       GoRoute(path: '/etat-des-lieux/:target', builder: (_, state) => InspectionScreen(truck: state.pathParameters['target'] == 'truck')),
       GoRoute(path: '/mission/:id', builder: (_, state) => MissionScreen(state.pathParameters['id']!)),
+      GoRoute(path: '/messages', builder: (_, _) => const MessagesScreen()),
+      GoRoute(path: '/message/:id', builder: (_, state) => MessageScreen(state.pathParameters['id']!)),
       GoRoute(path: '/lettre', builder: (_, state) => ScanScreen(missionId: state.uri.queryParameters['mission'])),
       GoRoute(path: '/attente', builder: (_, _) => const Scaffold(body: Center(child: CircularProgressIndicator()))),
       GoRoute(path: '/connexion', builder: (_, _) => const LoginScreen()),
@@ -90,6 +94,8 @@ class ConvoiApp extends ConsumerWidget {
     // Écouté ici, à la racine : le suivi continue quel que soit l'écran affiché
     final driving = ref.watch(gpsProvider.select((g) => g.driving));
     final sosOpen = ref.watch(sosOpenProvider);
+    ref.watch(bellProvider);
+    final message = ref.watch(messageToShowProvider);
     return MaterialApp.router(
       title: 'Convoi Conducteur',
       scaffoldMessengerKey: _messages,
@@ -103,7 +109,11 @@ class ConvoiApp extends ConsumerWidget {
       themeMode: onDuty ? ThemeMode.dark : ThemeMode.system,
       routerConfig: ref.watch(routerProvider),
       // L'écran en cours est gardé dessous : il revient tel quel à l'arrêt
-      builder: (context, child) => Stack(children: [child!, if (driving && !sosOpen) const Positioned.fill(child: DrivingScreen())]),
+      builder: (context, child) => Stack(children: [
+        child!,
+        if (message != null) Positioned.fill(child: MessageAlert(message, key: ValueKey(message.id))),
+        if (driving && !sosOpen) const Positioned.fill(child: DrivingScreen()),
+      ]),
     );
   }
 }

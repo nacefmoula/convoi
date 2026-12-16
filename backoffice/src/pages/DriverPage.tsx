@@ -1,6 +1,7 @@
 import { Alert, App, Button, Descriptions, Flex, Tabs } from 'antd';
+import { MessageSquare } from 'lucide-react';
 import { useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import ActivationCode from '../components/ActivationCode';
@@ -50,6 +51,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
         subtitle={[driver.employeeNo && `Matricule ${driver.employeeNo}`, driver.phone, driver.email].filter(Boolean).join(' · ')}
         tags={<><StatusTag labels={DRIVER_STATUS} value={driver.status} /><DriverDocumentsTag driver={driver} /></>}
       >
+        {exploitation && driver.status === 'ACTIVE' && <Link to={`/messagerie?conducteur=${driver.id}`}><Button icon={<MessageSquare />}>Envoyer un message</Button></Link>}
         <Button onClick={newCode}>Nouveau code d'activation</Button>
         <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
       </PageHeader>

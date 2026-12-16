@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
 import '../format.dart';
+import '../messages.dart';
 import '../sos_button.dart';
 import '../theme.dart';
 import '../tracking.dart';
@@ -80,9 +81,10 @@ class _ServiceBar extends ConsumerWidget {
     final gps = ref.watch(gpsProvider.select((g) => g.status));
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(24, 4, 12, 4),
       decoration: BoxDecoration(color: Convoi.of(context).card, border: Border(bottom: BorderSide(color: Convoi.of(context).line))),
-      child: Wrap(spacing: 8, runSpacing: 8, children: [
+      child: Row(children: [
+        Expanded(child: Wrap(spacing: 8, runSpacing: 8, children: [
         switch (duty?.active) {
           true => const StatusTag('En service', LucideIcons.truck, Tone.blue),
           false => const StatusTag('Pause', LucideIcons.pause, Tone.gold),
@@ -94,7 +96,25 @@ class _ServiceBar extends ConsumerWidget {
           GpsStatus.active => const [StatusTag('GPS actif', LucideIcons.locateFixed, Tone.green)],
           GpsStatus.lost => const [StatusTag('GPS coupé', LucideIcons.locateOff, Tone.red)],
         },
+        ])),
+        const _MessagesButton(),
       ]),
+    );
+  }
+}
+
+/// Messages du bureau, accessibles depuis tous les onglets, avec le nombre à lire.
+class _MessagesButton extends ConsumerWidget {
+  const _MessagesButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(unreadProvider).length;
+    return IconButton(
+      onPressed: () => context.push('/messages'),
+      tooltip: unread == 0 ? 'Messages du bureau' : 'Messages du bureau, $unread à lire',
+      constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+      icon: Badge.count(count: unread, isLabelVisible: unread > 0, backgroundColor: Convoi.light.red, textColor: Colors.white, child: const Icon(LucideIcons.messageSquareText, size: 26)),
     );
   }
 }
@@ -137,6 +157,10 @@ class DrivingScreen extends ConsumerWidget {
                 Text(mission.deliveryCity, style: text.headlineMedium!.copyWith(fontSize: 44), textAlign: TextAlign.center),
                 const SizedBox(height: 12),
                 Text(hour(mission.deliveryAt), style: text.headlineMedium!.copyWith(fontSize: 40), textAlign: TextAlign.center),
+                const SizedBox(height: 40),
+              ],
+              if (ref.watch(unreadProvider).isNotEmpty) ...[
+                const Notice("Nouveau message, lisible à l'arrêt", icon: LucideIcons.messageSquareText),
                 const SizedBox(height: 40),
               ],
               Text("L'application revient à l'arrêt.", style: text.bodyLarge, textAlign: TextAlign.center),

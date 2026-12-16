@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:convoi_conducteur/access.dart';
 import 'package:convoi_conducteur/api.dart';
 import 'package:convoi_conducteur/location.dart';
+import 'package:convoi_conducteur/messages.dart';
 import 'package:convoi_conducteur/photos.dart';
 
 class FakeStore implements Store {
@@ -54,6 +55,12 @@ class FakeApi implements Api {
   final sosCalls = <Map<String, dynamic>>[];
   bool offline = false;
 
+  /// Messages du bureau, et identifiants signalés « reçus ».
+  final messages = <Map<String, dynamic>>[];
+  final received = <dynamic>[];
+  void message(String id, String body, {String? subject}) =>
+      messages.insert(0, {'id': id, 'subject': subject, 'body': body, 'createdAt': DateTime.now().toIso8601String(), 'readAt': null});
+
   static const _truck = {'id': 't1', 'code': 'T-4521', 'plate': 'AB-123-CD', 'brand': 'Renault Trucks', 'model': 'T 480'};
   static const _trailer = {'id': 'r1', 'code': 'R-1180', 'plate': 'BC-234-DE', 'kind': 'Semi tautliner'};
 
@@ -102,6 +109,7 @@ class FakeApi implements Api {
           },
         ],
       '/me/waybills' => {'items': letters},
+      '/me/messages' => {'items': messages},
       '/me/sos/current' => {'sos': sos},
       _ => throw ApiException('Route inconnue : $path', status: 404),
     }));
@@ -109,6 +117,12 @@ class FakeApi implements Api {
 
   @override
   Future<dynamic> post(String path, [Object? body]) async {
+    if (path.startsWith('/me/messages/')) {
+      if (offline) throw ApiException('Pas de connexion avec le bureau.');
+      if (path.endsWith('/received')) return received.addAll((body! as Map)['ids'] as List);
+      final message = messages.firstWhere((m) => path.contains('/${m['id']}/'));
+      return message..['readAt'] = DateTime.now().toIso8601String();
+    }
     switch (path) {
       case '/me/sos':
         sosCalls.add((body! as Map).cast());
@@ -145,6 +159,18 @@ class FakeApi implements Api {
       });
     }
   }
+}
+
+/// Sonnerie simulée : [ringing] tant qu'elle se répète, [single] pour les sons isolés.
+class FakeRinger implements Ringer {
+  bool ringing = false;
+  int single = 0;
+  @override
+  Future<void> once() async => single++;
+  @override
+  void start() => ringing = true;
+  @override
+  void stop() => ringing = false;
 }
 
 class FakeCamera implements Camera {

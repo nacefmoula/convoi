@@ -334,6 +334,26 @@ async function seedBilling() {
   }
 }
 
+/** Messages déjà envoyés. Marc a tout lu : aucun message ne vient interrompre le parcours de démonstration. */
+async function seedMessages() {
+  const sender = await prisma.user.findUniqueOrThrow({ where: { email: 'exploitation@convoi.example' } });
+  const drivers = await prisma.driver.findMany({ where: { status: 'ACTIVE' }, include: { user: true } });
+  const minutes = (date: Date, n: number) => new Date(date.getTime() + n * 60_000);
+  const add = async (id: string, createdAt: Date, subject: string, body: string, to: string[], read: string[]) => {
+    if (await prisma.message.count({ where: { id } })) return;
+    const receipts = drivers
+      .filter((d) => to.includes(d.user.lastName))
+      .map((d) => {
+        const readAt = read.includes(d.user.lastName) ? minutes(createdAt, 2 + read.indexOf(d.user.lastName) * 7) : null;
+        return { driverId: d.id, deliveredAt: readAt, readAt };
+      });
+    if (receipts.length) await prisma.message.create({ data: { id, senderId: sender.id, createdAt, subject, body, receipts: { create: receipts } } });
+  };
+  const all = DRIVERS.map((d) => d.lastName);
+  await add(sid(6001), at(-1, 7), "Verglas sur l'A6", "Verglas signalé sur l'A6 entre Mâcon et Beaune. Réduisez votre vitesse et gardez vos distances.", all, ['Martin', 'Roche', 'Diallo']);
+  await add(sid(6002), at(-1, 17), 'Document manquant', "Merci d'apporter votre nouveau permis au bureau avant vendredi.", ['Petit'], []);
+}
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -415,6 +435,7 @@ async function main() {
 
   await seedActivity();
   await seedBilling();
+  await seedMessages();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${DEMO_PASSWORD}).`);
 }

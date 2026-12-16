@@ -17,6 +17,7 @@ import InvoicePage from './pages/InvoicePage';
 import InvoicesPage from './pages/InvoicesPage';
 import LoginPage from './pages/LoginPage';
 import MapPage from './pages/MapPage';
+import MessagesPage from './pages/MessagesPage';
 import MissionsPage from './pages/MissionsPage';
 import QuotePage from './pages/QuotePage';
 import QuotesPage from './pages/QuotesPage';
@@ -30,6 +31,7 @@ const PAGES: Record<string, ReactNode> = {
   '/carte': <MapPage />,
   '/affectations': <AssignmentsPage />,
   '/alertes-urgentes': <AlertsPage />,
+  '/messagerie': <MessagesPage />,
   '/missions': <MissionsPage />,
   '/etats-des-lieux': <InspectionsPage />,
   '/conducteurs': <DriversPage />,

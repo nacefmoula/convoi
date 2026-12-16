@@ -189,6 +189,16 @@ export interface Alert {
   closedAt: string | null;
 }
 
+export interface Message {
+  id: string;
+  subject: string | null;
+  body: string;
+  createdAt: string;
+  sender: { firstName: string; lastName: string };
+  receipts: { deliveredAt: string | null; readAt: string | null; driver: DriverRef }[];
+  readCount: number;
+}
+
 export interface Client {
   id: string;
   name: string;

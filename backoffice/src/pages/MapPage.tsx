@@ -1,5 +1,5 @@
 import { Avatar, Button, Descriptions, Input, Skeleton } from 'antd';
-import { MapPinOff, Phone, Search, X } from 'lucide-react';
+import { MapPinOff, MessageSquare, Phone, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApi } from '../api';
@@ -144,6 +144,7 @@ function Detail({ session, mission, phone, onClose }: { session: LiveSession; mi
       {phone
         ? <Button type="primary" block icon={<Phone />} href={`tel:${phone.replace(/\s/g, '')}`}>Appeler le {phone}</Button>
         : <span className="muted">Aucun numéro de téléphone sur sa fiche.</span>}
+      <Link to={`/messagerie?conducteur=${driver.id}`}><Button block icon={<MessageSquare />} style={{ marginTop: 8 }}>Envoyer un message</Button></Link>
     </section>
   );
 }

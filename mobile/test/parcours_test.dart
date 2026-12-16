@@ -7,6 +7,7 @@ import 'package:convoi_conducteur/api.dart';
 import 'package:convoi_conducteur/format.dart';
 import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/main.dart';
+import 'package:convoi_conducteur/messages.dart';
 import 'package:convoi_conducteur/photos.dart';
 import 'package:convoi_conducteur/screens/inspection_screen.dart';
 import 'package:convoi_conducteur/sos_button.dart';
@@ -17,6 +18,7 @@ import 'support/fakes.dart';
 void main() {
   late FakeApi api;
   late StreamController<Place> gps;
+  late FakeRinger ringer;
 
   Future<void> start(WidgetTester tester, {Size size = const Size(390, 844)}) async {
     tester.view
@@ -33,6 +35,7 @@ void main() {
         accessServiceProvider.overrideWithValue(access),
         cameraProvider.overrideWithValue(FakeCamera()),
         locationProvider.overrideWithValue(FakeLocation(gps.stream)),
+        ringerProvider.overrideWithValue(ringer),
       ],
       child: const ConvoiApp(),
     ));
@@ -88,6 +91,7 @@ void main() {
 
   setUp(() {
     api = FakeApi();
+    ringer = FakeRinger();
     gps = StreamController.broadcast();
   });
   tearDown(() => gps.close());
@@ -236,6 +240,72 @@ void main() {
     await tap(tester, 'Annuler');
     expect(find.textContaining("revient à l'arrêt").hitTestable(), findsOneWidget);
     expect(api.sosCalls, isEmpty);
+  });
+
+  testWidgets('message : plein écran et son, « lu et compris », ou plus tard', (tester) async {
+    await start(tester);
+    await tap(tester, 'Démarrer mon service');
+    api
+      ..message('1', 'Verglas sur l\'A6, ralentissez', subject: 'Météo')
+      ..message('2', 'Passez au bureau vendredi');
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(find.text('Verglas sur l\'A6, ralentissez').hitTestable(), findsOneWidget, reason: 'le plus ancien d\'abord');
+    expect(ringer.ringing, isTrue);
+    expect(api.received, unorderedEquals(['1', '2']));
+    await tap(tester, 'Couper le son');
+    expect(ringer.ringing, isFalse);
+
+    api.offline = true;
+    await tap(tester, "J'ai lu et compris");
+    expect(find.text('Verglas sur l\'A6, ralentissez').hitTestable(), findsOneWidget, reason: 'sans réseau, jamais marqué comme lu');
+    api.offline = false;
+    await tap(tester, "J'ai lu et compris");
+    expect(api.messages.last['readAt'], isNotNull);
+
+    expect(find.text('Passez au bureau vendredi').hitTestable(), findsOneWidget);
+    expect(ringer.ringing, isTrue);
+    await tester.binding.handlePopRoute(); // touche Retour : comme « Plus tard »
+    await tester.pumpAndSettle();
+    expect(ringer.ringing, isFalse);
+    expect(api.messages.first['readAt'], isNull);
+    expect(find.text("Faire l'état des lieux du camion").hitTestable(), findsOneWidget, reason: 'l\'écran du dessous est intact');
+
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Messages du bureau, 1 à lire'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Passez au bureau vendredi');
+    await tap(tester, "J'ai lu et compris");
+    expect(api.messages.first['readAt'], isNotNull);
+  });
+
+  testWidgets('message en roulant : un son et un bandeau, lecture à l\'arrêt', (tester) async {
+    api
+      ..onDuty = true
+      ..inspected.addAll(['truck', 'trailer']);
+    await start(tester);
+    Future<void> at(double speed) async {
+      gps.add(Place(latitude: 45, longitude: 4, at: DateTime.now(), speedKmh: speed));
+      await tester.pumpAndSettle();
+    }
+
+    await at(70);
+    api.message('1', 'Livraison avancée à 14 h');
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(find.text('Nouveau message, lisible à l\'arrêt').hitTestable(), findsOneWidget);
+    expect(find.text('Livraison avancée à 14 h'), findsNothing);
+    expect((ringer.single, ringer.ringing), (1, false));
+    await tester.pump(const Duration(seconds: 11));
+    expect(ringer.single, 1, reason: 'un seul son par message en roulant');
+
+    await at(0);
+    expect(find.text('Livraison avancée à 14 h').hitTestable(), findsOneWidget);
+    expect(ringer.ringing, isTrue);
+    await holdSos(tester);
+    expect(find.text('Quelle urgence ?').hitTestable(), findsOneWidget, reason: 'le SOS passe devant');
+    expect(ringer.ringing, isFalse);
   });
 
   testWidgets('kilométrage : inférieur refusé ; inhabituel à confirmer ; confirmation transmise', (tester) async {

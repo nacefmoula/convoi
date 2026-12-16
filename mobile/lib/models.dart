@@ -146,6 +146,22 @@ class Waybill {
   final int pages;
 }
 
+/// Message du bureau.
+class Message {
+  Message.fromJson(Json json)
+      : id = json['id'] as String,
+        subject = json['subject'] as String?,
+        body = json['body'] as String,
+        sentAt = _date(json['createdAt'])!,
+        readAt = _date(json['readAt']);
+  final String id, body;
+  final String? subject;
+  final DateTime sentAt;
+
+  /// « J'ai lu et compris », sur cet appareil ou un autre.
+  final DateTime? readAt;
+}
+
 /// Mêmes valeurs que l'API.
 enum SosNature {
   accident('ACCIDENT', 'Accident'),

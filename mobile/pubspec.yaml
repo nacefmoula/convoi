@@ -7,6 +7,7 @@ environment:
   sdk: ^3.14.3
 
 dependencies:
+  audioplayers: ^6.8.1
   dio: ^5.11.1
   flutter:
     sdk: flutter
@@ -29,6 +30,7 @@ flutter:
   assets:
     - assets/logo-convoi.png
     - assets/logo-convoi-blanc.png
+    - assets/message.wav
   fonts:
     - family: Inter
       fonts:
