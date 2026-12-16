@@ -1,90 +1,154 @@
-import { Card, Empty, Flex, Segmented, Typography } from 'antd';
-import { useState } from 'react';
+import { Avatar, Button, Descriptions, Input, Skeleton } from 'antd';
+import { MapPinOff, Phone, Search, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { useApi } from '../api';
 import LiveMap, { dutyState } from '../components/LiveMap';
-import { Loaded, PageHeader, StatusTag } from '../components/ui';
-import { dateTime, fullName } from '../format';
+import { Chips, EmptyState, Loaded, StatusTag } from '../components/ui';
+import { dateTime, fromNow, fullName, period } from '../format';
 import { DUTY_STATUS } from '../labels';
-import { BLUE } from '../tokens';
-import type { Driver, LiveSession, Page } from '../types';
+import { TONES } from '../tokens';
+import type { Alert, Driver, LiveSession, Mission, Page } from '../types';
 
-type Filter = 'ALL' | 'DUTY' | 'LOST';
+type View = 'ALL' | 'ACTIVE' | 'PAUSED' | 'LOST' | 'ALERTS';
+interface Row {
+  driver: { id: string; firstName: string; lastName: string };
+  session?: LiveSession;
+}
 
-/** Carte temps réel (W3), rafraîchie toutes les 10 secondes. */
+/** Carte live (W3) : la liste des conducteurs à côté de la carte. Vue, service et SOS choisis sont dans l'adresse. */
 export default function MapPage() {
-  const [filter, setFilter] = useState<Filter>('ALL');
-  const [selected, setSelected] = useState<string>();
+  const [search, setSearch] = useSearchParams();
+  const view = (search.get('vue') ?? 'ALL') as View;
+  const selected = search.get('service') ?? undefined;
+  const sosId = search.get('sos');
+  const [q, setQ] = useState('');
+  const [hovered, setHovered] = useState<string>();
+
   const live = useApi<LiveSession[]>('/gps/live', { every: 10 });
   const drivers = useApi<Page<Driver>>('/drivers', { params: { status: 'ACTIVE', pageSize: 200 } });
-  const track = useApi<{ positions: { latitude: number; longitude: number }[] }>(`/duty-sessions/${selected}/track`, {
-    enabled: !!selected,
-    every: 10,
-  });
+  const missions = useApi<Page<Mission>>('/missions', { params: { status: 'IN_PROGRESS', pageSize: 200 }, every: 30 });
+  const alerts = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, every: 10 });
+  const track = useApi<{ positions: { latitude: number; longitude: number }[] }>(`/duty-sessions/${selected}/track`, { enabled: !!selected, every: 10 });
 
   const sessions = live.data ?? [];
-  const lost = sessions.filter((s) => s.gpsLost);
-  const shown = filter === 'LOST' ? lost : sessions;
   const onDuty = new Set(sessions.map((s) => s.driver.id));
-  const off = (drivers.data?.items ?? []).filter((d) => !onDuty.has(d.id));
-  const toggle = (id: string) => setSelected((current) => (current === id ? undefined : id));
-  const selectedShown = shown.some((s) => s.sessionId === selected);
+  const rows: Row[] = [
+    ...sessions.map((session) => ({ driver: session.driver, session })).sort((a, b) => fullName(a.driver).localeCompare(fullName(b.driver))),
+    ...(drivers.data?.items ?? []).filter((d) => !onDuty.has(d.id)).map((driver) => ({ driver })),
+  ];
+  const alerted = new Set(alerts.data?.items.map((a) => a.driverId));
+  const inView = (row: Row, wanted: View) =>
+    wanted === 'ALL' || (wanted === 'ALERTS' ? alerted.has(row.driver.id) : !!row.session && dutyState(row.session) === wanted);
+  const count = (wanted: View) => rows.filter((row) => inView(row, wanted)).length;
+  const shown = rows.filter((row) => inView(row, view)
+    && [fullName(row.driver), row.session?.truck.code, row.session?.truck.plate].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
+
+  const missionOf = (driverId: string) => missions.data?.items.find((m) => m.driverId === driverId);
+  const current = sessions.find((s) => s.sessionId === selected);
+  const sos = alerts.data?.items.filter((a) => a.type === 'SOS') ?? [];
+  const wantedSos = sos.find((a) => a.id === sosId && a.latitude != null);
+  const select = (service?: string) => setSearch({ ...(view === 'ALL' ? {} : { vue: view }), ...(service ? { service } : {}) }, { replace: true });
 
   return (
-    <Flex vertical style={{ height: '100%' }}>
-      <PageHeader title="Carte temps réel">
-        <Segmented<Filter>
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: 'ALL', label: `Tous (${sessions.length + off.length})` },
-            { value: 'DUTY', label: `En service (${sessions.length})` },
-            { value: 'LOST', label: `Hors GPS (${lost.length})` },
-          ]}
+    <div className="map-page">
+      <aside className="map-list">
+        <div className="map-tools">
+          <h1>Carte live</h1>
+          <Updated at={live.dataUpdatedAt} />
+          <Input prefix={<Search />} placeholder="Conducteur, camion, plaque" aria-label="Filtrer la liste" allowClear value={q} onChange={(e) => setQ(e.target.value)} />
+          <Chips<View>
+            value={view}
+            onChange={(vue) => setSearch(vue === 'ALL' ? {} : { vue }, { replace: true })}
+            options={[
+              { value: 'ALL', label: `Tous ${rows.length}` },
+              { value: 'ACTIVE', label: `En service ${count('ACTIVE')}` },
+              { value: 'PAUSED', label: `Pause ${count('PAUSED')}` },
+              { value: 'LOST', label: `Hors GPS ${count('LOST')}` },
+              { value: 'ALERTS', label: `Alertes ${count('ALERTS')}` },
+            ]}
+          />
+        </div>
+        <div className="map-rows">
+          {live.isPending && <Skeleton active avatar style={{ padding: 16 }} />}
+          {live.isError && <Loaded query={live}>{() => null}</Loaded>}
+          {live.data && !shown.length && <EmptyState icon={MapPinOff} text="Aucun conducteur dans cette vue." />}
+          {live.data && shown.map(({ driver, session }) => {
+            const mission = session && missionOf(driver.id);
+            return (
+              <button
+                key={driver.id}
+                type="button"
+                className={session && session.sessionId === selected ? 'map-row map-row-on' : 'map-row'}
+                disabled={!session}
+                aria-pressed={!!session && session.sessionId === selected}
+                onMouseEnter={() => setHovered(session?.sessionId)}
+                onMouseLeave={() => setHovered(undefined)}
+                onClick={() => select(session!.sessionId === selected ? undefined : session!.sessionId)}
+              >
+                <Avatar style={{ flex: 'none', fontWeight: 600, ...TONES[session ? 'blue' : 'neutral'] }}>{driver.firstName[0]}{driver.lastName[0]}</Avatar>
+                <span className="map-row-text">
+                  <strong>{fullName(driver)}</strong>
+                  {session && <span>{session.truck.code}{session.trailer && ` + ${session.trailer.code}`}{mission && `, ${mission.pickupCity} → ${mission.deliveryCity}`}</span>}
+                </span>
+                <span className="map-row-state">
+                  <StatusTag labels={DUTY_STATUS} value={session ? dutyState(session) : 'OFF'} />
+                  {session && <span className="muted">{session.position ? fromNow(session.position.recordedAt) : 'Aucune position'}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+      <div className="map-area">
+        <LiveMap
+          sessions={view === 'ALL' ? sessions : shown.flatMap(({ session }) => session ?? [])}
+          height="100%"
+          focus={wantedSos?.id ?? selected}
+          center={wantedSos && [wantedSos.latitude!, wantedSos.longitude!]}
+          highlighted={hovered ?? selected}
+          sos={sos}
+          track={current && track.data?.positions.map((p) => [p.latitude, p.longitude])}
+          onSelect={select}
         />
-      </PageHeader>
-      <Loaded query={live}>
-        {() => (
-          <Flex gap="middle" style={{ flex: 1, minHeight: 420 }}>
-            <Card size="small" title="Conducteurs" style={{ width: 280, flexShrink: 0, overflow: 'auto' }}>
-              {shown.map((session) => (
-                <button
-                  key={session.sessionId}
-                  type="button"
-                  className="clickable"
-                  onClick={() => toggle(session.sessionId)}
-                  style={{
-                    display: 'block', width: '100%', textAlign: 'left', font: 'inherit', padding: 10, marginBottom: 8, borderRadius: 6,
-                    border: `1px solid ${selected === session.sessionId ? BLUE : '#ddd'}`,
-                    background: selected === session.sessionId ? '#eef2fb' : '#fff',
-                  }}
-                >
-                  <Flex justify="space-between"><strong>{fullName(session.driver)}</strong><StatusTag labels={DUTY_STATUS} value={dutyState(session)} /></Flex>
-                  {session.truck.code}{session.trailer && ` + ${session.trailer.code}`} · {session.position?.speedKmh ?? 0} km/h
-                  <br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {session.position ? `Position du ${dateTime(session.position.recordedAt)}` : 'Aucune position reçue'}
-                  </Typography.Text>
-                </button>
-              ))}
-              {filter === 'ALL' && off.map((driver) => (
-                <Flex key={driver.id} justify="space-between" style={{ padding: '6px 10px' }}>
-                  <Typography.Text type="secondary">{fullName(driver)}</Typography.Text><StatusTag labels={DUTY_STATUS} value="OFF" />
-                </Flex>
-              ))}
-              {!shown.length && filter !== 'ALL' && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Aucun conducteur" />}
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>Cliquez sur un conducteur pour voir le trajet de son service.</Typography.Text>
-            </Card>
-            <div style={{ flex: 1 }}>
-              <LiveMap
-                sessions={shown}
-                height="100%"
-                focus={selected}
-                track={selectedShown ? track.data?.positions.map((p) => [p.latitude, p.longitude]) : undefined}
-                onSelect={setSelected}
-              />
-            </div>
-          </Flex>
+        {current && (
+          <Detail session={current} mission={missionOf(current.driver.id)} phone={drivers.data?.items.find((d) => d.id === current.driver.id)?.phone} onClose={() => select()} />
         )}
-      </Loaded>
-    </Flex>
+      </div>
+    </div>
   );
+}
+
+/** Service choisi : mission, vitesse, début du service et appel du conducteur. */
+function Detail({ session, mission, phone, onClose }: { session: LiveSession; mission?: Mission; phone?: string | null; onClose: () => void }) {
+  const { driver, truck, trailer, position, startedAt } = session;
+  return (
+    <section className="map-detail" aria-label={`Service de ${fullName(driver)}`}>
+      <Button type="text" size="small" icon={<X />} aria-label="Fermer" onClick={onClose} style={{ position: 'absolute', top: 12, right: 12 }} />
+      <h2><Link to={`/conducteurs/${driver.id}`}>{fullName(driver)}</Link></h2>
+      <StatusTag labels={DUTY_STATUS} value={dutyState(session)} />
+      <Descriptions size="small" column={1} style={{ margin: '12px 0' }}
+        items={[
+          { label: 'Camion', children: `${truck.code} (${truck.plate})` },
+          { label: 'Remorque', children: trailer ? `${trailer.code} (${trailer.plate})` : '-' },
+          { label: 'Mission', children: mission ? <>{mission.pickupCity} → {mission.deliveryCity}<br />{mission.client.name}<br />{period(mission.pickupAt, mission.deliveryAt)}</> : 'Aucune en cours' },
+          { label: 'Vitesse', children: position ? `${Math.round(position.speedKmh ?? 0)} km/h` : '-' },
+          { label: 'Service', children: `Démarré le ${dateTime(startedAt)}` },
+        ]}
+      />
+      {phone
+        ? <Button type="primary" block icon={<Phone />} href={`tel:${phone.replace(/\s/g, '')}`}>Appeler le {phone}</Button>
+        : <span className="muted">Aucun numéro de téléphone sur sa fiche.</span>}
+    </section>
+  );
+}
+
+/** « Mis à jour il y a 4 s », recalculé chaque seconde. */
+function Updated({ at }: { at: number }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <span className="muted">{at ? `Mis à jour ${fromNow(new Date(at).toISOString())}` : 'Chargement…'}</span>;
 }

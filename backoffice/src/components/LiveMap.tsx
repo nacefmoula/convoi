@@ -1,28 +1,29 @@
 import L from 'leaflet';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
-import { dateTime } from '../format';
-import { DUTY_STATUS } from '../labels';
-import { BLUE, RED, GOLD } from '../tokens';
-import type { LiveSession } from '../types';
+import { driverName, fromNow } from '../format';
+import { DUTY_STATUS, SOS_NATURE } from '../labels';
+import { BLUE } from '../tokens';
+import type { Alert, LiveSession } from '../types';
 
 /** Clé de DUTY_STATUS. */
 export const dutyState = ({ gpsLost, status }: LiveSession) => (gpsLost ? 'LOST' : status);
-const PIN_COLOR: Record<string, string> = { ACTIVE: BLUE, PAUSED: GOLD, LOST: RED };
-
-const pin = (session: LiveSession) =>
-  L.divIcon({
-    className: '',
-    iconSize: [70, 26],
-    // Le code vient de la base : posé comme texte, jamais comme HTML
-    html: Object.assign(document.createElement('div'), {
-      className: 'truck-pin',
-      textContent: session.truck.code,
-      style: `background:${PIN_COLOR[dutyState(session)]}`,
-    }),
-  });
 
 type Point = [number, number];
+/** Au-delà de cette vitesse, le repère montre sa direction. */
+const MOVING_KMH = 5;
+
+/** Les textes viennent de la base : posés comme texte, jamais comme HTML. */
+function badge(className: string, text: string, heading?: number) {
+  const element = Object.assign(document.createElement('div'), { className });
+  element.append(text);
+  if (heading !== undefined) {
+    const arrow = Object.assign(document.createElement('span'), { className: 'pin-arrow' });
+    arrow.style.transform = `rotate(${heading}deg)`;
+    element.append(arrow);
+  }
+  return element;
+}
 
 /** Leaflet ne voit pas seul que son cadre change de taille : sans cela, une partie de la carte reste grise. */
 function Resize() {
@@ -31,6 +32,30 @@ function Resize() {
     const observer = new ResizeObserver(() => map.invalidateSize());
     observer.observe(map.getContainer());
     return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
+
+/** Les repères glissent d'une position à l'autre, sauf pendant un zoom où ils suivent la carte. */
+function Glide() {
+  const map = useMap();
+  useEffect(() => {
+    const { classList } = map.getContainer();
+    let timer = 0;
+    const stop = () => {
+      clearTimeout(timer);
+      classList.remove('glide');
+    };
+    const start = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => classList.add('glide'), 300);
+    };
+    map.on('zoomstart', stop).on('zoomend', start);
+    start();
+    return () => {
+      stop();
+      map.off('zoomstart', stop).off('zoomend', start);
+    };
   }, [map]);
   return null;
 }
@@ -44,28 +69,57 @@ function Fit({ points, focus }: { points: Point[]; focus?: string }) {
   useEffect(() => {
     if (!ready || done.current === key) return;
     done.current = key;
-    map.fitBounds(L.latLngBounds(points), { padding: [50, 50], maxZoom: 11 });
+    map.fitBounds(L.latLngBounds(points), { padding: [60, 60], maxZoom: 11 });
     // `points` change à chaque rafraîchissement : ne pas recadrer pendant que l'utilisateur regarde
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, ready, key]);
   return null;
 }
 
-export default function LiveMap({ sessions, height, track, focus, onSelect }: {
+/** Pastille du camion : code, couleur du statut, flèche de direction s'il roule. */
+function TruckMarker({ session, highlighted, onSelect }: { session: LiveSession; highlighted: boolean; onSelect?: (id: string) => void }) {
+  const state = dutyState(session);
+  const { latitude, longitude, speedKmh, heading } = session.position!;
+  const moving = state === 'ACTIVE' && (speedKmh ?? 0) > MOVING_KMH && heading != null;
+  const angle = moving ? Math.round(heading / 10) * 10 : undefined;
+  const { code } = session.truck;
+  // Gardée d'un rafraîchissement à l'autre : une nouvelle icône ferait sauter le repère au lieu de glisser
+  const icon = useMemo(
+    () => L.divIcon({ className: '', iconSize: [78, 28], html: badge(`pin pin-${state.toLowerCase()}${highlighted ? ' pin-on' : ''}`, code, angle) }),
+    [state, highlighted, code, angle],
+  );
+  return (
+    <Marker
+      position={[latitude, longitude]}
+      icon={icon}
+      zIndexOffset={highlighted ? 1000 : 0}
+      title={`${session.driver.firstName} ${session.driver.lastName}, ${DUTY_STATUS[state].text}`}
+      eventHandlers={{ click: () => onSelect?.(session.sessionId) }}
+    />
+  );
+}
+
+export default function LiveMap({ sessions, height, track, focus, highlighted, sos = [], center, onSelect }: {
   sessions: LiveSession[];
   height: number | string;
   /** Trajet à tracer, avec l'identifiant du service choisi. */
   track?: Point[];
   focus?: string;
+  highlighted?: string;
+  /** Alertes SOS ouvertes. */
+  sos?: Alert[];
+  /** Point à montrer en priorité, par exemple un SOS. */
+  center?: Point;
   onSelect?: (sessionId: string) => void;
 }) {
   const located = sessions.filter((s) => s.position);
-  const points = track?.length ? track : located.map((s): Point => [s.position!.latitude, s.position!.longitude]);
+  const points = center ? [center] : track?.length ? track : located.map((s): Point => [s.position!.latitude, s.position!.longitude]);
   return (
-    <MapContainer center={[45.99, 4.72]} zoom={7} style={{ height, width: '100%', zIndex: 0 }}>
+    <MapContainer center={[45.99, 4.72]} zoom={7} className="live-map" style={{ height, width: '100%', zIndex: 0 }}>
       <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
       <Resize />
-      <Fit points={points} focus={track?.length ? focus : undefined} />
+      <Glide />
+      <Fit points={points} focus={center || track?.length ? focus : undefined} />
       {track && track.length > 0 && (
         <>
           <Polyline positions={track} pathOptions={{ color: BLUE, weight: 4, opacity: 0.7 }} />
@@ -75,21 +129,18 @@ export default function LiveMap({ sessions, height, track, focus, onSelect }: {
         </>
       )}
       {located.map((session) => (
-        <Marker
-          key={session.sessionId}
-          position={[session.position!.latitude, session.position!.longitude]}
-          icon={pin(session)}
-          title={`${session.driver.firstName} ${session.driver.lastName}`}
-          eventHandlers={{ click: () => onSelect?.(session.sessionId) }}
-        >
+        <TruckMarker key={session.sessionId} session={session} highlighted={highlighted === session.sessionId} onSelect={onSelect} />
+      ))}
+      {sos.filter((a) => a.latitude != null && a.longitude != null).map((a) => (
+        <Marker key={a.id} position={[a.latitude!, a.longitude!]} icon={SOS_ICON} zIndexOffset={2000} title={`SOS ${driverName(a.driver)}`}>
           <Popup>
-            <strong>{session.driver.firstName} {session.driver.lastName}</strong> - {DUTY_STATUS[dutyState(session)].text}
-            <br />{session.truck.code} ({session.truck.plate}){session.trailer && ` + ${session.trailer.code}`}
-            <br />{session.position!.speedKmh ?? 0} km/h
-            <br />Position du {dateTime(session.position!.recordedAt)}
+            <strong>SOS {driverName(a.driver)}</strong>
+            <br />{a.sosNature ? SOS_NATURE[a.sosNature] : 'Urgence'}, {fromNow(a.createdAt)}
           </Popup>
         </Marker>
       ))}
     </MapContainer>
   );
 }
+
+const SOS_ICON = L.divIcon({ className: '', iconSize: [52, 28], html: badge('pin pin-sos', 'SOS') });

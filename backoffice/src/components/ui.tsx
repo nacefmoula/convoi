@@ -32,6 +32,20 @@ export const EmptyState = ({ icon: Icon = CircleCheck, text, children }: { icon?
   </div>
 );
 
+/** Filtre rapide en pastilles : un choix à la fois. */
+export const Chips = <V extends string>({ value, options, onChange, label = 'Filtrer' }: {
+  value: V;
+  options: { value: V; label: ReactNode }[];
+  onChange: (value: V) => void;
+  label?: string;
+}) => (
+  <div className="chips" role="group" aria-label={label}>
+    {options.map((option) => (
+      <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>{option.label}</button>
+    ))}
+  </div>
+);
+
 const TONE_ICON: Record<Tone, LucideIcon> = { blue: CircleDot, blueLight: CircleDot, gold: Clock, red: TriangleAlert, green: Check, neutral: Minus, sos: Siren };
 
 /** Étiquette de statut, la seule du back-office : une valeur avec son dictionnaire, ou une famille de couleur et un texte. */

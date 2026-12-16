@@ -21,19 +21,214 @@ body,
 .clickable {
   cursor: pointer;
 }
-/* Repère d'un camion sur la carte */
-.truck-pin {
+/* Carte live : fond clair et désaturé, pour que les repères ressortent */
+.live-map .leaflet-tile-pane {
+  filter: grayscale(0.85) brightness(1.08) contrast(0.88);
+}
+.live-map.glide .leaflet-marker-icon {
+  transition: transform 1s linear;
+}
+.pin {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   width: 100%;
   height: 100%;
   border: 2px solid #fff;
-  border-radius: 14px;
+  border-radius: 999px;
   box-sizing: border-box;
+  background: var(--blue);
   color: #fff;
-  font: 600 11px 'Inter Variable', sans-serif;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  font: 600 12px 'Inter Variable', sans-serif;
+  box-shadow: 0 1px 4px rgba(17, 17, 17, 0.45);
+  transition: scale 0.15s ease-out;
+}
+.pin-arrow {
+  width: 0;
+  height: 0;
+  border: 4px solid transparent;
+  border-top: 0;
+  border-bottom: 9px solid #fff;
+}
+.pin-paused {
+  background: #8a6514;
+}
+/* GPS coupé : gris, barré, halo rouge */
+.pin-lost {
+  background: #6b7280;
+  text-decoration: line-through;
+  box-shadow: 0 0 0 4px rgba(229, 27, 36, 0.55);
+}
+.pin-on {
+  z-index: 1;
+  outline: 3px solid var(--gold);
+  scale: 1.15;
+}
+.pin-sos {
+  background: var(--red);
+}
+.pin-sos::after {
+  position: absolute;
+  inset: -2px;
+  border-radius: 999px;
+  background: var(--red);
+  content: '';
+  z-index: -1;
+  animation: halo 2s ease-out infinite;
+}
+@keyframes halo {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 0;
+    scale: 1.9;
+  }
+}
+
+/* Page carte : occupe tout l'espace sous l'en-tête */
+.map-page {
+  display: flex;
+  height: calc(100% + 48px);
+  margin: -24px;
+}
+.map-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 380px;
+  border-right: 1px solid var(--line);
+  background: #fff;
+}
+.map-tools {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 12px 8px;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.map-tools h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+.map-tools > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+.map-rows {
+  flex: 1;
+  overflow: auto;
+}
+.map-row {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 10px 10px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.map-row:disabled {
+  align-items: center;
+  color: var(--ink-2);
+  cursor: default;
+}
+.map-row:not(:disabled):hover {
+  background: #f7f9fd;
+}
+.map-row-on {
+  background: var(--blue-soft);
+  box-shadow: inset 3px 0 0 var(--blue);
+}
+.map-row:focus-visible {
+  outline-offset: -2px;
+}
+.map-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.map-row-text > * {
+  display: block;
+}
+.map-row-text > span {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.map-row-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.map-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.map-detail {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 320px;
+  max-height: calc(100% - 32px);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 16px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(17, 17, 17, 0.16);
+}
+.map-detail h2 {
+  margin: 0 32px 8px 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+@media (max-width: 900px) {
+  .map-page {
+    flex-direction: column;
+  }
+  .map-list {
+    width: 100%;
+    height: 45%;
+    border-right: 0;
+  }
+}
+
+/* Filtres rapides en pastilles */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.chips button:hover {
+  border-color: var(--blue);
+}
+.chips button[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-weight: 500;
 }
 .muted {
   color: var(--ink-2);
