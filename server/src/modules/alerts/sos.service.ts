@@ -7,7 +7,6 @@ import { AuditService } from '../audit/audit.service';
 import { FilesService } from '../files/files.service';
 import { UploadedFileData } from '../files/upload';
 import { CreateSosDto } from './alerts.dto';
-import { withoutPosition } from './alerts.service';
 
 export const MAX_SOS_PHOTOS = 10;
 
@@ -89,10 +88,7 @@ export class SosService {
             dedupeKey,
           },
         });
-        await this.audit.log(
-          { actor: user, action: 'CREATE', entity: 'Alert', entityId: created.id, after: withoutPosition(created) },
-          tx,
-        );
+        await this.audit.log({ actor: user, action: 'CREATE', entity: 'Alert', entityId: created.id, after: created }, tx);
         return tx.alert.findUniqueOrThrow({ where: { id: created.id }, select: FOR_DRIVER });
       });
     } catch (error) {

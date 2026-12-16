@@ -3,7 +3,10 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** Champs jamais écrits dans le journal. */
-const SECRET_KEYS = new Set(['password', 'passwordHash', 'activationCodeHash', 'refreshTokenHash']);
+const SECRET_KEYS = ['password', 'passwordHash', 'activationCodeHash', 'refreshTokenHash'];
+/** Positions GPS : dans le journal, elles survivraient à leur purge à 60 jours. */
+const POSITION_KEYS = ['latitude', 'longitude', 'speedKmh', 'heading', 'accuracyM'];
+const EXCLUDED = new Set([...SECRET_KEYS, ...POSITION_KEYS]);
 
 export interface AuditEntry {
   actor: { id: string | null; ip: string | null };
@@ -19,7 +22,7 @@ export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * À appeler à chaque création, modification ou suppression.
+   * À appeler à chaque création, modification ou suppression. Les secrets et les positions GPS sont retirés ici.
    * Passer la transaction `tx` pour que la trace et l'écriture réussissent ou échouent ensemble.
    */
   async log(entry: AuditEntry, tx: Prisma.TransactionClient = this.prisma) {
@@ -41,7 +44,7 @@ function toJson(value: unknown): Prisma.InputJsonValue | undefined {
   if (value === undefined || value === null) return undefined;
   return JSON.parse(
     JSON.stringify(value, (key, v) => {
-      if (SECRET_KEYS.has(key)) return undefined;
+      if (EXCLUDED.has(key)) return undefined;
       return typeof v === 'bigint' ? v.toString() : v;
     }),
   );

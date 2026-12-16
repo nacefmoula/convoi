@@ -7,7 +7,7 @@ import {
   OnModuleDestroy,
   BadRequestException,
 } from '@nestjs/common';
-import { Alert, AlertType, Prisma, RequestStatus, Role } from '@prisma/client';
+import { AlertType, Prisma, RequestStatus, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { daysBetween, today } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -190,14 +190,11 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
         where: { id },
         data: { status, handledById: user.id, resolutionNote: note, closedAt: status === 'CLOSED' ? new Date() : null },
       });
-      await this.audit.log({ actor: user, action: 'UPDATE', entity: 'Alert', entityId: id, before: withoutPosition(before), after: withoutPosition(after) }, tx);
+      await this.audit.log({ actor: user, action: 'UPDATE', entity: 'Alert', entityId: id, before, after }, tx);
     });
     return this.get(id, user);
   }
 }
-
-/** Les positions ne vont pas dans l'audit : elles y survivraient à leur purge. */
-export const withoutPosition = ({ latitude: _latitude, longitude: _longitude, ...alert }: Alert) => alert;
 
 /** Ajoute le nombre de jours restants, recalculé à chaque lecture. */
 function present(alert: Prisma.AlertGetPayload<{ include: typeof INCLUDE }>) {

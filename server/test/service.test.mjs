@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { checkDriverDocuments } from '../dist/common/driver-documents-check.js';
 import { addDays, today } from '../dist/common/dates.js';
+import { DEMO_SESSION_ID } from '../dist/modules/demo/trajet.js';
 import { purgeOldPositions } from '../dist/modules/gps/purge.js';
 import { PASSWORD, api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
 
@@ -194,6 +195,9 @@ describe('affectations, service et GPS', () => {
 
     ok(await send(bruno.token, here()), 200);
     assert.equal((await alerts()).length, 0);
+    const logs = await prisma.auditLog.findMany({ where: { entity: 'Alert', after: { path: ['type'], equals: 'GPS_LOST' } } });
+    assert.ok(logs.length >= 2, 'ouverture et fermeture sont journalisées');
+    assert.doesNotMatch(JSON.stringify(logs), /latitude|longitude/, 'sans position dans le journal');
     const found = await onMap();
     assert.equal(found.gpsLost, false);
     assert.equal(found.position.latitude, 45.764);
@@ -202,7 +206,7 @@ describe('affectations, service et GPS', () => {
 
   test('la carte montre le conducteur de démonstration, avec son trajet', async () => {
     const live = ok(await api('GET', '/gps/live', { token: exploitation }), 200);
-    const demo = live.find((d) => d.truck.code === 'T-4521');
+    const demo = live.find((d) => d.sessionId === DEMO_SESSION_ID);
     const track = ok(await api('GET', `/duty-sessions/${demo.sessionId}/track`, { token: exploitation }), 200);
     assert.ok(track.positions.length > 100);
     assert.ok(demo.position.latitude > 46, 'parti de Lyon, en route vers Dijon');
