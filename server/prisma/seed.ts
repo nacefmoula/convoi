@@ -3,13 +3,25 @@
  * Relançable sans risque : chaque élément n'est créé que s'il n'existe pas,
  * et les modifications faites dans l'application ne sont jamais écrasées.
  */
-import { DriverDocumentType, PrismaClient, Role, VehicleDocumentType, VehicleStatus } from '@prisma/client';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ConfigService } from '@nestjs/config';
+import { DriverDocumentType, Prisma, PrismaClient, Role, VehicleDocumentType, VehicleStatus, WaybillPageKind } from '@prisma/client';
 import { addDays, parisMidnight, today } from '../src/common/dates';
+import { nextNumber } from '../src/common/numbering';
 import { hashPassword } from '../src/common/password';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { AuditService } from '../src/modules/audit/audit.service';
+import { MailService } from '../src/modules/billing/mail.service';
+import { computeTotals } from '../src/modules/billing/totals';
+import { FilesService } from '../src/modules/files/files.service';
+import { LocalStorageService } from '../src/modules/files/storage.service';
+import { InvoicesService } from '../src/modules/invoices/invoices.service';
+import { SettingsService } from '../src/modules/settings/settings.service';
 import { DEMO_SESSION_ID, DONE_SHARE, STEP_SECONDS, route } from '../src/modules/demo/trajet';
 import { nextMissionReference } from '../src/modules/missions/reference';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient() as PrismaService;
 const DEMO_PASSWORD = 'Demo1234!';
 
 /** Identifiant fixe, pour retrouver les éléments d'un lancement à l'autre. */
@@ -232,6 +244,108 @@ async function seedActivity() {
   }
 }
 
+/** Deux lettres de voiture à affecter, un devis envoyé et une facture émise avec sa lettre en annexe. */
+async function seedBilling() {
+  // Mêmes services que l'API : le PDF, le numéro et le journal sont ceux d'une vraie facture
+  const config = new ConfigService();
+  const audit = new AuditService(prisma);
+  const files = new FilesService(prisma, new LocalStorageService(config));
+  const invoices = new InvoicesService(prisma, audit, files, new SettingsService(prisma), new MailService(config));
+  const compta = await prisma.user.findUniqueOrThrow({ where: { email: 'compta@convoi.example' } });
+  const actor = { id: compta.id, role: compta.role, driverId: null, deviceId: null, ip: null };
+
+  type Scan = [WaybillPageKind, position: number, filename: string];
+  const addWaybill = async (
+    id: string,
+    email: string,
+    scans: Scan[],
+    data: Omit<Prisma.WaybillUncheckedCreateInput, 'id' | 'driverId' | 'pages'>,
+  ) => {
+    if (await prisma.waybill.count({ where: { id } })) return;
+    const driver = await prisma.driver.findFirstOrThrow({ where: { user: { email } } });
+    await files.transaction({ ...actor, id: driver.userId }, async (tx, ops) => {
+      const pages: { kind: WaybillPageKind; position: number; fileId: string }[] = [];
+      for (const [kind, position, filename] of scans) {
+        const buffer = readFileSync(join(__dirname, 'demo', filename));
+        const fileId = await ops.add({ buffer, originalname: filename, size: buffer.length }, { ownerDriverId: driver.id });
+        pages.push({ kind, position, fileId });
+      }
+      await tx.waybill.create({ data: { ...data, id, driverId: driver.id, pages: { create: pages } } });
+    });
+  };
+  const missionId = async (n: number) =>
+    (await prisma.mission.findUnique({ where: { id: sid(3100 + n) }, select: { id: true } }))?.id;
+
+  // À affecter : celle de Marc (client repris de sa mission), et celle de Louis, avec réserve et sans mission
+  await addWaybill(
+    sid(4001),
+    'm.martin@convoi.example',
+    [['DOCUMENT', 1, 'cmr-1051-1.jpg'], ['DOCUMENT', 2, 'cmr-1051-2.jpg'], ['CARGO', 1, 'chargement.jpg']],
+    { number: '1051', missionId: await missionId(1), clientId: sid(101) },
+  );
+  await addWaybill(
+    sid(4002),
+    'l.petit@convoi.example',
+    [['DOCUMENT', 1, 'cmr-1052-1.jpg'], ['DOCUMENT', 2, 'cmr-1052-2.jpg'], ['RESERVE', 1, 'reserve.jpg']],
+    {
+      number: '1052',
+      clientHint: 'Brasserie Nord (Reims)',
+      hasReserve: true,
+      reserveReason: '2 palettes filmées abîmées à droite, cartons écrasés',
+      scannedAt: at(-1, 16),
+    },
+  );
+
+  // Livraison d'hier (Karim), déjà affectée et facturée
+  await addWaybill(
+    sid(4003),
+    'k.diallo@convoi.example',
+    [['DOCUMENT', 1, 'cmr-1050-1.jpg'], ['DOCUMENT', 2, 'cmr-1050-2.jpg']],
+    {
+      number: '1050',
+      missionId: await missionId(5),
+      clientId: sid(103),
+      status: 'ASSIGNED',
+      assignedById: compta.id,
+      assignedAt: new Date(),
+      scannedAt: at(-1, 11),
+    },
+  );
+  if (!(await prisma.invoiceLine.count({ where: { waybillId: sid(4003) } }))) {
+    const draft = await invoices.createFromWaybills([sid(4003)], actor);
+    const [{ designation }] = draft.lines;
+    await invoices.update(draft.id, {
+      lines: [
+        { designation, waybillId: sid(4003), quantity: 1, unitPriceHt: 420, vatRate: 20 },
+        { designation: 'Attente au chargement', quantity: 2, unit: 'h', unitPriceHt: 45, vatRate: 20 },
+      ],
+    }, actor);
+    await invoices.issue(draft.id, actor);
+  }
+
+  if (!(await prisma.quote.count({ where: { id: sid(5001) } }))) {
+    const lines = [
+      { designation: 'Transport Grenoble - Lyon, céréales en big bags (par voyage)', quantity: 4, unit: 'voyage', unitPriceHt: 390, vatRate: 20 },
+      { designation: 'Immobilisation au-delà de 2 h de chargement', quantity: 3, unit: 'h', unitPriceHt: 45, vatRate: 20 },
+    ];
+    await prisma.$transaction(async (tx) =>
+      tx.quote.create({
+        data: {
+          id: sid(5001),
+          number: await nextNumber(tx, 'D'),
+          clientId: sid(104),
+          issueDate: today(),
+          validUntil: inDays(30),
+          status: 'SENT',
+          notes: 'Prix hors surcharge carburant.',
+          ...computeTotals(lines),
+          lines: { create: lines.map((line, i) => ({ ...line, position: i + 1 })) },
+        },
+      }),
+    );
+  }
+}
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -312,6 +426,7 @@ async function main() {
   }
 
   await seedActivity();
+  await seedBilling();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${DEMO_PASSWORD}).`);
 }

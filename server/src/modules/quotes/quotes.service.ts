@@ -1,0 +1,211 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, QuoteStatus } from '@prisma/client';
+import { AuthUser } from '../../common/auth/auth-user';
+import { addDays, formatDay, toDate, today } from '../../common/dates';
+import { lockRows } from '../../common/lock';
+import { nextNumber } from '../../common/numbering';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { renderDocument } from '../billing/document-pdf';
+import { LineDto } from '../billing/lines.dto';
+import { MailService } from '../billing/mail.service';
+import { SendDocumentDto } from '../billing/send.dto';
+import { computeTotals } from '../billing/totals';
+import { SettingsService } from '../settings/settings.service';
+import { CreateQuoteDto, ListQuotesDto, UpdateQuoteDto } from './quotes.dto';
+
+const ENTITY = 'Quote';
+
+/** Statuts atteignables à la main ; CONVERTED ne vient que de la conversion. */
+const NEXT: Record<QuoteStatus, QuoteStatus[]> = {
+  DRAFT: ['SENT'],
+  SENT: ['ACCEPTED', 'REFUSED'],
+  ACCEPTED: ['REFUSED'],
+  REFUSED: ['ACCEPTED'],
+  CONVERTED: [],
+};
+
+const INCLUDE = {
+  client: true,
+  lines: { orderBy: { position: 'asc' } },
+  invoice: { select: { id: true, number: true, status: true } },
+} satisfies Prisma.QuoteInclude;
+
+const withPositions = (lines: LineDto[]) => lines.map((line, i) => ({ ...line, position: i + 1 }));
+
+@Injectable()
+export class QuotesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly settings: SettingsService,
+    private readonly mail: MailService,
+  ) {}
+
+  async list({ page, pageSize, ...where }: ListQuotesDto) {
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.quote.findMany({
+        where,
+        include: { client: { select: { id: true, name: true } }, invoice: INCLUDE.invoice },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.quote.count({ where }),
+    ]);
+    return { items, total, page, pageSize };
+  }
+
+  async get(id: string) {
+    const quote = await this.prisma.quote.findUnique({ where: { id }, include: INCLUDE });
+    if (!quote) throw new NotFoundException('Devis introuvable');
+    return quote;
+  }
+
+  async create({ lines, ...dto }: CreateQuoteDto, actor: AuthUser) {
+    const issueDate = today();
+    const validUntil = toDate(dto.validUntil) ?? addDays(issueDate, 30);
+    this.checkValidity(issueDate, validUntil);
+    await this.checkClient(dto.clientId);
+    const id = await this.prisma.$transaction(async (tx) => {
+      const quote = await tx.quote.create({
+        data: {
+          ...dto,
+          number: await nextNumber(tx, 'D', issueDate),
+          issueDate,
+          validUntil,
+          ...computeTotals(lines),
+          lines: { create: withPositions(lines) },
+        },
+        include: { lines: true },
+      });
+      await this.audit.log({ actor, action: 'CREATE', entity: ENTITY, entityId: quote.id, after: quote }, tx);
+      return quote.id;
+    });
+    return this.get(id);
+  }
+
+  async update(id: string, { lines, ...dto }: UpdateQuoteDto, actor: AuthUser) {
+    if (dto.clientId) await this.checkClient(dto.clientId);
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.lock(tx, id);
+      this.checkDraft(before.status);
+      const validUntil = toDate(dto.validUntil) ?? undefined;
+      this.checkValidity(before.issueDate, validUntil ?? before.validUntil);
+      if (lines) await tx.quoteLine.deleteMany({ where: { quoteId: id } });
+      const after = await tx.quote.update({
+        where: { id },
+        data: {
+          ...dto,
+          validUntil,
+          ...(lines ? { ...computeTotals(lines), lines: { create: withPositions(lines) } } : {}),
+        },
+        include: { lines: true },
+      });
+      await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: id, before, after }, tx);
+    });
+    return this.get(id);
+  }
+
+  async remove(id: string, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.lock(tx, id);
+      this.checkDraft(before.status);
+      await tx.quote.delete({ where: { id } });
+      await this.audit.log({ actor, action: 'DELETE', entity: ENTITY, entityId: id, before }, tx);
+    });
+  }
+
+  async setStatus(id: string, status: QuoteStatus, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.lock(tx, id);
+      if (!NEXT[before.status].includes(status)) {
+        throw new ConflictException(`Passage de ${before.status} à ${status} impossible`);
+      }
+      await this.changeStatus(tx, before, status, actor);
+    });
+    return this.get(id);
+  }
+
+  /** Devis accepté => brouillon de facture, à relire puis émettre. */
+  async convert(id: string, actor: AuthUser) {
+    return this.prisma.$transaction(async (tx) => {
+      const quote = await this.lock(tx, id);
+      if (quote.status !== 'ACCEPTED') throw new ConflictException('Seul un devis accepté se convertit en facture');
+      const invoice = await tx.invoice.create({
+        data: {
+          clientId: quote.clientId,
+          quoteId: id,
+          totalHt: quote.totalHt,
+          totalVat: quote.totalVat,
+          totalTtc: quote.totalTtc,
+          lines: { create: quote.lines.map(({ id: _id, quoteId: _quoteId, ...line }) => line) },
+        },
+        include: { lines: true },
+      });
+      await this.audit.log({ actor, action: 'CREATE', entity: 'Invoice', entityId: invoice.id, after: invoice }, tx);
+      await this.changeStatus(tx, quote, 'CONVERTED', actor);
+      return invoice;
+    });
+  }
+
+  async pdf(id: string) {
+    const quote = await this.get(id);
+    const content = await renderDocument({
+      title: 'DEVIS',
+      number: quote.number,
+      details: [['Date', formatDay(quote.issueDate)], ['Valable jusqu’au', formatDay(quote.validUntil)]],
+      company: await this.settings.company(),
+      client: quote.client,
+      lines: quote.lines,
+      totals: quote,
+      mentions: [...(quote.notes ? [quote.notes] : []), 'Bon pour accord (date, signature et cachet) :'],
+    });
+    return { filename: `${quote.number}.pdf`, content };
+  }
+
+  /** Envoie le devis au client ; un brouillon passe à « envoyé ». */
+  async send(id: string, dto: SendDocumentDto, actor: AuthUser) {
+    const quote = await this.get(id);
+    const to = dto.to ?? quote.client.email;
+    if (!to) throw new BadRequestException('Ce client n’a pas d’adresse e-mail : indiquez un destinataire');
+    const subject = `Devis ${quote.number} - Convoi`;
+    const text = dto.message ?? `Bonjour,\n\nVeuillez trouver ci-joint le devis ${quote.number}.\n\nCordialement,\nConvoi`;
+    await this.mail.send({ to, subject, text, attachment: await this.pdf(id) });
+    await this.audit.log({ actor, action: 'SEND', entity: ENTITY, entityId: id, after: { to, subject } });
+    if (quote.status === 'DRAFT') await this.setStatus(id, 'SENT', actor);
+    return { sent: true, to };
+  }
+
+  private async lock(tx: Prisma.TransactionClient, id: string) {
+    await lockRows(tx, 'Quote', [id]);
+    const quote = await tx.quote.findUnique({ where: { id }, include: { lines: { orderBy: { position: 'asc' } } } });
+    if (!quote) throw new NotFoundException('Devis introuvable');
+    return quote;
+  }
+
+  private async changeStatus(
+    tx: Prisma.TransactionClient,
+    before: { id: string; status: QuoteStatus },
+    status: QuoteStatus,
+    actor: AuthUser,
+  ) {
+    await tx.quote.update({ where: { id: before.id }, data: { status } });
+    const entry = { entity: ENTITY, entityId: before.id, before: { status: before.status }, after: { status } };
+    await this.audit.log({ actor, action: 'UPDATE', ...entry }, tx);
+  }
+
+  private checkDraft(status: QuoteStatus) {
+    if (status !== 'DRAFT') throw new ConflictException('Devis déjà envoyé : non modifiable');
+  }
+
+  private checkValidity(issueDate: Date, validUntil: Date) {
+    if (validUntil < issueDate) throw new BadRequestException('La fin de validité précède la date du devis');
+  }
+
+  private async checkClient(id: string) {
+    if (!(await this.prisma.client.count({ where: { id, isActive: true } }))) {
+      throw new NotFoundException('Client introuvable');
+    }
+  }
+}

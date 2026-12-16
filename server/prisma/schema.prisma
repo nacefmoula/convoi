@@ -680,14 +680,31 @@ model Invoice {
   paymentStatus     PaymentStatus @default(UNPAID)
   paidAmount        Decimal       @default(0) @db.Decimal(12, 2)
   paidAt            DateTime?     @db.Date
+  creditedTtc       Decimal       @default(0) @db.Decimal(12, 2) // cumul des avoirs émis sur cette facture
+  creditReason      String? // avoir : motif
   pdfId             String?       @unique
   pdf               FileAsset?    @relation(fields: [pdfId], references: [id])
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  lines InvoiceLine[]
+  lines    InvoiceLine[]
+  payments Payment[]
 
   @@index([clientId, issueDate])
+}
+
+/// Règlement reçu ; paidAmount et paymentStatus de la facture en découlent.
+model Payment {
+  id        String   @id @default(uuid())
+  invoiceId String
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id])
+  amount    Decimal  @db.Decimal(12, 2)
+  paidOn    DateTime @db.Date
+  method    String? // virement, chèque...
+  reference String?
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
 }
 
 model InvoiceLine {

@@ -1,0 +1,364 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { PaymentStatus, Prisma } from '@prisma/client';
+import { AuthUser } from '../../common/auth/auth-user';
+import { addDays, formatDay, toDate, today } from '../../common/dates';
+import { lockRows } from '../../common/lock';
+import { nextNumber } from '../../common/numbering';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { billedClient } from '../billing/document-pdf';
+import { MailService } from '../billing/mail.service';
+import { SendDocumentDto } from '../billing/send.dto';
+import { computeTotals } from '../billing/totals';
+import { FilesService } from '../files/files.service';
+import { SettingsService } from '../settings/settings.service';
+import { activeInvoiceLine } from '../waybills/invoiced';
+import { FOR_PDF, renderInvoice } from './invoice-pdf';
+import {
+  CreateInvoiceDto, CreatePaymentDto, CreditNoteDto, InvoiceLineDto, ListInvoicesDto, UpdateInvoiceDto,
+} from './invoices.dto';
+
+type Tx = Prisma.TransactionClient;
+
+const INCLUDE = {
+  client: { select: { id: true, name: true, email: true } },
+  contract: { select: { id: true, number: true } },
+  quote: { select: { id: true, number: true } },
+  creditedInvoice: { select: { id: true, number: true } },
+  creditNotes: { select: { id: true, number: true, status: true, issueDate: true, totalTtc: true } },
+  payments: { orderBy: { paidOn: 'asc' } },
+  lines: { orderBy: { position: 'asc' }, include: { waybill: { select: { id: true, number: true } } } },
+} satisfies Prisma.InvoiceInclude;
+
+const withPositions = (lines: InvoiceLineDto[]) =>
+  lines.map(({ designation, quantity, unit, unitPriceHt, vatRate, waybillId }, i) => ({
+    designation, quantity, unit, unitPriceHt, vatRate, waybillId, position: i + 1,
+  }));
+
+@Injectable()
+export class InvoicesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly files: FilesService,
+    private readonly settings: SettingsService,
+    private readonly mail: MailService,
+  ) {}
+
+  async list({ page, pageSize, ...where }: ListInvoicesDto) {
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.invoice.findMany({
+        where,
+        include: { client: INCLUDE.client, creditedInvoice: INCLUDE.creditedInvoice },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.invoice.count({ where }),
+    ]);
+    return { items: items.map(withBalance), total, page, pageSize };
+  }
+
+  async get(id: string) {
+    const invoice = await this.prisma.invoice.findUnique({ where: { id }, include: INCLUDE });
+    if (!invoice) throw new NotFoundException('Facture introuvable');
+    return withBalance(invoice);
+  }
+
+  // ---------- brouillons ----------
+
+  /** Facture directe. */
+  async create(dto: CreateInvoiceDto, actor: AuthUser) {
+    const id = await this.prisma.$transaction(async (tx) => {
+      await this.checkContent(tx, dto);
+      return this.createDraft(tx, dto, actor);
+    });
+    return this.get(id);
+  }
+
+  /** Une ligne par lettre de voiture ; les prix restent à saisir avant l'émission. */
+  async createFromWaybills(waybillIds: string[], actor: AuthUser) {
+    const waybills = await this.prisma.waybill.findMany({
+      where: { id: { in: waybillIds } },
+      include: { mission: true },
+      orderBy: { scannedAt: 'asc' },
+    });
+    if (waybills.length !== waybillIds.length) throw new NotFoundException('Lettre de voiture introuvable');
+    const [{ clientId, contractId }] = waybills;
+    if (!clientId || waybills.some((w) => w.clientId !== clientId)) {
+      throw new BadRequestException('Choisissez des lettres de voiture rattachées au même client');
+    }
+    const lines = waybills.map(({ id, number, mission, scannedAt }) => {
+      const trip = mission ? `Transport ${mission.pickupCity} - ${mission.deliveryCity}` : 'Transport';
+      const date = formatDay(today(mission?.deliveredAt ?? scannedAt));
+      return {
+        waybillId: id,
+        designation: `${trip}${number ? ` (CMR ${number})` : ''} du ${date}`,
+        quantity: 1,
+        unitPriceHt: 0,
+        vatRate: 20,
+      };
+    });
+    const sameContract = waybills.every((w) => w.contractId === contractId);
+    return this.create({ clientId, contractId: sameContract ? contractId : null, lines }, actor);
+  }
+
+  async update(id: string, dto: UpdateInvoiceDto, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.lockDraft(tx, id);
+      const { lines, ...fields } = dto;
+      if (before.type === 'CREDIT_NOTE') {
+        if (dto.clientId || dto.contractId || lines?.some((l) => l.waybillId)) {
+          throw new BadRequestException('Avoir : seules les lignes (sans lettre de voiture) sont modifiables');
+        }
+      } else {
+        await this.checkContent(tx, {
+          clientId: dto.clientId ?? before.clientId,
+          contractId: dto.contractId === undefined ? before.contractId : dto.contractId,
+          lines: lines ?? before.lines,
+        }, id);
+      }
+      if (lines) await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
+      const after = await tx.invoice.update({
+        where: { id },
+        data: { ...fields, ...(lines ? { ...computeTotals(lines), lines: { create: withPositions(lines) } } : {}) },
+        include: { lines: true },
+      });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Invoice', entityId: id, before, after }, tx);
+    });
+    return this.get(id);
+  }
+
+  /** Un brouillon n'a pas de numéro : sa suppression ne crée pas de trou. */
+  async remove(id: string, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.lockDraft(tx, id);
+      await tx.invoice.delete({ where: { id } });
+      await this.audit.log({ actor, action: 'DELETE', entity: 'Invoice', entityId: id, before }, tx);
+      if (before.quoteId) {
+        // Le devis peut être converti de nouveau
+        const quote = await tx.quote.update({ where: { id: before.quoteId }, data: { status: 'ACCEPTED' } });
+        const entry = { entity: 'Quote', entityId: quote.id, before: { status: 'CONVERTED' }, after: { status: quote.status } };
+        await this.audit.log({ actor, action: 'UPDATE', ...entry }, tx);
+      }
+    });
+  }
+
+  /** Brouillon d'avoir, total ou partiel, sur une facture émise. */
+  async createCreditNote(id: string, dto: CreditNoteDto, actor: AuthUser) {
+    const invoice = await this.get(id);
+    if (invoice.type !== 'INVOICE' || invoice.status !== 'ISSUED') {
+      throw new ConflictException('Un avoir se fait sur une facture émise');
+    }
+    const lines = dto.lines ?? invoice.lines.map((line) => ({
+      designation: line.designation,
+      quantity: line.quantity.toNumber(),
+      unit: line.unit,
+      unitPriceHt: line.unitPriceHt.toNumber(),
+      vatRate: line.vatRate.toNumber(),
+    }));
+    const { clientId, contractId, vatExemptionNote } = invoice;
+    const creditId = await this.prisma.$transaction((tx) =>
+      this.createDraft(tx, { clientId, contractId, vatExemptionNote, lines }, actor, {
+        type: 'CREDIT_NOTE',
+        creditedInvoiceId: id,
+        creditReason: dto.reason,
+      }),
+    );
+    return this.get(creditId);
+  }
+
+  // ---------- émission ----------
+
+  /**
+   * Numéro, date, PDF définitif et gel du client, en une seule transaction : si une étape échoue,
+   * le numéro n'est pas consommé.
+   */
+  async issue(id: string, actor: AuthUser) {
+    await this.files.transaction(actor, async (tx, files) => {
+      const before = await this.lockDraft(tx, id);
+      const { lines } = before;
+      const isCredit = before.type === 'CREDIT_NOTE';
+      if (!lines.length || before.totalTtc.lte(0)) throw new BadRequestException('Le total de la facture est nul');
+      const unpriced = lines.find((line) => line.waybillId && line.unitPriceHt.isZero());
+      if (unpriced) throw new BadRequestException(`Prix manquant : ${unpriced.designation}`);
+      if (lines.some((line) => line.vatRate.isZero()) && !before.vatExemptionNote?.trim()) {
+        throw new BadRequestException('TVA à 0 % : indiquez la mention d’exonération (vatExemptionNote)');
+      }
+      if (isCredit) await this.applyCredit(tx, before.creditedInvoiceId!, before.totalTtc, actor);
+
+      const { client, contract } = await tx.invoice.findUniqueOrThrow({
+        where: { id },
+        select: { client: true, contract: true },
+      });
+      const issueDate = today();
+      const number = await nextNumber(tx, isCredit ? 'AV' : 'F', issueDate);
+      const invoice = await tx.invoice.update({
+        where: { id },
+        data: {
+          number,
+          issueDate,
+          status: 'ISSUED',
+          dueDate: isCredit ? null : addDays(issueDate, contract?.paymentTermsDays ?? client.paymentTermsDays),
+          clientSnapshot: { ...billedClient(client) },
+        },
+        include: FOR_PDF,
+      });
+      const pdf = await renderInvoice(invoice, await this.settings.company(), (key) => this.files.content(key));
+      const pdfId = await files.add({ buffer: pdf, originalname: `${number}.pdf`, size: pdf.length });
+      const after = await tx.invoice.update({ where: { id }, data: { pdfId }, include: { lines: true } });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Invoice', entityId: id, before, after }, tx);
+    });
+    return this.get(id);
+  }
+
+  /** PDF définitif d'une facture émise, aperçu d'un brouillon. */
+  async pdf(id: string) {
+    const invoice = await this.prisma.invoice.findUnique({ where: { id }, include: { ...FOR_PDF, pdf: true } });
+    if (!invoice) throw new NotFoundException('Facture introuvable');
+    if (invoice.pdf) {
+      return { filename: invoice.pdf.originalName, content: await this.files.content(invoice.pdf.storageKey) };
+    }
+    const content = await renderInvoice(invoice, await this.settings.company(), (key) => this.files.content(key));
+    return { filename: 'brouillon.pdf', content };
+  }
+
+  async send(id: string, dto: SendDocumentDto, actor: AuthUser) {
+    const invoice = await this.get(id);
+    if (invoice.status !== 'ISSUED') throw new ConflictException('Émettez la facture avant de l’envoyer');
+    const to = dto.to ?? invoice.client.email;
+    if (!to) throw new BadRequestException('Ce client n’a pas d’adresse e-mail : indiquez un destinataire');
+    const label = invoice.type === 'CREDIT_NOTE' ? "l'avoir" : 'la facture';
+    const subject = `${invoice.type === 'CREDIT_NOTE' ? 'Avoir' : 'Facture'} ${invoice.number} - Convoi`;
+    const text = dto.message ?? `Bonjour,\n\nVeuillez trouver ci-joint ${label} ${invoice.number}.\n\nCordialement,\nConvoi`;
+    await this.mail.send({ to, subject, text, attachment: await this.pdf(id) });
+    await this.audit.log({ actor, action: 'SEND', entity: 'Invoice', entityId: id, after: { to, subject } });
+    return { sent: true, to };
+  }
+
+  // ---------- règlements ----------
+
+  async addPayment(id: string, dto: CreatePaymentDto, actor: AuthUser) {
+    const paidOn = toDate(dto.paidOn) as Date;
+    if (paidOn > today()) throw new BadRequestException('La date de règlement est dans le futur');
+    await this.prisma.$transaction(async (tx) => {
+      const invoice = await this.lockIssued(tx, id);
+      const due = withBalance(invoice).balanceDue!;
+      if (due.lt(dto.amount)) throw new ConflictException(`Montant supérieur au reste dû (${due.toFixed(2)} €)`);
+      const payment = await tx.payment.create({ data: { ...dto, paidOn, invoiceId: id } });
+      await this.audit.log({ actor, action: 'CREATE', entity: 'Payment', entityId: payment.id, after: payment }, tx);
+      await this.refreshPayment(tx, id, actor);
+    });
+    return this.get(id);
+  }
+
+  /** Correction d'une erreur de saisie. */
+  async removePayment(id: string, paymentId: string, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockIssued(tx, id);
+      const payment = await tx.payment.findFirst({ where: { id: paymentId, invoiceId: id } });
+      if (!payment) throw new NotFoundException('Règlement introuvable');
+      await tx.payment.delete({ where: { id: paymentId } });
+      await this.audit.log({ actor, action: 'DELETE', entity: 'Payment', entityId: paymentId, before: payment }, tx);
+      await this.refreshPayment(tx, id, actor);
+    });
+    return this.get(id);
+  }
+
+  // ---------- règles ----------
+
+  private async createDraft(
+    tx: Tx,
+    { clientId, contractId, vatExemptionNote, lines }: CreateInvoiceDto,
+    actor: AuthUser,
+    extra: Partial<Prisma.InvoiceUncheckedCreateInput> = {},
+  ) {
+    const invoice = await tx.invoice.create({
+      data: {
+        ...extra, clientId, contractId, vatExemptionNote, ...computeTotals(lines), lines: { create: withPositions(lines) },
+      },
+      include: { lines: true },
+    });
+    await this.audit.log({ actor, action: 'CREATE', entity: 'Invoice', entityId: invoice.id, after: invoice }, tx);
+    return invoice.id;
+  }
+
+  /** Client actif, contrat du client, lettres de voiture du client et pas déjà facturées ailleurs. */
+  private async checkContent(
+    tx: Tx,
+    { clientId, contractId, lines }: { clientId: string; contractId?: string | null; lines: { waybillId?: string | null }[] },
+    invoiceId?: string,
+  ) {
+    if (!(await tx.client.count({ where: { id: clientId, isActive: true } }))) {
+      throw new NotFoundException('Client introuvable');
+    }
+    if (contractId && !(await tx.contract.count({ where: { id: contractId, clientId } }))) {
+      throw new BadRequestException("Ce contrat n'est pas celui du client");
+    }
+    const ids = [...new Set(lines.flatMap((line) => line.waybillId ?? []))];
+    if (!ids.length) return;
+    await lockRows(tx, 'Waybill', ids);
+    if ((await tx.waybill.count({ where: { id: { in: ids }, clientId, status: 'ASSIGNED' } })) !== ids.length) {
+      throw new BadRequestException('Chaque lettre de voiture doit être affectée au client de la facture');
+    }
+    const taken = await tx.invoiceLine.count({
+      where: { waybillId: { in: ids }, invoiceId: { not: invoiceId }, ...activeInvoiceLine(this.prisma) },
+    });
+    if (taken) throw new ConflictException('Une lettre de voiture figure déjà sur une autre facture');
+  }
+
+  private async lockDraft(tx: Tx, id: string) {
+    await lockRows(tx, 'Invoice', [id]);
+    const invoice = await tx.invoice.findUnique({ where: { id }, include: { lines: { orderBy: { position: 'asc' } } } });
+    if (!invoice) throw new NotFoundException('Facture introuvable');
+    if (invoice.status !== 'DRAFT') {
+      throw new ConflictException('Facture émise : non modifiable, faites un avoir pour la corriger');
+    }
+    return invoice;
+  }
+
+  private async lockIssued(tx: Tx, id: string) {
+    await lockRows(tx, 'Invoice', [id]);
+    const invoice = await tx.invoice.findUnique({ where: { id } });
+    if (!invoice) throw new NotFoundException('Facture introuvable');
+    if (invoice.type !== 'INVOICE' || invoice.status !== 'ISSUED') {
+      throw new ConflictException('Opération réservée aux factures émises');
+    }
+    return invoice;
+  }
+
+  /** Les avoirs émis ne dépassent jamais le montant de la facture. */
+  private async applyCredit(tx: Tx, invoiceId: string, amount: Prisma.Decimal, actor: AuthUser) {
+    const invoice = await this.lockIssued(tx, invoiceId);
+    const creditedTtc = invoice.creditedTtc.plus(amount);
+    if (creditedTtc.gt(invoice.totalTtc)) {
+      const left = invoice.totalTtc.minus(invoice.creditedTtc).toFixed(2);
+      throw new ConflictException(`Avoir supérieur au montant restant de la facture (${left} €)`);
+    }
+    await tx.invoice.update({ where: { id: invoiceId }, data: { creditedTtc } });
+    await this.refreshPayment(tx, invoiceId, actor, invoice);
+  }
+
+  /** Recalcule le montant réglé et le statut de paiement à partir des règlements et des avoirs. */
+  private async refreshPayment(tx: Tx, id: string, actor: AuthUser, initial?: object) {
+    const before = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { payments: { orderBy: { paidOn: 'desc' } } } });
+    const { payments, ...invoice } = before;
+    const paidAmount = payments.reduce((total, p) => total.plus(p.amount), new Prisma.Decimal(0));
+    const settled = paidAmount.plus(invoice.creditedTtc).gte(invoice.totalTtc);
+    const paymentStatus: PaymentStatus = settled ? 'PAID' : paidAmount.gt(0) ? 'PARTIAL' : 'UNPAID';
+    const paidAt = settled ? (payments[0]?.paidOn ?? null) : null;
+    const after = await tx.invoice.update({ where: { id }, data: { paidAmount, paymentStatus, paidAt } });
+    await this.audit.log(
+      { actor, action: 'UPDATE', entity: 'Invoice', entityId: id, before: initial ?? invoice, after },
+      tx,
+    );
+  }
+}
+
+/** Reste dû après règlements et avoirs (négatif : trop-perçu à rembourser) ; null hors facture émise. */
+function withBalance<
+  T extends { type: string; status: string; totalTtc: Prisma.Decimal; creditedTtc: Prisma.Decimal; paidAmount: Prisma.Decimal },
+>(invoice: T) {
+  const payable = invoice.type === 'INVOICE' && invoice.status === 'ISSUED';
+  return { ...invoice, balanceDue: payable ? invoice.totalTtc.minus(invoice.creditedTtc).minus(invoice.paidAmount) : null };
+}

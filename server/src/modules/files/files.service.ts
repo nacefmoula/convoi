@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { buffer } from 'node:stream/consumers';
 import { AuthUser } from '../../common/auth/auth-user';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from './storage.service';
@@ -19,6 +20,9 @@ const LINKS = {
   trailerPhoto: { select: { id: true } },
   inspectionPhoto: { select: { id: true } },
   inspectionSignature: { select: { id: true } },
+  waybillPage: { select: { id: true } },
+  invoicePdf: { select: { id: true } },
+  contractFile: { select: { id: true } },
 } satisfies Prisma.FileAssetInclude;
 
 @Injectable()
@@ -73,6 +77,11 @@ export class FilesService {
     return result;
   }
 
+  /** Contenu complet, pour un usage interne (annexes de facture) : ne contrôle pas les droits. */
+  async content(storageKey: string): Promise<Buffer> {
+    return buffer(await this.storage.read(storageKey));
+  }
+
   async open(id: string, user: AuthUser) {
     const asset = await this.prisma.fileAsset.findUnique({ where: { id }, include: LINKS });
     if (!asset) throw new NotFoundException('Fichier introuvable');
@@ -92,5 +101,7 @@ function canRead(user: AuthUser, file: Prisma.FileAssetGetPayload<{ include: typ
   if (file.vehicleDocument || vehiclePhoto || file.inspectionPhoto || file.inspectionSignature) {
     return user.role === Role.PARC || user.role === Role.EXPLOITATION;
   }
+  if (file.waybillPage) return user.role === Role.EXPLOITATION || user.role === Role.COMPTA;
+  if (file.invoicePdf || file.contractFile) return user.role === Role.COMPTA;
   return false;
 }

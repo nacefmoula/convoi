@@ -20,6 +20,10 @@ import { InspectionsModule } from './modules/inspections/inspections.module';
 import { MissionsModule } from './modules/missions/missions.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { UsersModule } from './modules/users/users.module';
+import { InvoicesModule } from './modules/invoices/invoices.module';
+import { QuotesModule } from './modules/quotes/quotes.module';
+import { WaybillsModule } from './modules/waybills/waybills.module';
+import { BillingModule } from './modules/billing/billing.module';
 
 @Module({
   imports: [
@@ -41,6 +45,10 @@ import { UsersModule } from './modules/users/users.module';
     GpsModule,
     MissionsModule,
     ClientsModule,
+    InvoicesModule,
+    QuotesModule,
+    WaybillsModule,
+    BillingModule,
     DemoModule,
   ],
   controllers: [HealthController],

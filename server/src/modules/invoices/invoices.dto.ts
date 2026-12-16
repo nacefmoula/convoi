@@ -1,0 +1,79 @@
+import { PartialType } from '@nestjs/swagger';
+import { InvoiceStatus, InvoiceType, PaymentStatus } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max,
+  MaxLength, Min, ValidateNested,
+} from 'class-validator';
+import { PaginationDto } from '../../common/pagination.dto';
+import { IsDay } from '../../common/validation';
+import { LineDto } from '../billing/lines.dto';
+
+export class InvoiceLineDto extends LineDto {
+  /** Lettre de voiture facturée par cette ligne : ses scans seront joints au PDF. */
+  @IsOptional() @IsUUID()
+  waybillId?: string | null;
+}
+
+export class CreateInvoiceDto {
+  @IsUUID()
+  clientId: string;
+
+  @IsOptional() @IsUUID()
+  contractId?: string | null;
+
+  /** Mention obligatoire si une ligne est à 0 % de TVA. */
+  @IsOptional() @IsString() @MaxLength(300)
+  vatExemptionNote?: string | null;
+
+  @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => InvoiceLineDto)
+  lines: InvoiceLineDto[];
+}
+
+/** Brouillon uniquement. `lines`, si présent, remplace toutes les lignes. */
+export class UpdateInvoiceDto extends PartialType(CreateInvoiceDto, { skipNullProperties: false }) {}
+
+export class FromWaybillsDto {
+  /** Lettres affectées au même client et non facturées. */
+  @IsArray() @ArrayNotEmpty() @ArrayMaxSize(100) @ArrayUnique() @IsUUID(undefined, { each: true })
+  waybillIds: string[];
+}
+
+export class CreditNoteDto {
+  /** Motif, imprimé sur l'avoir. */
+  @IsString() @IsNotEmpty() @MaxLength(300)
+  reason: string;
+
+  /** Sans lignes : avoir total, qui reprend toutes les lignes de la facture. */
+  @IsOptional() @IsArray() @ArrayNotEmpty() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => LineDto)
+  lines?: LineDto[];
+}
+
+export class CreatePaymentDto {
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9_999_999_999)
+  amount: number;
+
+  @IsDay()
+  paidOn: string;
+
+  /** @example Virement */
+  @IsOptional() @IsString() @MaxLength(50)
+  method?: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  reference?: string;
+}
+
+export class ListInvoicesDto extends PaginationDto {
+  @IsOptional() @IsEnum(InvoiceType)
+  type?: InvoiceType;
+
+  @IsOptional() @IsEnum(InvoiceStatus)
+  status?: InvoiceStatus;
+
+  @IsOptional() @IsEnum(PaymentStatus)
+  paymentStatus?: PaymentStatus;
+
+  @IsOptional() @IsUUID()
+  clientId?: string;
+}

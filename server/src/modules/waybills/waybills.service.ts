@@ -1,0 +1,191 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, WaybillPageKind } from '@prisma/client';
+import { AuthUser } from '../../common/auth/auth-user';
+import { lockRows } from '../../common/lock';
+import { PaginationDto } from '../../common/pagination.dto';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { checkScan } from '../billing/scans';
+import { FilesService } from '../files/files.service';
+import { UploadedFileData } from '../files/upload';
+import { activeInvoiceLine } from './invoiced';
+import { AssignWaybillDto, CreateWaybillDto, ListWaybillsDto } from './waybills.dto';
+
+/** Champ du formulaire => nature de la page, et nombre maximal. */
+export const PAGE_FIELDS = {
+  pages: { kind: WaybillPageKind.DOCUMENT, max: 20 },
+  cargo: { kind: WaybillPageKind.CARGO, max: 10 },
+  reserve: { kind: WaybillPageKind.RESERVE, max: 10 },
+};
+type PageField = keyof typeof PAGE_FIELDS;
+export type WaybillFiles = Partial<Record<PageField, UploadedFileData[]>>;
+
+const PAGES = {
+  select: { id: true, kind: true, position: true, fileId: true },
+  orderBy: [{ kind: 'asc' }, { position: 'asc' }],
+} satisfies Prisma.Waybill$pagesArgs;
+
+/** Le conducteur ne voit que le nom du client, et rien de la facturation. */
+const FOR_DRIVER = {
+  client: { select: { name: true } },
+  mission: { select: { id: true, reference: true } },
+  pages: PAGES,
+} satisfies Prisma.WaybillInclude;
+
+@Injectable()
+export class WaybillsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: FilesService,
+    private readonly audit: AuditService,
+  ) {}
+
+  // ---------- conducteur ----------
+
+  /** Possible aussi après la fin du service. */
+  async create(dto: CreateWaybillDto, uploads: WaybillFiles, user: AuthUser) {
+    const driverId = user.driverId!;
+    const { pages = [], reserve = [] } = uploads;
+    if (!pages.length) throw new BadRequestException('Scannez au moins une page de la lettre de voiture');
+    if (dto.hasReserve) {
+      if (!dto.reserveReason?.trim()) throw new BadRequestException('Indiquez le motif de la réserve');
+      if (!reserve.length) throw new BadRequestException('Ajoutez au moins une photo de la réserve');
+    } else if (dto.reserveReason || reserve.length) {
+      throw new BadRequestException('Cochez « réserve » pour envoyer un motif ou des photos de réserve');
+    }
+    for (const page of pages) await checkScan(page.buffer);
+
+    // Seul l'identifiant du client est repris ; le bureau confirme ensuite le rattachement
+    const mission = dto.missionId
+      ? await this.prisma.mission.findFirst({ where: { id: dto.missionId, driverId, status: { not: 'CANCELLED' } } })
+      : null;
+    if (dto.missionId && !mission) throw new NotFoundException('Mission introuvable');
+
+    const id = await this.files.transaction(user, async (tx, files) => {
+      const saved: { kind: WaybillPageKind; position: number; fileId: string }[] = [];
+      for (const [field, { kind }] of Object.entries(PAGE_FIELDS)) {
+        for (const [i, upload] of (uploads[field as PageField] ?? []).entries()) {
+          const fileId = await files.add(upload, { ownerDriverId: driverId, imageOnly: kind !== 'DOCUMENT' });
+          saved.push({ kind, position: i + 1, fileId });
+        }
+      }
+      const waybill = await tx.waybill.create({
+        data: {
+          driverId,
+          missionId: mission?.id,
+          clientId: mission?.clientId,
+          number: dto.number,
+          clientHint: dto.clientHint,
+          hasReserve: dto.hasReserve ?? false,
+          reserveReason: dto.reserveReason,
+          pages: { create: saved },
+        },
+      });
+      const entry = { entity: 'Waybill', entityId: waybill.id, after: { ...waybill, pages: saved } };
+      await this.audit.log({ actor: user, action: 'CREATE', ...entry }, tx);
+      return waybill.id;
+    });
+    return this.getMine(id, driverId);
+  }
+
+  async mine(driverId: string, { page, pageSize }: PaginationDto) {
+    const where = { driverId };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.waybill.findMany({
+        where,
+        include: FOR_DRIVER,
+        omit: { assignedById: true, clientId: true, contractId: true },
+        orderBy: { scannedAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.waybill.count({ where }),
+    ]);
+    return { items, total, page, pageSize };
+  }
+
+  async getMine(id: string, driverId: string) {
+    const waybill = await this.prisma.waybill.findFirst({
+      where: { id, driverId },
+      include: FOR_DRIVER,
+      omit: { assignedById: true, clientId: true, contractId: true },
+    });
+    if (!waybill) throw new NotFoundException('Lettre de voiture introuvable');
+    return waybill;
+  }
+
+  // ---------- bureau ----------
+
+  async list({ page, pageSize, invoiced, ...filters }: ListWaybillsDto) {
+    const active = activeInvoiceLine(this.prisma);
+    const where: Prisma.WaybillWhereInput = {
+      ...filters,
+      ...(invoiced === undefined ? {} : { invoiceLines: invoiced ? { some: active } : { none: active } }),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.waybill.findMany({
+        where,
+        include: this.include(),
+        orderBy: { scannedAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.waybill.count({ where }),
+    ]);
+    return { items: items.map(view), total, page, pageSize };
+  }
+
+  async get(id: string) {
+    const waybill = await this.prisma.waybill.findUnique({ where: { id }, include: this.include() });
+    if (!waybill) throw new NotFoundException('Lettre de voiture introuvable');
+    return view(waybill);
+  }
+
+  /** Rattache (ou corrige le rattachement) tant que la lettre n'est pas facturée. */
+  async assign(id: string, dto: AssignWaybillDto, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'Waybill', [id]);
+      const before = await tx.waybill.findUnique({ where: { id } });
+      if (!before) throw new NotFoundException('Lettre de voiture introuvable');
+      if (await tx.invoiceLine.count({ where: { waybillId: id, ...activeInvoiceLine(this.prisma) } })) {
+        throw new ConflictException('Cette lettre de voiture figure déjà sur une facture');
+      }
+
+      const { clientId, contractId = null, number } = dto;
+      const missionId = dto.missionId === undefined ? before.missionId : dto.missionId;
+      if (!(await tx.client.count({ where: { id: clientId, isActive: true } }))) {
+        throw new NotFoundException('Client introuvable');
+      }
+      if (contractId && !(await tx.contract.count({ where: { id: contractId, clientId } }))) {
+        throw new BadRequestException("Ce contrat n'est pas celui du client choisi");
+      }
+      if (missionId && !(await tx.mission.count({ where: { id: missionId, clientId } }))) {
+        throw new BadRequestException("La mission n'est pas celle du client choisi : changez-la ou détachez-la");
+      }
+
+      const after = await tx.waybill.update({
+        where: { id },
+        data: { clientId, contractId, missionId, number, status: 'ASSIGNED', assignedById: actor.id, assignedAt: new Date() },
+      });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Waybill', entityId: id, before, after }, tx);
+    });
+    return this.get(id);
+  }
+
+  private include() {
+    return {
+      driver: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
+      client: { select: { id: true, name: true } },
+      contract: { select: { id: true, number: true } },
+      mission: { select: { id: true, reference: true, pickupCity: true, deliveryCity: true } },
+      pages: PAGES,
+      invoiceLines: { where: activeInvoiceLine(this.prisma), select: { id: true } },
+    } satisfies Prisma.WaybillInclude;
+  }
+}
+
+/** L'exploitation sait qu'une lettre est facturée, sans voir la facture. */
+const view = <T extends { invoiceLines: unknown[] }>({ invoiceLines, ...waybill }: T) => ({
+  ...waybill,
+  invoiced: invoiceLines.length > 0,
+});

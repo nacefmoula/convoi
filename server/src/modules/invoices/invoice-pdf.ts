@@ -1,0 +1,78 @@
+import { Prisma } from '@prisma/client';
+import { PDFDocument as PdfLib } from 'pdf-lib';
+import { formatDay } from '../../common/dates';
+import { BilledClient, renderDocument } from '../billing/document-pdf';
+import { appendPdf, scanToPdf } from '../billing/scans';
+import { Company } from '../settings/settings.service';
+
+/** Tout ce qu'il faut pour produire le PDF, annexes comprises. */
+export const FOR_PDF = {
+  client: true,
+  contract: { select: { number: true } },
+  quote: { select: { number: true } },
+  creditedInvoice: { select: { number: true, issueDate: true } },
+  lines: {
+    orderBy: { position: 'asc' },
+    include: {
+      waybill: {
+        include: { pages: { where: { kind: 'DOCUMENT' }, orderBy: { position: 'asc' }, include: { file: true } } },
+      },
+    },
+  },
+} satisfies Prisma.InvoiceInclude;
+
+type InvoiceForPdf = Prisma.InvoiceGetPayload<{ include: typeof FOR_PDF }>;
+
+/** Facture ou avoir, suivi des scans des lettres de voiture facturées (pas des photos du chargement). */
+export async function renderInvoice(
+  invoice: InvoiceForPdf,
+  company: Company,
+  readFile: (storageKey: string) => Promise<Buffer>,
+): Promise<Buffer> {
+  const isCredit = invoice.type === 'CREDIT_NOTE';
+  const waybills = [...new Map(invoice.lines.flatMap(({ waybill }) => (waybill ? [[waybill.id, waybill] as const] : []))).values()];
+
+  const details: [string, string][] = [['Date', invoice.issueDate ? formatDay(invoice.issueDate) : "à l'émission"]];
+  if (invoice.dueDate) details.push(['Échéance', formatDay(invoice.dueDate)]);
+  if (invoice.contract) details.push(['Contrat', invoice.contract.number]);
+  if (invoice.quote) details.push(['Devis', invoice.quote.number]);
+
+  const mentions: string[] = [];
+  if (isCredit && invoice.creditedInvoice) {
+    const { number, issueDate } = invoice.creditedInvoice;
+    details.push(["Facture d'origine", number!]);
+    mentions.push(`Avoir sur la facture ${number} du ${formatDay(issueDate!)}. Motif : ${invoice.creditReason}`);
+  }
+  if (invoice.vatExemptionNote) mentions.push(invoice.vatExemptionNote);
+  if (!isCredit) {
+    mentions.push(
+      `Règlement par virement${invoice.dueDate ? ` au plus tard le ${formatDay(invoice.dueDate)}` : ''} - IBAN : ${company.iban} - BIC : ${company.bic}`,
+      `Pénalités de retard : ${company.latePenalty}`,
+      `Indemnité forfaitaire pour frais de recouvrement : ${company.recoveryFee}`,
+      `Escompte pour paiement anticipé : ${company.discountTerms}`,
+    );
+  }
+  const label = (number: string | null) => (number ? `CMR ${number}` : 'sans numéro');
+  if (waybills.length) mentions.push(`En annexe, lettres de voiture : ${waybills.map((w) => label(w.number)).join(', ')}`);
+
+  const main = await renderDocument({
+    title: isCredit ? 'AVOIR' : 'FACTURE',
+    number: invoice.number,
+    details,
+    company,
+    client: (invoice.clientSnapshot as unknown as BilledClient | null) ?? invoice.client,
+    lines: invoice.lines,
+    totals: invoice,
+    mentions,
+  });
+  if (!waybills.length) return main;
+
+  const pdf = await PdfLib.load(main);
+  for (const { number, pages } of waybills) {
+    for (const [i, { file }] of pages.entries()) {
+      const title = `Annexe - Lettre de voiture ${label(number)} - ${i + 1}/${pages.length}`;
+      await appendPdf(pdf, await scanToPdf(await readFile(file.storageKey), file.mimeType, title));
+    }
+  }
+  return Buffer.from(await pdf.save());
+}

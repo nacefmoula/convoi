@@ -7,7 +7,7 @@ const SECRET_KEYS = new Set(['password', 'passwordHash', 'activationCodeHash', '
 
 export interface AuditEntry {
   actor: { id: string | null; ip: string | null };
-  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'ACTIVATE' | 'REVOKE';
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'ACTIVATE' | 'REVOKE' | 'SEND';
   entity: string; // nom du modèle Prisma
   entityId?: string;
   before?: unknown;

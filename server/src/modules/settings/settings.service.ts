@@ -3,6 +3,12 @@ import { DriverDocumentType } from '@prisma/client';
 import { DEFAULT_THRESHOLDS } from '../../common/expiry';
 import { PrismaService } from '../../prisma/prisma.service';
 
+const COMPANY_FIELDS = [
+  'name', 'legalForm', 'capital', 'address', 'postalCode', 'city', 'website',
+  'siret', 'rcs', 'vatNumber', 'iban', 'bic', 'latePenalty', 'discountTerms', 'recoveryFee',
+] as const;
+export type Company = Record<(typeof COMPANY_FIELDS)[number], string>;
+
 @Injectable()
 export class SettingsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -24,5 +30,12 @@ export class SettingsService {
   async checklists(): Promise<Record<'truck' | 'trailer', { code: string; label: string }[]>> {
     const value = (await this.prisma.appSetting.findUnique({ where: { key: 'checklists' } }))?.value;
     return { truck: [], trailer: [], ...(value as object | undefined) };
+  }
+
+  /** Identité et mentions légales de l'entreprise (« À COMPLÉTER » si inconnues). */
+  async company(): Promise<Company> {
+    const value = (await this.prisma.appSetting.findUnique({ where: { key: 'company' } }))?.value;
+    const saved = (value ?? {}) as Partial<Company>;
+    return Object.fromEntries(COMPANY_FIELDS.map((key) => [key, saved[key] || 'À COMPLÉTER'])) as Company;
   }
 }
