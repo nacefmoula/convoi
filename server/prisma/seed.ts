@@ -136,6 +136,7 @@ async function seedActivity() {
     (await prisma.driver.findFirstOrThrow({ where: { user: { email } } })).id;
   const marc = await driverId('m.martin@convoi.example');
   const karim = await driverId('k.diallo@convoi.example');
+  const sami = await driverId('s.roche@convoi.example');
 
   const assign = async (id: string, driver: string, truck: string, trailer: string, days: [number, number]) => {
     // Déjà créée : elle a pu être modifiée ou terminée dans l'application
@@ -158,18 +159,18 @@ async function seedActivity() {
     }
   };
 
-  // Marc est en route : son trajet est recalé pour finir « maintenant » à chaque lancement
+  // Sami est en route : son trajet est recalé pour finir « maintenant » à chaque lancement
   const points = route();
   const done = Math.round(points.length * DONE_SHARE);
   const startedAt = new Date(Date.now() - (done - 1) * STEP_SECONDS * 1000);
+  const session = await prisma.dutySession.findUnique({ where: { id: DEMO_SESSION_ID } });
   const positions = points.slice(0, done).map((point, i) => ({
     ...point,
     dutySessionId: DEMO_SESSION_ID,
-    driverId: marc,
+    driverId: session?.driverId ?? sami,
     recordedAt: new Date(startedAt.getTime() + i * STEP_SECONDS * 1000),
   }));
 
-  const session = await prisma.dutySession.findUnique({ where: { id: DEMO_SESSION_ID } });
   if (session?.status === 'ACTIVE') {
     await prisma.gpsPosition.deleteMany({ where: { dutySessionId: DEMO_SESSION_ID } });
     await prisma.dutySession.update({
@@ -177,22 +178,23 @@ async function seedActivity() {
       data: { startedAt, pausedAt: null, resumedAt: null },
     });
     await prisma.gpsPosition.createMany({ data: positions });
-  } else if (!session && (await assign(sid(3001), marc, 'T-4521', 'R-1180', [-1, 3]))) {
-    if (!(await prisma.dutySession.count({ where: { driverId: marc, status: { not: 'ENDED' } } }))) {
+  } else if (!session && (await assign(sid(3001), sami, 'T-2207', 'R-2042', [-1, 3]))) {
+    if (!(await prisma.dutySession.count({ where: { driverId: sami, status: { not: 'ENDED' } } }))) {
       const tablet = await prisma.device.upsert({
-        where: { driverId_installationId: { driverId: marc, installationId: 'demo-tablette-cabine' } },
+        where: { driverId_installationId: { driverId: sami, installationId: 'demo-tablette-cabine' } },
         update: {},
-        create: { driverId: marc, installationId: 'demo-tablette-cabine', name: 'Tablette cabine (démo)', platform: 'ANDROID' },
+        create: { driverId: sami, installationId: 'demo-tablette-cabine', name: 'Tablette cabine (démo)', platform: 'ANDROID' },
       });
       await prisma.assignment.update({ where: { id: sid(3001) }, data: { status: 'ACTIVE' } });
       await prisma.dutySession.create({
-        data: { id: DEMO_SESSION_ID, driverId: marc, assignmentId: sid(3001), deviceId: tablet.id, startedAt },
+        data: { id: DEMO_SESSION_ID, driverId: sami, assignmentId: sid(3001), deviceId: tablet.id, startedAt },
       });
       await prisma.gpsPosition.createMany({ data: positions });
     }
   }
 
-  // Karim a choisi son véhicule mais n'a pas démarré : état des lieux à faire
+  // Marc et Karim ont un véhicule mais n'ont pas démarré : état des lieux à faire (parcours de démonstration)
+  await assign(sid(3004), marc, 'T-4521', 'R-1180', [0, 4]);
   await assign(sid(3003), karim, 'T-3310', 'R-1145', [0, 4]);
 
   const [lyon, dijon, reims, grenoble] = [
@@ -202,9 +204,10 @@ async function seedActivity() {
     { address: '3 chemin des Silos', city: 'Grenoble' },
   ];
   const arrival = new Date(startedAt.getTime() + points.length * STEP_SECONDS * 1000);
+  const soon = new Date(Math.ceil(Date.now() / 1_800_000) * 1_800_000); // prochaine demi-heure
   const missions = [
-    { n: 1, driverId: marc, client: 101, from: lyon, to: dijon, pickupAt: startedAt, deliveryAt: arrival, goods: 'Pièces industrielles (33 palettes)', weightKg: 18500, status: 'IN_PROGRESS' as const, startedAt },
-    { n: 2, driverId: marc, client: 102, from: dijon, to: reims, pickupAt: new Date(arrival.getTime() + 3_600_000), deliveryAt: new Date(arrival.getTime() + 5 * 3_600_000), goods: 'Fûts vides', weightKg: 9000, status: 'PLANNED' as const },
+    { n: 1, driverId: sami, client: 101, from: lyon, to: dijon, pickupAt: startedAt, deliveryAt: arrival, goods: 'Pièces industrielles (33 palettes)', weightKg: 18500, status: 'IN_PROGRESS' as const, startedAt },
+    { n: 2, driverId: marc, client: 102, from: lyon, to: reims, pickupAt: soon, deliveryAt: new Date(soon.getTime() + 6 * 3_600_000), goods: 'Fûts vides', weightKg: 9000, status: 'PLANNED' as const },
     { n: 3, driverId: karim, client: 104, from: grenoble, to: lyon, pickupAt: at(1, 7), deliveryAt: at(1, 10), goods: 'Céréales en big bags', weightKg: 22000, status: 'PLANNED' as const },
     { n: 4, driverId: null, client: 103, from: lyon, to: grenoble, pickupAt: at(2, 8), deliveryAt: at(2, 11), goods: 'Matériaux de construction', weightKg: 24000, status: 'DRAFT' as const },
     { n: 5, driverId: karim, client: 103, from: lyon, to: grenoble, pickupAt: at(-1, 8), deliveryAt: at(-1, 11), goods: 'Agrégats', weightKg: 25000, status: 'DELIVERED' as const, startedAt: at(-1, 8), deliveredAt: at(-1, 11) },
@@ -261,10 +264,10 @@ async function seedBilling() {
   const missionId = async (n: number) =>
     (await prisma.mission.findUnique({ where: { id: sid(3100 + n) }, select: { id: true } }))?.id;
 
-  // À affecter : celle de Marc (client repris de sa mission), et celle de Louis, avec réserve et sans mission
+  // À affecter : celle de Sami (client repris de sa mission), et celle de Louis, avec réserve et sans mission
   await addWaybill(
     sid(4001),
-    'm.martin@convoi.example',
+    's.roche@convoi.example',
     [['DOCUMENT', 1, 'cmr-1051-1.jpg'], ['DOCUMENT', 2, 'cmr-1051-2.jpg'], ['CARGO', 1, 'chargement.jpg']],
     { number: '1051', missionId: await missionId(1), clientId: sid(101) },
   );
