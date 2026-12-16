@@ -10,6 +10,7 @@ export class PrismaExceptionFilter extends BaseExceptionFilter {
       P2002: new ConflictException('Cette valeur existe déjà'),
       P2003: new ConflictException('Opération impossible : élément lié'),
       P2025: new NotFoundException('Élément introuvable'),
+      P2034: new ConflictException('Une autre modification a eu lieu en même temps : réessayez'),
     };
     super.catch(known[error.code] ?? error, host);
   }

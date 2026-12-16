@@ -29,7 +29,7 @@ test('un document expiré ne bloque que si le blocage est activé, FIMO ou FCO s
 });
 
 describe('affectations, service et GPS', () => {
-  let exploitation, admin, alice, bruno, chloe, brunoTablet;
+  let exploitation, admin, alice, bruno, chloe, diane, brunoTablet, newTruck;
   let t1, t2, t3, r1, assignment;
   const period = { from: day(0), to: day(2) };
 
@@ -52,13 +52,13 @@ describe('affectations, service et GPS', () => {
       const session = await login(email, { device: device(`tel-${name}-${run}`) });
       return { id: driver.id, email, token: session.accessToken };
     };
-    [alice, bruno, chloe] = await Promise.all(['alice', 'bruno', 'chloe'].map(newDriver));
+    [alice, bruno, chloe, diane] = await Promise.all(['alice', 'bruno', 'chloe', 'diane'].map(newDriver));
     brunoTablet = (await login(bruno.email, { device: device(`tab-bruno-${run}`) })).accessToken;
 
     const suffix = String(run).slice(-8);
-    const truck = async (n) =>
+    newTruck = async (n) =>
       ok(await api('POST', '/trucks', { token: parc, body: { code: `C${n}-${suffix}`, plate: `C${n}-${suffix}`, brand: 'DAF', model: 'XF' } }));
-    [t1, t2, t3] = await Promise.all([1, 2, 3].map(truck));
+    [t1, t2, t3] = await Promise.all([1, 2, 3].map(newTruck));
     r1 = ok(await api('POST', '/trailers', { token: parc, body: { code: `S1-${suffix}`, plate: `S1-${suffix}`, kind: 'Tautliner' } }));
   });
 
@@ -87,9 +87,24 @@ describe('affectations, service et GPS', () => {
     return api('POST', '/me/inspections', { token: driver.token, form });
   }
 
-  test('deux demandes simultanées pour le même camion : une seule passe', async () => {
-    const results = await Promise.all([choose(chloe, t3), choose(alice, t3)]);
-    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409], JSON.stringify(results.map((r) => r.body)));
+  const statuses = (results) => results.map((r) => r.status).sort();
+  const bodies = (results) => JSON.stringify(results.map((r) => r.body));
+
+  test('demandes simultanées pour le même camion : une seule passe, les autres sont refusées', async () => {
+    // Plusieurs tours : un interblocage en base ne se produit pas à tous les coups
+    for (const truck of [t3, ...(await Promise.all([5, 6, 7, 8].map(newTruck)))]) {
+      const results = await Promise.all([alice, chloe, diane].map((driver) => choose(driver, truck)));
+      assert.deepEqual(statuses(results), [201, 409, 409], bodies(results));
+    }
+  });
+
+  test('démarrage et forçage simultanés : l’un des deux est refusé', async () => {
+    const truck = await newTruck(4);
+    const own = ok(await choose(diane, truck));
+    ok(await inspect(diane, own.id));
+    const results = await Promise.all([start(diane.token), force(alice, truck, 'Simultané')]);
+    assert.deepEqual(statuses(results), [201, 409], bodies(results));
+    if (results[0].status === 201) await api('POST', '/me/duty/end', { token: diane.token });
   });
 
   test('un véhicule pris ne peut pas être choisi ; seule l’exploitation force, avec un motif', async () => {

@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { DutySession, InspectionType, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { checkDriverDocuments } from '../../common/driver-documents-check';
+import { lockAssignments } from '../../common/overlap';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AssignmentFull, AssignmentsService, presentAssignment } from '../assignments/assignments.service';
 import { AuditService } from '../audit/audit.service';
@@ -77,12 +78,20 @@ export class DutyService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
+        // L'exploitation a pu forcer ou modifier l'affectation depuis les contrôles
+        await lockAssignments(tx);
+        const { id, truckId, trailerId } = assignment;
+        const fresh = await tx.assignment.findFirst({
+          where: { id, truckId, trailerId, status: { in: ['PLANNED', 'ACTIVE'] }, endAt: { gt: new Date() } },
+        });
+        if (!fresh) throw new ConflictException("Votre affectation vient d'être modifiée : vérifiez votre camion");
+
         const session = await tx.dutySession.create({
           data: { driverId, assignmentId: assignment.id, deviceId: user.deviceId! },
         });
-        if (assignment.status !== 'ACTIVE') {
+        if (fresh.status !== 'ACTIVE') {
           const after = await tx.assignment.update({ where: { id: assignment.id }, data: { status: 'ACTIVE' } });
-          const entry = { entity: 'Assignment', entityId: assignment.id, before: { status: assignment.status }, after };
+          const entry = { entity: 'Assignment', entityId: assignment.id, before: { status: fresh.status }, after };
           await this.audit.log({ actor: user, action: 'UPDATE', ...entry }, tx);
         }
         await tx.gpsPosition.create({

@@ -10,7 +10,7 @@ import {
 import { Assignment, AssignmentStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, daysBetween, formatDay, parisDay, parisMidnight, today } from '../../common/dates';
-import { overlapToConflict } from '../../common/overlap';
+import { lockAssignments, overlapToConflict } from '../../common/overlap';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateAssignmentDto, ListAssignmentsDto, PeriodDto, UpdateAssignmentDto } from './assignments.dto';
@@ -208,16 +208,18 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
     if (slot.endAt <= slot.startAt || slot.endAt <= new Date()) throw new BadRequestException('Période invalide');
 
     const vehiclesChange = slot.truckId !== before.truckId || slot.trailerId !== before.trailerId;
-    if (vehiclesChange) {
-      // L'historique des services doit garder le véhicule réellement conduit
-      if (await this.prisma.dutySession.count({ where: { assignmentId: id } })) {
-        throw new ConflictException('Cette affectation a déjà servi : terminez-la et créez-en une nouvelle');
-      }
-      await this.checkVehicles(slot);
-    }
+    if (vehiclesChange) await this.checkVehicles(slot);
 
     await this.prisma
       .$transaction(async (tx) => {
+        await lockAssignments(tx);
+        if (!(await tx.assignment.count({ where: { id, status: { in: LIVE } } }))) {
+          throw new ConflictException('Cette affectation est terminée');
+        }
+        // L'historique des services doit garder le véhicule réellement conduit
+        if (vehiclesChange && (await tx.dutySession.count({ where: { assignmentId: id } }))) {
+          throw new ConflictException('Cette affectation a déjà servi : terminez-la et créez-en une nouvelle');
+        }
         const conflicts = await this.conflicts(tx, slot, id);
         if (conflicts.length) this.refuse(conflicts);
         const own = await tx.assignment.count({
@@ -234,12 +236,16 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   async end(id: string, actor: AuthUser) {
-    const before = await this.find(id);
-    if (!LIVE.includes(before.status)) throw new ConflictException('Cette affectation est déjà terminée');
-    if (await this.prisma.dutySession.count({ where: { assignmentId: id, ...OPEN_SESSION } })) {
-      throw new ConflictException("Un service est en cours : il doit être terminé d'abord");
-    }
-    await this.prisma.$transaction((tx) => this.close(tx, before, new Date(), actor));
+    await this.prisma.$transaction(async (tx) => {
+      await lockAssignments(tx);
+      const before = await tx.assignment.findUnique({ where: { id } });
+      if (!before) throw new NotFoundException('Affectation introuvable');
+      if (!LIVE.includes(before.status)) throw new ConflictException('Cette affectation est déjà terminée');
+      if (await tx.dutySession.count({ where: { assignmentId: id, ...OPEN_SESSION } })) {
+        throw new ConflictException("Un service est en cours : il doit être terminé d'abord");
+      }
+      await this.close(tx, before, new Date(), actor);
+    });
     return this.get(id);
   }
 
@@ -259,6 +265,7 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
   private async save(slot: Slot, actor: AuthUser, reason?: string) {
     const id = await this.prisma
       .$transaction(async (tx) => {
+        await lockAssignments(tx);
         const others = await this.conflicts(tx, slot);
         if (others.length && !reason) this.refuse(others, actor);
         for (const other of others) {
