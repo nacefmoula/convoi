@@ -91,6 +91,9 @@ class ConvoiApp extends ConsumerWidget {
       title: 'Convoi Conducteur',
       scaffoldMessengerKey: _messages,
       debugShowCheckedModeBanner: false,
+      locale: const Locale('fr'),
+      supportedLocales: const [Locale('fr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: convoiTheme(Brightness.light),
       darkTheme: convoiTheme(Brightness.dark),
       // Sombre en service (cabine de nuit), sinon comme le téléphone

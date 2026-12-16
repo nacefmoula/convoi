@@ -25,6 +25,9 @@ class NoLocation implements Exception {
 }
 
 /// Accès au GPS du téléphone. Remplacé par un faux dans les tests.
+///
+/// Sur Android, `forceLocationManager` lit le GPS du système : les services Google ouvriraient leur propre
+/// fenêtre (« Précision de la localisation »), et un refus empêcherait de démarrer alors que le GPS marche.
 class LocationSource {
   static const every = Duration(seconds: 10);
 
@@ -39,8 +42,11 @@ class LocationSource {
 
   Future<Place> current() async {
     try {
+      const limit = Duration(seconds: 20);
       return _place(await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)),
+        locationSettings: defaultTargetPlatform == TargetPlatform.android
+            ? AndroidSettings(accuracy: LocationAccuracy.high, forceLocationManager: true, timeLimit: limit)
+            : const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: limit),
       ));
     } catch (error) {
       debugPrint('Position indisponible : $error');
@@ -53,6 +59,7 @@ class LocationSource {
     final settings = switch (defaultTargetPlatform) {
       TargetPlatform.android => AndroidSettings(
           accuracy: LocationAccuracy.high,
+          forceLocationManager: true,
           intervalDuration: every,
           foregroundNotificationConfig: const ForegroundNotificationConfig(
             notificationTitle: 'Service en cours',

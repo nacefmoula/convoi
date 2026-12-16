@@ -80,9 +80,10 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     final signature = await _signature.png();
     if (!mounted) return;
     final assignment = ref.read(checksProvider).value?.assignment;
+    var wrongMileage = false;
     final ok = await attempt(context, () async {
       if (assignment == null) throw ApiException("Votre affectation a changé. Revenez à l'écran précédent.");
-      await ref.read(apiProvider).upload('/me/inspections', {
+      final send = ref.read(apiProvider).upload('/me/inspections', {
         'assignmentId': assignment.id,
         'target': widget.truck ? 'truck' : 'trailer',
         'checklist': jsonEncode([for (final MapEntry(:key, :value) in _answers.entries) {'code': key, 'ok': value}]),
@@ -94,9 +95,19 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
         if (_hasDamage!) for (final photo in _damage) Upload('damage', photo),
         Upload('signature', signature, png: true),
       ]);
+      try {
+        await send;
+      } on ApiException catch (error) {
+        wrongMileage = error.message.startsWith('Kilométrage');
+        rethrow;
+      }
     });
     if (!mounted) return;
-    setState(() => _pending = false);
+    setState(() {
+      _pending = false;
+      // Le compteur est refusé : on revient à l'étape à corriger
+      if (wrongMileage) _index = _steps.indexOf(_Step.counters);
+    });
     if (!ok) return;
     say(context, 'État des lieux envoyé');
     context.pop();
