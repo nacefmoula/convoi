@@ -12,7 +12,7 @@ export default function SosBanner() {
   const exploitation = useCan('EXPLOITATION');
   const navigate = useNavigate();
   const { run, pending } = useAction();
-  const { data } = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, enabled: exploitation, every: 10 });
+  const { data } = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, enabled: exploitation, every: 5, background: true });
   return data?.items.filter(({ type, status }) => type === 'SOS' && status === 'OPEN').map((sos) => (
     <div key={sos.id} className="sos-banner" role="alert">
       <Siren aria-hidden />

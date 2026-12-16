@@ -1,4 +1,4 @@
-import { IdCard, LocateOff, Siren, Truck, Wrench } from 'lucide-react';
+import { Gauge, IdCard, LocateOff, Siren, Truck, Wrench } from 'lucide-react';
 import { Button, Flex, Form, Input } from 'antd';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -14,11 +14,13 @@ import { dueText, EmptyState, FormModal, IconBadge, Loaded, StatusTag } from './
 const MANAGEABLE: Partial<Record<Role, string[]>> = {
   EXPLOITATION: ['SOS', 'GPS_LOST'],
   RH: ['DRIVER_DOCUMENT'],
-  PARC: ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST'],
+  PARC: ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST', 'MILEAGE'],
 };
 
 /** Page à ouvrir pour traiter l'alerte. */
-function target({ type, driverId, vehicleDocument }: Alert, role: Role): string | null {
+function target({ id, type, driverId, truck, vehicleDocument }: Alert, role: Role): string | null {
+  if (type === 'SOS') return `/carte?sos=${id}`;
+  if (truck) return `/camions/${truck.id}`;
   if (type === 'GPS_LOST') return '/carte';
   if (vehicleDocument?.truck) return `/camions/${vehicleDocument.truck.id}`;
   if (vehicleDocument?.trailer) return `/remorques/${vehicleDocument.trailer.id}`;
@@ -33,6 +35,7 @@ const LOOK: Record<string, { icon: ReactNode; tone: Tone }> = {
   GPS_LOST: { icon: <LocateOff />, tone: 'red' },
   BREAKDOWN: { icon: <Wrench />, tone: 'blue' },
   MAINTENANCE_REQUEST: { icon: <Wrench />, tone: 'blue' },
+  MILEAGE: { icon: <Gauge />, tone: 'gold' },
 };
 
 /** L'API écrit « Permis C+E — Marc Martin : échéance le … » : l'objet en titre, le reste en détail. */

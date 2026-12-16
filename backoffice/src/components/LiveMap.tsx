@@ -1,8 +1,8 @@
 import L from 'leaflet';
 import { useEffect, useMemo, useRef } from 'react';
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
-import { driverName, fromNow } from '../format';
-import { DUTY_STATUS, SOS_NATURE } from '../labels';
+import { driverName } from '../format';
+import { DUTY_STATUS } from '../labels';
 import { BLUE } from '../tokens';
 import type { Alert, LiveSession } from '../types';
 
@@ -99,7 +99,7 @@ function TruckMarker({ session, highlighted, onSelect }: { session: LiveSession;
   );
 }
 
-export default function LiveMap({ sessions, height, track, focus, highlighted, sos = [], center, onSelect }: {
+export default function LiveMap({ sessions, height, track, focus, highlighted, sos = [], center, onSelect, onSos }: {
   sessions: LiveSession[];
   height: number | string;
   /** Trajet à tracer, avec l'identifiant du service choisi. */
@@ -111,6 +111,7 @@ export default function LiveMap({ sessions, height, track, focus, highlighted, s
   /** Point à montrer en priorité, par exemple un SOS. */
   center?: Point;
   onSelect?: (sessionId: string) => void;
+  onSos?: (alertId: string) => void;
 }) {
   const located = sessions.filter((s) => s.position);
   const points = center ? [center] : track?.length ? track : located.map((s): Point => [s.position!.latitude, s.position!.longitude]);
@@ -132,12 +133,8 @@ export default function LiveMap({ sessions, height, track, focus, highlighted, s
         <TruckMarker key={session.sessionId} session={session} highlighted={highlighted === session.sessionId} onSelect={onSelect} />
       ))}
       {sos.filter((a) => a.latitude != null && a.longitude != null).map((a) => (
-        <Marker key={a.id} position={[a.latitude!, a.longitude!]} icon={SOS_ICON} zIndexOffset={2000} title={`SOS ${driverName(a.driver)}`}>
-          <Popup>
-            <strong>SOS {driverName(a.driver)}</strong>
-            <br />{a.sosNature ? SOS_NATURE[a.sosNature] : 'Urgence'}, {fromNow(a.createdAt)}
-          </Popup>
-        </Marker>
+        <Marker key={a.id} position={[a.latitude!, a.longitude!]} icon={SOS_ICON} zIndexOffset={2000} title={`SOS ${driverName(a.driver)}`}
+          eventHandlers={{ click: () => onSos?.(a.id) }} />
       ))}
     </MapContainer>
   );

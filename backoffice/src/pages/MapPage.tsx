@@ -3,6 +3,7 @@ import { MapPinOff, Phone, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApi } from '../api';
+import SosDetail from '../components/SosDetail';
 import LiveMap, { dutyState } from '../components/LiveMap';
 import { Chips, EmptyState, Loaded, StatusTag } from '../components/ui';
 import { dateTime, fromNow, fullName, period } from '../format';
@@ -47,7 +48,9 @@ export default function MapPage() {
   const missionOf = (driverId: string) => missions.data?.items.find((m) => m.driverId === driverId);
   const current = sessions.find((s) => s.sessionId === selected);
   const sos = alerts.data?.items.filter((a) => a.type === 'SOS') ?? [];
-  const wantedSos = sos.find((a) => a.id === sosId && a.latitude != null);
+  const openedSos = sos.find((a) => a.id === sosId);
+  const wantedSos = openedSos?.latitude != null ? openedSos : undefined;
+  const phoneOf = (driverId?: string | null) => drivers.data?.items.find((d) => d.id === driverId)?.phone;
   const select = (service?: string) => setSearch({ ...(view === 'ALL' ? {} : { vue: view }), ...(service ? { service } : {}) }, { replace: true });
 
   return (
@@ -110,9 +113,11 @@ export default function MapPage() {
           sos={sos}
           track={current && track.data?.positions.map((p) => [p.latitude, p.longitude])}
           onSelect={select}
+          onSos={(id) => setSearch({ sos: id }, { replace: true })}
         />
+        {openedSos && <SosDetail sos={openedSos} phone={phoneOf(openedSos.driverId)} onClose={() => select()} />}
         {current && (
-          <Detail session={current} mission={missionOf(current.driver.id)} phone={drivers.data?.items.find((d) => d.id === current.driver.id)?.phone} onClose={() => select()} />
+          <Detail session={current} mission={missionOf(current.driver.id)} phone={phoneOf(current.driver.id)} onClose={() => select()} />
         )}
       </div>
     </div>

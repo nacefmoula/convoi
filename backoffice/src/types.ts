@@ -180,6 +180,10 @@ export interface Alert {
   createdAt: string;
   daysLeft: number | null;
   vehicleDocument: { truck: Ref | null; trailer: Ref | null } | null;
+  /** Camion d'un relevé kilométrique inhabituel. */
+  truck: Ref | null;
+  /** Photos d'un SOS. */
+  photos: { id: string }[];
 }
 
 export interface Client {

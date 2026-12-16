@@ -132,15 +132,18 @@ interface QueryOptions {
   enabled?: boolean;
   /** Rafraîchissement périodique, en secondes. */
   every?: number;
+  /** Continue aussi quand l'onglet est caché (SOS). */
+  background?: boolean;
 }
 
 /** Lecture d'une route de l'API. */
-export const useApi = <T>(path: string, { params, enabled, every }: QueryOptions = {}) =>
+export const useApi = <T>(path: string, { params, enabled, every, background }: QueryOptions = {}) =>
   useQuery({
     queryKey: [path, params ?? {}],
     queryFn: () => api.get<T>(path, params),
     enabled,
     refetchInterval: every ? every * 1000 : false,
+    refetchIntervalInBackground: background,
   });
 
 /** Action : affiche le résultat, puis rafraîchit les données affichées. */

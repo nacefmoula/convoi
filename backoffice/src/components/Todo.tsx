@@ -1,5 +1,5 @@
 import { Button, Skeleton } from 'antd';
-import { Euro, IdCard, Inbox, LocateOff, Navigation, Siren, Truck, Wrench } from 'lucide-react';
+import { Euro, Gauge, IdCard, Inbox, LocateOff, Navigation, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -80,7 +80,7 @@ export default function Todo() {
       detail: `${a.sosNature ? SOS_NATURE[a.sosNature] : 'Urgence'}, ${fromNow(a.createdAt)}${a.status === 'OPEN' ? '' : ', pris en charge'}`,
       action: a.status === 'OPEN'
         ? <Button size="small" danger type="primary" loading={pending} onClick={() => void run(() => api.post(`/alerts/${a.id}/take`), 'SOS pris en charge')}>Prendre en charge</Button>
-        : go(`/carte?sos=${a.id}`, 'Voir sur la carte'),
+        : go(`/carte?sos=${a.id}`, 'Suivre'),
     })),
     ...ofType('GPS_LOST').map((a): Task => ({
       key: a.id,
@@ -100,6 +100,9 @@ export default function Todo() {
     })),
     ...(documents.data?.filter((d) => d.status === 'EXPIRED').map(documentTask) ?? []),
     ...vehicles.filter((a) => a.daysLeft! < 0).map(vehicleTask),
+    ...ofType('MILEAGE').map((a): Task => ({
+      key: a.id, icon: <Gauge />, tone: 'gold', title: a.title.replace(' — ', ', '), detail: a.description ?? '', action: go(`/camions/${a.truck?.id}`, 'Vérifier'),
+    })),
     ...ofType('BREAKDOWN', 'MAINTENANCE_REQUEST').map((a): Task => ({
       key: a.id, icon: <Wrench />, tone: 'gold', title: ALERT_TYPE[a.type], detail: a.title, action: go('#alertes', 'Ouvrir'),
     })),

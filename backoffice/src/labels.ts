@@ -100,6 +100,7 @@ export const ALERT_TYPE: Record<string, string> = {
   GPS_LOST: 'GPS coupé',
   BREAKDOWN: 'Panne',
   MAINTENANCE_REQUEST: 'Maintenance',
+  MILEAGE: 'Kilométrage inhabituel',
 };
 
 export const SOS_NATURE: Record<string, string> = {
