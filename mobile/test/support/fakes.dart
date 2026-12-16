@@ -46,6 +46,14 @@ class FakeApi implements Api {
   final uploads = <(String, Map<String, Object?>, List<String>)>[];
   final positions = <dynamic>[];
 
+  /// Dernier relevé du camion.
+  int mileage = 412380;
+
+  /// SOS non clos, et demandes reçues. [offline] : coupure de réseau.
+  Map<String, dynamic>? sos;
+  final sosCalls = <Map<String, dynamic>>[];
+  bool offline = false;
+
   static const _truck = {'id': 't1', 'code': 'T-4521', 'plate': 'AB-123-CD', 'brand': 'Renault Trucks', 'model': 'T 480'};
   static const _trailer = {'id': 'r1', 'code': 'R-1180', 'plate': 'BC-234-DE', 'kind': 'Semi tautliner'};
 
@@ -79,7 +87,7 @@ class FakeApi implements Api {
     return jsonDecode(jsonEncode(switch (path) {
       '/me/duty/current' => _duty,
       '/me/duty/checks' => {
-          'assignment': {'id': 'a1', 'from': '2026-12-16', 'to': '2026-12-20', 'truck': _truck, 'trailer': _trailer},
+          'assignment': {'id': 'a1', 'from': '2026-12-16', 'to': '2026-12-20', 'truck': {..._truck, 'mileageKm': mileage}, 'trailer': _trailer},
           'documents': [{'label': 'FIMO / FCO', 'status': 'EXPIRED'}],
           'inspections': {for (final target in ['truck', 'trailer']) target: {'required': true, 'done': inspected.contains(target)}},
           'checklists': {'truck': items, 'trailer': items},
@@ -94,6 +102,7 @@ class FakeApi implements Api {
           },
         ],
       '/me/waybills' => {'items': letters},
+      '/me/sos/current' => {'sos': sos},
       _ => throw ApiException('Route inconnue : $path', status: 404),
     }));
   }
@@ -101,6 +110,10 @@ class FakeApi implements Api {
   @override
   Future<dynamic> post(String path, [Object? body]) async {
     switch (path) {
+      case '/me/sos':
+        sosCalls.add((body! as Map).cast());
+        if (offline) throw ApiException('Pas de connexion avec le bureau.');
+        return sos = {'id': 's1', 'sosNature': sosCalls.last['nature'], 'status': 'OPEN', 'createdAt': DateTime.now().toIso8601String(), 'photos': <dynamic>[]};
       case '/me/duty/start':
         if (inspected.length < 2) throw ApiException('État des lieux obligatoire', status: 409);
         onDuty = active = true;
@@ -123,6 +136,7 @@ class FakeApi implements Api {
   @override
   Future<dynamic> upload(String path, Map<String, Object?> fields, List<Upload> files) async {
     uploads.add((path, fields, [for (final file in files) file.field]));
+    if (path == '/me/sos/s1/photos') return sos = {...sos!, 'photos': [...sos!['photos'] as List, {'id': 'p'}]};
     if (path == '/me/inspections') inspected.add(fields['target']! as String);
     if (path == '/me/waybills') {
       letters.add({
@@ -144,7 +158,7 @@ class FakeLocation implements LocationSource {
   FakeLocation(this.places);
   final Stream<Place> places;
   @override
-  Future<Place> current() async => Place(latitude: 45.764, longitude: 4.8357, at: DateTime.now());
+  Future<Place> current({Duration limit = Duration.zero}) async => Place(latitude: 45.764, longitude: 4.8357, at: DateTime.now());
   @override
   Stream<Place> watch() => places;
   @override

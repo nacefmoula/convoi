@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'models.dart';
+import 'sos_button.dart';
 import 'theme.dart';
 
 /// Icône dans un rond doux.
@@ -185,8 +186,11 @@ class StatusTag extends StatelessWidget {
 
 /// Écran d'une étape : retour et titre en haut, contenu qui défile, actions toujours en bas.
 class StepPage extends StatelessWidget {
-  const StepPage({super.key, required this.title, this.step, required this.children, this.actions = const [], this.onBack});
+  const StepPage({super.key, required this.title, this.step, required this.children, this.actions = const [], this.onBack, this.sos = true});
   final String title;
+
+  /// Bouton SOS en haut à droite : le bas est pris par l'action principale.
+  final bool sos;
 
   /// « Étape 2 / 5 »
   final String? step;
@@ -201,7 +205,7 @@ class StepPage extends StatelessWidget {
       body: SafeArea(
         child: Column(children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 24, 0),
+            padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
             child: Row(children: [
               IconButton(
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),
@@ -210,6 +214,7 @@ class StepPage extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(child: Text(title, style: text.titleLarge)),
               if (step != null) Text(step!, style: text.bodySmall),
+              if (sos) ...[const SizedBox(width: 12), const SosButton()],
             ]),
           ),
           Expanded(
@@ -297,7 +302,8 @@ class PhotoStrip extends StatelessWidget {
 void say(BuildContext context, String message, {bool error = false}) {
   final c = Convoi.of(context);
   final screen = MediaQuery.of(context);
-  final below = screen.size.height - screen.viewInsets.bottom - screen.padding.top - 200;
+  // 290 : la place du message, plus la barre d'onglets de l'écran du dessous, qui l'affiche aussi
+  final below = screen.size.height - screen.viewInsets.bottom - screen.padding.vertical - 290;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(

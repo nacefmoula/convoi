@@ -24,8 +24,11 @@ final apiProvider = Provider((ref) => Api(ref.watch(storeProvider)));
 
 /// Message d'erreur affichable tel quel au conducteur.
 class ApiException implements Exception {
-  ApiException(this.message, {this.status});
+  ApiException(this.message, {this.status, this.code});
   final String message;
+
+  /// Motif lisible par l'application, par exemple « MILEAGE_UNUSUAL ».
+  final String? code;
 
   /// Code de réponse du serveur ; absent sans réseau.
   final int? status;
@@ -103,7 +106,7 @@ class Api {
         final List<dynamic> list => list.join('\n'),
         _ when error.response == null => 'Pas de connexion avec le bureau. Vérifiez votre réseau, puis réessayez.',
         _ => 'Le serveur a rencontré un problème. Réessayez dans un instant.',
-      }, status: error.response?.statusCode);
+      }, status: error.response?.statusCode, code: body is Map ? body['code'] as String? : null);
     }
   }
 

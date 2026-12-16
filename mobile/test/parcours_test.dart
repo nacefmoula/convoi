@@ -9,6 +9,7 @@ import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/main.dart';
 import 'package:convoi_conducteur/photos.dart';
 import 'package:convoi_conducteur/screens/inspection_screen.dart';
+import 'package:convoi_conducteur/sos_button.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fakes.dart';
@@ -114,6 +115,7 @@ void main() {
       await tap(tester, 'Oui, réserve');
       await tap(tester, 'Envoyer la lettre');
       expect(api.letters, isEmpty, reason: 'motif et photo obligatoires');
+      await tester.scrollUntilVisible(find.byType(TextField), 100, scrollable: find.byType(Scrollable).first);
       await tester.enterText(find.byType(TextField), '2 palettes abîmées');
       await tester.pumpAndSettle();
       await tap(tester, 'Photographier le dégât');
@@ -166,6 +168,123 @@ void main() {
     expect(find.text('Quitter sans envoyer ?'), findsOneWidget);
     await tap(tester, 'Quitter');
     expect(find.text("Faire l'état des lieux du camion"), findsOneWidget);
+  });
+
+  /// Appui d'une seconde sur le bouton SOS.
+  Future<void> holdSos(WidgetTester tester, {Duration hold = const Duration(milliseconds: 1100)}) async {
+    final press = await tester.startGesture(tester.getCenter(find.byType(SosButton).last));
+    await tester.pump(hold);
+    await press.up();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('SOS : un appui court ne fait rien, une seconde ouvre le choix, l\'envoi est immédiat', (tester) async {
+    await start(tester); // hors service
+    await holdSos(tester, hold: const Duration(milliseconds: 400));
+    expect(find.text('Quelle urgence ?'), findsNothing);
+    expect(find.textContaining('gardez le doigt'), findsOneWidget);
+
+    await holdSos(tester);
+    expect(find.text('Quelle urgence ?'), findsOneWidget);
+    await tap(tester, 'Accident');
+    expect(api.sosCalls.single, containsPair('nature', 'ACCIDENT'));
+    expect(api.sosCalls.single, containsPair('latitude', 45.764));
+    expect(find.text('SOS envoyé'), findsOneWidget);
+    expect(find.textContaining('Ajoutez des photos'), findsOneWidget);
+
+    await tap(tester, 'Ajouter une photo');
+    await tap(tester, "Autoriser l'appareil photo");
+    expect(find.textContaining('1 photo envoyée'), findsOneWidget);
+
+    // Le bureau prend en charge, puis clôt
+    api.sos = {...api.sos!, 'status': 'IN_PROGRESS'};
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('prend en charge'), findsOneWidget);
+    await tap(tester, 'Fermer');
+    expect(find.textContaining('pris en charge par le bureau'), findsOneWidget);
+    api.sos = null;
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('pris en charge par le bureau'), findsNothing);
+  });
+
+  testWidgets('SOS sans réseau : jamais annoncé comme envoyé, renvoyé seul avec le même identifiant', (tester) async {
+    await start(tester);
+    api.offline = true;
+    await holdSos(tester);
+    await tap(tester, 'Malaise');
+    expect(find.text('SOS pas encore envoyé'), findsOneWidget);
+    api.offline = false;
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('SOS envoyé'), findsOneWidget);
+    expect(api.sosCalls.map((c) => c['requestId']).toSet(), hasLength(1));
+  });
+
+  testWidgets('SOS accessible en roulant, par-dessus l\'écran réduit, et sur chaque écran', (tester) async {
+    api
+      ..onDuty = true
+      ..inspected.addAll(['truck', 'trailer']);
+    await start(tester);
+    await tap(tester, 'Lyon → Reims');
+    expect(find.byType(SosButton).hitTestable(), findsOneWidget);
+    gps.add(Place(latitude: 45, longitude: 4, at: DateTime.now(), speedKmh: 80));
+    await tester.pumpAndSettle();
+    await holdSos(tester);
+    expect(find.text('Quelle urgence ?').hitTestable(), findsOneWidget);
+    await tap(tester, 'Annuler');
+    expect(find.textContaining("revient à l'arrêt").hitTestable(), findsOneWidget);
+    expect(api.sosCalls, isEmpty);
+  });
+
+  testWidgets('kilométrage : inférieur refusé ; inhabituel à confirmer ; confirmation transmise', (tester) async {
+    await start(tester);
+    await tap(tester, 'Démarrer mon service');
+    await tap(tester, "Faire l'état des lieux du camion");
+    for (var i = 0; i < 4; i++) {
+      await tap(tester, 'Prendre la photo');
+      if (i == 0) await tap(tester, "Autoriser l'appareil photo");
+    }
+    await tap(tester, 'Continuer');
+    await tap(tester, 'OK');
+    await tap(tester, 'Continuer');
+    await tester.tap(find.text('75 %').first);
+    await tester.tap(find.text('50 %').last);
+    Future<void> enter(String km) async {
+      await tester.enterText(find.byType(TextField), km);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Continuer');
+    }
+
+    const question = 'Kilométrage inhabituel : vérifiez la saisie', next = 'Avez-vous vu un dégât ?';
+    await enter('412000');
+    expect(find.textContaining('inférieur au dernier relevé'), findsOneWidget);
+    expect(find.text(next), findsNothing);
+
+    await enter('4120001');
+    expect(find.text(question), findsOneWidget);
+    await tap(tester, 'Corriger');
+    expect(find.text(next), findsNothing);
+
+    await enter('417380'); // 5 000 km pile
+    expect(find.text(question), findsNothing);
+    expect(find.text(next), findsOneWidget);
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+
+    await enter('417381');
+    await tap(tester, 'Confirmer');
+    await tap(tester, 'Non');
+    await tap(tester, 'Continuer');
+    await tester.drag(find.byType(SignaturePad), const Offset(80, 30));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Signer et envoyer'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    expect(api.uploads.single.$2, allOf(containsPair('mileageKm', '417381'), containsPair('mileageConfirmed', true)));
   });
 
   test('dates en français', () {

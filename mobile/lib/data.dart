@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -65,6 +66,48 @@ final waybillsProvider = FutureProvider<List<Waybill>>((ref) async {
   if (_user(ref) == null) return const [];
   return listOf((await ref.watch(apiProvider).get('/me/waybills') as Json)['items'], Waybill.fromJson);
 });
+
+/// SOS non clos, ou `null`. Relu plus souvent tant que le bureau n'a pas clos : le conducteur attend une réponse.
+final sosProvider = AsyncNotifierProvider<SosController, Sos?>(SosController.new);
+
+class SosController extends AsyncNotifier<Sos?> {
+  Api get _api => ref.read(apiProvider);
+
+  @override
+  Future<Sos?> build() async {
+    if (_user(ref) == null) return null;
+    final sos = switch ((await _api.get('/me/sos/current') as Json)['sos']) { final Json sos => Sos.fromJson(sos), _ => null };
+    final timer = Timer(Duration(seconds: sos == null ? 30 : 5), ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+    return sos;
+  }
+
+  /// [requestId] : garder le même pour réessayer après une coupure, le bureau ne verra qu'un SOS.
+  Future<void> send(SosNature nature, String requestId, Place? place) async {
+    _set(await _api.post('/me/sos', {
+      'nature': nature.code,
+      'requestId': requestId,
+      if (place != null) ...{'latitude': place.latitude, 'longitude': place.longitude},
+    }));
+  }
+
+  Future<void> addPhoto(String id, Uint8List photo) async => _set(await _api.upload('/me/sos/$id/photos', {}, [Upload('photos', photo)]));
+
+  void _set(dynamic sos) {
+    if (!ref.mounted) return;
+    state = AsyncData(Sos.fromJson(sos as Json));
+    ref.invalidateSelf(); // lance le suivi rapproché
+  }
+}
+
+/// L'écran SOS passe devant l'écran réduit de conduite.
+final sosOpenProvider = NotifierProvider<SosOpen, bool>(SosOpen.new);
+
+class SosOpen extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void set(bool open) => ref.mounted ? state = open : null;
+}
 
 /// Mission à faire maintenant : celle en cours, sinon la prochaine prévue.
 Mission? nextMission(List<Mission> missions) =>

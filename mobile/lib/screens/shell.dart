@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
 import '../format.dart';
+import '../sos_button.dart';
 import '../theme.dart';
 import '../tracking.dart';
 import '../widgets.dart';
@@ -29,6 +30,7 @@ class Shell extends StatelessWidget {
     void go(int index) => tabs.goBranch(index, initialLocation: index == tabs.currentIndex);
     final body = Column(children: [
       const _ServiceBar(),
+      const _SosNotice(),
       Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: tabs))),
     ]);
     return Scaffold(
@@ -38,6 +40,7 @@ class Shell extends StatelessWidget {
                 NavigationRail(
                   backgroundColor: c.card, labelType: NavigationRailLabelType.all, indicatorColor: c.blueSoft, minWidth: 96,
                   selectedIndex: tabs.currentIndex, onDestinationSelected: go,
+                  trailing: const Padding(padding: EdgeInsets.only(top: 24), child: SosButton(size: 72)),
                   destinations: [for (final (icon, label) in _items) NavigationRailDestination(icon: Icon(icon), label: Text(label), padding: const EdgeInsets.symmetric(vertical: 8))],
                 ),
                 Expanded(child: body),
@@ -46,10 +49,22 @@ class Shell extends StatelessWidget {
       ),
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              backgroundColor: c.card, indicatorColor: c.blueSoft,
-              selectedIndex: tabs.currentIndex, onDestinationSelected: go,
-              destinations: [for (final (icon, label) in _items) NavigationDestination(icon: Icon(icon), label: label)],
+          : ColoredBox(
+              color: c.card,
+              // Le SOS a sa place en bas à droite, sans recouvrir de bouton
+              child: SafeArea(
+                top: false,
+                child: Row(children: [
+                  Expanded(
+                    child: NavigationBar(
+                      backgroundColor: c.card, indicatorColor: c.blueSoft, elevation: 0,
+                      selectedIndex: tabs.currentIndex, onDestinationSelected: go,
+                      destinations: [for (final (icon, label) in _items) NavigationDestination(icon: Icon(icon), label: label)],
+                    ),
+                  ),
+                  const Padding(padding: EdgeInsets.fromLTRB(4, 4, 12, 4), child: SosButton(size: 68)),
+                ]),
+              ),
             ),
     );
   }
@@ -84,7 +99,25 @@ class _ServiceBar extends ConsumerWidget {
   }
 }
 
-/// Au-delà de 10 km/h : statut, destination, heure. Rien d'autre.
+/// Rappel sur tous les onglets tant que le bureau n'a pas clos le SOS.
+class _SosNotice extends ConsumerWidget {
+  const _SosNotice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sos = ref.watch(sosProvider).value;
+    if (sos == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      child: Notice(
+        sos.taken ? 'SOS ${sos.nature.label} : pris en charge par le bureau' : 'SOS ${sos.nature.label} envoyé à ${hour(sos.sentAt)}',
+        tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(context, ref),
+      ),
+    );
+  }
+}
+
+/// Au-delà de 10 km/h : statut, destination, heure et SOS. Rien d'autre.
 class DrivingScreen extends ConsumerWidget {
   const DrivingScreen({super.key});
 
@@ -107,6 +140,8 @@ class DrivingScreen extends ConsumerWidget {
                 const SizedBox(height: 40),
               ],
               Text("L'application revient à l'arrêt.", style: text.bodyLarge, textAlign: TextAlign.center),
+              const SizedBox(height: 40),
+              const SosButton(size: 112),
             ]),
           ),
         ),

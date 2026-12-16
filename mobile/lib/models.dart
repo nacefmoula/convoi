@@ -10,8 +10,12 @@ class Vehicle {
         code = json['code'] as String,
         plate = json['plate'] as String,
         detail = [json['brand'], json['model'], json['kind']].whereType<String>().join(' '),
+        mileageKm = (json['mileageKm'] as num?)?.toInt(),
         inspectionRequired = json['inspectionRequired'] == true;
   final String id, code, plate, detail;
+
+  /// Dernier relevé du camion ; 0 : jamais relevé.
+  final int? mileageKm;
   final bool inspectionRequired;
 
   static Vehicle? maybe(Object? json) => json == null ? null : Vehicle.fromJson(json as Json);
@@ -140,4 +144,33 @@ class Waybill {
   final bool hasReserve;
   final DateTime scannedAt;
   final int pages;
+}
+
+/// Mêmes valeurs que l'API.
+enum SosNature {
+  accident('ACCIDENT', 'Accident'),
+  aggression('AGRESSION', 'Agression'),
+  breakdown('PANNE', 'Panne'),
+  illness('MALAISE', 'Malaise'),
+  other('AUTRE', 'Autre urgence');
+
+  const SosNature(this.code, this.label);
+  final String code, label;
+}
+
+/// SOS envoyé et pas encore clos par le bureau.
+class Sos {
+  Sos.fromJson(Json json)
+      : id = json['id'] as String,
+        nature = SosNature.values.firstWhere((n) => n.code == json['sosNature'], orElse: () => SosNature.other),
+        taken = json['status'] == 'IN_PROGRESS',
+        sentAt = _date(json['createdAt'])!,
+        photos = (json['photos'] as List<dynamic>).length;
+  final String id;
+  final SosNature nature;
+
+  /// Pris en charge par le bureau.
+  final bool taken;
+  final DateTime sentAt;
+  final int photos;
 }

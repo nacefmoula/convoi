@@ -40,13 +40,12 @@ class LocationSource {
         accuracyM: p.accuracy.clamp(0, 10000).toDouble(),
       );
 
-  Future<Place> current() async {
+  Future<Place> current({Duration limit = const Duration(seconds: 20)}) async {
     try {
-      const limit = Duration(seconds: 20);
       return _place(await Geolocator.getCurrentPosition(
         locationSettings: defaultTargetPlatform == TargetPlatform.android
             ? AndroidSettings(accuracy: LocationAccuracy.high, forceLocationManager: true, timeLimit: limit)
-            : const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: limit),
+            : LocationSettings(accuracy: LocationAccuracy.high, timeLimit: limit),
       ));
     } catch (error) {
       debugPrint('Position indisponible : $error');

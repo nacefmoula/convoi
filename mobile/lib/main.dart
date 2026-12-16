@@ -12,6 +12,7 @@ import 'screens/login_screens.dart';
 import 'screens/mission_screens.dart';
 import 'screens/profile_screen.dart';
 import 'screens/shell.dart';
+import 'screens/sos_screen.dart';
 import 'screens/training_screen.dart';
 import 'screens/waybill_screens.dart';
 import 'session.dart';
@@ -55,6 +56,7 @@ final routerProvider = Provider((ref) {
             StatefulShellBranch(routes: [GoRoute(path: path, builder: (_, _) => screen)]),
         ],
       ),
+      GoRoute(path: '/sos', builder: (_, _) => const SosScreen()),
       GoRoute(path: '/service', builder: (_, _) => const StartDutyScreen()),
       GoRoute(path: '/camion', builder: (_, _) => const ChooseVehicleScreen()),
       GoRoute(path: '/localisation', builder: (_, _) => const LocationRequiredScreen()),
@@ -87,6 +89,7 @@ class ConvoiApp extends ConsumerWidget {
     final onDuty = ref.watch(dutyProvider.select((d) => d.value != null));
     // Écouté ici, à la racine : le suivi continue quel que soit l'écran affiché
     final driving = ref.watch(gpsProvider.select((g) => g.driving));
+    final sosOpen = ref.watch(sosOpenProvider);
     return MaterialApp.router(
       title: 'Convoi Conducteur',
       scaffoldMessengerKey: _messages,
@@ -100,7 +103,7 @@ class ConvoiApp extends ConsumerWidget {
       themeMode: onDuty ? ThemeMode.dark : ThemeMode.system,
       routerConfig: ref.watch(routerProvider),
       // L'écran en cours est gardé dessous : il revient tel quel à l'arrêt
-      builder: (context, child) => Stack(children: [child!, if (driving) const Positioned.fill(child: DrivingScreen())]),
+      builder: (context, child) => Stack(children: [child!, if (driving && !sosOpen) const Positioned.fill(child: DrivingScreen())]),
     );
   }
 }

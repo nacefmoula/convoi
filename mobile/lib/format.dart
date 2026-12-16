@@ -25,4 +25,7 @@ String isoDay(DateTime day) => '${day.year}-${_two(day.month)}-${_two(day.day)}'
 /// « 2026-12-19 » → « 19/12 »
 String shortDay(String iso) => '${iso.substring(8, 10)}/${iso.substring(5, 7)}';
 
+/// « 412 380 km »
+String kilometers(int n) => '${n.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}\u00A0')}\u00A0km';
+
 String capitalized(String text) => text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);

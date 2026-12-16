@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../data.dart';
+import '../format.dart';
 import '../photos.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -46,6 +47,9 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   final _signature = SignatureController();
   bool _pending = false;
 
+  /// Relevé inhabituel que le conducteur a confirmé.
+  int? _confirmedKm;
+
   late final _views = {
     'front': widget.truck ? 'Face avant du camion' : 'Face avant de la remorque',
     'left': 'Côté gauche',
@@ -64,6 +68,27 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   void _next() {
     FocusScope.of(context).unfocus();
     setState(() => _index++);
+  }
+
+  /// Compteur : jamais sous le dernier relevé ; plus de 5 000 km d'écart, on demande confirmation.
+  Future<void> _checkMileage() async {
+    final entered = int.parse(_mileage.text), last = ref.read(checksProvider).value?.assignment?.truck.mileageKm ?? 0;
+    if (entered < last) return say(context, 'Kilométrage inférieur au dernier relevé (${kilometers(last)}).', error: true);
+    if (last > 0 && entered - last > 5000 && !await _confirmMileage(entered, last)) return;
+    if (mounted) _next();
+  }
+
+  Future<bool> _confirmMileage(int entered, int last) async {
+    if (_confirmedKm == entered) return true;
+    FocusScope.of(context).unfocus();
+    final yes = await confirm(
+      context,
+      title: 'Kilométrage inhabituel : vérifiez la saisie',
+      message: 'Vous avez saisi ${kilometers(entered)}. Le dernier relevé est de ${kilometers(last)}.\n\nSi vous confirmez, le parc sera prévenu.',
+      yes: 'Confirmer', no: 'Corriger',
+    );
+    if (yes) _confirmedKm = entered;
+    return yes;
   }
 
   Future<void> _shoot() async {
@@ -87,7 +112,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
         'assignmentId': assignment.id,
         'target': widget.truck ? 'truck' : 'trailer',
         'checklist': jsonEncode([for (final MapEntry(:key, :value) in _answers.entries) {'code': key, 'ok': value}]),
-        if (widget.truck) ...{'mileageKm': _mileage.text, 'fuelPercent': _fuel, 'adBluePercent': _adBlue},
+        if (widget.truck) ...{'mileageKm': _mileage.text, 'mileageConfirmed': _confirmedKm == int.parse(_mileage.text), 'fuelPercent': _fuel, 'adBluePercent': _adBlue},
         'hasDamage': _hasDamage,
         'comment': _comment.text.trim(),
       }, [
@@ -98,7 +123,9 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
       try {
         await send;
       } on ApiException catch (error) {
+        // Le relevé de référence a changé depuis la saisie
         wrongMileage = error.message.startsWith('Kilométrage');
+        if (wrongMileage) ref.invalidate(checksProvider);
         rethrow;
       }
     });
@@ -150,7 +177,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
             const SizedBox(height: 8),
             Choices(options: _levels, value: _adBlue, onChanged: (v) => setState(() => _adBlue = v)),
           ],
-          [FilledButton(onPressed: _mileage.text.isEmpty || _fuel == null || _adBlue == null ? null : _next, child: const Text('Continuer'))],
+          [FilledButton(onPressed: _mileage.text.isEmpty || _fuel == null || _adBlue == null ? null : _checkMileage, child: const Text('Continuer'))],
         ),
       _Step.damage => (
           [

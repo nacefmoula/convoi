@@ -39,9 +39,13 @@ class GpsTracker extends Notifier<Gps> {
   DateTime _seen = DateTime(0);
   bool _sending = false;
 
+  /// Dernière mesure du service en cours.
+  Place? last;
+
   @override
   Gps build() {
     final on = ref.watch(dutyProvider.select((d) => d.value != null && d.value!.active && d.value!.thisDevice));
+    last = null;
     if (!on) return const Gps(GpsStatus.off);
 
     _kept = DateTime(0);
@@ -73,6 +77,7 @@ class GpsTracker extends Notifier<Gps> {
   void _receive(Place place) {
     if (!ref.mounted || state.status == GpsStatus.off) return;
     _seen = DateTime.now();
+    last = place;
     state = Gps(GpsStatus.active, place.speedKmh);
     final wait = place.speedKmh > _moving ? LocationSource.every : _whenStopped;
     // Une seconde de marge : le téléphone ne donne pas l'heure exacte
