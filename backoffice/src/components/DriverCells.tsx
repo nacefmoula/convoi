@@ -17,7 +17,7 @@ export const PersonCell = ({ person }: { person: { firstName: string; lastName: 
 );
 
 /** « Carte conducteur J-12 », « FIMO expirée » : seul le permis s'accorde au masculin. */
-function dueLabel({ type, daysLeft }: DocumentItem) {
+export function dueLabel({ type, daysLeft }: DocumentItem) {
   const name = type === 'FIMO_CQC' ? 'FIMO' : type === 'AUTRE' ? 'Autre document' : DRIVER_DOCUMENTS[type];
   if (daysLeft! < 0) return `${name} ${type === 'PERMIS_CE' || type === 'AUTRE' ? 'expiré' : 'expirée'}`;
   return daysLeft === 0 ? `${name} : aujourd'hui` : `${name} ${dueText(daysLeft!)}`;

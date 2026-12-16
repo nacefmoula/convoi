@@ -1,6 +1,6 @@
 import { Button, Descriptions, Flex, Tabs } from 'antd';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import { AssignmentTable } from '../components/AssignmentTable';
@@ -26,6 +26,7 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
   const navigate = useNavigate();
   const canEdit = useCan('PARC');
   const canSeeDrivers = useCan('EXPLOITATION');
+  const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
   const { run, pending } = useAction();
   const confirm = useConfirm();
@@ -55,6 +56,8 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
         )}
       </PageHeader>
       <Tabs
+        activeKey={search.get('onglet') ?? 'infos'}
+        onChange={(onglet) => setSearch({ onglet }, { replace: true })}
         items={[
           {
             key: 'infos',

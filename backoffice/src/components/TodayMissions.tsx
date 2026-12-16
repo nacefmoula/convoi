@@ -1,11 +1,12 @@
-import { Empty } from 'antd';
 import dayjs from 'dayjs';
+import { Navigation } from 'lucide-react';
 import { Link } from 'react-router';
 import { useApi } from '../api';
 import { driverName, time } from '../format';
 import { MISSION_STATUS } from '../labels';
+import { TONES } from '../tokens';
 import type { Mission, Page } from '../types';
-import { Loaded, Section, StatusTag } from './ui';
+import { EmptyState, Loaded, Section, StatusTag } from './ui';
 
 /** Missions dont le trajet passe par aujourd'hui, de la plus matinale à la plus tardive. */
 export default function TodayMissions() {
@@ -18,9 +19,10 @@ export default function TodayMissions() {
       <Loaded query={query}>
         {({ items }) => {
           const missions = items.filter(today).sort((a, b) => a.pickupAt.localeCompare(b.pickupAt));
-          if (!missions.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Aucune mission aujourd'hui" />;
+          if (!missions.length) return <EmptyState icon={Navigation} text="Aucune mission aujourd'hui." />;
           return missions.map((m) => (
             <div key={m.id} className="today-mission">
+              <span className="today-dot" style={{ background: TONES[MISSION_STATUS[m.status].tone].color }} />
               <strong>{dayjs(m.pickupAt).isSame(dayjs(), 'day') ? time(m.pickupAt) : dayjs(m.pickupAt).format('DD/MM')}</strong>
               <span>
                 <strong>{m.pickupCity} → {m.deliveryCity}</strong>

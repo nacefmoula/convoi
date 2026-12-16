@@ -1,6 +1,6 @@
 import { App, Button, Descriptions, Flex, Tabs } from 'antd';
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import ActivationCode from '../components/ActivationCode';
@@ -25,6 +25,7 @@ export default function DriverPage() {
 function DriverDetail({ driver }: { driver: Driver }) {
   const exploitation = useCan('EXPLOITATION');
   const rh = useCan('RH');
+  const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
   const { modal } = App.useApp();
   const { run, pending } = useAction();
@@ -50,6 +51,8 @@ function DriverDetail({ driver }: { driver: Driver }) {
         <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
       </PageHeader>
       <Tabs
+        activeKey={search.get('onglet') ?? 'infos'}
+        onChange={(onglet) => setSearch({ onglet }, { replace: true })}
         items={[
           {
             key: 'infos',

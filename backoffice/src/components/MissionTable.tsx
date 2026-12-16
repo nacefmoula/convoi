@@ -1,18 +1,18 @@
 import { Ban, Ellipsis, Pencil } from 'lucide-react';
-import { Button, Dropdown, Form, Space, Typography } from 'antd';
+import { Button, Dropdown, Space, Typography } from 'antd';
 import { useState } from 'react';
 import { api, useAction, type Params } from '../api';
 import { driverName, period, tons } from '../format';
 import { MISSION_STATUS } from '../labels';
 import type { Mission } from '../types';
+import AssignMissionModal from './AssignMissionModal';
 import MissionForm from './MissionForm';
-import { DriverSelect } from './selects';
-import { FormModal, PagedTable, StatusTag, useConfirm } from './ui';
+import { PagedTable, StatusTag, useConfirm } from './ui';
 
 export function MissionTable({ params }: { params?: Params }) {
   const [editing, setEditing] = useState<Mission | null>(null);
   const [assigning, setAssigning] = useState<Mission | null>(null);
-  const { run, pending } = useAction();
+  const { run } = useAction();
   const confirm = useConfirm();
 
   return (
@@ -62,16 +62,7 @@ export function MissionTable({ params }: { params?: Params }) {
         ]}
       />
       {editing && <MissionForm mission={editing} onClose={() => setEditing(null)} />}
-      <FormModal<{ driverId?: string }>
-        title={`Conducteur de la mission ${assigning?.reference ?? ''}`}
-        open={!!assigning}
-        onClose={() => setAssigning(null)}
-        pending={pending}
-        initialValues={{ driverId: assigning?.driverId ?? undefined }}
-        onSubmit={({ driverId }) => run(() => api.post(`/missions/${assigning!.id}/assign`, { driverId: driverId ?? null }), 'Mission mise à jour')}
-      >
-        <Form.Item name="driverId" label="Conducteur" extra="Vide : la mission revient « à affecter »."><DriverSelect /></Form.Item>
-      </FormModal>
+      <AssignMissionModal mission={assigning} onClose={() => setAssigning(null)} />
     </>
   );
 }

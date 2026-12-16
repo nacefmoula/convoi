@@ -3,21 +3,33 @@ import type { TableProps } from 'antd';
 import type { UseQueryResult } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Check, CircleDot, Clock, FileX, Minus, Siren, TriangleAlert, Upload as UploadIcon, type LucideIcon } from 'lucide-react';
+import { Check, CircleCheck, CircleDot, Clock, FileX, Minus, Siren, TriangleAlert, Upload as UploadIcon, type LucideIcon } from 'lucide-react';
 import { useApi, type Params } from '../api';
 import type { Labels } from '../labels';
 import { TONES, type Tone } from '../tokens';
 import type { DocumentState, Page } from '../types';
 
-/** Titre de page, avec ses actions à droite. */
-export const PageHeader = ({ title, tags, children }: { title: ReactNode; tags?: ReactNode; children?: ReactNode }) => (
+/** Titre de page, sous-titre d'une ligne, actions à droite. */
+export const PageHeader = ({ title, subtitle, tags, children }: { title: ReactNode; subtitle?: ReactNode; tags?: ReactNode; children?: ReactNode }) => (
   <Flex justify="space-between" align="center" wrap gap="small" style={{ marginBottom: 16 }}>
-    <Flex align="center" gap="small" wrap>
-      <Typography.Title level={3} style={{ margin: 0 }}>{title}</Typography.Title>
-      {tags}
-    </Flex>
+    <div>
+      <Flex align="center" gap="small" wrap>
+        <Typography.Title level={3} style={{ margin: 0 }}>{title}</Typography.Title>
+        {tags}
+      </Flex>
+      {subtitle && <div className="page-subtitle">{subtitle}</div>}
+    </div>
     <Flex gap="small" wrap>{children}</Flex>
   </Flex>
+);
+
+/** Rien à afficher : une icône, une phrase, et l'action utile s'il y en a une. */
+export const EmptyState = ({ icon: Icon = CircleCheck, text, children }: { icon?: LucideIcon; text: ReactNode; children?: ReactNode }) => (
+  <div className="empty-state">
+    <span><Icon aria-hidden /></span>
+    <p>{text}</p>
+    {children}
+  </div>
 );
 
 const TONE_ICON: Record<Tone, LucideIcon> = { blue: CircleDot, blueLight: CircleDot, gold: Clock, red: TriangleAlert, green: Check, neutral: Minus, sos: Siren };

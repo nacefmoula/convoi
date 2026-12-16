@@ -297,6 +297,45 @@ body,
   line-height: 40px;
   font-variant-numeric: tabular-nums;
 }
+.todo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.todo:last-of-type {
+  border-bottom: 0;
+}
+.todo-sos {
+  margin-inline: -12px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  background: var(--red-soft);
+}
+.page-subtitle {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.empty-state {
+  padding: 32px 16px;
+  color: var(--ink-2);
+  text-align: center;
+}
+.empty-state > span {
+  display: inline-flex;
+  padding: 20px;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.empty-state .lucide {
+  width: 40px;
+  height: 40px;
+}
+.empty-state p {
+  margin: 12px 0;
+}
 .alert-row {
   display: flex;
   gap: 12px;
@@ -312,16 +351,30 @@ body,
   color: #111;
   font-weight: 600;
 }
+/* Frise horaire : un point par mission sur un filet vertical */
 .today-mission {
+  position: relative;
   display: grid;
-  grid-template-columns: 52px minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  grid-template-columns: 12px 48px minmax(0, 1.4fr) minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
 }
-.today-mission:last-child {
-  border-bottom: 0;
+.today-mission:not(:last-child)::before {
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  width: 2px;
+  height: 100%;
+  background: var(--line);
+  content: '';
+}
+.today-dot {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #fff;
 }
 .today-mission .muted {
   display: block;

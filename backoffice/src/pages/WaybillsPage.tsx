@@ -1,7 +1,7 @@
 import { Button, Segmented, Tooltip } from 'antd';
 import { OctagonAlert } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { api, useAction } from '../api';
 import { useCan } from '../auth';
 import { PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
@@ -19,7 +19,8 @@ export default function WaybillsPage() {
   const exploitation = useCan('EXPLOITATION');
   const compta = useCan('COMPTA');
   const [box, setBox] = useState<Box>(exploitation ? 'TO_ASSIGN' : 'TO_INVOICE');
-  const [opened, setOpened] = useState<string | null>(null);
+  const [search, setSearch] = useSearchParams(); // lettre ouverte : ?lettre=...
+  const setOpened = (lettre: string | null) => setSearch(lettre ? { lettre } : {}, { replace: true });
   const [selected, setSelected] = useState<Waybill[]>([]);
   const { run, pending } = useAction();
   const oneClient = new Set(selected.map((w) => w.clientId)).size <= 1;
@@ -71,7 +72,7 @@ export default function WaybillsPage() {
           { title: 'Statut', render: (_, w) => <><StatusTag labels={WAYBILL_STATUS} value={w.status} />{w.invoiced && <StatusTag>Facturée</StatusTag>}</> },
         ]}
       />
-      <WaybillDrawer id={opened} onClose={() => setOpened(null)} />
+      <WaybillDrawer id={search.get('lettre')} onClose={() => setOpened(null)} />
     </>
   );
 }

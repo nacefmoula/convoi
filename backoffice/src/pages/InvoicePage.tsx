@@ -9,8 +9,9 @@ import SendButton from '../components/SendButton';
 import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, Section, StatusTag, useConfirm } from '../components/ui';
 import { day, euros, todayIso } from '../format';
 import { INVOICE_STATUS, INVOICE_TYPE } from '../labels';
+import { lateDays } from '../invoices';
 import type { Invoice, Line } from '../types';
-import { late, PaymentTag } from './InvoicesPage';
+import { PaymentTag } from './InvoicesPage';
 
 /** Facture ou avoir (W24) : modifiable en brouillon, figé après l'émission. */
 export default function InvoicePage() {
@@ -148,7 +149,7 @@ function Issued({ invoice }: { invoice: Invoice }) {
         {!isCredit && <Button disabled={!creditable} onClick={() => setCrediting(true)}>Faire un avoir</Button>}
         {!isCredit && <Button type="primary" disabled={due <= 0} onClick={() => setPaying(true)}>Enregistrer un paiement</Button>}
       </PageHeader>
-      {late(invoice) && <Alert type="error" showIcon title={`Échéance dépassée : ${day(invoice.dueDate)}`} style={{ marginBottom: 16 }} />}
+      {lateDays(invoice) > 0 && <Alert type="error" showIcon title={`Échéance dépassée : ${day(invoice.dueDate)}`} style={{ marginBottom: 16 }} />}
       {due < 0 && !isCredit && <Alert type="warning" showIcon title={`Trop-perçu à rembourser : ${euros(-due)}`} style={{ marginBottom: 16 }} />}
       <Section>
         <Descriptions size="small" column={{ xs: 1, md: 2, xl: 4 }} style={{ marginBottom: 16 }}

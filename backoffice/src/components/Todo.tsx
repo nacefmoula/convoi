@@ -1,0 +1,148 @@
+import { Button, Skeleton } from 'antd';
+import { Euro, IdCard, Inbox, LocateOff, Navigation, Siren, Truck, Wrench } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { api, useAction, useApi } from '../api';
+import { useCan, useUser } from '../auth';
+import { driverName, euros, fromNow, period } from '../format';
+import { ALERT_TYPE, SOS_NATURE } from '../labels';
+import { lateDays } from '../invoices';
+import type { Tone } from '../tokens';
+import type { Alert, ExpiringDocument, Mission, Page, Waybill } from '../types';
+import AssignMissionModal from './AssignMissionModal';
+import { dueLabel } from './DriverCells';
+import { EmptyState, IconBadge, Section } from './ui';
+import { useUnpaid } from './useUnpaid';
+
+interface Task {
+  key: string;
+  icon: ReactNode;
+  tone: Tone;
+  title: string;
+  detail: string;
+  action: ReactNode;
+}
+
+/** Un document est « à traiter » s'il est expiré ou s'il expire dans les 30 jours. */
+const SOON = 30;
+const SHOWN = 8;
+
+/**
+ * Tout ce qui attend une action du rôle connecté, du plus urgent au moins urgent :
+ * SOS, GPS coupé, lettres à affecter, documents expirés, missions sans conducteur, puis les échéances proches.
+ */
+export default function Todo() {
+  const { role } = useUser();
+  const exploitation = useCan('EXPLOITATION');
+  const rh = useCan('RH');
+  const parc = useCan('PARC');
+  const compta = useCan('COMPTA');
+  const { run, pending } = useAction();
+  const [assigning, setAssigning] = useState<Mission | null>(null);
+  const [all, setAll] = useState(false);
+
+  const alerts = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, enabled: exploitation || parc, every: 20 });
+  const waybills = useApi<Page<Waybill>>('/waybills', { params: { status: 'TO_ASSIGN', pageSize: 200 }, enabled: exploitation, every: 30 });
+  const documents = useApi<ExpiringDocument[]>('/driver-documents/expiring', { enabled: exploitation || rh, every: 60 });
+  const missions = useApi<Page<Mission>>('/missions', { params: { status: 'DRAFT', pageSize: 200 }, enabled: exploitation, every: 30 });
+  const unpaid = useUnpaid(compta);
+
+  const go = (to: string, label: string, primary = false) => <Link to={to}><Button size="small" type={primary ? 'primary' : 'default'}>{label}</Button></Link>;
+  const ofType = (...types: string[]) => alerts.data?.items.filter(({ type }) => types.includes(type)) ?? [];
+
+  const documentTask = (d: ExpiringDocument): Task => ({
+    key: d.id,
+    icon: <IdCard />,
+    tone: d.status === 'EXPIRED' ? 'red' : 'gold',
+    title: dueLabel(d),
+    detail: driverName(d.driver),
+    action: go(`/conducteurs/${d.driver.id}?onglet=documents`, rh ? 'Renouveler' : 'Voir la fiche'),
+  });
+  const vehicleTask = (a: Alert): Task => {
+    const { truck, trailer } = a.vehicleDocument!;
+    return {
+      key: a.id,
+      icon: <Truck />,
+      tone: a.daysLeft! < 0 ? 'red' : 'gold',
+      title: `${a.title.split(' — ')[0]} ${a.daysLeft! < 0 ? 'expiré' : `J-${a.daysLeft}`}`,
+      detail: `Véhicule ${(truck ?? trailer)?.code}`,
+      action: go(`${truck ? '/camions' : '/remorques'}/${(truck ?? trailer)?.id}?onglet=documents`, parc ? 'Renouveler' : 'Voir la fiche'),
+    };
+  };
+  const vehicles = ofType('VEHICLE_DOCUMENT').filter((a) => a.vehicleDocument && a.daysLeft != null && a.daysLeft <= SOON);
+
+  const tasks: Task[] = [
+    ...ofType('SOS').map((a): Task => ({
+      key: a.id,
+      icon: <Siren />,
+      tone: 'sos',
+      title: `SOS ${a.driver ? driverName(a.driver) : ''}`,
+      detail: `${a.sosNature ? SOS_NATURE[a.sosNature] : 'Urgence'}, ${fromNow(a.createdAt)}${a.status === 'OPEN' ? '' : ', pris en charge'}`,
+      action: a.status === 'OPEN'
+        ? <Button size="small" danger type="primary" loading={pending} onClick={() => void run(() => api.post(`/alerts/${a.id}/take`), 'SOS pris en charge')}>Prendre en charge</Button>
+        : go(`/carte?sos=${a.id}`, 'Voir sur la carte'),
+    })),
+    ...ofType('GPS_LOST').map((a): Task => ({
+      key: a.id,
+      icon: <LocateOff />,
+      tone: 'red',
+      title: 'GPS coupé',
+      detail: `${driverName(a.driver)}, ${fromNow(a.createdAt)}`,
+      action: go('/carte?vue=LOST', 'Voir sur la carte'),
+    })),
+    ...(waybills.data?.items ?? []).map((w): Task => ({
+      key: w.id,
+      icon: <Inbox />,
+      tone: w.hasReserve ? 'red' : 'gold',
+      title: `Lettre ${w.number ?? 'sans numéro'} à affecter${w.hasReserve ? ', avec réserve' : ''}`,
+      detail: [driverName(w.driver), w.client?.name ?? w.clientHint, fromNow(w.scannedAt)].filter(Boolean).join(', '),
+      action: go(`/lettres-de-voiture?lettre=${w.id}`, 'Rattacher'),
+    })),
+    ...(documents.data?.filter((d) => d.status === 'EXPIRED').map(documentTask) ?? []),
+    ...vehicles.filter((a) => a.daysLeft! < 0).map(vehicleTask),
+    ...ofType('BREAKDOWN', 'MAINTENANCE_REQUEST').map((a): Task => ({
+      key: a.id, icon: <Wrench />, tone: 'gold', title: ALERT_TYPE[a.type], detail: a.title, action: go('#alertes', 'Ouvrir'),
+    })),
+    ...(missions.data?.items ?? []).map((m): Task => ({
+      key: m.id,
+      icon: <Navigation />,
+      tone: 'gold',
+      title: `${m.pickupCity} → ${m.deliveryCity} sans conducteur`,
+      detail: `${m.client.name}, ${period(m.pickupAt, m.deliveryAt)}`,
+      action: <Button size="small" onClick={() => setAssigning(m)}>Affecter</Button>,
+    })),
+    ...(unpaid?.filter((i) => lateDays(i) > 0).map((i): Task => ({
+      key: i.id,
+      icon: <Euro />,
+      tone: 'red',
+      title: `Facture ${i.number} en retard (J+${lateDays(i)})`,
+      detail: `${i.client.name}, ${euros(i.balanceDue)} à encaisser`,
+      action: go(`/factures/${i.id}`, 'Voir la facture'),
+    })) ?? []),
+    ...(documents.data?.filter((d) => d.status === 'EXPIRING' && d.daysLeft! <= SOON).map(documentTask) ?? []),
+    ...vehicles.filter((a) => a.daysLeft! >= 0).map(vehicleTask),
+  ];
+  const loading = [alerts, waybills, documents, missions].some((q) => q.isLoading) || (compta && !unpaid);
+
+  return (
+    <Section title={loading ? 'À traiter' : `À traiter (${tasks.length})`}>
+      {loading ? <Skeleton active avatar paragraph={{ rows: 3 }} /> : (
+        <>
+          {!tasks.length && <EmptyState text="Rien à traiter. Tout est à jour." />}
+          {tasks.slice(0, all ? undefined : SHOWN).map(({ key, icon, tone, title, detail, action }) => (
+            <div key={key} className={tone === 'sos' ? 'todo todo-sos' : 'todo'}>
+              <IconBadge tone={tone} small>{icon}</IconBadge>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong>{title}</strong>
+                <div className="muted">{detail}</div>
+              </div>
+              {action}
+            </div>
+          ))}
+          {tasks.length > SHOWN && <Button type="link" style={{ paddingInline: 0, marginTop: 8 }} onClick={() => setAll(!all)}>{all ? 'Réduire' : `Voir les ${tasks.length} points`}</Button>}
+        </>
+      )}
+      {role !== 'COMPTA' && <AssignMissionModal mission={assigning} onClose={() => setAssigning(null)} />}
+    </Section>
+  );
+}

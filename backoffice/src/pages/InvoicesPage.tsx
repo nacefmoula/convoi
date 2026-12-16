@@ -1,13 +1,13 @@
 import { Button, Select, type TableProps } from 'antd';
-import dayjs from 'dayjs';
 import { ClockAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { ClientSelect } from '../components/selects';
 import { DataTable, PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
 import { useUnpaid } from '../components/useUnpaid';
-import { day, euros, todayIso } from '../format';
+import { day, euros } from '../format';
 import { INVOICE_STATUS, INVOICE_TYPE, options, PAYMENT_STATUS } from '../labels';
+import { lateDays } from '../invoices';
 import type { Invoice } from '../types';
 
 export default function InvoicesPage() {
@@ -46,14 +46,12 @@ const COLUMNS: TableProps<Invoice>['columns'] = [
   { title: 'Type', dataIndex: 'type', render: (v: string) => INVOICE_TYPE[v] },
   { title: 'Client', render: (_, i) => i.client.name },
   { title: 'Émise le', dataIndex: 'issueDate', render: day },
-  { title: 'Échéance', dataIndex: 'dueDate', render: (v: string | null, i) => <>{day(v)} {late(i) && <StatusTag tone="red" icon={ClockAlert}>En retard (J+{dayjs().diff(dayjs(v!.slice(0, 10)), 'day')})</StatusTag>}</> },
+  { title: 'Échéance', dataIndex: 'dueDate', render: (v: string | null, i) => <>{day(v)} {lateDays(i) > 0 && <StatusTag tone="red" icon={ClockAlert}>En retard (J+{lateDays(i)})</StatusTag>}</> },
   { title: 'Total TTC', dataIndex: 'totalTtc', align: 'right', render: euros },
   { title: 'Reste dû', align: 'right', render: (_, i) => (i.type === 'INVOICE' && i.status === 'ISSUED' ? euros(i.balanceDue) : '-') },
   { title: 'Statut', dataIndex: 'status', render: (v: string) => <StatusTag labels={INVOICE_STATUS} value={v} /> },
   { title: 'Paiement', render: (_, i) => <PaymentTag invoice={i} /> },
 ];
-
-export const late = (i: Invoice) => i.status === 'ISSUED' && !!i.dueDate && Number(i.balanceDue) > 0 && i.dueDate.slice(0, 10) < todayIso();
 
 /** Une facture entièrement annulée par un avoir n'a plus rien à payer. */
 export function PaymentTag({ invoice }: { invoice: Invoice }) {

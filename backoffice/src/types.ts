@@ -162,7 +162,7 @@ export interface LiveSession {
   driver: { id: string; firstName: string; lastName: string };
   truck: Ref & { plate: string };
   trailer: (Ref & { plate: string }) | null;
-  position: { latitude: number; longitude: number; speedKmh: number | null; recordedAt: string } | null;
+  position: { latitude: number; longitude: number; speedKmh: number | null; heading: number | null; recordedAt: string } | null;
   gpsLost: boolean;
 }
 

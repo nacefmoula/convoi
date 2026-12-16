@@ -8,6 +8,8 @@ export function useCounts(): Partial<Record<CountKey, number>> {
   const exploitation = useCan('EXPLOITATION');
   const missions = useApi<Page<Mission>>('/missions', { params: { status: 'DRAFT', pageSize: 1 }, enabled: exploitation, every: 30 });
   const documents = useApi<ExpiringDocument[]>('/driver-documents/expiring', { enabled: useCan('EXPLOITATION', 'RH'), every: 60 });
-  const waybills = useApi<Page<Waybill>>('/waybills', { params: { status: 'TO_ASSIGN', pageSize: 1 }, enabled: useCan('EXPLOITATION', 'COMPTA'), every: 30 });
+  // L'exploitation affecte les lettres, la comptabilité les facture
+  const box = exploitation ? { status: 'TO_ASSIGN' } : { status: 'ASSIGNED', invoiced: false };
+  const waybills = useApi<Page<Waybill>>('/waybills', { params: { ...box, pageSize: 1 }, enabled: useCan('EXPLOITATION', 'COMPTA'), every: 30 });
   return { missions: missions.data?.total, documents: documents.data?.length, waybills: waybills.data?.total };
 }
