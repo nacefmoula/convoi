@@ -146,6 +146,58 @@ class Waybill {
   final int pages;
 }
 
+/// Les nombres décimaux arrivent en texte.
+double _number(Object? value) => double.parse('$value');
+
+enum LeaveType {
+  paid('CONGES_PAYES', 'Congés payés'),
+  rtt('RTT', 'RTT'),
+  unpaid('SANS_SOLDE', 'Sans solde'),
+  sick('MALADIE', 'Maladie'),
+  other('AUTRE', 'Autre');
+
+  const LeaveType(this.code, this.label);
+  final String code, label;
+}
+
+enum LeaveStatus { pending, approved, rejected, cancelled }
+
+class Leave {
+  Leave.fromJson(Json json)
+      : id = json['id'] as String,
+        type = LeaveType.values.firstWhere((t) => t.code == json['type'], orElse: () => LeaveType.other),
+        status = switch (json['status']) {
+          'APPROVED' => LeaveStatus.approved,
+          'REJECTED' => LeaveStatus.rejected,
+          'CANCELLED' => LeaveStatus.cancelled,
+          _ => LeaveStatus.pending,
+        },
+        from = _day(json['startDate']),
+        to = _day(json['endDate']),
+        days = _number(json['days']),
+        note = json['decisionNote'] as String?;
+
+  /// Jour sans heure : ne dépend pas du fuseau du téléphone.
+  static DateTime _day(Object? value) => DateTime.parse((value! as String).substring(0, 10));
+
+  final String id;
+  final LeaveType type;
+  final LeaveStatus status;
+  final DateTime from, to;
+  final double days;
+
+  /// Motif d'un refus ou d'une annulation.
+  final String? note;
+}
+
+class Leaves {
+  Leaves.fromJson(Json json) : balance = _number(json['balance']), pendingDays = _number(json['pendingDays']), items = listOf(json['items'], Leave.fromJson);
+
+  /// Jours ouvrés de congés payés ; les demandes en attente n'en sont pas encore déduites.
+  final double balance, pendingDays;
+  final List<Leave> items;
+}
+
 /// Message du bureau.
 class Message {
   Message.fromJson(Json json)

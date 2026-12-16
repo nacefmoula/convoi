@@ -110,6 +110,7 @@ export function withParams(path: string, params: Params = {}): string {
 export const api = {
   get: async <T>(path: string, params?: Params) => parse<T>(await send('GET', withParams(path, params))),
   post: async <T>(path: string, body?: unknown) => parse<T>(await send('POST', path, body)),
+  put: async <T>(path: string, body: unknown) => parse<T>(await send('PUT', path, body)),
   patch: async <T>(path: string, body: unknown) => parse<T>(await send('PATCH', path, body)),
   delete: async (path: string) => void (await send('DELETE', path)),
   blob: async (path: string) => (await send('GET', path)).blob(),

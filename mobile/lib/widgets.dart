@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'format.dart';
 import 'models.dart';
 import 'sos_button.dart';
 import 'theme.dart';
@@ -264,6 +265,59 @@ class Choices<T> extends StatelessWidget {
       ],
     ]);
   }
+}
+
+/// Un choix parmi plusieurs libellés de longueurs différentes : grosses cibles, à la ligne si besoin.
+class Options<T> extends StatelessWidget {
+  const Options({super.key, required this.options, required this.value, required this.onChanged});
+  final Map<T, String> options;
+  final T? value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Convoi.of(context);
+    return Wrap(spacing: 12, runSpacing: 12, children: [
+      for (final MapEntry(:key, value: label) in options.entries)
+        Semantics(
+          selected: key == value,
+          child: OutlinedButton.icon(
+            onPressed: () => onChanged(key),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 56), padding: const EdgeInsets.symmetric(horizontal: 16),
+              backgroundColor: key == value ? c.blue : c.card, foregroundColor: key == value ? Colors.white : c.ink,
+              side: BorderSide(color: key == value ? c.blue : c.line, width: 2),
+            ),
+            icon: key == value ? const Icon(LucideIcons.check, size: 20) : null,
+            label: Text(label),
+          ),
+        ),
+    ]);
+  }
+}
+
+/// Champ jour : ouvre le calendrier du téléphone.
+class DayField extends StatelessWidget {
+  const DayField({super.key, required this.label, required this.value, required this.first, required this.last, required this.onChanged});
+  final String label;
+  final DateTime? value;
+  final DateTime first, last;
+  final ValueChanged<DateTime> onChanged;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, backgroundColor: Convoi.of(context).card),
+        icon: const Icon(LucideIcons.calendar),
+        label: Text('$label : ${value == null ? 'choisir' : fullDay(value!)}'),
+        onPressed: () async {
+          final start = value ?? DateTime.now();
+          final day = await showDatePicker(
+            context: context, firstDate: first, lastDate: last, locale: const Locale('fr'),
+            initialDate: start.isBefore(first) ? first : start.isAfter(last) ? last : start,
+          );
+          if (day != null) onChanged(day);
+        },
+      );
 }
 
 /// Photos déjà prises, avec suppression, et bouton pour en ajouter.

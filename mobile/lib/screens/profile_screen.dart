@@ -57,6 +57,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return ListView(padding: const EdgeInsets.all(24), children: [
       Text('Profil', style: text.headlineMedium),
       Text(ref.watch(sessionProvider).value?.user?.email ?? '', style: text.bodySmall),
+      const SizedBox(height: 16),
+      AppCard(children: [
+        Text('Mes démarches', style: text.titleLarge),
+        for (final (icon, label, path) in const [(LucideIcons.palmtree, 'Mes congés', '/conges')])
+          InkWell(
+            onTap: () => context.push(path),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Row(children: [Icon(icon, color: c.ink2), const SizedBox(width: 12), Expanded(child: Text(label)), Icon(LucideIcons.chevronRight, color: c.ink2)]),
+            ),
+          ),
+      ]),
       if (documents.isNotEmpty) ...[
         const SizedBox(height: 16),
         AppCard(children: [

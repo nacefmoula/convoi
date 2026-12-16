@@ -30,3 +30,5 @@ export const driverName = (driver?: { user: { firstName: string; lastName: strin
   driver ? fullName(driver.user) : '-';
 /** « 2 missions », « 1 mission ». */
 export const count = (n: number, word: string) => `${integer(n)} ${word.split(' ').map((w) => (n > 1 ? `${w}s` : w)).join(' ')}`;
+/** « 7 jours », « 1 jour », « 2,5 jours ». */
+export const days = (n: number) => `${numberFormat.format(n)} jour${Math.abs(n) >= 2 ? 's' : ''}`;

@@ -189,6 +189,24 @@ export interface Alert {
   closedAt: string | null;
 }
 
+export interface Leave {
+  id: string;
+  type: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+  startDate: string;
+  endDate: string;
+  days: string;
+  comment: string | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  driverId: string;
+  driver: DriverRef & { leaveBalance: string };
+  decidedBy: { firstName: string; lastName: string } | null;
+  /** Demande en attente : autres conducteurs absents et missions déjà données sur la période. */
+  impact: { absent: number; missions: number } | null;
+}
+
 export interface Message {
   id: string;
   subject: string | null;

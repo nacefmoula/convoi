@@ -10,6 +10,7 @@ import { DriverDocumentType, Prisma, PrismaClient, Role, VehicleDocumentType, Ve
 import { addDays, parisMidnight, today } from '../src/common/dates';
 import { nextNumber } from '../src/common/numbering';
 import { hashPassword } from '../src/common/password';
+import { workingDays } from '../src/common/working-days';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { AuditService } from '../src/modules/audit/audit.service';
 import { MailService } from '../src/modules/billing/mail.service';
@@ -354,6 +355,28 @@ async function seedMessages() {
   await add(sid(6002), at(-1, 17), 'Document manquant', "Merci d'apporter votre nouveau permis au bureau avant vendredi.", ['Petit'], []);
 }
 
+/** Congés de Marc déjà pris, un congé validé à venir (Paul) et une demande à traiter par la RH (Louis). */
+async function seedLeaves() {
+  const rh = await prisma.user.findUniqueOrThrow({ where: { email: 'rh@convoi.example' } });
+  const add = async (id: string, email: string, from: Date, to: Date, data: Partial<Prisma.LeaveUncheckedCreateInput>) => {
+    const driver = await prisma.driver.findFirst({ where: { user: { email } } });
+    if (!driver || (await prisma.leave.count({ where: { id } }))) return;
+    // Le conducteur a pu poser un autre congé dans l'application
+    if (await prisma.leave.count({ where: { driverId: driver.id, startDate: { lte: to }, endDate: { gte: from } } })) return;
+    const decision = data.status === 'APPROVED' ? { decidedById: rh.id, decidedAt: new Date() } : {};
+    const period = { startDate: from, endDate: to, days: workingDays(from, to) };
+    await prisma.leave.create({ data: { id, driverId: driver.id, type: 'CONGES_PAYES', ...period, ...decision, ...data } });
+  };
+  // Une semaine entière, du lundi au vendredi, pour éviter une période sans jour ouvré
+  const week = (weeks: number) => {
+    const monday = addDays(today(), weeks * 7 + ((8 - today().getUTCDay()) % 7));
+    return [monday, addDays(monday, 4)] as const;
+  };
+  await add(sid(7001), 'm.martin@convoi.example', new Date('2026-08-03'), new Date('2026-08-14'), { status: 'APPROVED' });
+  await add(sid(7002), 'p.garcia@convoi.example', ...week(0), { status: 'APPROVED' });
+  await add(sid(7003), 'l.petit@convoi.example', ...week(0), { comment: 'Fêtes de fin d’année en famille' });
+}
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -436,6 +459,7 @@ async function main() {
   await seedActivity();
   await seedBilling();
   await seedMessages();
+  await seedLeaves();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${DEMO_PASSWORD}).`);
 }

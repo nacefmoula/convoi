@@ -207,6 +207,7 @@ model User {
   messagesSent     Message[]
   waybillsAssigned Waybill[]
   alertsHandled    Alert[]
+  leavesDecided    Leave[]
   filesUploaded    FileAsset[]
 }
 
@@ -759,9 +760,14 @@ model Leave {
   days         Decimal     @db.Decimal(5, 2) // calculé par le serveur
   status       LeaveStatus @default(PENDING)
   comment      String?
-  decisionNote String?
+  decisionNote String? // motif du refus ou de l'annulation, montré au conducteur
+  decidedById  String?
+  decidedBy    User?       @relation(fields: [decidedById], references: [id])
   decidedAt    DateTime?
   createdAt    DateTime    @default(now())
+
+  @@index([driverId, startDate])
+  @@index([status, startDate])
 }
 
 model Appointment {

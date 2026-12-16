@@ -61,6 +61,14 @@ class FakeApi implements Api {
   void message(String id, String body, {String? subject}) =>
       messages.insert(0, {'id': id, 'subject': subject, 'body': body, 'createdAt': DateTime.now().toIso8601String(), 'readAt': null});
 
+  /// Congés : solde et demandes.
+  double balance = 14;
+  final leaves = <Map<String, dynamic>>[];
+  Map<String, dynamic> get _leaves => {
+        'balance': '$balance', 'items': leaves,
+        'pendingDays': leaves.where((l) => l['status'] == 'PENDING').length * 4,
+      };
+
   static const _truck = {'id': 't1', 'code': 'T-4521', 'plate': 'AB-123-CD', 'brand': 'Renault Trucks', 'model': 'T 480'};
   static const _trailer = {'id': 'r1', 'code': 'R-1180', 'plate': 'BC-234-DE', 'kind': 'Semi tautliner'};
 
@@ -109,6 +117,8 @@ class FakeApi implements Api {
           },
         ],
       '/me/waybills' => {'items': letters},
+      '/me/leaves' => _leaves,
+      '/me/leaves/days' => {'days': 4},
       '/me/messages' => {'items': messages},
       '/me/sos/current' => {'sos': sos},
       _ => throw ApiException('Route inconnue : $path', status: 404),
@@ -122,6 +132,14 @@ class FakeApi implements Api {
       if (path.endsWith('/received')) return received.addAll((body! as Map)['ids'] as List);
       final message = messages.firstWhere((m) => path.contains('/${m['id']}/'));
       return message..['readAt'] = DateTime.now().toIso8601String();
+    }
+    if (path.startsWith('/me/leaves')) {
+      if (path.endsWith('/cancel')) {
+        leaves.firstWhere((l) => path.contains('/${l['id']}/'))['status'] = 'CANCELLED';
+      } else {
+        leaves.insert(0, {...(body! as Map).cast(), 'id': 'c${leaves.length}', 'days': '4', 'status': 'PENDING', 'decisionNote': null});
+      }
+      return _leaves;
     }
     switch (path) {
       case '/me/sos':

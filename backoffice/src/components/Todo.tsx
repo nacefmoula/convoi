@@ -1,14 +1,14 @@
 import { Button, Skeleton } from 'antd';
-import { Euro, Gauge, IdCard, Inbox, LocateOff, Navigation, Siren, Truck, Wrench } from 'lucide-react';
+import { Euro, Gauge, IdCard, Inbox, LocateOff, Navigation, Palmtree, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { useCan, useUser } from '../auth';
-import { driverName, euros, fromNow, period } from '../format';
-import { ALERT_TYPE, SOS_NATURE } from '../labels';
+import { day, driverName, euros, fromNow, period } from '../format';
+import { ALERT_TYPE, LEAVE_TYPE, SOS_NATURE } from '../labels';
 import { lateDays } from '../invoices';
 import type { Tone } from '../tokens';
-import type { Alert, ExpiringDocument, Mission, Page, Waybill } from '../types';
+import type { Alert, ExpiringDocument, Leave, Mission, Page, Waybill } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import { dueLabel } from './DriverCells';
 import { EmptyState, IconBadge, Section } from './ui';
@@ -45,6 +45,7 @@ export default function Todo() {
   const waybills = useApi<Page<Waybill>>('/waybills', { params: { status: 'TO_ASSIGN', pageSize: 200 }, enabled: exploitation, every: 30 });
   const documents = useApi<ExpiringDocument[]>('/driver-documents/expiring', { enabled: exploitation || rh, every: 60 });
   const missions = useApi<Page<Mission>>('/missions', { params: { status: 'DRAFT', pageSize: 200 }, enabled: exploitation, every: 30 });
+  const leaves = useApi<Page<Leave>>('/leaves', { params: { status: 'PENDING', pageSize: 200 }, enabled: rh, every: 30 });
   const unpaid = useUnpaid(compta);
 
   const go = (to: string, label: string, primary = false) => <Link to={to}><Button size="small" type={primary ? 'primary' : 'default'}>{label}</Button></Link>;
@@ -106,6 +107,14 @@ export default function Todo() {
     ...ofType('BREAKDOWN', 'MAINTENANCE_REQUEST').map((a): Task => ({
       key: a.id, icon: <Wrench />, tone: 'gold', title: ALERT_TYPE[a.type], detail: a.title, action: go('#alertes', 'Ouvrir'),
     })),
+    ...(leaves.data?.items ?? []).map((l): Task => ({
+      key: l.id,
+      icon: <Palmtree />,
+      tone: 'gold',
+      title: `Congé à valider, ${driverName(l.driver)}`,
+      detail: `${LEAVE_TYPE[l.type]}, du ${day(l.startDate)} au ${day(l.endDate)}`,
+      action: go(`/conges?demande=${l.id}`, 'Traiter'),
+    })),
     ...(missions.data?.items ?? []).map((m): Task => ({
       key: m.id,
       icon: <Navigation />,
@@ -125,7 +134,7 @@ export default function Todo() {
     ...(documents.data?.filter((d) => d.status === 'EXPIRING' && d.daysLeft! <= SOON).map(documentTask) ?? []),
     ...vehicles.filter((a) => a.daysLeft! >= 0).map(vehicleTask),
   ];
-  const loading = [alerts, waybills, documents, missions].some((q) => q.isLoading) || (compta && !unpaid);
+  const loading = [alerts, waybills, documents, missions, leaves].some((q) => q.isLoading) || (compta && !unpaid);
 
   return (
     <Section title={loading ? 'À traiter' : `À traiter (${tasks.length})`}>

@@ -9,6 +9,7 @@ import 'screens/access_screens.dart';
 import 'screens/duty_screens.dart';
 import 'screens/home_screen.dart';
 import 'screens/inspection_screen.dart';
+import 'screens/leave_screens.dart';
 import 'screens/login_screens.dart';
 import 'screens/message_screens.dart';
 import 'screens/mission_screens.dart';
@@ -64,6 +65,8 @@ final routerProvider = Provider((ref) {
       GoRoute(path: '/localisation', builder: (_, _) => const LocationRequiredScreen()),
       GoRoute(path: '/etat-des-lieux/:target', builder: (_, state) => InspectionScreen(truck: state.pathParameters['target'] == 'truck')),
       GoRoute(path: '/mission/:id', builder: (_, state) => MissionScreen(state.pathParameters['id']!)),
+      GoRoute(path: '/conges', builder: (_, _) => const LeavesScreen()),
+      GoRoute(path: '/conge', builder: (_, _) => const AskLeaveScreen()),
       GoRoute(path: '/messages', builder: (_, _) => const MessagesScreen()),
       GoRoute(path: '/message/:id', builder: (_, state) => MessageScreen(state.pathParameters['id']!)),
       GoRoute(path: '/lettre', builder: (_, state) => ScanScreen(missionId: state.uri.queryParameters['mission'])),

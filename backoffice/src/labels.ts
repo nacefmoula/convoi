@@ -109,6 +109,20 @@ export const ALERT_STATUS: Labels = {
   CLOSED: { text: 'Clôturée', tone: 'neutral', icon: Check },
 };
 
+export const LEAVE_TYPE: Record<string, string> = {
+  CONGES_PAYES: 'Congés payés',
+  RTT: 'RTT',
+  SANS_SOLDE: 'Sans solde',
+  MALADIE: 'Maladie',
+  AUTRE: 'Autre',
+};
+export const LEAVE_STATUS: Labels = {
+  PENDING: { text: 'En attente', tone: 'gold', icon: Clock },
+  APPROVED: { text: 'Validé', tone: 'green', icon: Check },
+  REJECTED: { text: 'Refusé', tone: 'red', icon: X },
+  CANCELLED: { text: 'Annulé', tone: 'neutral', icon: X },
+};
+
 export const SOS_NATURE: Record<string, string> = {
   ACCIDENT: 'Accident',
   AGRESSION: 'Agression',

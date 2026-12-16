@@ -13,7 +13,7 @@ export interface MenuEntry {
   count?: CountKey;
 }
 
-export type CountKey = 'urgent' | 'missions' | 'documents' | 'waybills';
+export type CountKey = 'leaves' | 'urgent' | 'missions' | 'documents' | 'waybills';
 
 const ALL: Role[] = ['EXPLOITATION', 'RH', 'PARC', 'COMPTA'];
 
@@ -36,7 +36,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
       { label: 'Conducteurs', icon: <Users />, roles: ['EXPLOITATION', 'RH'], path: '/conducteurs' },
       { label: 'Alertes documents', icon: <FileClock />, roles: ['EXPLOITATION', 'RH'], path: '/alertes-documents', count: 'documents' },
       { label: 'Planification FCO', icon: <GraduationCap />, roles: ['RH'] },
-      { label: 'Congés', icon: <Palmtree />, roles: ['RH'] },
+      { label: 'Congés', icon: <Palmtree />, roles: ['RH'], path: '/conges', count: 'leaves' },
       { label: 'Notation', icon: <Star />, roles: ['RH'] },
       { label: 'RDV et avertissements', icon: <CalendarClock />, roles: ['RH'] },
     ],

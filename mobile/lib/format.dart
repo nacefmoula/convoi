@@ -22,6 +22,12 @@ String lasted(Duration d) => d.inHours > 0 ? '${d.inHours} h ${_two(d.inMinutes 
 /// Jour attendu par l'API : 2026-12-16
 String isoDay(DateTime day) => '${day.year}-${_two(day.month)}-${_two(day.day)}';
 
+/// « mar. 22/12/2026 »
+String fullDay(DateTime day) => '${const ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'][day.weekday - 1]} ${_two(day.day)}/${_two(day.month)}/${day.year}';
+
+/// « 7 jours », « 1 jour », « 2,5 jours »
+String dayCount(num n) => '${n == n.roundToDouble() ? n.toInt() : n.toString().replaceAll('.', ',')} jour${n >= 2 ? 's' : ''}';
+
 /// « 2026-12-19 » → « 19/12 »
 String shortDay(String iso) => '${iso.substring(8, 10)}/${iso.substring(5, 7)}';
 

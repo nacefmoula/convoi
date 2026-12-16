@@ -67,6 +67,13 @@ final waybillsProvider = FutureProvider<List<Waybill>>((ref) async {
   return listOf((await ref.watch(apiProvider).get('/me/waybills') as Json)['items'], Waybill.fromJson);
 });
 
+/// Congés : solde et demandes, les mêmes sur tous les appareils du conducteur.
+final leavesProvider = FutureProvider.autoDispose<Leaves>((ref) async {
+  _user(ref);
+  _repeat(ref);
+  return Leaves.fromJson(await ref.watch(apiProvider).get('/me/leaves') as Json);
+});
+
 /// SOS non clos, ou `null`. Relu plus souvent tant que le bureau n'a pas clos : le conducteur attend une réponse.
 final sosProvider = AsyncNotifierProvider<SosController, Sos?>(SosController.new);
 

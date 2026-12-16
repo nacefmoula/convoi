@@ -9,6 +9,7 @@ import { AssignmentTable } from '../components/AssignmentTable';
 import DocumentsPanel from '../components/DocumentsPanel';
 import DriverFields from '../components/DriverFields';
 import { MissionTable } from '../components/MissionTable';
+import LeaveTable, { LeaveDrawer } from '../components/LeaveTable';
 import PhotoCard from '../components/PhotoCard';
 import { DriverDocumentsTag, dueDocuments, dueLabel } from '../components/DriverCells';
 import { DataTable, FormModal, Loaded, PageHeader, Section, StatusTag, useConfirm } from '../components/ui';
@@ -100,7 +101,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
           ...(rh ? [soon('notes', 'Notes')] : []),
           soon('avertissements', 'Avertissements'),
           soon('rdv', 'RDV'),
-          soon('conges', 'Congés'),
+          ...(rh ? [{ key: 'conges', label: 'Congés', children: <><LeaveTable params={{ driverId: driver.id }} /><LeaveDrawer /></> }] : []),
         ]}
       />
       <FormModal

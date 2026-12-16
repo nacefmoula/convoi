@@ -308,6 +308,30 @@ void main() {
     expect(ringer.ringing, isFalse);
   });
 
+  testWidgets('congés : demande hors service, décompte du bureau, retrait, motif du refus', (tester) async {
+    api.leaves.add({'id': 'old', 'type': 'CONGES_PAYES', 'status': 'REJECTED', 'startDate': '2026-11-02T00:00:00.000Z', 'endDate': '2026-11-06T00:00:00.000Z', 'days': '5', 'decisionNote': 'Trop de conducteurs absents'});
+    await start(tester);
+    await tap(tester, 'Profil');
+    await tap(tester, 'Mes congés');
+    expect(find.text('14 jours'), findsOneWidget);
+    expect(find.textContaining('Trop de conducteurs absents'), findsOneWidget);
+
+    await tap(tester, 'Demander un congé');
+    await tap(tester, 'Congés payés');
+    for (final label in ['Premier jour : choisir', 'Dernier jour : choisir']) {
+      await tap(tester, label);
+      await tap(tester, 'OK');
+    }
+    expect(find.textContaining('4 jours ouvrés'), findsOneWidget);
+    await tap(tester, 'Envoyer la demande');
+    final sent = api.leaves.first;
+    expect((sent['type'], sent['startDate'], sent['endDate']), ('CONGES_PAYES', isoDay(DateTime.now()), isoDay(DateTime.now())));
+    expect(find.text('En attente'), findsOneWidget);
+    await tap(tester, 'Retirer ma demande');
+    await tap(tester, 'Retirer');
+    expect(sent['status'], 'CANCELLED');
+  });
+
   testWidgets('kilométrage : inférieur refusé ; inhabituel à confirmer ; confirmation transmise', (tester) async {
     await start(tester);
     await tap(tester, 'Démarrer mon service');
