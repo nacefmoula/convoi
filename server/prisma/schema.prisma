@@ -361,17 +361,18 @@ model Trailer {
 
 // Exactement un des deux : truckId ou trailerId (contrainte CHECK en SQL)
 model VehicleDocument {
-  id        String              @id @default(uuid())
-  truckId   String?
-  truck     Truck?              @relation(fields: [truckId], references: [id])
-  trailerId String?
-  trailer   Trailer?            @relation(fields: [trailerId], references: [id])
-  type      VehicleDocumentType
-  number    String?
-  expiresAt DateTime?           @db.Date
-  fileId    String?             @unique
-  file      FileAsset?          @relation(fields: [fileId], references: [id])
-  createdAt DateTime            @default(now())
+  id         String              @id @default(uuid())
+  truckId    String?
+  truck      Truck?              @relation(fields: [truckId], references: [id])
+  trailerId  String?
+  trailer    Trailer?            @relation(fields: [trailerId], references: [id])
+  type       VehicleDocumentType
+  number     String?
+  expiresAt  DateTime?           @db.Date
+  fileId     String?             @unique
+  file       FileAsset?          @relation(fields: [fileId], references: [id])
+  archivedAt DateTime? // ancien document conservé après renouvellement
+  createdAt  DateTime            @default(now())
 
   alerts Alert[]
 

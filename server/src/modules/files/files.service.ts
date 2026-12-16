@@ -1,0 +1,91 @@
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, Role } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { AuthUser } from '../../common/auth/auth-user';
+import { PrismaService } from '../../prisma/prisma.service';
+import { StorageService } from './storage.service';
+import { UploadedFileData, detectFileType } from './upload';
+
+export interface FileOps {
+  add(upload: UploadedFileData, options?: { ownerDriverId?: string; imageOnly?: boolean }): Promise<string>;
+  remove(fileId: string | null | undefined): Promise<void>;
+}
+
+const LINKS = {
+  driverDocument: { select: { id: true } },
+  driverPhoto: { select: { id: true } },
+  vehicleDocument: { select: { id: true } },
+  truckPhoto: { select: { id: true } },
+  trailerPhoto: { select: { id: true } },
+} satisfies Prisma.FileAssetInclude;
+
+@Injectable()
+export class FilesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
+
+  /**
+   * Transaction qui manipule des fichiers : en cas d'échec rien ne reste sur le disque,
+   * et les anciens fichiers ne sont effacés qu'une fois la base à jour.
+   */
+  async transaction<T>(actor: AuthUser, work: (tx: Prisma.TransactionClient, files: FileOps) => Promise<T>): Promise<T> {
+    const written: string[] = [];
+    const removed: string[] = [];
+    let result: T;
+    try {
+      result = await this.prisma.$transaction((tx) =>
+        work(tx, {
+          add: async (upload, options = {}) => {
+            const { mimeType, extension } = detectFileType(upload.buffer, options.imageOnly ?? false);
+            const storageKey = `${new Date().getFullYear()}/${randomUUID()}.${extension}`;
+            await this.storage.save(storageKey, upload.buffer);
+            written.push(storageKey);
+            const asset = await tx.fileAsset.create({
+              data: {
+                storageKey,
+                mimeType,
+                originalName: upload.originalname.slice(0, 200),
+                sizeBytes: upload.size,
+                uploadedById: actor.id,
+                ownerDriverId: options.ownerDriverId,
+              },
+            });
+            return asset.id;
+          },
+          remove: async (fileId) => {
+            if (!fileId) return;
+            const asset = await tx.fileAsset.delete({ where: { id: fileId } });
+            removed.push(asset.storageKey);
+          },
+        }),
+      );
+    } catch (error) {
+      await Promise.all(written.map((key) => this.storage.delete(key)));
+      throw error;
+    }
+    // Après validation seulement : un échec ici ne doit pas toucher aux nouveaux fichiers
+    await Promise.all(removed.map((key) => this.storage.delete(key)));
+    return result;
+  }
+
+  async open(id: string, user: AuthUser) {
+    const asset = await this.prisma.fileAsset.findUnique({ where: { id }, include: LINKS });
+    if (!asset) throw new NotFoundException('Fichier introuvable');
+    if (!canRead(user, asset)) throw new ForbiddenException('Accès refusé à ce fichier');
+    return { asset, stream: await this.storage.read(asset.storageKey) };
+  }
+}
+
+/** Refusé par défaut : chaque nouveau type de fichier doit être autorisé ici. */
+function canRead(user: AuthUser, file: Prisma.FileAssetGetPayload<{ include: typeof LINKS }>): boolean {
+  if (user.role === Role.SUPER_ADMIN) return true;
+  const vehiclePhoto = Boolean(file.truckPhoto || file.trailerPhoto);
+  if (user.role === Role.CONDUCTEUR) {
+    return vehiclePhoto || (user.driverId !== null && file.ownerDriverId === user.driverId);
+  }
+  if (file.driverDocument || file.driverPhoto) return user.role === Role.RH || user.role === Role.EXPLOITATION;
+  if (file.vehicleDocument || vehiclePhoto) return user.role === Role.PARC || user.role === Role.EXPLOITATION;
+  return false;
+}

@@ -57,7 +57,7 @@ export class UsersService {
   }
 
   /** Crée le compte sans mot de passe ; le code d'activation n'est affiché qu'une fois. */
-  async create(dto: CreateUserDto, actor: AuthUser) {
+  async create(dto: CreateUserDto, actor: AuthUser, driverData: Prisma.DriverCreateWithoutUserInput = {}) {
     const activation = await this.newActivationCode();
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
@@ -66,7 +66,7 @@ export class UsersService {
           email: dto.email.trim().toLowerCase(),
           ...activation.data,
           // Un compte conducteur a toujours sa fiche conducteur
-          driver: dto.role === Role.CONDUCTEUR ? { create: {} } : undefined,
+          driver: dto.role === Role.CONDUCTEUR ? { create: driverData } : undefined,
         },
         select: PUBLIC_FIELDS,
       });
@@ -110,7 +110,7 @@ export class UsersService {
     return { activationCode: activation.code, activationExpiresAt: activation.data.activationExpiresAt };
   }
 
-  private async closeSessions(tx: Prisma.TransactionClient, userId: string) {
+  async closeSessions(tx: Prisma.TransactionClient, userId: string) {
     await tx.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } });
     await tx.device.updateMany({ where: { driver: { userId } }, data: { refreshTokenHash: null } });
   }

@@ -1,77 +1,11 @@
-// Tests de bout en bout de l'API, sur une base séparée (convoi_test).
+// Comptes, rôles, sessions et contraintes de la base.
 // Prérequis : « docker compose up -d ». Lancement : npm run test:e2e
 import assert from 'node:assert/strict';
-import { execSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { PrismaClient } from '@prisma/client';
+import { PASSWORD, api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
 
-const DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? 'postgresql://convoi:convoi_dev_local@127.0.0.1:5432/convoi_test?schema=public';
-const PORT = process.env.TEST_PORT ?? '3999';
-const BASE = `http://127.0.0.1:${PORT}/api`;
-const PASSWORD = 'Demo1234!';
-const cwd = fileURLToPath(new URL('..', import.meta.url));
-const env = {
-  ...process.env,
-  DATABASE_URL,
-  PORT,
-  JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
-  JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
-  AUTH_RATE_LIMIT: '1000',
-};
-const run = Date.now(); // rend les e-mails de test uniques
-
-let server;
-let serverLog = '';
-let prisma;
-
-async function api(method, path, { token, body } = {}) {
-  const response = await fetch(BASE + path, {
-    method,
-    headers: {
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await response.text();
-  return { status: response.status, body: text ? JSON.parse(text) : null };
-}
-
-const device = (installationId = `test-${run}`) => ({ installationId, name: 'Téléphone de test', platform: 'ANDROID' });
-
-async function login(email, extra = {}) {
-  const res = await api('POST', '/auth/login', { body: { email, password: PASSWORD, ...extra } });
-  assert.equal(res.status, 200, JSON.stringify(res.body));
-  return res.body;
-}
-
-before(async () => {
-  execSync('npx prisma migrate deploy', { cwd, env, stdio: 'pipe' });
-  execSync('npm run seed', { cwd, env, stdio: 'pipe' });
-  prisma = new PrismaClient({ datasourceUrl: DATABASE_URL });
-
-  server = spawn('node', ['dist/main.js'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  server.stdout.on('data', (d) => (serverLog += d));
-  server.stderr.on('data', (d) => (serverLog += d));
-  for (let i = 0; i < 100; i++) {
-    if (server.exitCode !== null) break;
-    try {
-      if ((await fetch(`${BASE}/health`)).ok) return;
-    } catch {
-      // le serveur démarre encore
-    }
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  throw new Error(`L'API n'a pas démarré :\n${serverLog}`);
-});
-
-after(async () => {
-  server?.kill();
-  await prisma?.$disconnect();
-});
+before(startApi);
+after(stopApi);
 
 describe('authentification', () => {
   test('une route protégée refuse un appel sans jeton', async () => {
@@ -115,6 +49,20 @@ describe('authentification', () => {
       assert.equal((await api('GET', '/auth/me', { token: accessToken })).status, 401);
       assert.equal((await api('POST', '/auth/refresh', { body: { refreshToken } })).status, 401);
     }
+  });
+});
+
+describe('appareils d’un conducteur', () => {
+  test('la déconnexion ne ferme que l’appareil concerné', async () => {
+    const phone = await login('p.garcia@convoi.example', { device: device(`tel-${run}`) });
+    const tablet = await login('p.garcia@convoi.example', { device: device(`tab-${run}`) });
+    assert.equal((await api('POST', '/auth/logout', { token: phone.accessToken })).status, 204);
+
+    const refresh = ({ refreshToken }) => api('POST', '/auth/refresh', { body: { refreshToken } });
+    assert.equal((await api('GET', '/auth/me', { token: phone.accessToken })).status, 401);
+    assert.equal((await refresh(phone)).status, 401);
+    assert.equal((await api('GET', '/auth/me', { token: tablet.accessToken })).status, 200);
+    assert.equal((await refresh(tablet)).status, 200);
   });
 });
 
@@ -215,6 +163,20 @@ describe('contraintes de la base', () => {
   const fixtures = async () => ({
     drivers: await prisma.driver.findMany({ take: 2 }),
     truck: await prisma.truck.findFirstOrThrow(),
+  });
+
+  test('une remorque ne peut pas être affectée deux fois sur la même période', async () => {
+    const drivers = await prisma.driver.findMany({ take: 2 });
+    const trucks = await prisma.truck.findMany({ take: 2 });
+    const trailer = await prisma.trailer.findFirstOrThrow();
+    const period = { startAt: new Date('2032-01-01'), endAt: new Date('2032-01-05'), trailerId: trailer.id };
+    await assert.rejects(
+      inTransaction(async (tx) => {
+        await tx.assignment.create({ data: { ...period, driverId: drivers[0].id, truckId: trucks[0].id } });
+        await tx.assignment.create({ data: { ...period, driverId: drivers[1].id, truckId: trucks[1].id } });
+      }),
+      /Assignment_trailer_no_overlap/,
+    );
   });
 
   test('un camion ne peut pas avoir deux affectations qui se chevauchent', async () => {

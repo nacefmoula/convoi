@@ -1,0 +1,186 @@
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+  BadRequestException,
+} from '@nestjs/common';
+import { AlertType, Prisma, RequestStatus, Role } from '@prisma/client';
+import { AuthUser } from '../../common/auth/auth-user';
+import { daysBetween, today } from '../../common/dates';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { SettingsService } from '../settings/settings.service';
+import { ListAlertsDto } from './alerts.dto';
+import { wantedExpiryAlerts } from './expiry-alerts';
+
+const ALL = Object.values(AlertType);
+const PARC_TYPES: AlertType[] = ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST'];
+
+/** Types d'alertes consultables par rôle. */
+const VISIBLE: Record<Role, AlertType[]> = {
+  SUPER_ADMIN: ALL,
+  EXPLOITATION: ['SOS', 'GPS_LOST', 'DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT'],
+  RH: ['DRIVER_DOCUMENT'],
+  PARC: PARC_TYPES,
+  COMPTA: [],
+  CONDUCTEUR: [],
+};
+
+/** Types d'alertes que le rôle peut prendre en charge et clôturer. */
+const MANAGEABLE: Record<Role, AlertType[]> = {
+  SUPER_ADMIN: ALL,
+  EXPLOITATION: ['SOS', 'GPS_LOST'],
+  RH: ['DRIVER_DOCUMENT'],
+  PARC: PARC_TYPES,
+  COMPTA: [],
+  CONDUCTEUR: [],
+};
+
+const INCLUDE = {
+  driver: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
+  driverDocument: { select: { id: true, type: true, expiresAt: true } },
+  vehicleDocument: {
+    select: {
+      id: true,
+      type: true,
+      expiresAt: true,
+      truck: { select: { id: true, code: true } },
+      trailer: { select: { id: true, code: true } },
+    },
+  },
+} satisfies Prisma.AlertInclude;
+
+const SYSTEM = { id: null, ip: null };
+
+@Injectable()
+export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger(AlertsService.name);
+  private queue: Promise<unknown> = Promise.resolve();
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  async onApplicationBootstrap() {
+    await this.syncExpiry();
+    // Vérification horaire : les paliers changent avec la date
+    this.timer = setInterval(() => void this.syncExpiry().catch((e) => this.logger.error(e)), 3_600_000);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.timer);
+  }
+
+  /** Met à jour les alertes d'échéance. Les appels sont mis à la file pour éviter les doublons. */
+  syncExpiry(): Promise<void> {
+    const run = this.queue.then(() => this.applyExpiry());
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async applyExpiry() {
+    const wanted = await wantedExpiryAlerts(this.prisma, await this.settings.alertThresholds());
+    const wantedKeys = new Set(wanted.map((a) => a.dedupeKey));
+    const existing = await this.prisma.alert.findMany({
+      where: { type: { in: ['DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT'] } },
+      select: { id: true, dedupeKey: true, status: true, handledById: true },
+    });
+    const byKey = new Map(existing.map((a) => [a.dedupeKey, a]));
+
+    // 1. Fermer les alertes devenues sans objet (renouvellement, palier suivant...)
+    for (const alert of existing) {
+      if (alert.status !== 'CLOSED' && !wantedKeys.has(alert.dedupeKey ?? '')) {
+        await this.setSystemStatus(alert.id, 'CLOSED', 'Fermée automatiquement : échéance mise à jour');
+      }
+    }
+
+    // 2. Ouvrir les nouvelles. Une alerte close par une personne ne revient pas.
+    for (const data of wanted) {
+      const alert = byKey.get(data.dedupeKey);
+      if (!alert) {
+        await this.prisma.$transaction(async (tx) => {
+          const created = await tx.alert.create({ data });
+          await this.audit.log({ actor: SYSTEM, action: 'CREATE', entity: 'Alert', entityId: created.id, after: created }, tx);
+        });
+      } else if (alert.status === 'CLOSED' && !alert.handledById) {
+        await this.setSystemStatus(alert.id, 'OPEN', null);
+      }
+    }
+  }
+
+  private async setSystemStatus(id: string, status: RequestStatus, resolutionNote: string | null) {
+    await this.prisma.$transaction(async (tx) => {
+      const closedAt = status === 'CLOSED' ? new Date() : null;
+      const after = await tx.alert.update({ where: { id }, data: { status, closedAt, resolutionNote } });
+      await this.audit.log({ actor: SYSTEM, action: 'UPDATE', entity: 'Alert', entityId: id, after }, tx);
+    });
+  }
+
+  async list(query: ListAlertsDto, user: AuthUser) {
+    const allowed = VISIBLE[user.role];
+    const where: Prisma.AlertWhereInput = {
+      type: { in: query.type ? allowed.filter((t) => t === query.type) : allowed },
+      status: query.status ?? { not: 'CLOSED' },
+      driverId: query.driverId,
+      vehicleDocument:
+        query.truckId || query.trailerId ? { truckId: query.truckId, trailerId: query.trailerId } : undefined,
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.alert.findMany({
+        where,
+        include: INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.alert.count({ where }),
+    ]);
+    return { items: items.map(present), total, page: query.page, pageSize: query.pageSize };
+  }
+
+  async listForDriver(driverId: string) {
+    const items = await this.prisma.alert.findMany({
+      where: { driverId, status: { not: 'CLOSED' } },
+      include: INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return items.map(present);
+  }
+
+  async get(id: string, user: AuthUser) {
+    const alert = await this.prisma.alert.findUnique({ where: { id }, include: INCLUDE });
+    if (!alert) throw new NotFoundException('Alerte introuvable');
+    if (!VISIBLE[user.role].includes(alert.type)) throw new ForbiddenException('Accès refusé pour votre rôle');
+    return present(alert);
+  }
+
+  /** Prise en charge ou clôture par une personne. */
+  async handle(id: string, status: 'IN_PROGRESS' | 'CLOSED', user: AuthUser, note?: string) {
+    const before = await this.prisma.alert.findUnique({ where: { id } });
+    if (!before) throw new NotFoundException('Alerte introuvable');
+    if (!MANAGEABLE[user.role].includes(before.type)) throw new ForbiddenException('Accès refusé pour votre rôle');
+    if (before.status === 'CLOSED') throw new BadRequestException('Cette alerte est déjà close');
+
+    await this.prisma.$transaction(async (tx) => {
+      const after = await tx.alert.update({
+        where: { id },
+        data: { status, handledById: user.id, resolutionNote: note, closedAt: status === 'CLOSED' ? new Date() : null },
+      });
+      await this.audit.log({ actor: user, action: 'UPDATE', entity: 'Alert', entityId: id, before, after }, tx);
+    });
+    return this.get(id, user);
+  }
+}
+
+/** Ajoute le nombre de jours restants, recalculé à chaque lecture. */
+function present(alert: Prisma.AlertGetPayload<{ include: typeof INCLUDE }>) {
+  const expiresAt = (alert.driverDocument ?? alert.vehicleDocument)?.expiresAt;
+  return { ...alert, daysLeft: expiresAt ? daysBetween(today(), expiresAt) : null };
+}

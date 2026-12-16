@@ -1,0 +1,15 @@
+import { Injectable } from '@nestjs/common';
+import { DEFAULT_THRESHOLDS } from '../../common/expiry';
+import { PrismaService } from '../../prisma/prisma.service';
+
+@Injectable()
+export class SettingsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Seuils d'alerte d'échéance, en jours. */
+  async alertThresholds(): Promise<number[]> {
+    const value = (await this.prisma.appSetting.findUnique({ where: { key: 'alertThresholds' } }))?.value;
+    const valid = Array.isArray(value) && value.length > 0 && value.every((v) => Number.isInteger(v));
+    return valid ? (value as number[]) : DEFAULT_THRESHOLDS;
+  }
+}

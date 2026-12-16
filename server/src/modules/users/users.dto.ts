@@ -1,6 +1,7 @@
 import { Role } from '@prisma/client';
 import { IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
+import { Optional } from '../../common/validation';
 
 export class CreateUserDto {
   @IsEmail()
@@ -20,19 +21,19 @@ export class CreateUserDto {
 }
 
 export class UpdateUserDto {
-  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(80)
+  @Optional() @IsString() @IsNotEmpty() @MaxLength(80)
   firstName?: string;
 
-  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(80)
+  @Optional() @IsString() @IsNotEmpty() @MaxLength(80)
   lastName?: string;
 
   @IsOptional() @IsString() @MaxLength(30)
   phone?: string;
 
-  @IsOptional() @IsEnum(Role)
+  @Optional() @IsEnum(Role)
   role?: Role;
 
-  @IsOptional() @IsBoolean()
+  @Optional() @IsBoolean()
   isActive?: boolean;
 }
 

@@ -4,6 +4,7 @@
  * et les modifications faites dans l'application ne sont jamais écrasées.
  */
 import { DriverDocumentType, PrismaClient, Role, VehicleDocumentType, VehicleStatus } from '@prisma/client';
+import { addDays, today } from '../src/common/dates';
 import { hashPassword } from '../src/common/password';
 
 const prisma = new PrismaClient();
@@ -13,12 +14,7 @@ const DEMO_PASSWORD = 'Demo1234!';
 const sid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 /** Date relative à aujourd'hui, pour que les alertes restent parlantes le jour de la démo. */
-const inDays = (days: number) => {
-  const date = new Date();
-  date.setUTCHours(0, 0, 0, 0);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date;
-};
+const inDays = (days: number) => addDays(today(), days);
 
 const OFFICE = [
   { email: 'admin@convoi.example', role: Role.SUPER_ADMIN, firstName: 'Admin', lastName: 'Convoi' },
