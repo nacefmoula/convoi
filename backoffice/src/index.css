@@ -22,3 +22,204 @@ body,
   font: 600 11px 'Inter Variable', sans-serif;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
+.muted {
+  color: #666;
+  font-size: 13px;
+}
+
+/* Étiquette de statut (StatusTag) ; gris par défaut */
+.status-tag {
+  display: inline-block;
+  margin-inline-end: 6px;
+  padding: 2px 9px;
+  border-radius: 10px;
+  background: #ececec;
+  color: #555;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.icon-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  font-size: 22px;
+}
+.icon-badge-small {
+  width: 34px;
+  height: 34px;
+  font-size: 16px;
+}
+
+/* Menu latéral */
+.side-menu .menu-logo {
+  display: block;
+  width: 100%;
+  max-width: 190px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 18px 10px 12px;
+}
+.side-menu .ant-menu-item-selected {
+  box-shadow: inset 3px 0 0 #c99724;
+}
+
+/* Tableau de bord */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.figure {
+  display: flex;
+  gap: 14px;
+  padding: 18px 16px;
+  border: 1px solid #e8e8e8;
+  border-radius: 8px;
+  background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.figure:hover,
+.figure:focus-visible {
+  border-color: #123ca3;
+  box-shadow: 0 4px 14px rgba(17, 17, 17, 0.08);
+}
+.figure > span:last-child > span {
+  display: block;
+}
+.figure-title {
+  color: #444;
+}
+.figure-value {
+  color: #111;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 42px;
+}
+.alert-row {
+  display: flex;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid #f0f0f0;
+}
+.alert-sos {
+  padding-inline: 12px;
+  border-radius: 6px;
+  background: #fdecec;
+}
+.alert-title {
+  color: #111;
+  font-weight: 600;
+}
+.today-mission {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+.today-mission:last-child {
+  border-bottom: 0;
+}
+.today-mission .muted {
+  display: block;
+}
+
+/* Connexion */
+.login {
+  display: flex;
+  min-height: 100%;
+  background: #fff;
+}
+.login-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  width: 50%;
+  box-sizing: border-box;
+  padding: 0 8% 22vh;
+  background: #123ca3;
+  color: #fff;
+}
+.login-panel img {
+  position: relative;
+  width: min(380px, 80%);
+}
+.login-panel p {
+  position: relative;
+  max-width: 440px;
+  margin: 36px 0 0;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.login-road {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.login-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+}
+.login-form {
+  width: 100%;
+  max-width: 400px;
+}
+.login-form > img {
+  display: block;
+  width: 200px;
+  margin-bottom: 32px;
+}
+.login-form .ant-input-affix-wrapper,
+.login-form .ant-form-item-control-input-content > .ant-input,
+.login-form .ant-btn {
+  min-height: 50px;
+}
+@media (max-width: 768px) {
+  .login {
+    flex-direction: column;
+  }
+  .login-panel {
+    width: 100%;
+    padding: 20px 24px;
+  }
+  .login-panel img {
+    width: 130px;
+  }
+  .login-panel p {
+    margin-top: 12px;
+    font-size: 15px;
+  }
+  /* Le motif reste à droite du logo et de la phrase */
+  .login-road {
+    left: 62%;
+    width: 38%;
+  }
+  .login-panel p {
+    max-width: 58%;
+  }
+  .login-main {
+    align-items: flex-start;
+  }
+  /* Le logo est déjà dans le panneau, juste au-dessus */
+  .login-form > img {
+    display: none;
+  }
+  .login-form h2.ant-typography {
+    font-size: 24px;
+  }
+}

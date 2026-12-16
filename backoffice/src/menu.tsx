@@ -11,7 +11,7 @@ export interface MenuEntry {
   icon: ReactNode;
   /** Le SUPER_ADMIN voit tout. */
   roles: Role[];
-  /** Absent : rubrique pas encore faite, grisée. */
+  /** Absent : rubrique pas encore faite, rangée dans « Bientôt disponible ». */
   path?: string;
 }
 

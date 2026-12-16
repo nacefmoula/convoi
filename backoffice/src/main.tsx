@@ -36,7 +36,7 @@ createRoot(document.getElementById('root')!).render(
         },
         components: {
           Layout: { siderBg: BLACK, headerBg: '#ffffff', headerPadding: '0 24px' },
-          Menu: { darkItemBg: BLACK, darkSubMenuItemBg: BLACK, darkItemSelectedBg: BLUE, itemHeight: 34, darkItemDisabledColor: 'rgba(255,255,255,0.3)' },
+          Menu: { darkItemBg: BLACK, darkSubMenuItemBg: BLACK, darkItemSelectedBg: `${BLUE}8c`, darkGroupTitleColor: 'rgba(255,255,255,0.5)', darkItemDisabledColor: 'rgba(255,255,255,0.45)', itemHeight: 38, itemBorderRadius: 0, itemMarginInline: 0 },
         },
       }}
     >

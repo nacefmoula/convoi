@@ -9,6 +9,7 @@ export const integer = (value: number) => numberFormat.format(value);
 /** Jour sans heure (minuit UTC dans l'API) : ne dépend pas du fuseau du poste. */
 export const day = (value?: string | null) => (value ? dayjs(value.slice(0, 10)).format('DD/MM/YYYY') : '-');
 export const dateTime = (value?: string | null) => (value ? dayjs(value).format('DD/MM/YYYY HH:mm') : '-');
+export const time = (value: string) => dayjs(value).format('HH:mm');
 /** Valeur pour un champ date (AAAA-MM-JJ). */
 export const toDay = (value?: string | null) => value?.slice(0, 10) ?? null;
 export const todayIso = () => dayjs().format('YYYY-MM-DD');

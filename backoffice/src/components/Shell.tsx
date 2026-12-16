@@ -1,6 +1,5 @@
-import { BellOutlined, DownOutlined, LogoutOutlined } from '@ant-design/icons';
-import { Avatar, Badge, Button, Drawer, Dropdown, Flex, Layout, Menu, Typography, type MenuProps } from 'antd';
-import { useState } from 'react';
+import { BellOutlined, ClockCircleOutlined, DownOutlined, LogoutOutlined } from '@ant-design/icons';
+import { Avatar, Badge, Button, Drawer, Dropdown, Flex, Layout, Menu, type MenuProps } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { logout, useAction, useApi } from '../api';
 import { allowed, useCan, useUser } from '../auth';
@@ -18,26 +17,27 @@ export default function Shell() {
   const { run } = useAction();
   const root = `/${pathname.split('/')[1]}`;
 
-  const items = MENU.flatMap(({ title, entries }): NonNullable<MenuProps['items']> => {
-    const children = entries.filter((entry) => allowed(user, entry.roles)).map(({ label, icon, path }) => ({
-      key: path ?? label,
-      icon,
-      label,
-      disabled: !path,
-      title: path ? label : `${label} : pas encore disponible`,
-    }));
+  const visible = MENU.map(({ title, entries }) => ({ title, entries: entries.filter((entry) => allowed(user, entry.roles)) }));
+  const items = visible.flatMap(({ title, entries }): NonNullable<MenuProps['items']> => {
+    const children = entries.flatMap(({ label, icon, path }) => (path ? [{ key: path, icon, label }] : []));
     if (!children.length) return [];
     return title ? [{ type: 'group' as const, key: title, label: title, children }] : children;
   });
+  // Rubriques pas encore faites : repliées tout en bas
+  const soon = visible.flatMap(({ entries }) => entries.filter(({ path }) => !path));
+  if (soon.length) {
+    items.push({ type: 'divider' }, {
+      key: 'soon',
+      icon: <ClockCircleOutlined />,
+      label: 'Bientôt disponible',
+      children: soon.map(({ label, icon }) => ({ key: label, icon, label, disabled: true })),
+    });
+  }
 
   return (
     <Layout style={{ height: '100%' }}>
-      <Layout.Sider width={232} breakpoint="lg" collapsedWidth={64} theme="dark" style={{ overflow: 'auto' }}>
-        <div style={{ padding: '18px 20px 10px', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-          <Typography.Text strong style={{ color: '#fff', fontSize: 17 }}>Convoi</Typography.Text>
-          <br />
-          <Typography.Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12 }}>Back-office</Typography.Text>
-        </div>
+      <Layout.Sider className="side-menu" width={232} breakpoint="lg" collapsedWidth={64} theme="dark" style={{ overflow: 'auto' }}>
+        <img className="menu-logo" src="/logo-convoi-blanc.png" alt="Convoi" />
         <Menu theme="dark" mode="inline" selectedKeys={[root]} items={items} onClick={({ key }) => void navigate(key)} />
       </Layout.Sider>
       <Layout>
@@ -68,18 +68,20 @@ export default function Shell() {
   );
 }
 
+/** Cloche d'alertes. Son volet suit l'adresse (#alertes) : le tableau de bord l'ouvre par un simple lien. */
 function AlertBell() {
   const visible = useCan('EXPLOITATION', 'RH', 'PARC');
-  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
   const { data } = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, enabled: visible, every: 20 });
   if (!visible) return null;
   return (
     <>
       <Badge count={data?.total} size="small">
-        <Button shape="circle" icon={<BellOutlined />} aria-label="Alertes" onClick={() => setOpen(true)} />
+        <Button shape="circle" icon={<BellOutlined />} aria-label="Alertes" onClick={() => void navigate({ pathname, search, hash: 'alertes' })} />
       </Badge>
-      <Drawer title="Alertes ouvertes" size={460} open={open} onClose={() => setOpen(false)}>
-        <AlertList onNavigate={() => setOpen(false)} />
+      <Drawer title="Alertes ouvertes" size={460} open={hash === '#alertes'} onClose={() => void navigate({ pathname, search }, { replace: true })}>
+        <AlertList />
       </Drawer>
     </>
   );

@@ -1,11 +1,11 @@
-import { App, Button, Card, DatePicker, Empty, Flex, Form, Modal, Result, Spin, Table, Tag, Typography, Upload } from 'antd';
+import { App, Button, Card, DatePicker, Empty, Flex, Form, Modal, Result, Spin, Table, Typography, Upload } from 'antd';
 import type { TableProps } from 'antd';
 import type { UseQueryResult } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useState, type ReactNode } from 'react';
 import { UploadOutlined } from '@ant-design/icons';
 import { useApi, type Params } from '../api';
-import { GOLD, GREEN, RED, type Labels } from '../labels';
+import { BLUE, GOLD, GREEN, RED, type Labels } from '../labels';
 import type { DocumentState, Page } from '../types';
 
 /** Titre de page, avec ses actions à droite. */
@@ -19,18 +19,42 @@ export const PageHeader = ({ title, tags, children }: { title: ReactNode; tags?:
   </Flex>
 );
 
-export const StatusTag = ({ labels, value }: { labels: Labels; value: string }) => (
-  <Tag color={labels[value]?.color}>{labels[value]?.text ?? value}</Tag>
-);
+/** Texte plus foncé que la couleur de la charte, pour rester lisible sur le fond teinté. */
+const TAG_TEXT: Record<string, string> = { [GREEN]: '#1D6B40', [GOLD]: '#7A580B', [RED]: '#B8121A', [BLUE]: BLUE };
+
+/** Étiquette de statut, la seule du back-office : une valeur avec son dictionnaire, ou une couleur et un texte. */
+export function StatusTag({ labels, value, color = labels?.[value ?? '']?.color, children }: {
+  labels?: Labels;
+  value?: string;
+  color?: string;
+  children?: ReactNode;
+}) {
+  const text = color && TAG_TEXT[color];
+  return (
+    <span className="status-tag" style={text ? { color: text, background: `${color}1f` } : undefined}>
+      {children ?? labels?.[value ?? '']?.text ?? value}
+    </span>
+  );
+}
+
+/** Échéance en jours : J-12, aujourd'hui, expiré. */
+export const dueText = (daysLeft: number) => (daysLeft < 0 ? 'Expiré' : daysLeft === 0 ? "Aujourd'hui" : `J-${daysLeft}`);
 
 /** État d'un document : Valide, J-12, Expiré. */
 export function DocumentTag({ status, daysLeft }: { status: DocumentState | null; daysLeft?: number | null }) {
-  if (!status) return <Tag>Aucun document</Tag>;
-  if (status === 'EXPIRED') return <Tag color={RED}>Expiré</Tag>;
-  if (status === 'EXPIRING') return <Tag color={GOLD}>{daysLeft == null ? 'À renouveler' : daysLeft === 0 ? "Aujourd'hui" : `J-${daysLeft}`}</Tag>;
-  if (status === 'VALID') return <Tag color={GREEN}>Valide</Tag>;
-  return <Tag>Sans échéance</Tag>;
+  if (!status) return <StatusTag>Aucun document</StatusTag>;
+  if (status === 'EXPIRED') return <StatusTag color={RED}>Expiré</StatusTag>;
+  if (status === 'EXPIRING') return <StatusTag color={GOLD}>{daysLeft == null ? 'À renouveler' : dueText(daysLeft)}</StatusTag>;
+  if (status === 'VALID') return <StatusTag color={GREEN}>Valide</StatusTag>;
+  return <StatusTag>Sans échéance</StatusTag>;
 }
+
+/** Icône dans un rond teinté. */
+export const IconBadge = ({ color, label, small, children }: { color: string; label?: string; small?: boolean; children: ReactNode }) => (
+  <span className={small ? 'icon-badge icon-badge-small' : 'icon-badge'} style={{ color, background: `${color}1a` }} title={label} role={label && 'img'} aria-label={label}>
+    {children}
+  </span>
+);
 
 /** Attente et erreurs d'une lecture, puis le contenu. */
 export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {

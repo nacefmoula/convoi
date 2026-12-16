@@ -1,11 +1,13 @@
-import { Card, Col, Row, Statistic } from 'antd';
+import { BellOutlined, EuroOutlined, IdcardOutlined, InboxOutlined, TruckOutlined } from '@ant-design/icons';
+import { Col, Row } from 'antd';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../api';
 import { useCan, useUser } from '../auth';
 import AlertList from '../components/AlertList';
 import LiveMap from '../components/LiveMap';
-import { PageHeader, Section } from '../components/ui';
+import TodayMissions from '../components/TodayMissions';
+import { IconBadge, PageHeader, Section } from '../components/ui';
 import { useUnpaid } from '../components/useUnpaid';
 import { euros } from '../format';
 import { BLUE, GOLD, RED } from '../labels';
@@ -31,24 +33,25 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader title={`Bonjour ${user.firstName}`} />
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        {exploitation && <Figure title="Conducteurs en service" value={live.data?.length} to="/carte" color={BLUE} note={lost ? `${lost} hors GPS` : 'GPS actif pour tous'} />}
-        {canAlerts && <Figure title="Alertes ouvertes" value={alerts.data?.total} color={RED} note="Détail dans la cloche" />}
-        {canDocuments && <Figure title="Documents à échéance" value={documents.data?.length} to="/alertes-documents" color={GOLD} note={`dont ${expired ?? 0} expiré(s)`} />}
-        {canInvoices && <Figure title="Factures impayées" value={unpaid?.length} to="/factures?impayees=1" color={RED} note={unpaid && `${euros(unpaid.reduce((sum, i) => sum + Number(i.balanceDue), 0))} à encaisser`} />}
-        {canWaybills && <Figure title="Lettres de voiture à affecter" value={waybills.data?.total} to="/lettres-de-voiture" color={GOLD} note="Boîte « à affecter »" />}
-      </Row>
+      <div className="figures">
+        {exploitation && <Figure icon={<TruckOutlined />} title="Conducteurs en service" value={live.data?.length} to="/carte" color={BLUE} note={lost ? `${lost} hors GPS` : 'GPS actif pour tous'} />}
+        {canAlerts && <Figure icon={<BellOutlined />} title="Alertes ouvertes" value={alerts.data?.total} to="/#alertes" color={RED} note="À traiter" />}
+        {canDocuments && <Figure icon={<IdcardOutlined />} title="Documents à échéance" value={documents.data?.length} to="/alertes-documents" color={GOLD} note={`dont ${expired ?? 0} expiré(s)`} />}
+        {canInvoices && <Figure icon={<EuroOutlined />} title="Factures impayées" value={unpaid?.length} to="/factures?impayees=1" color={RED} note={unpaid && `${euros(unpaid.reduce((sum, i) => sum + Number(i.balanceDue), 0))} à encaisser`} />}
+        {canWaybills && <Figure icon={<InboxOutlined />} title="Lettres de voiture à affecter" value={waybills.data?.total} to="/lettres-de-voiture" color={GOLD} note="Boîte « à affecter »" />}
+      </div>
       <Row gutter={16}>
         {exploitation && (
           <Col xs={24} xl={14}>
             <Section title="Carte live" extra={<Link to="/carte">Ouvrir</Link>}>
-              <LiveMap sessions={live.data ?? []} height={380} />
+              <LiveMap sessions={live.data ?? []} height={320} />
             </Section>
+            <TodayMissions />
           </Col>
         )}
         {canAlerts && (
-          <Col xs={24} xl={10}>
-            <Section title="Dernières alertes"><AlertList max={6} /></Section>
+          <Col xs={24} xl={exploitation ? 10 : 24}>
+            <Section title="Dernières alertes"><AlertList max={8} /></Section>
           </Col>
         )}
       </Row>
@@ -56,12 +59,15 @@ export default function DashboardPage() {
   );
 }
 
-function Figure({ title, value, color, note, to }: { title: string; value?: number; color: string; note?: ReactNode; to?: string }) {
-  const card = (
-    <Card hoverable={!!to} size="small" style={{ borderTop: `3px solid ${color}`, height: '100%' }}>
-      <Statistic title={title} value={value ?? '-'} />
-      <span style={{ color: '#666' }}>{note}</span>
-    </Card>
+function Figure({ icon, title, value, color, note, to }: { icon: ReactNode; title: string; value?: number; color: string; note?: ReactNode; to: string }) {
+  return (
+    <Link to={to} className="figure">
+      <IconBadge color={color}>{icon}</IconBadge>
+      <span>
+        <span className="figure-title">{title}</span>
+        <span className="figure-value">{value ?? '-'}</span>
+        <span className="muted">{note}</span>
+      </span>
+    </Link>
   );
-  return <Col xs={24} sm={12} lg={8} xxl={4} style={{ minWidth: 220 }}>{to ? <Link to={to}>{card}</Link> : card}</Col>;
 }
