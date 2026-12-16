@@ -1,0 +1,108 @@
+import { Button, Descriptions, Flex, Tabs } from 'antd';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { api, emptyToNull, useAction, useApi } from '../api';
+import { useCan } from '../auth';
+import { AssignmentTable } from '../components/AssignmentTable';
+import DocumentsPanel from '../components/DocumentsPanel';
+import { InspectionTable } from '../components/InspectionTable';
+import PhotoCard from '../components/PhotoCard';
+import { DocumentTag, FormModal, Loaded, PageHeader, StatusTag, useConfirm } from '../components/ui';
+import VehicleFields, { VEHICLE_TEXT, type VehicleKind } from '../components/VehicleFields';
+import { day, driverName, integer, toDay } from '../format';
+import { VEHICLE_DOCUMENTS, VEHICLE_STATUS } from '../labels';
+import type { VehicleDetail } from '../types';
+
+/** Fiche camion (W13) ou remorque. */
+export default function VehiclePage({ kind }: { kind: VehicleKind }) {
+  const { id } = useParams();
+  const query = useApi<VehicleDetail>(`/${kind}/${id}`);
+  return <Loaded query={query}>{(vehicle) => <Detail key={vehicle.id} kind={kind} vehicle={vehicle} />}</Loaded>;
+}
+
+function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }) {
+  const text = VEHICLE_TEXT[kind];
+  const truck = kind === 'trucks';
+  const navigate = useNavigate();
+  const canEdit = useCan('PARC');
+  const canSeeDrivers = useCan('EXPLOITATION');
+  const [editing, setEditing] = useState(false);
+  const { run, pending } = useAction();
+  const confirm = useConfirm();
+
+  const now = new Date().toISOString();
+  const current = vehicle.assignments.find((a) => a.startAt <= now);
+  const other = truck ? current?.trailer : current?.truck;
+  const params = { [truck ? 'truckId' : 'trailerId']: vehicle.id };
+  const soon = (key: string, label: string) => ({ key, label, disabled: true, children: null });
+
+  return (
+    <>
+      <PageHeader
+        title={`${truck ? 'Tracteur' : 'Remorque'} ${vehicle.code} - ${vehicle.plate}`}
+        tags={<><StatusTag labels={VEHICLE_STATUS} value={vehicle.status} /><DocumentTag status={vehicle.documentStatus} /></>}
+      >
+        {canEdit && (
+          <>
+            <Button danger onClick={() => confirm(
+              `Supprimer ${vehicle.code} ?`, 'Un véhicule qui a un historique ne se supprime pas : passez-le au statut « Retiré ».',
+              async () => {
+                if (await run(() => api.delete(`/${kind}/${vehicle.id}`), 'Véhicule supprimé')) void navigate(text.path);
+              }, true,
+            )}>Supprimer</Button>
+            <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
+          </>
+        )}
+      </PageHeader>
+      <Tabs
+        items={[
+          {
+            key: 'infos',
+            label: 'Infos',
+            children: (
+              <Flex gap="middle" wrap align="start">
+                <PhotoCard photoId={vehicle.photoId} path={`/${kind}/${vehicle.id}/photo`} canEdit={canEdit} alt={`Photo de ${vehicle.code}`} />
+                <Descriptions bordered size="small" column={1} style={{ flex: 1, minWidth: 360 }}
+                  items={[
+                    { label: truck ? 'Marque / modèle' : 'Type / marque', children: [vehicle.kind, vehicle.brand, vehicle.model].filter(Boolean).join(' ') },
+                    { label: 'Immatriculation', children: vehicle.plate },
+                    { label: 'VIN', children: vehicle.vin || '-' },
+                    { label: 'Mise en circulation', children: day(vehicle.firstRegisteredAt) },
+                    ...(truck ? [{ label: 'Kilométrage', children: `${integer(vehicle.mileageKm ?? 0)} km` }] : []),
+                    {
+                      label: 'Conducteur actuel',
+                      children: current && canSeeDrivers ? <Link to={`/conducteurs/${current.driverId}`}>{driverName(current.driver)}</Link> : driverName(current?.driver),
+                    },
+                    {
+                      label: truck ? 'Remorque associée' : 'Camion associé',
+                      children: other ? <Link to={`${truck ? '/remorques' : '/camions'}/${other.id}`}>{other.code}</Link> : '-',
+                    },
+                    {
+                      label: 'Prochaine maintenance',
+                      children: [vehicle.nextMaintenanceKm && `${integer(vehicle.nextMaintenanceKm)} km`, vehicle.nextMaintenanceAt && day(vehicle.nextMaintenanceAt)].filter(Boolean).join(' - ') || '-',
+                    },
+                  ]}
+                />
+              </Flex>
+            ),
+          },
+          {
+            key: 'documents',
+            label: 'Documents',
+            children: <DocumentsPanel path={`/${kind}/${vehicle.id}/documents`} itemPath="/vehicle-documents" labels={VEHICLE_DOCUMENTS} canEdit={canEdit} />,
+          },
+          { key: 'affectations', label: 'Affectations', children: <AssignmentTable params={params} /> },
+          { key: 'inspections', label: 'États des lieux', children: <InspectionTable params={params} /> },
+          soon('maintenance', 'Maintenance'),
+          soon('lld', 'LLD / LOA'),
+          soon('pannes', 'Pannes'),
+        ]}
+      />
+      <FormModal title={`Modifier ${vehicle.code}`} open={editing} onClose={() => setEditing(false)} pending={pending} width={640}
+        initialValues={{ ...vehicle, firstRegisteredAt: toDay(vehicle.firstRegisteredAt), nextMaintenanceAt: toDay(vehicle.nextMaintenanceAt) }}
+        onSubmit={(values) => run(() => api.patch(`/${kind}/${vehicle.id}`, emptyToNull(values)), 'Modifications enregistrées')}>
+        <VehicleFields kind={kind} />
+      </FormModal>
+    </>
+  );
+}

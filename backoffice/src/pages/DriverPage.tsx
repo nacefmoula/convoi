@@ -1,0 +1,137 @@
+import { App, Button, Descriptions, Flex, Tabs, Tag } from 'antd';
+import { useState } from 'react';
+import { useParams } from 'react-router';
+import { api, emptyToNull, useAction, useApi } from '../api';
+import { useCan } from '../auth';
+import ActivationCode from '../components/ActivationCode';
+import { AssignmentTable } from '../components/AssignmentTable';
+import DocumentsPanel from '../components/DocumentsPanel';
+import DriverFields from '../components/DriverFields';
+import { MissionTable } from '../components/MissionTable';
+import PhotoCard from '../components/PhotoCard';
+import { DataTable, DocumentTag, FormModal, Loaded, PageHeader, Section, StatusTag, useConfirm } from '../components/ui';
+import { dateTime, day, toDay } from '../format';
+import { DRIVER_DOCUMENTS, DRIVER_STATUS, GREEN } from '../labels';
+import type { Activation, Device, Driver } from '../types';
+
+/** Fiche conducteur (W5). */
+export default function DriverPage() {
+  const { id } = useParams();
+  const query = useApi<Driver>(`/drivers/${id}`);
+  return <Loaded query={query}>{(driver) => <DriverDetail key={driver.id} driver={driver} />}</Loaded>;
+}
+
+function DriverDetail({ driver }: { driver: Driver }) {
+  const exploitation = useCan('EXPLOITATION');
+  const rh = useCan('RH');
+  const [editing, setEditing] = useState(false);
+  const { modal } = App.useApp();
+  const { run, pending } = useAction();
+  const confirm = useConfirm();
+
+  const newCode = () => confirm(
+    "Créer un nouveau code d'activation ?",
+    "Il permet au conducteur de choisir un nouveau mot de passe. L'ancien code ne sera plus valable.",
+    () => run(async () => {
+      const activation = await api.post<Activation>(`/drivers/${driver.id}/activation-code`);
+      modal.info({ title: "Code d'activation", width: 480, content: <ActivationCode {...activation} /> });
+    }),
+  );
+  const soon = (key: string, label: string) => ({ key, label, disabled: true, children: null });
+
+  return (
+    <>
+      <PageHeader
+        title={`${driver.firstName} ${driver.lastName}`}
+        tags={<><StatusTag labels={DRIVER_STATUS} value={driver.status} /><DocumentTag status={driver.documentStatus} /></>}
+      >
+        <Button onClick={newCode}>Nouveau code d'activation</Button>
+        <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
+      </PageHeader>
+      <Tabs
+        items={[
+          {
+            key: 'infos',
+            label: 'Infos',
+            children: (
+              <Flex gap="middle" wrap align="start">
+                <PhotoCard photoId={driver.photoId} path={`/drivers/${driver.id}/photo`} canEdit alt={`Photo de ${driver.firstName} ${driver.lastName}`} />
+                <Descriptions bordered size="small" column={1} style={{ flex: 1, minWidth: 360 }}
+                  items={[
+                    { label: 'Matricule', children: driver.employeeNo || '-' },
+                    { label: 'E-mail (identifiant)', children: driver.email },
+                    { label: 'Téléphone', children: driver.phone || '-' },
+                    { label: 'Adresse', children: driver.address || '-' },
+                    { label: 'Date de naissance', children: day(driver.birthDate) },
+                    { label: "Date d'entrée", children: day(driver.hiredAt) },
+                    { label: 'Type de contrat', children: driver.contractType || '-' },
+                    { label: 'Solde de congés', children: `${Number(driver.leaveBalance)} jours` },
+                  ]}
+                />
+              </Flex>
+            ),
+          },
+          {
+            key: 'documents',
+            label: 'Documents',
+            children: <DocumentsPanel path={`/drivers/${driver.id}/documents`} itemPath="/driver-documents" labels={DRIVER_DOCUMENTS} canEdit={rh} withIssueDate />,
+          },
+          ...(exploitation
+            ? [
+                { key: 'affectations', label: 'Affectations', children: <AssignmentTable params={{ driverId: driver.id }} /> },
+                { key: 'missions', label: 'Missions', children: <MissionTable params={{ driverId: driver.id }} /> },
+              ]
+            : []),
+          { key: 'appareils', label: 'Appareils', children: <Devices driverId={driver.id} /> },
+          ...(rh ? [soon('notes', 'Notes')] : []),
+          soon('avertissements', 'Avertissements'),
+          soon('rdv', 'RDV'),
+          soon('conges', 'Congés'),
+        ]}
+      />
+      <FormModal
+        title="Modifier le conducteur"
+        open={editing}
+        onClose={() => setEditing(false)}
+        pending={pending}
+        width={640}
+        initialValues={{ ...driver, birthDate: toDay(driver.birthDate), hiredAt: toDay(driver.hiredAt) }}
+        onSubmit={(values) => run(() => api.patch(`/drivers/${driver.id}`, emptyToNull(values)), 'Conducteur modifié')}
+      >
+        <DriverFields withStatus />
+      </FormModal>
+    </>
+  );
+}
+
+function Devices({ driverId }: { driverId: string }) {
+  const query = useApi<Device[]>(`/drivers/${driverId}/devices`);
+  const { run } = useAction();
+  const confirm = useConfirm();
+  return (
+    <Section>
+      <DataTable<Device>
+        query={query}
+        items={query.data}
+        empty="Aucun appareil : le conducteur ne s'est pas encore connecté"
+        columns={[
+          { title: 'Appareil', dataIndex: 'name' },
+          { title: 'Système', dataIndex: 'platform', render: (v: string) => (v === 'IOS' ? 'iOS' : 'Android') },
+          { title: 'Première connexion', dataIndex: 'createdAt', render: dateTime },
+          { title: 'Dernière activité', dataIndex: 'lastSeenAt', render: dateTime },
+          { title: 'État', render: (_, d) => (d.revokedAt ? <Tag>Révoqué le {dateTime(d.revokedAt)}</Tag> : <Tag color={GREEN}>Autorisé</Tag>) },
+          {
+            title: '',
+            render: (_, d) => !d.revokedAt && (
+              <Button size="small" danger onClick={() => confirm(
+                `Révoquer « ${d.name} » ?`,
+                "Cet appareil sera déconnecté et ne pourra plus se reconnecter. Les données du conducteur sont conservées.",
+                () => run(() => api.post(`/devices/${d.id}/revoke`), 'Appareil révoqué'), true,
+              )}>Révoquer</Button>
+            ),
+          },
+        ]}
+      />
+    </Section>
+  );
+}

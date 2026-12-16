@@ -1,0 +1,280 @@
+/** Réponses de l'API, limitées aux champs utilisés par le back-office. Les montants arrivent en texte. */
+export type Role = 'SUPER_ADMIN' | 'EXPLOITATION' | 'RH' | 'PARC' | 'COMPTA' | 'CONDUCTEUR';
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  role: Role;
+  firstName: string;
+  lastName: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Conducteur tel qu'il apparaît dans les autres objets. */
+export interface DriverRef {
+  id: string;
+  user: { firstName: string; lastName: string };
+}
+interface Ref {
+  id: string;
+  code: string;
+}
+interface NameRef {
+  id: string;
+  name: string;
+}
+
+export type DocumentState = 'VALID' | 'EXPIRING' | 'EXPIRED' | 'NO_EXPIRY';
+
+export interface DocumentItem {
+  id: string;
+  type: string;
+  number: string | null;
+  issuedAt?: string | null;
+  expiresAt: string | null;
+  fileId: string | null;
+  archivedAt: string | null;
+  status: DocumentState;
+  daysLeft: number | null;
+}
+export interface ExpiringDocument extends DocumentItem {
+  driver: DriverRef;
+}
+
+export interface Driver {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  employeeNo: string | null;
+  birthDate: string | null;
+  hiredAt: string | null;
+  contractType: string | null;
+  address: string | null;
+  photoId: string | null;
+  status: 'ACTIVE' | 'SUSPENDED' | 'LEFT';
+  leaveBalance: string;
+  documentStatus: DocumentState | null;
+  documents: DocumentItem[];
+}
+
+export interface Activation {
+  activationCode: string;
+  activationExpiresAt: string;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  platform: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+/** Camion ou remorque : les champs propres à l'un sont absents de l'autre. */
+export interface Vehicle {
+  id: string;
+  code: string;
+  plate: string;
+  brand: string | null;
+  model?: string;
+  kind?: string;
+  vin: string | null;
+  firstRegisteredAt: string | null;
+  mileageKm?: number;
+  nextMaintenanceKm?: number | null;
+  nextMaintenanceAt: string | null;
+  status: string;
+  photoId: string | null;
+  documentStatus: DocumentState | null;
+}
+export interface VehicleDetail extends Vehicle {
+  assignments: Omit<Assignment, 'from' | 'to'>[];
+}
+
+export interface Assignment {
+  id: string;
+  driverId: string;
+  truckId: string;
+  trailerId: string | null;
+  startAt: string;
+  endAt: string;
+  status: string;
+  forced: boolean;
+  forceReason: string | null;
+  from: string;
+  to: string;
+  driver: DriverRef;
+  truck: Ref;
+  trailer: Ref | null;
+}
+
+export interface Inspection {
+  id: string;
+  type: string;
+  createdAt: string;
+  mileageKm: number | null;
+  fuelPercent: number | null;
+  adBluePercent: number | null;
+  checklist: { code: string; label: string; ok: boolean }[];
+  hasDamage: boolean;
+  comment: string | null;
+  signatureId: string | null;
+  signedAt: string | null;
+  driver: DriverRef;
+  truck: Ref | null;
+  trailer: Ref | null;
+  photos: { id: string; position: string; fileId: string }[];
+}
+
+export interface Mission {
+  id: string;
+  reference: string;
+  clientId: string;
+  driverId: string | null;
+  pickupAddress: string;
+  pickupCity: string;
+  pickupAt: string;
+  deliveryAddress: string;
+  deliveryCity: string;
+  deliveryAt: string;
+  goods: string | null;
+  weightKg: number | null;
+  instructions: string | null;
+  status: string;
+  startedAt: string | null;
+  client: NameRef;
+  driver: DriverRef | null;
+}
+
+export interface LiveSession {
+  sessionId: string;
+  status: 'ACTIVE' | 'PAUSED';
+  startedAt: string;
+  driver: { id: string; firstName: string; lastName: string };
+  truck: Ref & { plate: string };
+  trailer: (Ref & { plate: string }) | null;
+  position: { latitude: number; longitude: number; speedKmh: number | null; recordedAt: string } | null;
+  gpsLost: boolean;
+}
+
+export interface Alert {
+  id: string;
+  type: string;
+  title: string;
+  description: string | null;
+  status: string;
+  driverId: string | null;
+  sosNature: string | null;
+  createdAt: string;
+  daysLeft: number | null;
+  vehicleDocument: { truck: Ref | null; trailer: Ref | null } | null;
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  siret: string | null;
+  vatNumber: string | null;
+  address: string;
+  postalCode: string;
+  city: string;
+  country: string;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+  paymentTermsDays: number;
+  isActive: boolean;
+}
+
+export interface Contract {
+  id: string;
+  number: string;
+  clientId: string;
+  label: string | null;
+  startDate: string;
+  endDate: string | null;
+  paymentTermsDays: number | null;
+  fileId: string | null;
+}
+
+export interface Waybill {
+  id: string;
+  number: string | null;
+  clientId: string | null;
+  contractId: string | null;
+  missionId: string | null;
+  clientHint: string | null;
+  hasReserve: boolean;
+  reserveReason: string | null;
+  status: 'TO_ASSIGN' | 'ASSIGNED';
+  scannedAt: string;
+  driver: DriverRef;
+  client: NameRef | null;
+  contract: { id: string; number: string } | null;
+  mission: { id: string; reference: string; pickupCity: string; deliveryCity: string } | null;
+  pages: { id: string; kind: 'DOCUMENT' | 'CARGO' | 'RESERVE'; position: number; fileId: string }[];
+  invoiced: boolean;
+}
+
+export interface Line {
+  designation: string;
+  quantity: string | number;
+  unit: string | null;
+  unitPriceHt: string | number;
+  vatRate: string | number;
+  waybillId?: string | null;
+  waybill?: { id: string; number: string | null } | null;
+}
+
+interface Totals {
+  totalHt: string;
+  totalVat: string;
+  totalTtc: string;
+}
+
+export interface Quote extends Totals {
+  id: string;
+  number: string;
+  clientId: string;
+  issueDate: string;
+  validUntil: string;
+  status: string;
+  notes: string | null;
+  client: NameRef & { email?: string | null };
+  lines: Line[];
+  invoice: { id: string; number: string | null; status: string } | null;
+}
+
+export interface Invoice extends Totals {
+  id: string;
+  type: 'INVOICE' | 'CREDIT_NOTE';
+  number: string | null;
+  status: 'DRAFT' | 'ISSUED';
+  clientId: string;
+  contractId: string | null;
+  issueDate: string | null;
+  dueDate: string | null;
+  vatExemptionNote: string | null;
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  paidAmount: string;
+  creditedTtc: string;
+  creditReason: string | null;
+  balanceDue: string;
+  createdAt: string;
+  client: NameRef & { email: string | null };
+  contract: { id: string; number: string } | null;
+  quote: { id: string; number: string } | null;
+  creditedInvoice: { id: string; number: string } | null;
+  creditNotes: { id: string; number: string | null; status: string; totalTtc: string }[];
+  payments: { id: string; amount: string; paidOn: string; method: string | null; reference: string | null }[];
+  lines: Line[];
+}

@@ -1,0 +1,227 @@
+import { Alert, Button, Col, Descriptions, Form, Input, InputNumber, Radio, Row, Select } from 'antd';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { api, useAction, useApi } from '../api';
+import { PdfButton } from '../components/files';
+import { LinesEditor, LinesTable, NEW_LINE, toApiLines, toFormLines, TotalsBlock } from '../components/LinesEditor';
+import { ClientSelect, ContractSelect } from '../components/selects';
+import SendButton from '../components/SendButton';
+import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, Section, StatusTag, useConfirm } from '../components/ui';
+import { day, euros, todayIso } from '../format';
+import { INVOICE_STATUS, INVOICE_TYPE } from '../labels';
+import type { Invoice, Line } from '../types';
+import { late, PaymentTag } from './InvoicesPage';
+
+/** Facture ou avoir (W24) : modifiable en brouillon, figé après l'émission. */
+export default function InvoicePage() {
+  const { id } = useParams();
+  const isNew = id === 'nouvelle';
+  const query = useApi<Invoice>(`/invoices/${id}`, { enabled: !isNew });
+  if (isNew) return <Editor key="new" />;
+  return (
+    <Loaded query={query}>
+      {(invoice) => (invoice.status === 'DRAFT' ? <Editor key={invoice.id} invoice={invoice} /> : <Issued key={invoice.id} invoice={invoice} />)}
+    </Loaded>
+  );
+}
+
+interface Values {
+  clientId: string;
+  contractId?: string | null;
+  vatExemptionNote?: string | null;
+  lines: Line[];
+}
+
+function Editor({ invoice }: { invoice?: Invoice }) {
+  const navigate = useNavigate();
+  const [form] = Form.useForm<Values>();
+  const clientId = Form.useWatch('clientId', form);
+  const lines = Form.useWatch('lines', form);
+  const { run, pending } = useAction();
+  const confirm = useConfirm();
+  const isCredit = invoice?.type === 'CREDIT_NOTE';
+  const noun = isCredit ? "l'avoir" : 'la facture';
+  const hasWaybills = !!invoice?.lines.some((l) => l.waybillId);
+  const exempt = lines?.some((l) => Number(l?.vatRate) === 0);
+
+  const save = async (success?: string) => {
+    const values = await form.validateFields().catch(() => null);
+    if (!values) return false;
+    const common = { vatExemptionNote: values.vatExemptionNote || null, lines: toApiLines(values.lines, !isCredit) };
+    // Le client d'un avoir est celui de la facture d'origine
+    const body = isCredit ? common : { ...common, clientId: values.clientId, contractId: values.contractId ?? null };
+    return run(async () => {
+      if (invoice) return api.patch(`/invoices/${invoice.id}`, body);
+      const created = await api.post<Invoice>('/invoices', body);
+      void navigate(`/factures/${created.id}`, { replace: true });
+    }, success);
+  };
+
+  const issue = async () => {
+    if (!(await save())) return;
+    confirm(
+      `Émettre ${noun} ?`,
+      'Le numéro et la date du jour sont attribués. Ensuite, plus aucune modification : une erreur se corrige par un avoir.',
+      () => run(() => api.post(`/invoices/${invoice!.id}/issue`), isCredit ? 'Avoir émis' : 'Facture émise'),
+    );
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={invoice ? `${INVOICE_TYPE[invoice.type]} - ${invoice.client.name}` : 'Nouvelle facture'}
+        tags={<StatusTag labels={INVOICE_STATUS} value="DRAFT" />}
+      >
+        {invoice && (
+          <>
+            <Button danger onClick={() => confirm('Supprimer ce brouillon ?', 'Il n’a pas de numéro : sa suppression ne crée pas de trou.', async () => {
+              if (await run(() => api.delete(`/invoices/${invoice.id}`), 'Brouillon supprimé')) void navigate('/factures');
+            }, true)}>Supprimer</Button>
+            <PdfButton path={`/invoices/${invoice.id}/pdf`} before={() => save()} />
+          </>
+        )}
+        <Button loading={pending} onClick={() => void save('Brouillon enregistré')} type={invoice ? 'default' : 'primary'}>Enregistrer</Button>
+        {invoice && <Button type="primary" disabled={pending} onClick={() => void issue()}>Émettre</Button>}
+      </PageHeader>
+      {isCredit && invoice.creditedInvoice && (
+        <Alert type="info" showIcon style={{ marginBottom: 16 }}
+          title={<>Avoir sur la facture <Link to={`/factures/${invoice.creditedInvoice.id}`}>{invoice.creditedInvoice.number}</Link>. Motif : {invoice.creditReason}</>} />
+      )}
+      {invoice?.quote && <p>Créée depuis le devis <Link to={`/devis/${invoice.quote.id}`}>{invoice.quote.number}</Link>.</p>}
+      <Section>
+        <Form
+          form={form}
+          layout="vertical"
+          initialValues={invoice
+            ? { clientId: invoice.clientId, contractId: invoice.contractId ?? undefined, vatExemptionNote: invoice.vatExemptionNote, lines: toFormLines(invoice.lines) }
+            : { lines: [NEW_LINE] }}
+          onValuesChange={(changed) => 'clientId' in changed && form.setFieldValue('contractId', undefined)}
+        >
+          {!isCredit && (
+            <Row gutter={16}>
+              <Col xs={24} md={12}>
+                <Form.Item name="clientId" label="Client" rules={required} extra={hasWaybills ? 'Client des lettres de voiture facturées' : undefined}>
+                  <ClientSelect disabled={hasWaybills} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item name="contractId" label="Contrat" extra="L'échéance suit le contrat, sinon le client (30 jours maximum)."><ContractSelect clientId={clientId} /></Form.Item>
+              </Col>
+            </Row>
+          )}
+          {hasWaybills && <p>Les scans des lettres de voiture seront joints au PDF.</p>}
+          <LinesEditor />
+          <Form.Item name="vatExemptionNote" label="Mention d'exonération de TVA" hidden={!exempt} style={{ marginTop: 16 }} extra="Obligatoire pour émettre avec une ligne à 0 %.">
+            <Input maxLength={300} />
+          </Form.Item>
+        </Form>
+      </Section>
+    </>
+  );
+}
+
+function Issued({ invoice }: { invoice: Invoice }) {
+  const navigate = useNavigate();
+  const { run, pending } = useAction();
+  const confirm = useConfirm();
+  const [paying, setPaying] = useState(false);
+  const [crediting, setCrediting] = useState(false);
+  const isCredit = invoice.type === 'CREDIT_NOTE';
+  const due = Number(invoice.balanceDue);
+  const creditable = Number(invoice.totalTtc) > Number(invoice.creditedTtc);
+
+  const credit = ({ reason, scope, lines }: { reason: string; scope: 'ALL' | 'PART'; lines?: Line[] }) =>
+    run(async () => {
+      const body = { reason, lines: scope === 'PART' ? toApiLines(lines!, false) : undefined };
+      const created = await api.post<Invoice>(`/invoices/${invoice.id}/credit-notes`, body);
+      void navigate(`/factures/${created.id}`);
+    }, "Brouillon d'avoir créé : relisez-le, puis émettez-le");
+
+  return (
+    <>
+      <PageHeader
+        title={`${INVOICE_TYPE[invoice.type]} ${invoice.number} - ${invoice.client.name}`}
+        tags={<><StatusTag labels={INVOICE_STATUS} value="ISSUED" />{!isCredit && <PaymentTag invoice={invoice} />}</>}
+      >
+        <PdfButton path={`/invoices/${invoice.id}/pdf`} />
+        <SendButton path={`/invoices/${invoice.id}/send`} email={invoice.client.email} />
+        {!isCredit && <Button disabled={!creditable} onClick={() => setCrediting(true)}>Faire un avoir</Button>}
+        {!isCredit && <Button type="primary" disabled={due <= 0} onClick={() => setPaying(true)}>Enregistrer un paiement</Button>}
+      </PageHeader>
+      {late(invoice) && <Alert type="error" showIcon title={`Échéance dépassée : ${day(invoice.dueDate)}`} style={{ marginBottom: 16 }} />}
+      {due < 0 && !isCredit && <Alert type="warning" showIcon title={`Trop-perçu à rembourser : ${euros(-due)}`} style={{ marginBottom: 16 }} />}
+      <Section>
+        <Descriptions size="small" column={{ xs: 1, md: 2, xl: 4 }} style={{ marginBottom: 16 }}
+          items={[
+            { label: 'Client', children: <Link to={`/clients/${invoice.clientId}`}>{invoice.client.name}</Link> },
+            { label: 'Date', children: day(invoice.issueDate) },
+            ...(isCredit
+              ? [
+                  { label: 'Facture', children: <Link to={`/factures/${invoice.creditedInvoice!.id}`}>{invoice.creditedInvoice!.number}</Link> },
+                  { label: 'Motif', children: invoice.creditReason },
+                ]
+              : [
+                  { label: 'Échéance', children: day(invoice.dueDate) },
+                  { label: 'Contrat', children: invoice.contract?.number ?? '-' },
+                ]),
+            ...(invoice.quote ? [{ label: 'Devis', children: <Link to={`/devis/${invoice.quote.id}`}>{invoice.quote.number}</Link> }] : []),
+          ]}
+        />
+        <LinesTable lines={invoice.lines} />
+        <TotalsBlock rows={[
+          ['Total HT', invoice.totalHt], ['TVA', invoice.totalVat], ['Total TTC', invoice.totalTtc],
+          ...(isCredit ? [] : [
+            ['Avoirs', 0 - Number(invoice.creditedTtc)], ['Déjà réglé', 0 - Number(invoice.paidAmount)], ['Reste dû', due],
+          ] as [string, number][]),
+        ]} />
+      </Section>
+      {!isCredit && (
+        <Section title="Paiements">
+          <DataTable<Invoice['payments'][number]>
+            items={invoice.payments}
+            empty="Aucun paiement"
+            columns={[
+              { title: 'Date', dataIndex: 'paidOn', render: day },
+              { title: 'Montant', dataIndex: 'amount', align: 'right', render: euros },
+              { title: 'Mode', dataIndex: 'method', render: (v: string | null) => v || '-' },
+              { title: 'Référence', dataIndex: 'reference', render: (v: string | null) => v || '-' },
+              {
+                title: '',
+                render: (_, p) => (
+                  <Button size="small" danger onClick={() => confirm('Supprimer ce paiement ?', `${euros(p.amount)} du ${day(p.paidOn)}`,
+                    () => run(() => api.delete(`/invoices/${invoice.id}/payments/${p.id}`), 'Paiement supprimé'), true)}>Supprimer</Button>
+                ),
+              },
+            ]}
+          />
+        </Section>
+      )}
+      {invoice.creditNotes.length > 0 && (
+        <Section title="Avoirs">
+          {invoice.creditNotes.map((c) => (
+            <div key={c.id}><Link to={`/factures/${c.id}`}>{c.number ?? 'Brouillon'}</Link> : {euros(c.totalTtc)}</div>
+          ))}
+        </Section>
+      )}
+      <FormModal<{ amount: number; paidOn: string; method?: string; reference?: string }>
+        title="Enregistrer un paiement" open={paying} onClose={() => setPaying(false)} pending={pending}
+        initialValues={{ amount: due, paidOn: todayIso(), method: 'Virement' }}
+        onSubmit={(values) => run(() => api.post(`/invoices/${invoice.id}/payments`, values), 'Paiement enregistré')}>
+        <Form.Item name="amount" label="Montant reçu" rules={required}><InputNumber min={0.01} max={due} precision={2} decimalSeparator="," suffix="€" style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="paidOn" label="Reçu le" rules={required}><DayPicker /></Form.Item>
+        <Form.Item name="method" label="Mode"><Select options={['Virement', 'Chèque', 'Prélèvement', 'Carte', 'Espèces'].map((value) => ({ value }))} /></Form.Item>
+        <Form.Item name="reference" label="Référence"><Input maxLength={100} /></Form.Item>
+      </FormModal>
+      <FormModal<{ reason: string; scope: 'ALL' | 'PART'; lines?: Line[] }>
+        title={`Avoir sur la facture ${invoice.number}`} open={crediting} onClose={() => setCrediting(false)} pending={pending} width={920} okText="Créer le brouillon"
+        initialValues={{ scope: 'ALL', lines: toFormLines(invoice.lines) }}
+        onSubmit={credit}>
+        <Form.Item name="reason" label="Motif (imprimé sur l'avoir)" rules={[{ required: true, whitespace: true, message: 'Motif obligatoire' }]}><Input maxLength={300} /></Form.Item>
+        <Form.Item name="scope">
+          <Radio.Group options={[{ value: 'ALL', label: 'Avoir total' }, { value: 'PART', label: 'Avoir partiel : gardez seulement les lignes et montants à créditer' }]} />
+        </Form.Item>
+        <Form.Item noStyle dependencies={['scope']}>{({ getFieldValue }) => getFieldValue('scope') === 'PART' && <LinesEditor />}</Form.Item>
+      </FormModal>
+    </>
+  );
+}

@@ -1,0 +1,85 @@
+import { Button, Result } from 'antd';
+import type { ReactNode } from 'react';
+import { Link, Route, Routes } from 'react-router';
+import { AuthProvider, allowed, useUser } from './auth';
+import Shell from './components/Shell';
+import { MENU } from './menu';
+import AssignmentsPage from './pages/AssignmentsPage';
+import ClientPage from './pages/ClientPage';
+import ClientsPage from './pages/ClientsPage';
+import DashboardPage from './pages/DashboardPage';
+import DocumentAlertsPage from './pages/DocumentAlertsPage';
+import DriverPage from './pages/DriverPage';
+import DriversPage from './pages/DriversPage';
+import InspectionsPage from './pages/InspectionsPage';
+import InvoicePage from './pages/InvoicePage';
+import InvoicesPage from './pages/InvoicesPage';
+import LoginPage from './pages/LoginPage';
+import MapPage from './pages/MapPage';
+import MissionsPage from './pages/MissionsPage';
+import QuotePage from './pages/QuotePage';
+import QuotesPage from './pages/QuotesPage';
+import SettingsPage from './pages/SettingsPage';
+import VehiclePage from './pages/VehiclePage';
+import VehiclesPage from './pages/VehiclesPage';
+import WaybillsPage from './pages/WaybillsPage';
+
+const PAGES: Record<string, ReactNode> = {
+  '/': <DashboardPage />,
+  '/carte': <MapPage />,
+  '/affectations': <AssignmentsPage />,
+  '/missions': <MissionsPage />,
+  '/etats-des-lieux': <InspectionsPage />,
+  '/conducteurs': <DriversPage />,
+  '/conducteurs/:id': <DriverPage />,
+  '/alertes-documents': <DocumentAlertsPage />,
+  '/camions': <VehiclesPage key="trucks" kind="trucks" />,
+  '/camions/:id': <VehiclePage key="trucks" kind="trucks" />,
+  '/remorques': <VehiclesPage key="trailers" kind="trailers" />,
+  '/remorques/:id': <VehiclePage key="trailers" kind="trailers" />,
+  '/lettres-de-voiture': <WaybillsPage />,
+  '/clients': <ClientsPage />,
+  '/clients/:id': <ClientPage />,
+  '/devis': <QuotesPage />,
+  '/devis/:id': <QuotePage />,
+  '/factures': <InvoicesPage />,
+  '/factures/:id': <InvoicePage />,
+  '/parametres': <SettingsPage />,
+};
+
+/** Les droits d'une page sont ceux de sa rubrique dans le menu. */
+function Guard({ path, children }: { path: string; children: ReactNode }) {
+  const user = useUser();
+  const root = `/${path.split('/')[1]}`;
+  const entry = MENU.flatMap((group) => group.entries).find((item) => item.path === root);
+  return entry && allowed(user, entry.roles) ? children : <Message title="Cette page n'est pas accessible avec votre rôle." />;
+}
+
+const Message = ({ title }: { title: string }) => (
+  <Result
+    status="info"
+    title={title}
+    extra={<Link to="/"><Button type="primary">Tableau de bord</Button></Link>}
+  />
+);
+
+export default function App() {
+  return (
+    <AuthProvider>
+      {(user) =>
+        user ? (
+          <Routes>
+            <Route element={<Shell />}>
+              {Object.entries(PAGES).map(([path, page]) => (
+                <Route key={path} path={path} element={<Guard path={path}>{page}</Guard>} />
+              ))}
+              <Route path="*" element={<Message title="Page introuvable" />} />
+            </Route>
+          </Routes>
+        ) : (
+          <LoginPage />
+        )
+      }
+    </AuthProvider>
+  );
+}

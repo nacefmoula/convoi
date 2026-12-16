@@ -1,0 +1,18 @@
+import dayjs from 'dayjs';
+
+const euroFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+const numberFormat = new Intl.NumberFormat('fr-FR');
+
+export const euros = (value: string | number) => euroFormat.format(Number(value));
+export const tons = (kg: number) => `${numberFormat.format(kg / 1000)} t`;
+export const integer = (value: number) => numberFormat.format(value);
+/** Jour sans heure (minuit UTC dans l'API) : ne dépend pas du fuseau du poste. */
+export const day = (value?: string | null) => (value ? dayjs(value.slice(0, 10)).format('DD/MM/YYYY') : '-');
+export const dateTime = (value?: string | null) => (value ? dayjs(value).format('DD/MM/YYYY HH:mm') : '-');
+/** Valeur pour un champ date (AAAA-MM-JJ). */
+export const toDay = (value?: string | null) => value?.slice(0, 10) ?? null;
+export const todayIso = () => dayjs().format('YYYY-MM-DD');
+
+export const fullName = (person: { firstName: string; lastName: string }) => `${person.lastName} ${person.firstName}`;
+export const driverName = (driver?: { user: { firstName: string; lastName: string } } | null) =>
+  driver ? fullName(driver.user) : '-';

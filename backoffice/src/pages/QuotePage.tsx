@@ -1,0 +1,124 @@
+import { Alert, Button, Col, Descriptions, Form, Input, Row } from 'antd';
+import { Link, useNavigate, useParams } from 'react-router';
+import { api, useAction, useApi } from '../api';
+import { PdfButton } from '../components/files';
+import { LinesEditor, LinesTable, NEW_LINE, toApiLines, toFormLines, TotalsBlock } from '../components/LinesEditor';
+import { ClientSelect } from '../components/selects';
+import SendButton from '../components/SendButton';
+import { DayPicker, Loaded, PageHeader, required, Section, StatusTag, useConfirm } from '../components/ui';
+import { day, toDay, todayIso } from '../format';
+import { QUOTE_STATUS } from '../labels';
+import type { Invoice, Line, Quote } from '../types';
+
+export default function QuotePage() {
+  const { id } = useParams();
+  const isNew = id === 'nouveau';
+  const query = useApi<Quote>(`/quotes/${id}`, { enabled: !isNew });
+  if (isNew) return <Editor key="new" />;
+  return (
+    <Loaded query={query}>
+      {(quote) => (quote.status === 'DRAFT' ? <Editor key={quote.id} quote={quote} /> : <Sent key={quote.id} quote={quote} />)}
+    </Loaded>
+  );
+}
+
+interface Values {
+  clientId: string;
+  validUntil?: string | null;
+  notes?: string | null;
+  lines: Line[];
+}
+
+function Editor({ quote }: { quote?: Quote }) {
+  const navigate = useNavigate();
+  const [form] = Form.useForm<Values>();
+  const { run, pending } = useAction();
+  const confirm = useConfirm();
+
+  /** Enregistre le formulaire ; renvoie `false` s'il est incomplet ou refusé. */
+  const save = async (success?: string) => {
+    const values = await form.validateFields().catch(() => null);
+    if (!values) return false;
+    const body = {
+      clientId: values.clientId, notes: values.notes || null,
+      validUntil: values.validUntil ?? undefined, lines: toApiLines(values.lines, false),
+    };
+    return run(async () => {
+      if (quote) return api.patch(`/quotes/${quote.id}`, body);
+      const created = await api.post<Quote>('/quotes', body);
+      void navigate(`/devis/${created.id}`, { replace: true });
+    }, success);
+  };
+
+  return (
+    <>
+      <PageHeader title={quote ? `Devis ${quote.number}` : 'Nouveau devis'} tags={<StatusTag labels={QUOTE_STATUS} value="DRAFT" />}>
+        {quote && (
+          <>
+            <Button danger onClick={() => confirm(`Supprimer le devis ${quote.number} ?`, 'Seul un brouillon peut être supprimé.', async () => {
+              if (await run(() => api.delete(`/quotes/${quote.id}`), 'Devis supprimé')) void navigate('/devis');
+            }, true)}>Supprimer</Button>
+            <PdfButton path={`/quotes/${quote.id}/pdf`} before={() => save()} />
+            <SendButton path={`/quotes/${quote.id}/send`} email={quote.client.email} before={() => save()} />
+          </>
+        )}
+        <Button type="primary" loading={pending} onClick={() => void save('Devis enregistré')}>Enregistrer</Button>
+      </PageHeader>
+      <Section>
+        <Form
+          form={form}
+          layout="vertical"
+          initialValues={quote
+            ? { clientId: quote.clientId, validUntil: toDay(quote.validUntil), notes: quote.notes, lines: toFormLines(quote.lines) }
+            : { lines: [NEW_LINE] }}
+        >
+          <Row gutter={16}>
+            <Col xs={24} md={12}><Form.Item name="clientId" label="Client" rules={required}><ClientSelect /></Form.Item></Col>
+            <Col xs={24} md={12}><Form.Item name="validUntil" label="Valable jusqu'au (30 jours par défaut)" rules={quote ? required : []}><DayPicker min={todayIso()} /></Form.Item></Col>
+          </Row>
+          <LinesEditor />
+          <Form.Item name="notes" label="Remarques imprimées sur le devis" style={{ marginTop: 16 }}><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
+        </Form>
+      </Section>
+    </>
+  );
+}
+
+function Sent({ quote }: { quote: Quote }) {
+  const navigate = useNavigate();
+  const { run, pending } = useAction();
+  const setStatus = (status: string, success: string) => void run(() => api.post(`/quotes/${quote.id}/status`, { status }), success);
+  const convert = () =>
+    void run(async () => {
+      const invoice = await api.post<Invoice>(`/quotes/${quote.id}/convert`);
+      void navigate(`/factures/${invoice.id}`);
+    }, 'Brouillon de facture créé');
+
+  return (
+    <>
+      <PageHeader title={`Devis ${quote.number}`} tags={<StatusTag labels={QUOTE_STATUS} value={quote.status} />}>
+        <PdfButton path={`/quotes/${quote.id}/pdf`} />
+        <SendButton path={`/quotes/${quote.id}/send`} email={quote.client.email} />
+        {(quote.status === 'SENT' || quote.status === 'ACCEPTED') && <Button danger disabled={pending} onClick={() => setStatus('REFUSED', 'Devis refusé')}>Refusé par le client</Button>}
+        {(quote.status === 'SENT' || quote.status === 'REFUSED') && <Button type="primary" loading={pending} onClick={() => setStatus('ACCEPTED', 'Devis accepté')}>Accepté par le client</Button>}
+        {quote.status === 'ACCEPTED' && <Button type="primary" loading={pending} onClick={convert}>Convertir en facture</Button>}
+      </PageHeader>
+      {quote.invoice && (
+        <Alert type="info" showIcon style={{ marginBottom: 16 }}
+          title={<>Converti en <Link to={`/factures/${quote.invoice.id}`}>{quote.invoice.number ? `facture ${quote.invoice.number}` : 'brouillon de facture'}</Link></>} />
+      )}
+      <Section>
+        <Descriptions size="small" column={{ xs: 1, md: 3 }} style={{ marginBottom: 16 }}
+          items={[
+            { label: 'Client', children: <Link to={`/clients/${quote.clientId}`}>{quote.client.name}</Link> },
+            { label: 'Date', children: day(quote.issueDate) },
+            { label: "Valable jusqu'au", children: day(quote.validUntil) },
+            ...(quote.notes ? [{ label: 'Remarques', children: quote.notes }] : []),
+          ]}
+        />
+        <LinesTable lines={quote.lines} />
+        <TotalsBlock rows={[['Total HT', quote.totalHt], ['TVA', quote.totalVat], ['Total TTC', quote.totalTtc]]} />
+      </Section>
+    </>
+  );
+}
