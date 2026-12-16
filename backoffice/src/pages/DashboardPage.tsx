@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useApi } from '../api';
 import { useCan, useUser } from '../auth';
+import FirstSteps from '../components/FirstSteps';
 import LiveMap from '../components/LiveMap';
 import Todo from '../components/Todo';
 import TodayMissions from '../components/TodayMissions';
@@ -38,6 +39,7 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader title="Ma journée" subtitle={`Bonjour ${user.firstName}, nous sommes le ${dayjs().format('dddd D MMMM')}.`} />
+      <FirstSteps />
       <div className="figures">
         {exploitation && <Figure icon={<Truck />} title="Conducteurs en service" value={live.data?.length} to="/carte" tone="blue" note={lost ? `${lost} hors GPS` : 'GPS actif pour tous'} />}
         {canAlerts && <Figure icon={<Bell />} title="Alertes ouvertes" value={alerts.data?.total} to="/#alertes" tone="red" note="Ouvrir la liste" />}

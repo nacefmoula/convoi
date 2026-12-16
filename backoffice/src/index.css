@@ -711,3 +711,69 @@ body,
     font-size: 24px;
   }
 }
+
+/* Première ouverture */
+.welcome {
+  padding: 16px 8px 8px;
+  text-align: center;
+}
+.welcome img {
+  width: 150px;
+}
+.welcome h2 {
+  margin: 16px 0 4px;
+  font-size: 24px;
+  font-weight: 600;
+}
+.welcome p {
+  color: var(--ink-2);
+}
+.welcome ul {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0 8px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.welcome li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 500;
+}
+.first-steps {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.first-steps header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.first-steps header strong {
+  font-size: 16px;
+}
+.first-steps header button {
+  margin-left: auto;
+}
+.first-steps ol {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.first-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.step-done {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}

@@ -1,17 +1,19 @@
 import { Avatar, Badge, Breadcrumb, Button, Drawer, Dropdown, Layout, Menu, type MenuProps } from 'antd';
-import { Bell, ChevronDown, Clock, LogOut, PanelLeft } from 'lucide-react';
-import { useState } from 'react';
+import { Bell, ChevronDown, CircleHelp, Clock, LogOut, PanelLeft } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { logout, useAction, useApi } from '../api';
 import { allowed, useCan, useUser } from '../auth';
 import { ROLES } from '../labels';
 import { MENU } from '../menu';
+import { useOnboarding } from '../onboarding';
 import { TONES } from '../tokens';
 import type { Alert, Page } from '../types';
 import AlertList from './AlertList';
 import GlobalSearch from './GlobalSearch';
 import SosBanner from './SosBanner';
 import { useCounts } from './useCounts';
+import Welcome from './Welcome';
 
 const COLLAPSED = 'convoi.menu';
 
@@ -28,6 +30,9 @@ export default function Shell() {
     setCollapsed(!collapsed);
   };
   const root = `/${pathname.split('/')[1]}`;
+
+  const { save, visit } = useOnboarding(user.id);
+  useEffect(() => visit(root)); // sans effet si la page est déjà notée
 
   const visible = MENU.map(({ title, entries }) => ({ title, entries: entries.filter((entry) => allowed(user, entry.roles)) }));
   const items = visible.flatMap(({ title, entries }): NonNullable<MenuProps['items']> => {
@@ -73,6 +78,7 @@ export default function Shell() {
             menu={{
               items: [
                 { key: 'email', label: user.email, disabled: true },
+                { key: 'welcome', label: "Revoir l'accueil", icon: <CircleHelp />, onClick: () => save({ welcomed: false, folded: false }) },
                 { key: 'logout', label: 'Se déconnecter', icon: <LogOut />, onClick: () => void run(logout) },
               ],
             }}
@@ -88,6 +94,7 @@ export default function Shell() {
           </Dropdown>
         </Layout.Header>
         <SosBanner />
+        <Welcome />
         <Layout.Content style={{ overflow: 'auto', padding: 24 }}>
           <Outlet />
         </Layout.Content>
