@@ -497,6 +497,22 @@ body,
 .sos-banner :focus-visible {
   outline-color: #fff;
 }
+/* Demande d'activation du son, à la connexion */
+.sound-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--line);
+  background: #faf3e3;
+  color: #8a6514;
+  font-weight: 500;
+}
+.sound-ask > .lucide {
+  width: 20px;
+  height: 20px;
+}
 @keyframes pulse {
   50% {
     opacity: 0.35;

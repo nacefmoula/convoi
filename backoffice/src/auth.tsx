@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { session } from './api';
+import { forgetSound } from './sound';
 import type { Role, SessionUser } from './types';
 
 const UserContext = createContext<SessionUser | null>(null);
@@ -18,6 +19,7 @@ export function AuthProvider({ children }: { children: (user: SessionUser | null
         // Aucune donnée ni filtre d'un compte ne reste pour le suivant
         client.clear();
         sessionStorage.clear();
+        forgetSound();
         return next;
       });
     };

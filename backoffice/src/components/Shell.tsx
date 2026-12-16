@@ -10,6 +10,7 @@ import { useOnboarding } from '../onboarding';
 import { TONES } from '../tokens';
 import type { Alert, Page } from '../types';
 import AlertList from './AlertList';
+import AlertSound, { SoundButton } from './AlertSound';
 import GlobalSearch from './GlobalSearch';
 import SosBanner from './SosBanner';
 import { useCounts } from './useCounts';
@@ -72,6 +73,7 @@ export default function Shell() {
           <Trail />
           <span style={{ marginLeft: 'auto' }} />
           <GlobalSearch />
+          <SoundButton />
           <AlertBell />
           <Dropdown
             trigger={['click']}
@@ -94,6 +96,7 @@ export default function Shell() {
           </Dropdown>
         </Layout.Header>
         <SosBanner />
+        <AlertSound />
         <Welcome />
         <Layout.Content style={{ overflow: 'auto', padding: 24 }}>
           <Outlet />
