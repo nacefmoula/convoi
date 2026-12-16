@@ -1,4 +1,4 @@
-import { Button, Segmented, Tag, Tooltip } from 'antd';
+import { Button, Segmented, Tooltip } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api, useAction } from '../api';
@@ -63,11 +63,11 @@ export default function WaybillsPage() {
           { title: 'Reçue le', dataIndex: 'scannedAt', render: dateTime },
           { title: 'N° CMR', dataIndex: 'number', render: (v: string | null) => v || '-' },
           { title: 'Conducteur', render: (_, w) => driverName(w.driver) },
-          { title: 'Réserve', render: (_, w) => (w.hasReserve ? <Tag color={RED}>Réserve</Tag> : 'Non') },
+          { title: 'Réserve', render: (_, w) => (w.hasReserve ? <StatusTag color={RED}>Réserve</StatusTag> : 'Non') },
           { title: 'Client', render: (_, w) => w.client?.name ?? (w.clientHint ? `« ${w.clientHint} »` : 'À choisir') },
           { title: 'Contrat', render: (_, w) => w.contract?.number ?? '-' },
           { title: 'Mission', render: (_, w) => w.mission?.reference ?? '-' },
-          { title: 'Statut', render: (_, w) => <><StatusTag labels={WAYBILL_STATUS} value={w.status} />{w.invoiced && <Tag>Facturée</Tag>}</> },
+          { title: 'Statut', render: (_, w) => <><StatusTag labels={WAYBILL_STATUS} value={w.status} />{w.invoiced && <StatusTag>Facturée</StatusTag>}</> },
         ]}
       />
       <WaybillDrawer id={opened} onClose={() => setOpened(null)} />

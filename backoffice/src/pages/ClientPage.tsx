@@ -1,11 +1,11 @@
-import { Button, Col, Descriptions, Form, Input, Row, Space, Tag } from 'antd';
+import { Button, Col, Descriptions, Form, Input, Row, Space } from 'antd';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api, toForm, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import ClientFields, { clientBody, PaymentTerms } from '../components/ClientFields';
 import { CopyLink } from '../components/files';
-import { DataTable, DayPicker, FileInput, FormModal, Loaded, PageHeader, required, Section, useConfirm } from '../components/ui';
+import { DataTable, DayPicker, FileInput, FormModal, Loaded, PageHeader, required, Section, useConfirm, StatusTag } from '../components/ui';
 import { day, toDay } from '../format';
 import type { Client, Contract } from '../types';
 
@@ -27,7 +27,7 @@ function Detail({ client }: { client: Client }) {
 
   return (
     <>
-      <PageHeader title={client.name} tags={!client.isActive && <Tag>Inactif</Tag>}>
+      <PageHeader title={client.name} tags={!client.isActive && <StatusTag>Inactif</StatusTag>}>
         {canEdit && (
           <>
             <Button danger onClick={() => confirm(`Supprimer ${client.name} ?`, 'Un client qui a un historique ne se supprime pas : rendez-le inactif.', async () => {

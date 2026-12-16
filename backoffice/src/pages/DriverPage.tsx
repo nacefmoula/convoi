@@ -1,4 +1,4 @@
-import { App, Button, Descriptions, Flex, Tabs, Tag } from 'antd';
+import { App, Button, Descriptions, Flex, Tabs } from 'antd';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
@@ -9,7 +9,8 @@ import DocumentsPanel from '../components/DocumentsPanel';
 import DriverFields from '../components/DriverFields';
 import { MissionTable } from '../components/MissionTable';
 import PhotoCard from '../components/PhotoCard';
-import { DataTable, DocumentTag, FormModal, Loaded, PageHeader, Section, StatusTag, useConfirm } from '../components/ui';
+import { DriverDocumentsTag } from '../components/DriverCells';
+import { DataTable, FormModal, Loaded, PageHeader, Section, StatusTag, useConfirm } from '../components/ui';
 import { dateTime, day, toDay } from '../format';
 import { DRIVER_DOCUMENTS, DRIVER_STATUS, GREEN } from '../labels';
 import type { Activation, Device, Driver } from '../types';
@@ -43,7 +44,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
     <>
       <PageHeader
         title={`${driver.firstName} ${driver.lastName}`}
-        tags={<><StatusTag labels={DRIVER_STATUS} value={driver.status} /><DocumentTag status={driver.documentStatus} /></>}
+        tags={<><StatusTag labels={DRIVER_STATUS} value={driver.status} /><DriverDocumentsTag driver={driver} /></>}
       >
         <Button onClick={newCode}>Nouveau code d'activation</Button>
         <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
@@ -119,7 +120,7 @@ function Devices({ driverId }: { driverId: string }) {
           { title: 'Système', dataIndex: 'platform', render: (v: string) => (v === 'IOS' ? 'iOS' : 'Android') },
           { title: 'Première connexion', dataIndex: 'createdAt', render: dateTime },
           { title: 'Dernière activité', dataIndex: 'lastSeenAt', render: dateTime },
-          { title: 'État', render: (_, d) => (d.revokedAt ? <Tag>Révoqué le {dateTime(d.revokedAt)}</Tag> : <Tag color={GREEN}>Autorisé</Tag>) },
+          { title: 'État', render: (_, d) => (d.revokedAt ? <StatusTag>Révoqué le {dateTime(d.revokedAt)}</StatusTag> : <StatusTag color={GREEN}>Autorisé</StatusTag>) },
           {
             title: '',
             render: (_, d) => !d.revokedAt && (

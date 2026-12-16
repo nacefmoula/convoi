@@ -1,19 +1,19 @@
 import { CheckCircleFilled, CloseCircleFilled } from '@ant-design/icons';
-import { Descriptions, Drawer, Flex, Image, Tag, Typography } from 'antd';
+import { Descriptions, Drawer, Flex, Image, Typography } from 'antd';
 import { useState } from 'react';
 import type { Params } from '../api';
 import { dateTime, driverName, integer } from '../format';
 import { GREEN, INSPECTION_TYPE, PHOTO_POSITION, RED } from '../labels';
 import type { Inspection } from '../types';
 import { FileView } from './files';
-import { PagedTable, rowLink } from './ui';
+import { PagedTable, rowLink, StatusTag } from './ui';
 
 const ORDER = Object.keys(PHOTO_POSITION);
 
 /** États des lieux, avec le détail et les photos au clic. */
 export function InspectionTable({ params }: { params?: Params }) {
   const [opened, setOpened] = useState<Inspection | null>(null);
-  const damage = (i: Inspection) => (i.hasDamage ? <Tag color={RED}>Dégât signalé</Tag> : <Tag color={GREEN}>Aucun dégât</Tag>);
+  const damage = (i: Inspection) => (i.hasDamage ? <StatusTag color={RED}>Dégât signalé</StatusTag> : <StatusTag color={GREEN}>Aucun dégât</StatusTag>);
   return (
     <>
       <PagedTable<Inspection>

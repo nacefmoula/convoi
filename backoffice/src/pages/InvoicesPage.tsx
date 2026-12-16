@@ -1,4 +1,4 @@
-import { Button, Select, Tag, type TableProps } from 'antd';
+import { Button, Select, type TableProps } from 'antd';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { ClientSelect } from '../components/selects';
@@ -44,7 +44,7 @@ const COLUMNS: TableProps<Invoice>['columns'] = [
   { title: 'Type', dataIndex: 'type', render: (v: string) => INVOICE_TYPE[v] },
   { title: 'Client', render: (_, i) => i.client.name },
   { title: 'Émise le', dataIndex: 'issueDate', render: day },
-  { title: 'Échéance', dataIndex: 'dueDate', render: (v: string | null, i) => <>{day(v)} {late(i) && <Tag color={RED}>En retard</Tag>}</> },
+  { title: 'Échéance', dataIndex: 'dueDate', render: (v: string | null, i) => <>{day(v)} {late(i) && <StatusTag color={RED}>En retard</StatusTag>}</> },
   { title: 'Total TTC', dataIndex: 'totalTtc', align: 'right', render: euros },
   { title: 'Reste dû', align: 'right', render: (_, i) => (i.type === 'INVOICE' && i.status === 'ISSUED' ? euros(i.balanceDue) : '-') },
   { title: 'Statut', dataIndex: 'status', render: (v: string) => <StatusTag labels={INVOICE_STATUS} value={v} /> },
@@ -56,6 +56,6 @@ export const late = (i: Invoice) => i.status === 'ISSUED' && !!i.dueDate && Numb
 /** Une facture entièrement annulée par un avoir n'a plus rien à payer. */
 export function PaymentTag({ invoice }: { invoice: Invoice }) {
   if (invoice.type !== 'INVOICE' || invoice.status !== 'ISSUED') return <>-</>;
-  if (Number(invoice.creditedTtc) >= Number(invoice.totalTtc)) return <Tag>Annulée par avoir</Tag>;
+  if (Number(invoice.creditedTtc) >= Number(invoice.totalTtc)) return <StatusTag>Annulée par avoir</StatusTag>;
   return <StatusTag labels={PAYMENT_STATUS} value={invoice.paymentStatus} />;
 }

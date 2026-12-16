@@ -35,6 +35,7 @@ createRoot(document.getElementById('root')!).render(
           colorTextBase: BLACK, fontFamily: "'Inter Variable', Inter, system-ui, sans-serif", borderRadius: 6,
         },
         components: {
+          Table: { headerBg: '#fafafa', headerColor: '#555555', rowHoverBg: '#eef2fb', cellPaddingBlockMD: 14 },
           Layout: { siderBg: BLACK, headerBg: '#ffffff', headerPadding: '0 24px' },
           Menu: { darkItemBg: BLACK, darkSubMenuItemBg: BLACK, darkItemSelectedBg: `${BLUE}8c`, darkGroupTitleColor: 'rgba(255,255,255,0.5)', darkItemDisabledColor: 'rgba(255,255,255,0.45)', itemHeight: 38, itemBorderRadius: 0, itemMarginInline: 0 },
         },

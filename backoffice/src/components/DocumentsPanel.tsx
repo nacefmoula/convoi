@@ -1,11 +1,11 @@
-import { Button, Form, Input, Select, Space, Switch, Tag } from 'antd';
+import { Button, Form, Input, Select, Space, Switch } from 'antd';
 import { useState } from 'react';
 import { api, toForm, useAction, useApi } from '../api';
 import { day, toDay } from '../format';
 import { options } from '../labels';
 import type { DocumentItem } from '../types';
 import { CopyLink } from './files';
-import { DataTable, DayPicker, DocumentTag, FileInput, FormModal, required, Section, useConfirm } from './ui';
+import { DataTable, DayPicker, DocumentTag, FileInput, FormModal, required, Section, useConfirm, StatusTag } from './ui';
 
 /** Documents d'un conducteur ou d'un véhicule : échéances, copies, ajout et renouvellement. */
 export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIssueDate }: {
@@ -48,7 +48,7 @@ export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIs
           { title: 'N°', dataIndex: 'number', render: (value: string | null) => value || '-' },
           ...(withIssueDate ? [{ title: 'Délivré le', dataIndex: 'issuedAt', render: (value: string | null) => day(value) }] : []),
           { title: 'Expire le', dataIndex: 'expiresAt', render: (value: string | null) => (value ? day(value) : 'À planifier') },
-          { title: 'Statut', render: (_, d) => (d.archivedAt ? <Tag>Archivé</Tag> : <DocumentTag status={d.status} daysLeft={d.daysLeft} />) },
+          { title: 'Statut', render: (_, d) => (d.archivedAt ? <StatusTag>Archivé</StatusTag> : <DocumentTag status={d.status} daysLeft={d.daysLeft} />) },
           { title: 'Copie', render: (_, d) => <CopyLink fileId={d.fileId} /> },
           ...(canEdit
             ? [{
@@ -67,7 +67,7 @@ export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIs
             : []),
         ]}
       />
-      {missing.length > 0 && <p style={{ marginBottom: 0 }}>Manquants : {missing.map((key) => <Tag key={key}>{labels[key]}</Tag>)}</p>}
+      {missing.length > 0 && <p style={{ marginBottom: 0 }}>Manquants : {missing.map((key) => <StatusTag key={key}>{labels[key]}</StatusTag>)}</p>}
       <FormModal<{ type: string; number?: string; issuedAt?: string | null; expiresAt?: string | null; file?: File }>
         title={current ? `Modifier : ${labels[current.type]}` : 'Ajouter un document'}
         open={!!editing}

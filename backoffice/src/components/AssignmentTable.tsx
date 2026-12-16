@@ -1,4 +1,4 @@
-import { Button, Space, Tag, Tooltip } from 'antd';
+import { Button, Space, Tooltip } from 'antd';
 import { api, useAction, type Params } from '../api';
 import { useCan } from '../auth';
 import { day, driverName } from '../format';
@@ -27,7 +27,7 @@ export function AssignmentTable({ params, onEdit }: { params?: Params; onEdit?: 
           render: (_, a) => (
             <>
               <StatusTag labels={ASSIGNMENT_STATUS} value={a.status} />
-              {a.forced && <Tooltip title={`Motif : ${a.forceReason}`}><Tag color={GOLD}>Forcée</Tag></Tooltip>}
+              {a.forced && <Tooltip title={`Motif : ${a.forceReason}`}><StatusTag color={GOLD}>Forcée</StatusTag></Tooltip>}
             </>
           ),
         },

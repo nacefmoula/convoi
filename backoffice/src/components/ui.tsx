@@ -2,7 +2,7 @@ import { App, Button, Card, DatePicker, Empty, Flex, Form, Modal, Result, Spin, 
 import type { TableProps } from 'antd';
 import type { UseQueryResult } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { UploadOutlined } from '@ant-design/icons';
 import { useApi, type Params } from '../api';
 import { BLUE, GOLD, GREEN, RED, type Labels } from '../labels';
@@ -23,15 +23,14 @@ export const PageHeader = ({ title, tags, children }: { title: ReactNode; tags?:
 const TAG_TEXT: Record<string, string> = { [GREEN]: '#1D6B40', [GOLD]: '#7A580B', [RED]: '#B8121A', [BLUE]: BLUE };
 
 /** Étiquette de statut, la seule du back-office : une valeur avec son dictionnaire, ou une couleur et un texte. */
-export function StatusTag({ labels, value, color = labels?.[value ?? '']?.color, children }: {
+export function StatusTag({ labels, value, color = labels?.[value ?? '']?.color, style, children, ...rest }: {
   labels?: Labels;
   value?: string;
   color?: string;
-  children?: ReactNode;
-}) {
+} & ComponentProps<'span'>) { // le reste (souris, ref) sert aux info-bulles
   const text = color && TAG_TEXT[color];
   return (
-    <span className="status-tag" style={text ? { color: text, background: `${color}1f` } : undefined}>
+    <span {...rest} className="status-tag" style={{ ...(text && { color: text, background: `${color}1f` }), ...style }}>
       {children ?? labels?.[value ?? '']?.text ?? value}
     </span>
   );

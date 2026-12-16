@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Drawer, Flex, Form, Image, Input, Segmented, Tag } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Flex, Form, Image, Input, Segmented } from 'antd';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
@@ -7,7 +7,7 @@ import { GREEN } from '../labels';
 import type { Waybill } from '../types';
 import { FileView } from './files';
 import { ClientSelect, ContractSelect, MissionSelect } from './selects';
-import { Loaded, required } from './ui';
+import { Loaded, required, StatusTag } from './ui';
 
 /** Visionneuse des pages et rattachement au client, au contrat et à la mission. */
 export default function WaybillDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
@@ -90,8 +90,8 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
         ]}
       />
       {waybill.hasReserve && <Alert type="error" showIcon title="Réserve" description={waybill.reserveReason} style={{ marginBottom: 16 }} />}
-      {waybill.status === 'ASSIGNED' && <Tag color={GREEN} style={{ marginBottom: 16 }}>Affectée</Tag>}
-      {waybill.invoiced && <Tag style={{ marginBottom: 16 }}>Facturée : rattachement figé</Tag>}
+      {waybill.status === 'ASSIGNED' && <StatusTag color={GREEN} style={{ marginBottom: 16 }}>Affectée</StatusTag>}
+      {waybill.invoiced && <StatusTag style={{ marginBottom: 16 }}>Facturée : rattachement figé</StatusTag>}
       {canAssign && (
         <Form
           form={form}

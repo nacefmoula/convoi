@@ -10,6 +10,9 @@ export const integer = (value: number) => numberFormat.format(value);
 export const day = (value?: string | null) => (value ? dayjs(value.slice(0, 10)).format('DD/MM/YYYY') : '-');
 export const dateTime = (value?: string | null) => (value ? dayjs(value).format('DD/MM/YYYY HH:mm') : '-');
 export const time = (value: string) => dayjs(value).format('HH:mm');
+/** « 16/12 08:00 → 11:00 » ; le second jour n'est écrit que s'il change. */
+export const period = (from: string, to: string) =>
+  `${dayjs(from).format('DD/MM HH:mm')} → ${dayjs(to).format(dayjs(from).isSame(to, 'day') ? 'HH:mm' : 'DD/MM HH:mm')}`;
 /** Valeur pour un champ date (AAAA-MM-JJ). */
 export const toDay = (value?: string | null) => value?.slice(0, 10) ?? null;
 export const todayIso = () => dayjs().format('YYYY-MM-DD');

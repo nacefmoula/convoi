@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router';
 import { api, emptyToNull, useAction } from '../api';
 import ActivationCode from '../components/ActivationCode';
 import DriverFields from '../components/DriverFields';
-import { DocumentTag, FormModal, PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
-import { fullName } from '../format';
+import { DriverDocumentsTag, PersonCell } from '../components/DriverCells';
+import { FormModal, PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
 import { DRIVER_STATUS, options } from '../labels';
 import type { Activation, Driver } from '../types';
 
@@ -41,11 +41,10 @@ export default function DriversPage() {
         params={{ q, status }}
         onRow={rowLink(({ id }) => void navigate(`/conducteurs/${id}`))}
         columns={[
-          { title: 'Nom', render: (_, d) => <Typography.Text strong>{fullName(d)}</Typography.Text> },
+          { title: 'Conducteur', render: (_, d) => <PersonCell person={d} /> },
           { title: 'Matricule', dataIndex: 'employeeNo', render: (v: string | null) => v || '-' },
           { title: 'Téléphone', dataIndex: 'phone', render: (v: string | null) => v || '-' },
-          { title: 'E-mail', dataIndex: 'email' },
-          { title: 'Documents', render: (_, d) => <DocumentTag status={d.documentStatus} /> },
+          { title: 'Documents', render: (_, d) => <DriverDocumentsTag driver={d} /> },
           { title: 'Statut', dataIndex: 'status', render: (v: string) => <StatusTag labels={DRIVER_STATUS} value={v} /> },
         ]}
       />

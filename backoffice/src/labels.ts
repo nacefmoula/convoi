@@ -1,6 +1,7 @@
 import type { Role } from './types';
 
-// Charte : vert pour les statuts positifs seulement, or pour l'attention, rouge pour l'urgence ou l'expiré
+// Charte : vert = valide, or = attention ou échéance proche, rouge = urgence, expiré ou réserve,
+// bleu = prévu ou en cours, gris = brouillon ou terminé
 export const BLUE = '#123CA3';
 export const RED = '#E51B24';
 export const GOLD = '#C99724';
@@ -47,7 +48,7 @@ export const VEHICLE_STATUS: Labels = {
 };
 export const ASSIGNMENT_STATUS: Labels = {
   PLANNED: { text: 'Prévue', color: BLUE },
-  ACTIVE: { text: 'En cours', color: GREEN },
+  ACTIVE: { text: 'En cours', color: BLUE },
   ENDED: { text: 'Terminée', color: GREY },
   CANCELLED: { text: 'Annulée', color: GREY },
 };

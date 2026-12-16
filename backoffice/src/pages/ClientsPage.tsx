@@ -1,10 +1,10 @@
-import { Button, Input, Switch, Tag, Typography } from 'antd';
+import { Button, Input, Switch, Typography } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import ClientFields, { clientBody } from '../components/ClientFields';
-import { DataTable, FormModal, PageHeader, rowLink } from '../components/ui';
+import { DataTable, FormModal, PageHeader, rowLink, StatusTag } from '../components/ui';
 import type { Client } from '../types';
 
 export default function ClientsPage() {
@@ -35,7 +35,7 @@ export default function ClientsPage() {
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
         onRow={rowLink(({ id }) => void navigate(`/clients/${id}`))}
         columns={[
-          { title: 'Nom', render: (_, c) => <><Typography.Text strong>{c.name}</Typography.Text> {!c.isActive && <Tag>Inactif</Tag>}</> },
+          { title: 'Nom', render: (_, c) => <><Typography.Text strong>{c.name}</Typography.Text> {!c.isActive && <StatusTag>Inactif</StatusTag>}</> },
           { title: 'Ville', render: (_, c) => `${c.postalCode} ${c.city}` },
           { title: 'Contact', dataIndex: 'contactName', render: (v: string | null) => v || '-' },
           { title: 'E-mail', dataIndex: 'email', render: (v: string | null) => v || '-' },
