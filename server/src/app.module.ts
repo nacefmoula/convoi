@@ -3,14 +3,21 @@ import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './common/env';
 import { PrismaModule } from './prisma/prisma.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
+import { AssignmentsModule } from './modules/assignments/assignments.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { ClientsModule } from './modules/clients/clients.module';
+import { DemoModule } from './modules/demo/demo.module';
 import { DevicesModule } from './modules/devices/devices.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { DriversModule } from './modules/drivers/drivers.module';
+import { DutyModule } from './modules/duty/duty.module';
 import { FilesModule } from './modules/files/files.module';
 import { FleetModule } from './modules/fleet/fleet.module';
+import { GpsModule } from './modules/gps/gps.module';
 import { HealthController } from './modules/health/health.controller';
+import { InspectionsModule } from './modules/inspections/inspections.module';
+import { MissionsModule } from './modules/missions/missions.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -28,6 +35,13 @@ import { UsersModule } from './modules/users/users.module';
     DriversModule,
     DocumentsModule,
     FleetModule,
+    AssignmentsModule,
+    DutyModule,
+    InspectionsModule,
+    GpsModule,
+    MissionsModule,
+    ClientsModule,
+    DemoModule,
   ],
   controllers: [HealthController],
 })

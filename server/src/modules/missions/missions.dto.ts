@@ -1,0 +1,82 @@
+import { OmitType, PartialType } from '@nestjs/swagger';
+import { MissionStatus } from '@prisma/client';
+import {
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsISO8601,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { applyDecorators } from '@nestjs/common';
+import { PaginationDto } from '../../common/pagination.dto';
+import { Optional } from '../../common/validation';
+
+/** Date et heure avec fuseau, pour éviter toute ambiguïté. */
+const IsInstant = () =>
+  applyDecorators(
+    IsISO8601({ strict: true }),
+    Matches(/T.+(Z|[+-]\d{2}:\d{2})$/, { message: '$property doit contenir l’heure et le fuseau' }),
+  );
+
+const Text = () => applyDecorators(IsString(), IsNotEmpty(), MaxLength(200));
+
+export class CreateMissionDto {
+  @IsUUID()
+  clientId: string;
+
+  /** Sans conducteur, la mission reste « à affecter ». */
+  @IsOptional() @IsUUID()
+  driverId?: string;
+
+  @Text() pickupAddress: string;
+  @Text() pickupCity: string;
+
+  /** @example 2026-12-16T08:00:00+01:00 */
+  @IsInstant()
+  pickupAt: string;
+
+  @Text() deliveryAddress: string;
+  @Text() deliveryCity: string;
+
+  @IsInstant()
+  deliveryAt: string;
+
+  @IsOptional() @IsString() @MaxLength(200)
+  goods?: string;
+
+  @IsOptional() @IsInt() @Min(0) @Max(60_000)
+  weightKg?: number;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  instructions?: string;
+}
+
+// Le conducteur se change par /assign
+export class UpdateMissionDto extends PartialType(OmitType(CreateMissionDto, ['driverId']), { skipNullProperties: false }) {
+  @Optional() @IsIn(['CANCELLED'])
+  status?: 'CANCELLED';
+}
+
+export class AssignMissionDto {
+  /** null : remet la mission « à affecter ». */
+  @IsOptional() @IsUUID()
+  driverId?: string | null;
+}
+
+export class ListMissionsDto extends PaginationDto {
+  @IsOptional() @IsEnum(MissionStatus)
+  status?: MissionStatus;
+
+  @IsOptional() @IsUUID()
+  driverId?: string;
+
+  @IsOptional() @IsUUID()
+  clientId?: string;
+}

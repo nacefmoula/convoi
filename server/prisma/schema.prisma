@@ -416,7 +416,8 @@ model DutySession {
   device       Device     @relation(fields: [deviceId], references: [id])
   status       DutyStatus @default(ACTIVE)
   startedAt    DateTime   @default(now())
-  pausedAt     DateTime?
+  pausedAt     DateTime? // début de la dernière pause
+  resumedAt    DateTime? // fin de la dernière pause : aucune position entre les deux
   endedAt      DateTime?
 
   positions GpsPosition[]

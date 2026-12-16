@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { DriverDocumentType } from '@prisma/client';
 import { DEFAULT_THRESHOLDS } from '../../common/expiry';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -11,5 +12,17 @@ export class SettingsService {
     const value = (await this.prisma.appSetting.findUnique({ where: { key: 'alertThresholds' } }))?.value;
     const valid = Array.isArray(value) && value.length > 0 && value.every((v) => Number.isInteger(v));
     return valid ? (value as number[]) : DEFAULT_THRESHOLDS;
+  }
+
+  /** Types de documents qui, expirés ou manquants, empêchent de démarrer le service. */
+  async blockingDocuments(): Promise<DriverDocumentType[]> {
+    const value = (await this.prisma.appSetting.findUnique({ where: { key: 'blockingDocuments' } }))?.value;
+    return Array.isArray(value) ? (value as DriverDocumentType[]) : [];
+  }
+
+  /** Points de contrôle de l'état des lieux, camion et remorque. */
+  async checklists(): Promise<Record<'truck' | 'trailer', { code: string; label: string }[]>> {
+    const value = (await this.prisma.appSetting.findUnique({ where: { key: 'checklists' } }))?.value;
+    return { truck: [], trailer: [], ...(value as object | undefined) };
   }
 }

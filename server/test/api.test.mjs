@@ -161,7 +161,8 @@ describe('contraintes de la base', () => {
     });
 
   const fixtures = async () => ({
-    drivers: await prisma.driver.findMany({ take: 2 }),
+    // Sans service ouvert : les données de démonstration en ont un
+    drivers: await prisma.driver.findMany({ where: { dutySessions: { none: {} } }, take: 2 }),
     truck: await prisma.truck.findFirstOrThrow(),
   });
 

@@ -4,8 +4,10 @@
  * et les modifications faites dans l'application ne sont jamais écrasées.
  */
 import { DriverDocumentType, PrismaClient, Role, VehicleDocumentType, VehicleStatus } from '@prisma/client';
-import { addDays, today } from '../src/common/dates';
+import { addDays, parisMidnight, today } from '../src/common/dates';
 import { hashPassword } from '../src/common/password';
+import { DEMO_SESSION_ID, DONE_SHARE, STEP_SECONDS, route } from '../src/modules/demo/trajet';
+import { nextMissionReference } from '../src/modules/missions/reference';
 
 const prisma = new PrismaClient();
 const DEMO_PASSWORD = 'Demo1234!';
@@ -128,6 +130,108 @@ const SETTINGS: Record<string, object> = {
   },
 };
 
+/** Instant relatif à aujourd'hui, à l'heure française donnée. */
+const at = (days: number, hour: number) => new Date(parisMidnight(inDays(days)).getTime() + hour * 3_600_000);
+
+/** Affectations, un conducteur en service sur la route Lyon → Dijon, et quelques missions. */
+async function seedActivity() {
+  const driverId = async (email: string) =>
+    (await prisma.driver.findFirstOrThrow({ where: { user: { email } } })).id;
+  const marc = await driverId('m.martin@convoi.example');
+  const karim = await driverId('k.diallo@convoi.example');
+
+  const assign = async (id: string, driver: string, truck: string, trailer: string, days: [number, number]) => {
+    // Déjà créée : elle a pu être modifiée ou terminée dans l'application
+    if (await prisma.assignment.count({ where: { id } })) return false;
+    const data = {
+      id,
+      driverId: driver,
+      truckId: (await prisma.truck.findUniqueOrThrow({ where: { code: truck } })).id,
+      trailerId: (await prisma.trailer.findUniqueOrThrow({ where: { code: trailer } })).id,
+      startAt: parisMidnight(inDays(days[0])),
+      endAt: parisMidnight(inDays(days[1] + 1)),
+    };
+    try {
+      await prisma.assignment.create({ data });
+      return true;
+    } catch {
+      // Le véhicule a été affecté autrement dans l'application : on n'y touche pas
+      console.log(`Affectation de démonstration ignorée (${truck} déjà pris).`);
+      return false;
+    }
+  };
+
+  // Marc est en route : son trajet est recalé pour finir « maintenant » à chaque lancement
+  const points = route();
+  const done = Math.round(points.length * DONE_SHARE);
+  const startedAt = new Date(Date.now() - (done - 1) * STEP_SECONDS * 1000);
+  const positions = points.slice(0, done).map((point, i) => ({
+    ...point,
+    dutySessionId: DEMO_SESSION_ID,
+    driverId: marc,
+    recordedAt: new Date(startedAt.getTime() + i * STEP_SECONDS * 1000),
+  }));
+
+  const session = await prisma.dutySession.findUnique({ where: { id: DEMO_SESSION_ID } });
+  if (session?.status === 'ACTIVE') {
+    await prisma.gpsPosition.deleteMany({ where: { dutySessionId: DEMO_SESSION_ID } });
+    await prisma.dutySession.update({
+      where: { id: DEMO_SESSION_ID },
+      data: { startedAt, pausedAt: null, resumedAt: null },
+    });
+    await prisma.gpsPosition.createMany({ data: positions });
+  } else if (!session && (await assign(sid(3001), marc, 'T-4521', 'R-1180', [-1, 3]))) {
+    if (!(await prisma.dutySession.count({ where: { driverId: marc, status: { not: 'ENDED' } } }))) {
+      const tablet = await prisma.device.upsert({
+        where: { driverId_installationId: { driverId: marc, installationId: 'demo-tablette-cabine' } },
+        update: {},
+        create: { driverId: marc, installationId: 'demo-tablette-cabine', name: 'Tablette cabine (démo)', platform: 'ANDROID' },
+      });
+      await prisma.assignment.update({ where: { id: sid(3001) }, data: { status: 'ACTIVE' } });
+      await prisma.dutySession.create({
+        data: { id: DEMO_SESSION_ID, driverId: marc, assignmentId: sid(3001), deviceId: tablet.id, startedAt },
+      });
+      await prisma.gpsPosition.createMany({ data: positions });
+    }
+  }
+
+  // Karim a choisi son véhicule mais n'a pas démarré : état des lieux à faire
+  await assign(sid(3003), karim, 'T-3310', 'R-1145', [0, 4]);
+
+  const [lyon, dijon, reims, grenoble] = [
+    { address: '80 avenue de la Carrière', city: 'Lyon' },
+    { address: '12 rue des Entrepôts', city: 'Dijon' },
+    { address: '4 boulevard des Malteries', city: 'Reims' },
+    { address: '3 chemin des Silos', city: 'Grenoble' },
+  ];
+  const arrival = new Date(startedAt.getTime() + points.length * STEP_SECONDS * 1000);
+  const missions = [
+    { n: 1, driverId: marc, client: 101, from: lyon, to: dijon, pickupAt: startedAt, deliveryAt: arrival, goods: 'Pièces industrielles (33 palettes)', weightKg: 18500, status: 'IN_PROGRESS' as const, startedAt },
+    { n: 2, driverId: marc, client: 102, from: dijon, to: reims, pickupAt: new Date(arrival.getTime() + 3_600_000), deliveryAt: new Date(arrival.getTime() + 5 * 3_600_000), goods: 'Fûts vides', weightKg: 9000, status: 'PLANNED' as const },
+    { n: 3, driverId: karim, client: 104, from: grenoble, to: lyon, pickupAt: at(1, 7), deliveryAt: at(1, 10), goods: 'Céréales en big bags', weightKg: 22000, status: 'PLANNED' as const },
+    { n: 4, driverId: null, client: 103, from: lyon, to: grenoble, pickupAt: at(2, 8), deliveryAt: at(2, 11), goods: 'Matériaux de construction', weightKg: 24000, status: 'DRAFT' as const },
+    { n: 5, driverId: karim, client: 103, from: lyon, to: grenoble, pickupAt: at(-1, 8), deliveryAt: at(-1, 11), goods: 'Agrégats', weightKg: 25000, status: 'DELIVERED' as const, startedAt: at(-1, 8), deliveredAt: at(-1, 11) },
+  ];
+  for (const { n, client, from, to, ...mission } of missions) {
+    const id = sid(3100 + n);
+    if (await prisma.mission.count({ where: { id } })) continue;
+    await prisma.$transaction(async (tx) => {
+      await tx.mission.create({
+        data: {
+          ...mission,
+          id,
+          reference: await nextMissionReference(tx),
+          clientId: sid(client),
+          pickupAddress: from.address,
+          pickupCity: from.city,
+          deliveryAddress: to.address,
+          deliveryCity: to.city,
+        },
+      });
+    });
+  }
+}
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -206,6 +310,8 @@ async function main() {
   for (const [key, value] of Object.entries(SETTINGS)) {
     await prisma.appSetting.upsert({ where: { key }, update: {}, create: { key, value } });
   }
+
+  await seedActivity();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${DEMO_PASSWORD}).`);
 }

@@ -38,4 +38,6 @@ echo "API     : http://localhost:$PORT/api"
 echo "Swagger : http://localhost:$PORT/docs"
 echo "Mailpit : http://localhost:8025"
 echo
+# Fait avancer le camion fictif sur la carte (DEMO_GPS=false ./demarrer.sh pour l'arrêter)
+export DEMO_GPS="${DEMO_GPS:-true}"
 exec npm run start:dev

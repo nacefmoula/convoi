@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Role } from '@prisma/client';
-import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsInt, Max, Min } from 'class-validator';
+import { DriverDocumentType, Prisma, Role } from '@prisma/client';
+import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsInt, Max, Min } from 'class-validator';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -12,6 +12,12 @@ export class AlertThresholdsDto {
   /** @example [90, 60, 30, 7, 0] */
   @IsArray() @ArrayNotEmpty() @ArrayMaxSize(10) @IsInt({ each: true }) @Min(0, { each: true }) @Max(365, { each: true })
   thresholds: number[];
+}
+
+export class BlockingDocumentsDto {
+  /** Types de documents qui empêchent de démarrer le service (liste vide : aucun blocage). */
+  @IsArray() @ArrayUnique() @IsEnum(DriverDocumentType, { each: true })
+  types: DriverDocumentType[];
 }
 
 @ApiTags('settings')
@@ -32,15 +38,22 @@ export class SettingsController {
 
   @Put('alertThresholds')
   async setThresholds(@Body() dto: AlertThresholdsDto, @CurrentUser() actor: AuthUser) {
-    const key = 'alertThresholds';
-    const value = [...new Set(dto.thresholds)].sort((a, b) => b - a);
-    const saved = await this.prisma.$transaction(async (tx) => {
+    const saved = await this.save('alertThresholds', [...new Set(dto.thresholds)].sort((a, b) => b - a), actor);
+    await this.alerts.syncExpiry();
+    return saved;
+  }
+
+  @Put('blockingDocuments')
+  setBlockingDocuments(@Body() dto: BlockingDocumentsDto, @CurrentUser() actor: AuthUser) {
+    return this.save('blockingDocuments', dto.types, actor);
+  }
+
+  private save(key: string, value: Prisma.InputJsonValue, actor: AuthUser) {
+    return this.prisma.$transaction(async (tx) => {
       const before = await tx.appSetting.findUnique({ where: { key } });
       const after = await tx.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'AppSetting', entityId: key, before, after }, tx);
       return after;
     });
-    await this.alerts.syncExpiry();
-    return saved;
   }
 }

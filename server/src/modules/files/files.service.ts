@@ -17,6 +17,8 @@ const LINKS = {
   vehicleDocument: { select: { id: true } },
   truckPhoto: { select: { id: true } },
   trailerPhoto: { select: { id: true } },
+  inspectionPhoto: { select: { id: true } },
+  inspectionSignature: { select: { id: true } },
 } satisfies Prisma.FileAssetInclude;
 
 @Injectable()
@@ -60,6 +62,7 @@ export class FilesService {
             removed.push(asset.storageKey);
           },
         }),
+        { timeout: 30_000 }, // un état des lieux enregistre de nombreuses photos
       );
     } catch (error) {
       await Promise.all(written.map((key) => this.storage.delete(key)));
@@ -86,6 +89,8 @@ function canRead(user: AuthUser, file: Prisma.FileAssetGetPayload<{ include: typ
     return vehiclePhoto || (user.driverId !== null && file.ownerDriverId === user.driverId);
   }
   if (file.driverDocument || file.driverPhoto) return user.role === Role.RH || user.role === Role.EXPLOITATION;
-  if (file.vehicleDocument || vehiclePhoto) return user.role === Role.PARC || user.role === Role.EXPLOITATION;
+  if (file.vehicleDocument || vehiclePhoto || file.inspectionPhoto || file.inspectionSignature) {
+    return user.role === Role.PARC || user.role === Role.EXPLOITATION;
+  }
   return false;
 }
