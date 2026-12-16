@@ -2,12 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DriverDocumentType } from '@prisma/client';
 import { DEFAULT_THRESHOLDS } from '../../common/expiry';
 import { PrismaService } from '../../prisma/prisma.service';
-
-const COMPANY_FIELDS = [
-  'name', 'legalForm', 'capital', 'address', 'postalCode', 'city', 'website',
-  'siret', 'rcs', 'vatNumber', 'iban', 'bic', 'latePenalty', 'discountTerms', 'recoveryFee',
-] as const;
-export type Company = Record<(typeof COMPANY_FIELDS)[number], string>;
+import { COMPANY_DEFAULTS, Company } from './company';
 
 @Injectable()
 export class SettingsService {
@@ -35,7 +30,6 @@ export class SettingsService {
   /** Identité et mentions légales de l'entreprise (« À COMPLÉTER » si inconnues). */
   async company(): Promise<Company> {
     const value = (await this.prisma.appSetting.findUnique({ where: { key: 'company' } }))?.value;
-    const saved = (value ?? {}) as Partial<Company>;
-    return Object.fromEntries(COMPANY_FIELDS.map((key) => [key, saved[key] || 'À COMPLÉTER'])) as Company;
+    return { ...COMPANY_DEFAULTS, ...(value as Partial<Company> | undefined) };
   }
 }

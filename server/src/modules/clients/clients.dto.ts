@@ -4,6 +4,10 @@ import { IsBoolean, IsEmail, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Ma
 import { EmptyAsNull, IsDay, Optional } from '../../common/validation';
 import { WithFileDto } from '../files/upload';
 
+/** Transport routier de marchandises : 30 jours au plus après l'émission (Code de commerce, L441-11 II 5°). */
+const MAX_PAYMENT_DAYS = 30;
+const TOO_LONG = { message: `Le délai de paiement est de ${MAX_PAYMENT_DAYS} jours maximum (transport routier de marchandises)` };
+
 /** Retire les espaces ; un champ vide est effacé. */
 const Compact = () =>
   Transform(({ value }) => (typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() || null : value));
@@ -42,8 +46,8 @@ export class CreateClientDto {
   @IsOptional() @IsString() @MaxLength(30)
   phone?: string | null;
 
-  /** Délai de paiement, en jours après la date de facture. */
-  @Optional() @IsInt() @Min(0) @Max(90)
+  /** Délai de paiement, en jours après la date de facture (30 au plus). */
+  @Optional() @IsInt() @Min(0) @Max(MAX_PAYMENT_DAYS, TOO_LONG)
   paymentTermsDays?: number;
 }
 
@@ -83,7 +87,7 @@ export class CreateContractDto extends WithFileDto {
 
   /** Remplace le délai de paiement du client ; vide = délai du client. */
   @Transform(({ value }) => (value === '' || value === null ? null : value === undefined ? undefined : Number(value)))
-  @IsOptional() @IsInt() @Min(0) @Max(90)
+  @IsOptional() @IsInt() @Min(0) @Max(MAX_PAYMENT_DAYS, TOO_LONG)
   paymentTermsDays?: number | null;
 }
 

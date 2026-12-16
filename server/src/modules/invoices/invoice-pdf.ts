@@ -3,7 +3,7 @@ import { PDFDocument as PdfLib } from 'pdf-lib';
 import { formatDay } from '../../common/dates';
 import { BilledClient, renderDocument } from '../billing/document-pdf';
 import { appendPdf, scanToPdf } from '../billing/scans';
-import { Company } from '../settings/settings.service';
+import { Company } from '../settings/company';
 
 /** Tout ce qu'il faut pour produire le PDF, annexes comprises. */
 export const FOR_PDF = {
@@ -20,6 +20,9 @@ export const FOR_PDF = {
     },
   },
 } satisfies Prisma.InvoiceInclude;
+
+/** IBAN par groupes de 4 caractères (« À COMPLÉTER » reste tel quel). */
+const readableIban = (iban: string) => (/^[A-Z0-9]+$/.test(iban) ? iban.replace(/(.{4})(?=.)/g, '$1 ') : iban);
 
 type InvoiceForPdf = Prisma.InvoiceGetPayload<{ include: typeof FOR_PDF }>;
 
@@ -46,7 +49,7 @@ export async function renderInvoice(
   if (invoice.vatExemptionNote) mentions.push(invoice.vatExemptionNote);
   if (!isCredit) {
     mentions.push(
-      `Règlement par virement${invoice.dueDate ? ` au plus tard le ${formatDay(invoice.dueDate)}` : ''} - IBAN : ${company.iban} - BIC : ${company.bic}`,
+      `Règlement par virement${invoice.dueDate ? ` au plus tard le ${formatDay(invoice.dueDate)}` : ''} - IBAN : ${readableIban(company.iban)} - BIC : ${company.bic}`,
       `Pénalités de retard : ${company.latePenalty}`,
       `Indemnité forfaitaire pour frais de recouvrement : ${company.recoveryFee}`,
       `Escompte pour paiement anticipé : ${company.discountTerms}`,

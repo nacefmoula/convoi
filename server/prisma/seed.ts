@@ -17,6 +17,7 @@ import { computeTotals } from '../src/modules/billing/totals';
 import { FilesService } from '../src/modules/files/files.service';
 import { LocalStorageService } from '../src/modules/files/storage.service';
 import { InvoicesService } from '../src/modules/invoices/invoices.service';
+import { COMPANY_DEFAULTS } from '../src/modules/settings/company';
 import { SettingsService } from '../src/modules/settings/settings.service';
 import { DEMO_SESSION_ID, DONE_SHARE, STEP_SECONDS, route } from '../src/modules/demo/trajet';
 import { nextMissionReference } from '../src/modules/missions/reference';
@@ -123,23 +124,7 @@ const SETTINGS: Record<string, object> = {
     truck: checklist(['Pneus et feux OK', 'Cabine propre', 'Niveaux vérifiés', 'Extincteur et gilet présents']),
     trailer: checklist(['Pneus et feux OK', 'Bâche et portes en bon état', 'Béquilles et attelage OK', 'Sangles présentes']),
   },
-  company: {
-    name: 'Convoi',
-    legalForm: 'SASU',
-    address: '1 rue Exemple',
-    postalCode: '69400',
-    city: 'Villefranche-sur-Saône',
-    rcs: 'RCS Lyon 000 000 000',
-    website: 'www.convoi.example',
-    capital: 'À COMPLÉTER',
-    siret: 'À COMPLÉTER',
-    vatNumber: 'À COMPLÉTER',
-    iban: 'À COMPLÉTER',
-    bic: 'À COMPLÉTER',
-    latePenalty: 'À COMPLÉTER',
-    discountTerms: 'À COMPLÉTER',
-    recoveryFee: 'À COMPLÉTER',
-  },
+  company: COMPANY_DEFAULTS,
 };
 
 /** Instant relatif à aujourd'hui, à l'heure française donnée. */

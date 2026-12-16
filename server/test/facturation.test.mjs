@@ -149,6 +149,38 @@ describe('facturation', () => {
     }
   });
 
+  test('délai de paiement : 30 jours au plus', async () => {
+    const update = (paymentTermsDays) => api('PATCH', `/clients/${client.id}`, { token: compta, body: { paymentTermsDays } });
+    assert.equal((await update(31)).status, 400);
+    ok(await update(30), 200);
+    const contract = { number: `CT-${run}`, clientId: client.id, startDate: '2026-01-01' };
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ ...contract, paymentTermsDays: 45 })) form.append(key, value);
+    assert.equal((await api('POST', '/contracts', { token: compta, form })).status, 400);
+
+    const { issueDate, dueDate } = ok(await issue((await draft()).id), 200);
+    assert.equal((new Date(dueDate) - new Date(issueDate)) / 86_400_000, 30);
+  });
+
+  test('mentions légales : modifiables par le SUPER_ADMIN seulement, et auditées', async () => {
+    const admin = (await login('admin@convoi.example')).accessToken;
+    const patch = (body, token = admin) => api('PATCH', '/settings/company', { token, body });
+    for (const token of [compta, exploitation, rh, parc, alice.token]) {
+      assert.equal((await patch({ capital: '1 €' }, token)).status, 403);
+      assert.equal((await api('GET', '/settings/company', { token })).status, 403);
+    }
+    for (const body of [{ siret: '123' }, { iban: 'FR7612345' }, { inconnu: 'x' }]) assert.equal((await patch(body)).status, 400);
+
+    const changed = ok(await patch({ capital: '10 000 €', iban: 'FR14 2004 1010 0505 0001 3M02 606' }), 200);
+    assert.deepEqual([changed.capital, changed.iban], ['10 000 €', 'FR1420041010050500013M02606']);
+    assert.deepEqual([changed.name, changed.siret, changed.recoveryFee], ['CONVOI', 'À COMPLÉTER', '40 €']);
+    const { items } = ok(await api('GET', '/audit-logs?entity=AppSetting&entityId=company', { token: admin }), 200);
+    assert.equal(items[0].after.value.capital, '10 000 €');
+
+    // Un champ vide revient à sa valeur par défaut
+    assert.equal(ok(await patch({ capital: '', iban: '' }), 200).iban, 'À COMPLÉTER');
+  });
+
   test('un conducteur ne voit que ses lettres de voiture, sans la facturation', async () => {
     const waybill = ok(await sendWaybill(alice));
     const file = waybill.pages[0].fileId;

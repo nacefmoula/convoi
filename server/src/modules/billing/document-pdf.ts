@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import PDFDocument from 'pdfkit';
-import { Company } from '../settings/settings.service';
+import { Company } from '../settings/company';
 import { printable, toBuffer } from './pdf-tools';
 import { AmountLine, lineTotal, vatByRate } from './totals';
 

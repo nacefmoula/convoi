@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { DriverDocumentType, Prisma, Role } from '@prisma/client';
 import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsInt, Max, Min } from 'class-validator';
@@ -7,6 +7,8 @@ import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { AuditService } from '../audit/audit.service';
+import { COMPANY_DEFAULTS, Company, UpdateCompanyDto } from './company';
+import { SettingsService } from './settings.service';
 
 export class AlertThresholdsDto {
   /** @example [90, 60, 30, 7, 0] */
@@ -29,6 +31,7 @@ export class SettingsController {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly alerts: AlertsService,
+    private readonly settings: SettingsService,
   ) {}
 
   @Get()
@@ -46,6 +49,21 @@ export class SettingsController {
   @Put('blockingDocuments')
   setBlockingDocuments(@Body() dto: BlockingDocumentsDto, @CurrentUser() actor: AuthUser) {
     return this.save('blockingDocuments', dto.types, actor);
+  }
+
+  @Get('company')
+  company() {
+    return this.settings.company();
+  }
+
+  /** Identité et mentions légales, reprises dans les PDF. Les factures déjà émises ne changent pas. */
+  @Patch('company')
+  async setCompany(@Body() dto: UpdateCompanyDto, @CurrentUser() actor: AuthUser) {
+    const changes = Object.entries(dto)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, value ?? COMPANY_DEFAULTS[key as keyof Company]]);
+    await this.save('company', { ...(await this.settings.company()), ...Object.fromEntries(changes) }, actor);
+    return this.settings.company();
   }
 
   private save(key: string, value: Prisma.InputJsonValue, actor: AuthUser) {
