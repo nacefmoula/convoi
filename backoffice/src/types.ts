@@ -173,7 +173,10 @@ export interface Alert {
   description: string | null;
   status: string;
   driverId: string | null;
+  driver: DriverRef | null;
   sosNature: string | null;
+  latitude: number | null;
+  longitude: number | null;
   createdAt: string;
   daysLeft: number | null;
   vehicleDocument: { truck: Ref | null; trailer: Ref | null } | null;

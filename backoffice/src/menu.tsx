@@ -9,7 +9,11 @@ export interface MenuEntry {
   roles: Role[];
   /** Absent : rubrique pas encore faite, rangée dans « Bientôt disponible ». */
   path?: string;
+  /** Travail en attente, affiché en pastille (voir `useCounts`). */
+  count?: CountKey;
 }
+
+export type CountKey = 'missions' | 'documents' | 'waybills';
 
 const ALL: Role[] = ['EXPLOITATION', 'RH', 'PARC', 'COMPTA'];
 
@@ -20,17 +24,17 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
     entries: [
       { label: 'Carte live', icon: <MapPin />, roles: ['EXPLOITATION'], path: '/carte' },
       { label: 'Affectations', icon: <ArrowLeftRight />, roles: ['EXPLOITATION', 'PARC'], path: '/affectations' },
-      { label: 'Missions', icon: <Navigation />, roles: ['EXPLOITATION'], path: '/missions' },
+      { label: 'Missions', icon: <Navigation />, roles: ['EXPLOITATION'], path: '/missions', count: 'missions' },
       { label: 'États des lieux', icon: <ClipboardCheck />, roles: ['EXPLOITATION', 'PARC'], path: '/etats-des-lieux' },
       { label: 'Alertes urgentes', icon: <Siren />, roles: ['EXPLOITATION'] },
       { label: 'Messagerie', icon: <MessageSquare />, roles: ['EXPLOITATION'] },
     ],
   },
   {
-    title: 'Conducteurs',
+    title: 'Conducteurs & RH',
     entries: [
       { label: 'Conducteurs', icon: <Users />, roles: ['EXPLOITATION', 'RH'], path: '/conducteurs' },
-      { label: 'Alertes documents', icon: <FileClock />, roles: ['EXPLOITATION', 'RH'], path: '/alertes-documents' },
+      { label: 'Alertes documents', icon: <FileClock />, roles: ['EXPLOITATION', 'RH'], path: '/alertes-documents', count: 'documents' },
       { label: 'Planification FCO', icon: <GraduationCap />, roles: ['RH'] },
       { label: 'Congés', icon: <Palmtree />, roles: ['RH'] },
       { label: 'Notation', icon: <Star />, roles: ['RH'] },
@@ -50,7 +54,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
   {
     title: 'Commerce',
     entries: [
-      { label: 'Lettres de voiture', icon: <Inbox />, roles: ['EXPLOITATION', 'COMPTA'], path: '/lettres-de-voiture' },
+      { label: 'Lettres de voiture', icon: <Inbox />, roles: ['EXPLOITATION', 'COMPTA'], path: '/lettres-de-voiture', count: 'waybills' },
       { label: 'Clients et contrats', icon: <Building2 />, roles: ['COMPTA', 'EXPLOITATION'], path: '/clients' },
       { label: 'Devis', icon: <FileText />, roles: ['COMPTA'], path: '/devis' },
       { label: 'Factures', icon: <Euro />, roles: ['COMPTA'], path: '/factures' },

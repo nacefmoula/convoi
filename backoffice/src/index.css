@@ -131,16 +131,136 @@ body,
 }
 
 /* Menu latéral */
-.side-menu .menu-logo {
-  display: block;
-  width: 100%;
-  max-width: 190px;
-  box-sizing: border-box;
-  margin: 0 auto;
-  padding: 18px 10px 12px;
+.side-menu .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+}
+.menu-logo {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  flex: none;
+  padding-inline: 20px;
+}
+.menu-logo img {
+  height: 40px;
+}
+.ant-layout-sider-collapsed .menu-logo {
+  justify-content: center;
+  padding: 0;
+}
+.ant-layout-sider-collapsed .menu-logo img {
+  height: 28px;
+}
+.side-menu .ant-menu {
+  flex: 1;
+  overflow: hidden auto;
+  padding-bottom: 12px;
+  border: 0;
+}
+.side-menu .ant-menu .lucide {
+  width: 20px;
+  height: 20px;
+}
+.side-menu .ant-menu-item-group-title {
+  padding: 14px 20px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+/* Replié : un filet sépare les sections, sans titre tronqué */
+.side-menu .ant-menu-inline-collapsed .ant-menu-item-group-title {
+  height: 1px;
+  margin: 8px 20px;
+  padding: 0;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  color: transparent;
+}
+.side-menu .ant-menu-inline-collapsed .menu-count {
+  display: none;
 }
 .side-menu .ant-menu-item-selected {
   box-shadow: inset 3px 0 0 var(--gold);
+}
+.menu-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.menu-count {
+  min-width: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: center;
+}
+
+/* En-tête */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  line-height: normal;
+}
+.kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.user-name {
+  display: block;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: left;
+}
+.user-name + .muted {
+  display: block;
+  font-size: 12px;
+  text-align: left;
+}
+@media (max-width: 1100px) {
+  .header .ant-breadcrumb,
+  .user-text {
+    display: none;
+  }
+}
+
+/* Bandeau SOS : la seule alerte qui interrompt */
+.sos-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 24px;
+  background: var(--red);
+  color: #fff;
+}
+.sos-banner > .lucide {
+  width: 24px;
+  height: 24px;
+  animation: pulse 1.8s ease-in-out infinite;
+}
+.sos-banner + .sos-banner {
+  border-top: 1px solid rgba(255, 255, 255, 0.4);
+}
+.sos-banner :focus-visible {
+  outline-color: #fff;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* Tableau de bord */

@@ -1,26 +1,45 @@
-import { Bell, ChevronDown, Clock, LogOut } from 'lucide-react';
-import { Avatar, Badge, Button, Drawer, Dropdown, Flex, Layout, Menu, type MenuProps } from 'antd';
-import { Outlet, useLocation, useNavigate } from 'react-router';
+import { Avatar, Badge, Breadcrumb, Button, Drawer, Dropdown, Layout, Menu, type MenuProps } from 'antd';
+import { Bell, ChevronDown, Clock, LogOut, PanelLeft } from 'lucide-react';
+import { useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { logout, useAction, useApi } from '../api';
 import { allowed, useCan, useUser } from '../auth';
 import { ROLES } from '../labels';
-import { BLUE } from '../tokens';
 import { MENU } from '../menu';
+import { TONES } from '../tokens';
 import type { Alert, Page } from '../types';
 import AlertList from './AlertList';
 import GlobalSearch from './GlobalSearch';
+import SosBanner from './SosBanner';
+import { useCounts } from './useCounts';
 
-/** Cadre de toutes les pages : menu noir, recherche, cloche d'alertes. */
+const COLLAPSED = 'convoi.menu';
+
+/** Cadre de toutes les pages (DESIGN.md § 7) : menu noir, en-tête, bandeau SOS. */
 export default function Shell() {
   const user = useUser();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { run } = useAction();
+  const counts = useCounts();
+  const [collapsed, setCollapsed] = useState(localStorage.getItem(COLLAPSED) === 'replié');
+  const toggle = () => {
+    localStorage.setItem(COLLAPSED, collapsed ? 'ouvert' : 'replié');
+    setCollapsed(!collapsed);
+  };
   const root = `/${pathname.split('/')[1]}`;
 
   const visible = MENU.map(({ title, entries }) => ({ title, entries: entries.filter((entry) => allowed(user, entry.roles)) }));
   const items = visible.flatMap(({ title, entries }): NonNullable<MenuProps['items']> => {
-    const children = entries.flatMap(({ label, icon, path }) => (path ? [{ key: path, icon, label }] : []));
+    const children = entries.flatMap(({ label, icon, path, count }) => {
+      const waiting = count && counts[count];
+      return path ? [{
+        key: path,
+        icon,
+        title: label,
+        label: <span className="menu-label">{label}{waiting ? <span className="menu-count" aria-label={`${waiting} en attente`}>{waiting}</span> : null}</span>,
+      }] : [];
+    });
     if (!children.length) return [];
     return title ? [{ type: 'group' as const, key: title, label: title, children }] : children;
   });
@@ -30,42 +49,78 @@ export default function Shell() {
     items.push({ type: 'divider' }, {
       key: 'soon',
       icon: <Clock />,
-      label: 'Bientôt disponible',
+      label: 'Bientôt',
       children: soon.map(({ label, icon }) => ({ key: label, icon, label, disabled: true })),
     });
   }
 
   return (
     <Layout style={{ height: '100%' }}>
-      <Layout.Sider className="side-menu" width={232} breakpoint="lg" collapsedWidth={64} theme="dark" style={{ overflow: 'auto' }}>
-        <img className="menu-logo" src="/logo-convoi-blanc.png" alt="Convoi" />
+      <Layout.Sider className="side-menu" theme="dark" width={248} collapsedWidth={72} collapsed={collapsed}
+        breakpoint="lg" onBreakpoint={(narrow) => narrow && setCollapsed(true)}>
+        <Link to="/" className="menu-logo"><img src="/logo-convoi-blanc.png" alt="Convoi, tableau de bord" /></Link>
         <Menu theme="dark" mode="inline" selectedKeys={[root]} items={items} onClick={({ key }) => void navigate(key)} />
       </Layout.Sider>
       <Layout>
-        <Layout.Header style={{ display: 'flex', alignItems: 'center', gap: 16, lineHeight: 'normal', borderBottom: '1px solid #eee' }}>
+        <Layout.Header className="header">
+          <Button type="text" icon={<PanelLeft />} aria-label={collapsed ? 'Ouvrir le menu' : 'Replier le menu'} onClick={toggle} />
+          <Trail />
+          <span style={{ marginLeft: 'auto' }} />
           <GlobalSearch />
-          <Flex align="center" gap="middle" style={{ marginLeft: 'auto' }}>
-            <AlertBell />
-            <Dropdown
-              menu={{
-                items: [
-                  { key: 'email', label: user.email, disabled: true },
-                  { key: 'logout', label: 'Se déconnecter', icon: <LogOut />, onClick: () => void run(logout) },
-                ],
-              }}
-            >
-              <Button type="text" style={{ height: 44 }}>
-                <Avatar size="small" style={{ background: BLUE }}>{user.firstName[0]}{user.lastName[0]}</Avatar>
-                {ROLES[user.role]} <ChevronDown />
-              </Button>
-            </Dropdown>
-          </Flex>
+          <AlertBell />
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: [
+                { key: 'email', label: user.email, disabled: true },
+                { key: 'logout', label: 'Se déconnecter', icon: <LogOut />, onClick: () => void run(logout) },
+              ],
+            }}
+          >
+            <Button type="text" style={{ height: 48, paddingInline: 8 }} aria-label="Menu utilisateur">
+              <Avatar style={{ ...TONES.blue, fontWeight: 600 }}>{user.firstName[0]}{user.lastName[0]}</Avatar>
+              <span className="user-text">
+                <span className="user-name">{user.firstName} {user.lastName}</span>
+                <span className="muted">{ROLES[user.role]}</span>
+              </span>
+              <ChevronDown />
+            </Button>
+          </Dropdown>
         </Layout.Header>
+        <SosBanner />
         <Layout.Content style={{ overflow: 'auto', padding: 24 }}>
           <Outlet />
         </Layout.Content>
       </Layout>
     </Layout>
+  );
+}
+
+/** Dernier maillon d'une fiche, selon la rubrique. */
+const DETAIL: Record<string, string> = {
+  '/conducteurs': 'Fiche conducteur',
+  '/camions': 'Fiche camion',
+  '/remorques': 'Fiche remorque',
+  '/clients': 'Fiche client',
+  '/devis': 'Devis',
+  '/factures': 'Facture',
+};
+
+/** Fil d'Ariane : section, rubrique, fiche. */
+function Trail() {
+  const { pathname } = useLocation();
+  const [, first, detail] = pathname.split('/');
+  const root = `/${first}`;
+  const group = MENU.find(({ entries }) => entries.some(({ path }) => path === root));
+  const entry = group?.entries.find(({ path }) => path === root);
+  return (
+    <Breadcrumb
+      items={[
+        ...(group?.title ? [{ title: group.title }] : []),
+        ...(entry ? [{ title: detail ? <Link to={root}>{entry.label}</Link> : entry.label }] : []),
+        ...(detail ? [{ title: detail.startsWith('nouve') ? 'Création' : DETAIL[root] }] : []),
+      ]}
+    />
   );
 }
 

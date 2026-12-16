@@ -1,4 +1,7 @@
 import dayjs from 'dayjs';
+import relativeTime from 'dayjs/plugin/relativeTime';
+
+dayjs.extend(relativeTime);
 
 const euroFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 const numberFormat = new Intl.NumberFormat('fr-FR');
@@ -9,6 +12,11 @@ export const integer = (value: number) => numberFormat.format(value);
 /** Jour sans heure (minuit UTC dans l'API) : ne dépend pas du fuseau du poste. */
 export const day = (value?: string | null) => (value ? dayjs(value.slice(0, 10)).format('DD/MM/YYYY') : '-');
 export const dateTime = (value?: string | null) => (value ? dayjs(value).format('DD/MM/YYYY HH:mm') : '-');
+/** « il y a 12 s », « il y a 5 minutes ». */
+export const fromNow = (value: string) => {
+  const seconds = Math.max(0, dayjs().diff(value, 'second'));
+  return seconds < 60 ? `il y a ${seconds} s` : dayjs(value).fromNow();
+};
 export const time = (value: string) => dayjs(value).format('HH:mm');
 /** « 16/12 08:00 → 11:00 » ; le second jour n'est écrit que s'il change. */
 export const period = (from: string, to: string) =>

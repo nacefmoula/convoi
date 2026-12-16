@@ -1,0 +1,13 @@
+import { useApi } from '../api';
+import { useCan } from '../auth';
+import type { CountKey } from '../menu';
+import type { ExpiringDocument, Mission, Page, Waybill } from '../types';
+
+/** Travail en attente, selon le rôle : pastilles du menu et tableau de bord. */
+export function useCounts(): Partial<Record<CountKey, number>> {
+  const exploitation = useCan('EXPLOITATION');
+  const missions = useApi<Page<Mission>>('/missions', { params: { status: 'DRAFT', pageSize: 1 }, enabled: exploitation, every: 30 });
+  const documents = useApi<ExpiringDocument[]>('/driver-documents/expiring', { enabled: useCan('EXPLOITATION', 'RH'), every: 60 });
+  const waybills = useApi<Page<Waybill>>('/waybills', { params: { status: 'TO_ASSIGN', pageSize: 1 }, enabled: useCan('EXPLOITATION', 'COMPTA'), every: 30 });
+  return { missions: missions.data?.total, documents: documents.data?.length, waybills: waybills.data?.total };
+}

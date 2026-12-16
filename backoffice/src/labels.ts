@@ -102,6 +102,14 @@ export const ALERT_TYPE: Record<string, string> = {
   MAINTENANCE_REQUEST: 'Maintenance',
 };
 
+export const SOS_NATURE: Record<string, string> = {
+  ACCIDENT: 'Accident',
+  AGRESSION: 'Agression',
+  PANNE: 'Panne',
+  MALAISE: 'Malaise',
+  AUTRE: 'Autre urgence',
+};
+
 /** Options d'une liste déroulante à partir d'un dictionnaire de libellés. */
 export const options = (labels: Labels | Record<string, string>) =>
   Object.entries(labels).map(([value, label]) => ({ value, label: typeof label === 'string' ? label : label.text }));
