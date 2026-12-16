@@ -1,4 +1,4 @@
-import { Button, Flex, Form, Input } from 'antd';
+import { Button, Flex } from 'antd';
 import { Phone, Siren, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -6,8 +6,9 @@ import { api, useAction } from '../api';
 import { dateTime, driverName, fromNow } from '../format';
 import { SOS_NATURE } from '../labels';
 import type { Alert } from '../types';
+import CloseAlertModal from './CloseAlertModal';
 import { FileView } from './files';
-import { FormModal, StatusTag } from './ui';
+import { StatusTag } from './ui';
 
 /** SOS ouvert sur la carte : appeler, voir les photos, prendre en charge puis clôturer. */
 export default function SosDetail({ sos, phone, onClose }: { sos: Alert; phone?: string | null; onClose: () => void }) {
@@ -35,12 +36,7 @@ export default function SosDetail({ sos, phone, onClose }: { sos: Alert; phone?:
       {sos.photos.length
         ? <Flex gap="small" wrap>{sos.photos.map(({ id }, i) => <FileView key={id} id={id} width={136} height={102} alt={`Photo ${i + 1} du SOS`} />)}</Flex>
         : <span className="muted">Aucune pour le moment. Elles s'affichent ici dès que le conducteur les envoie.</span>}
-      <FormModal<{ note?: string }>
-        title="Clôturer le SOS" open={closing} onClose={() => setClosing(false)} pending={pending} okText="Clôturer"
-        onSubmit={({ note }) => run(() => api.post(`/alerts/${sos.id}/close`, { note: note || undefined }), 'SOS clôturé')}
-      >
-        <Form.Item name="note" label="Ce qui a été fait (facultatif)"><Input.TextArea rows={3} maxLength={500} /></Form.Item>
-      </FormModal>
+      <CloseAlertModal alert={closing ? sos : null} onClose={() => setClosing(false)} />
     </section>
   );
 }

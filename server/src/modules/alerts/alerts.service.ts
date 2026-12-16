@@ -39,6 +39,8 @@ const MANAGEABLE: Record<Role, AlertType[]> = {
   CONDUCTEUR: [],
 };
 
+const URGENT: AlertType[] = ['SOS', 'GPS_LOST'];
+
 const INCLUDE = {
   driver: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
   truck: { select: { id: true, code: true } },
@@ -53,6 +55,12 @@ const INCLUDE = {
       trailer: { select: { id: true, code: true } },
     },
   },
+} satisfies Prisma.AlertInclude;
+
+/** Pour le bureau : qui s'en occupe. */
+const OFFICE_INCLUDE = {
+  ...INCLUDE,
+  handledBy: { select: { firstName: true, lastName: true } },
 } satisfies Prisma.AlertInclude;
 
 const SYSTEM = { id: null, ip: null };
@@ -136,7 +144,7 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   async list(query: ListAlertsDto, user: AuthUser) {
-    const allowed = VISIBLE[user.role];
+    const allowed = VISIBLE[user.role].filter((t) => !query.urgent || URGENT.includes(t));
     const where: Prisma.AlertWhereInput = {
       type: { in: query.type ? allowed.filter((t) => t === query.type) : allowed },
       status: query.status ?? { not: 'CLOSED' },
@@ -152,8 +160,9 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.alert.findMany({
         where,
-        include: INCLUDE,
-        orderBy: { createdAt: 'desc' },
+        include: OFFICE_INCLUDE,
+        // Le type SOS est le premier de l'énumération : il reste en tête, sur la première page
+        orderBy: query.status === 'CLOSED' ? { closedAt: 'desc' } : [{ type: 'asc' }, { createdAt: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
@@ -162,17 +171,19 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
     return { items: items.map(present), total, page: query.page, pageSize: query.pageSize };
   }
 
+  /** Le conducteur ne voit ni les notes du bureau, ni qui s'en occupe. */
   async listForDriver(driverId: string) {
     const items = await this.prisma.alert.findMany({
       where: { driverId, status: { not: 'CLOSED' } },
       include: INCLUDE,
+      omit: { handledById: true, resolutionNote: true, dedupeKey: true },
       orderBy: { createdAt: 'desc' },
     });
     return items.map(present);
   }
 
   async get(id: string, user: AuthUser) {
-    const alert = await this.prisma.alert.findUnique({ where: { id }, include: INCLUDE });
+    const alert = await this.prisma.alert.findUnique({ where: { id }, include: OFFICE_INCLUDE });
     if (!alert) throw new NotFoundException('Alerte introuvable');
     if (!VISIBLE[user.role].includes(alert.type)) throw new ForbiddenException('Accès refusé pour votre rôle');
     return present(alert);
@@ -197,7 +208,7 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
 }
 
 /** Ajoute le nombre de jours restants, recalculé à chaque lecture. */
-function present(alert: Prisma.AlertGetPayload<{ include: typeof INCLUDE }>) {
+function present<T extends Pick<Prisma.AlertGetPayload<{ include: typeof INCLUDE }>, 'driverDocument' | 'vehicleDocument'>>(alert: T) {
   const expiresAt = (alert.driverDocument ?? alert.vehicleDocument)?.expiresAt;
   return { ...alert, daysLeft: expiresAt ? daysBetween(today(), expiresAt) : null };
 }

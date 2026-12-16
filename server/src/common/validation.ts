@@ -14,5 +14,8 @@ export function IsDay() {
 /** Champ facultatif mais non effaçable : `null` est refusé (contrairement à @IsOptional). */
 export const Optional = () => ValidateIf((_object, value) => value !== undefined);
 
+/** Formulaires et adresses n'envoient que du texte : « true » ou « false ». */
+export const ToBoolean = () => Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value));
+
 /** Dans un formulaire multipart, un champ vide signifie « effacer ». */
 export const EmptyAsNull = () => Transform(({ value }) => (value === '' ? null : value));

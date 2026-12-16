@@ -13,7 +13,7 @@ export interface MenuEntry {
   count?: CountKey;
 }
 
-export type CountKey = 'missions' | 'documents' | 'waybills';
+export type CountKey = 'urgent' | 'missions' | 'documents' | 'waybills';
 
 const ALL: Role[] = ['EXPLOITATION', 'RH', 'PARC', 'COMPTA'];
 
@@ -26,7 +26,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
       { label: 'Affectations', icon: <ArrowLeftRight />, roles: ['EXPLOITATION', 'PARC'], path: '/affectations' },
       { label: 'Missions', icon: <Navigation />, roles: ['EXPLOITATION'], path: '/missions', count: 'missions' },
       { label: 'États des lieux', icon: <ClipboardCheck />, roles: ['EXPLOITATION', 'PARC'], path: '/etats-des-lieux' },
-      { label: 'Alertes urgentes', icon: <Siren />, roles: ['EXPLOITATION'] },
+      { label: 'Alertes urgentes', icon: <Siren />, roles: ['EXPLOITATION'], path: '/alertes-urgentes', count: 'urgent' },
       { label: 'Messagerie', icon: <MessageSquare />, roles: ['EXPLOITATION'] },
     ],
   },

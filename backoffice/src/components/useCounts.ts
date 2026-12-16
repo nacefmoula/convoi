@@ -1,7 +1,7 @@
 import { useApi } from '../api';
 import { useCan } from '../auth';
 import type { CountKey } from '../menu';
-import type { ExpiringDocument, Mission, Page, Waybill } from '../types';
+import type { Alert, ExpiringDocument, Mission, Page, Waybill } from '../types';
 
 /** Travail en attente, selon le rôle : pastilles du menu et tableau de bord. */
 export function useCounts(): Partial<Record<CountKey, number>> {
@@ -11,5 +11,6 @@ export function useCounts(): Partial<Record<CountKey, number>> {
   // L'exploitation affecte les lettres, la comptabilité les facture
   const box = exploitation ? { status: 'TO_ASSIGN' } : { status: 'ASSIGNED', invoiced: false };
   const waybills = useApi<Page<Waybill>>('/waybills', { params: { ...box, pageSize: 1 }, enabled: useCan('EXPLOITATION', 'COMPTA'), every: 30 });
-  return { missions: missions.data?.total, documents: documents.data?.length, waybills: waybills.data?.total };
+  const urgent = useApi<Page<Alert>>('/alerts', { params: { urgent: true, status: 'OPEN', pageSize: 1 }, enabled: exploitation, every: 20 });
+  return { urgent: urgent.data?.total, missions: missions.data?.total, documents: documents.data?.length, waybills: waybills.data?.total };
 }

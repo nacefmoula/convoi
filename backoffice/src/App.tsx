@@ -5,6 +5,7 @@ import { AuthProvider, allowed, useUser } from './auth';
 import Shell from './components/Shell';
 import { MENU } from './menu';
 import AssignmentsPage from './pages/AssignmentsPage';
+import AlertsPage from './pages/AlertsPage';
 import ClientPage from './pages/ClientPage';
 import ClientsPage from './pages/ClientsPage';
 import DashboardPage from './pages/DashboardPage';
@@ -28,6 +29,7 @@ const PAGES: Record<string, ReactNode> = {
   '/': <DashboardPage />,
   '/carte': <MapPage />,
   '/affectations': <AssignmentsPage />,
+  '/alertes-urgentes': <AlertsPage />,
   '/missions': <MissionsPage />,
   '/etats-des-lieux': <InspectionsPage />,
   '/conducteurs': <DriversPage />,

@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, Check, CircleCheck, Clock, File, Inbox, LocateOff, LogOut, Moon, Navigation, Pause, Send, TriangleAlert, Truck, UserPlus, Wrench, X,
+  ArrowLeftRight, Calendar, Check, CircleCheck, Clock, File, Inbox, LocateOff, LogOut, Moon, Navigation, Pause, Send, TriangleAlert, Truck, UserCheck, UserPlus, Wrench, X,
   type LucideIcon,
 } from 'lucide-react';
 import type { Tone } from './tokens';
@@ -101,6 +101,12 @@ export const ALERT_TYPE: Record<string, string> = {
   BREAKDOWN: 'Panne',
   MAINTENANCE_REQUEST: 'Maintenance',
   MILEAGE: 'Kilométrage inhabituel',
+};
+
+export const ALERT_STATUS: Labels = {
+  OPEN: { text: 'À prendre en charge', tone: 'gold', icon: Clock },
+  IN_PROGRESS: { text: 'Prise en charge', tone: 'blue', icon: UserCheck },
+  CLOSED: { text: 'Clôturée', tone: 'neutral', icon: Check },
 };
 
 export const SOS_NATURE: Record<string, string> = {

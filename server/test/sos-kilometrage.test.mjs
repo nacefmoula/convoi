@@ -152,6 +152,16 @@ describe('kilométrage et SOS', () => {
     assert.deepEqual(await Promise.all([exploitation, alice.token, bruno.token, parc, rh].map(read)), [200, 200, 403, 403, 403]);
   });
 
+  test('liste du bureau : SOS en tête, même s’il est plus ancien ; le conducteur ne voit pas qui s’en occupe', async () => {
+    const recent = await prisma.alert.create({ data: { type: 'GPS_LOST', title: 'GPS coupé — test', driverId: bruno.id } });
+    const { items } = ok(await api('GET', '/alerts?urgent=true', { token: exploitation }), 200);
+    const index = (id) => items.findIndex((a) => a.id === id);
+    assert.ok(index(call.id) >= 0 && index(call.id) < index(recent.id));
+    const [mine] = ok(await api('GET', '/me/alerts', { token: alice.token }), 200).filter((a) => a.id === call.id);
+    assert.ok(!('handledById' in mine) && !('resolutionNote' in mine));
+    await prisma.alert.delete({ where: { id: recent.id } });
+  });
+
   test('SOS : prise en charge puis clôture par l’exploitation, suivies par le conducteur', async () => {
     assert.equal((await api('POST', `/alerts/${call.id}/take`, { token: parc })).status, 403);
     ok(await api('POST', `/alerts/${call.id}/take`, { token: exploitation }), 200);
@@ -159,6 +169,12 @@ describe('kilométrage et SOS', () => {
     assert.deepEqual([seen.id, seen.status], [call.id, 'IN_PROGRESS']);
     ok(await api('POST', `/alerts/${call.id}/close`, { token: exploitation, body: { note: 'Dépanneuse envoyée' } }), 200);
     assert.equal(await current(alice), null);
+
+    const closed = ok(await api('GET', '/alerts?urgent=true&status=CLOSED', { token: exploitation }), 200).items;
+    const found = closed.find((a) => a.id === call.id);
+    assert.deepEqual([found.resolutionNote, found.handledBy.lastName], ['Dépanneuse envoyée', 'Bernard']);
+    assert.ok(closed.every((a) => ['SOS', 'GPS_LOST'].includes(a.type)));
+    assert.deepEqual(ok(await api('GET', '/alerts?urgent=true', { token: parc }), 200).items, [], 'rien d’urgent pour le parc');
     const form = new FormData();
     form.append('photos', png(), 'p.png');
     assert.equal((await api('POST', `/me/sos/${call.id}/photos`, { token: alice.token, form })).status, 409);

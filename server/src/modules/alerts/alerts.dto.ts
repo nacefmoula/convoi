@@ -1,11 +1,16 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { AlertType, RequestStatus, SosNature } from '@prisma/client';
-import { Allow, IsEnum, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { Allow, IsBoolean, IsEnum, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
+import { ToBoolean } from '../../common/validation';
 
 export class ListAlertsDto extends PaginationDto {
   @IsOptional() @IsEnum(AlertType)
   type?: AlertType;
+
+  /** true : seulement celles qui ne peuvent pas attendre (SOS, GPS coupé). */
+  @IsOptional() @ToBoolean() @IsBoolean()
+  urgent?: boolean;
 
   /** Sans ce filtre, seules les alertes non closes sont renvoyées. */
   @IsOptional() @IsEnum(RequestStatus)

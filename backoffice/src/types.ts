@@ -184,6 +184,9 @@ export interface Alert {
   truck: Ref | null;
   /** Photos d'un SOS. */
   photos: { id: string }[];
+  handledBy?: { firstName: string; lastName: string } | null;
+  resolutionNote?: string | null;
+  closedAt: string | null;
 }
 
 export interface Client {

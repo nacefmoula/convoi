@@ -1,12 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WaybillStatus } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { Allow, IsBoolean, IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
-import { EmptyAsNull } from '../../common/validation';
+import { EmptyAsNull, ToBoolean } from '../../common/validation';
 
 const files = { type: 'array', items: { type: 'string', format: 'binary' } } as const;
-const ToBoolean = () => Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value));
 
 /** Formulaire multipart envoyé par le conducteur. */
 export class CreateWaybillDto {

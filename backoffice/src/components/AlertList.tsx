@@ -1,48 +1,14 @@
-import { Gauge, IdCard, LocateOff, Siren, Truck, Wrench } from 'lucide-react';
-import { Button, Flex, Form, Input } from 'antd';
-import { useState, type ReactNode } from 'react';
+import { Button, Flex } from 'antd';
+import { useState } from 'react';
 import { Link } from 'react-router';
+import { alertLook, alertTarget, canManage, splitAlert } from '../alerts';
 import { api, useAction, useApi } from '../api';
 import { useUser } from '../auth';
 import { dateTime } from '../format';
 import { ALERT_TYPE } from '../labels';
-import type { Tone } from '../tokens';
-import type { Alert, Page, Role } from '../types';
-import { dueText, EmptyState, FormModal, IconBadge, Loaded, StatusTag } from './ui';
-
-/** Mêmes règles que l'API : l'exploitation voit les alertes de documents, mais ne les clôture pas. */
-const MANAGEABLE: Partial<Record<Role, string[]>> = {
-  EXPLOITATION: ['SOS', 'GPS_LOST'],
-  RH: ['DRIVER_DOCUMENT'],
-  PARC: ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST', 'MILEAGE'],
-};
-
-/** Page à ouvrir pour traiter l'alerte. */
-function target({ id, type, driverId, truck, vehicleDocument }: Alert, role: Role): string | null {
-  if (type === 'SOS') return `/carte?sos=${id}`;
-  if (truck) return `/camions/${truck.id}`;
-  if (type === 'GPS_LOST') return '/carte';
-  if (vehicleDocument?.truck) return `/camions/${vehicleDocument.truck.id}`;
-  if (vehicleDocument?.trailer) return `/remorques/${vehicleDocument.trailer.id}`;
-  return driverId && role !== 'PARC' ? `/conducteurs/${driverId}` : null;
-}
-
-/** Icône et couleur de chaque type d'alerte : elles remplacent l'étiquette de type. */
-const LOOK: Record<string, { icon: ReactNode; tone: Tone }> = {
-  SOS: { icon: <Siren />, tone: 'sos' },
-  DRIVER_DOCUMENT: { icon: <IdCard />, tone: 'gold' },
-  VEHICLE_DOCUMENT: { icon: <Truck />, tone: 'blue' },
-  GPS_LOST: { icon: <LocateOff />, tone: 'red' },
-  BREAKDOWN: { icon: <Wrench />, tone: 'blue' },
-  MAINTENANCE_REQUEST: { icon: <Wrench />, tone: 'blue' },
-  MILEAGE: { icon: <Gauge />, tone: 'gold' },
-};
-
-/** L'API écrit « Permis C+E — Marc Martin : échéance le … » : l'objet en titre, le reste en détail. */
-function split({ title, description }: Alert) {
-  const [subject, ...rest] = title.split(' — ');
-  return { subject, detail: [rest.join(' — ').replace(' : ', ', '), description].filter(Boolean).join('. ') };
-}
+import type { Alert, Page } from '../types';
+import CloseAlertModal from './CloseAlertModal';
+import { dueText, EmptyState, IconBadge, Loaded, StatusTag } from './ui';
 
 /** Alertes non closes, SOS en tête et en rouge. */
 export default function AlertList() {
@@ -55,15 +21,15 @@ export default function AlertList() {
     <Loaded query={query}>
       {({ items }) => {
         if (!items.length) return <EmptyState text="Aucune alerte ouverte. Tout est à jour." />;
-        const sorted = [...items].sort((a, b) => Number(b.type === 'SOS') - Number(a.type === 'SOS'));
+        const sorted = [...items].sort((a, b) => Number(b.type === 'SOS') - Number(a.type === 'SOS') || b.createdAt.localeCompare(a.createdAt));
         return (
           <Flex vertical gap="small">
             {sorted.map((alert) => {
               const isSos = alert.type === 'SOS';
-              const path = target(alert, role);
-              const manageable = role === 'SUPER_ADMIN' || MANAGEABLE[role]?.includes(alert.type);
-              const { subject, detail } = split(alert);
-              const { icon, tone } = LOOK[alert.type] ?? LOOK.SOS;
+              const path = alertTarget(alert, role);
+              const manageable = canManage(alert, role);
+              const { subject, detail } = splitAlert(alert);
+              const { icon, tone } = alertLook(alert);
               return (
                 <div key={alert.id} className={isSos ? 'alert-row alert-sos' : 'alert-row'}>
                   <IconBadge tone={tone} label={ALERT_TYPE[alert.type] ?? alert.type} small>{icon}</IconBadge>
@@ -91,17 +57,7 @@ export default function AlertList() {
                 </div>
               );
             })}
-            <FormModal<{ note?: string }>
-              title="Clôturer l'alerte"
-              open={!!closing}
-              onClose={() => setClosing(null)}
-              pending={pending}
-              okText="Clôturer"
-              onSubmit={({ note }) => run(() => api.post(`/alerts/${closing!.id}/close`, { note: note || undefined }), 'Alerte clôturée')}
-            >
-              <p>{closing?.title}</p>
-              <Form.Item name="note" label="Note (facultatif)"><Input.TextArea rows={3} maxLength={500} /></Form.Item>
-            </FormModal>
+            <CloseAlertModal alert={closing} onClose={() => setClosing(null)} />
           </Flex>
         );
       }}
