@@ -92,6 +92,9 @@ export class VehiclesService {
     await this.prisma.$transaction(async (tx) => {
       const after = await this.model(kind, tx).update({ where: { id }, data: toData(dto) });
       await this.audit.log({ actor, action: 'UPDATE', entity: VEHICLE[kind].entity, entityId: id, before, after }, tx);
+      if (kind === 'truck' && after.mileageKm !== before.mileageKm) {
+        await this.alerts.closeMileage(tx, id, `Kilométrage corrigé : ${before.mileageKm} → ${after.mileageKm} km`, actor);
+      }
     });
     if (dto.status && dto.status !== before.status) await this.alerts.syncExpiry();
     return this.get(kind, id);

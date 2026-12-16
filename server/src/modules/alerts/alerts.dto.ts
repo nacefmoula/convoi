@@ -1,5 +1,6 @@
-import { AlertType, RequestStatus } from '@prisma/client';
-import { IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { AlertType, RequestStatus, SosNature } from '@prisma/client';
+import { Allow, IsEnum, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
 
 export class ListAlertsDto extends PaginationDto {
@@ -23,4 +24,25 @@ export class ListAlertsDto extends PaginationDto {
 export class CloseAlertDto {
   @IsOptional() @IsString() @MaxLength(500)
   note?: string;
+}
+
+export class CreateSosDto {
+  @IsEnum(SosNature)
+  nature: SosNature;
+
+  /** Position au moment de l'appel. Absente si le GPS ne répond pas : le SOS part quand même. */
+  @IsOptional() @IsNumber() @IsLatitude()
+  latitude?: number;
+
+  @IsOptional() @IsNumber() @IsLongitude()
+  longitude?: number;
+
+  /** Identifiant choisi par l'application : renvoyer la même demande ne crée pas un second SOS. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
+}
+
+export class SosPhotosDto {
+  @Allow() @ApiPropertyOptional({ type: 'array', items: { type: 'string', format: 'binary' } })
+  photos?: unknown;
 }

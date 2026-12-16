@@ -1,12 +1,14 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PhotoPosition, Prisma } from '@prisma/client';
+import { PhotoPosition, Prisma, Truck } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
+import { lockRows } from '../../common/lock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { FilesService } from '../files/files.service';
 import { UploadedFileData } from '../files/upload';
 import { SettingsService } from '../settings/settings.service';
 import { CreateInspectionDto, ListInspectionsDto } from './inspections.dto';
+import { checkMileage } from './mileage';
 
 /** Champ du formulaire => emplacement de la photo, et nombre maximal. */
 export const PHOTO_FIELDS = {
@@ -65,14 +67,14 @@ export class InspectionsService {
     if (dto.hasDamage && !uploads.damage?.length) {
       throw new BadRequestException('Un dégât est signalé : ajoutez au moins une photo du dégât');
     }
-    if (isTruck) {
-      if (dto.mileageKm === undefined) throw new BadRequestException('Le kilométrage est obligatoire');
-      if (dto.mileageKm < assignment.truck.mileageKm) {
-        throw new BadRequestException(`Kilométrage inférieur au dernier relevé (${assignment.truck.mileageKm} km)`);
-      }
-    }
+    if (isTruck && dto.mileageKm === undefined) throw new BadRequestException('Le kilométrage est obligatoire');
 
     const id = await this.files.transaction(user, async (tx, files) => {
+      // Relu sous verrou : le parc a pu corriger le compteur entre-temps
+      if (isTruck) await lockRows(tx, 'Truck', [assignment.truckId]);
+      const before = await tx.truck.findUniqueOrThrow({ where: { id: assignment.truckId } });
+      const unusual = isTruck && checkMileage(before.mileageKm, dto.mileageKm!, dto.mileageConfirmed);
+
       const save = (upload: UploadedFileData) => files.add(upload, { ownerDriverId: driverId, imageOnly: true });
       const signatureId = await save(signature);
       const photos: { position: PhotoPosition; fileId: string }[] = [];
@@ -102,8 +104,9 @@ export class InspectionsService {
       });
       if (isTruck) {
         const truck = await tx.truck.update({ where: { id: assignment.truckId }, data: { mileageKm: dto.mileageKm } });
-        const entry = { entity: 'Truck', entityId: truck.id, before: assignment.truck, after: truck };
+        const entry = { entity: 'Truck', entityId: truck.id, before, after: truck };
         await this.audit.log({ actor: user, action: 'UPDATE', ...entry }, tx);
+        if (unusual) await this.warnParc(tx, before, dto.mileageKm!, user);
       }
       await this.audit.log(
         { actor: user, action: 'CREATE', entity: 'Inspection', entityId: inspection.id, after: inspection },
@@ -112,6 +115,22 @@ export class InspectionsService {
       return inspection.id;
     });
     return this.get(id);
+  }
+
+  /** Relevé inhabituel mais confirmé : le parc vérifie, et corrige la fiche du camion si besoin. */
+  private async warnParc(tx: Prisma.TransactionClient, truck: Truck, entered: number, user: AuthUser) {
+    const km = (n: number) => `${n.toLocaleString('fr-FR')} km`;
+    const driver = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { firstName: true, lastName: true } });
+    const alert = await tx.alert.create({
+      data: {
+        type: 'MILEAGE',
+        title: `Kilométrage inhabituel — ${truck.code}`,
+        description: `${driver.firstName} ${driver.lastName} a confirmé ${km(entered)} ; relevé précédent : ${km(truck.mileageKm)}`,
+        truckId: truck.id,
+        driverId: user.driverId,
+      },
+    });
+    await this.audit.log({ actor: user, action: 'CREATE', entity: 'Alert', entityId: alert.id, after: alert }, tx);
   }
 
   async list(query: ListInspectionsDto) {

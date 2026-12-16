@@ -166,6 +166,7 @@ enum AlertType {
   GPS_LOST
   BREAKDOWN
   MAINTENANCE_REQUEST
+  MILEAGE // relevé kilométrique inhabituel, confirmé par le conducteur
 }
 
 enum SosNature {
@@ -335,6 +336,7 @@ model Truck {
   inspections         Inspection[]
   breakdowns          Breakdown[]
   maintenanceRequests MaintenanceRequest[]
+  alerts              Alert[]
 }
 
 model Trailer {
@@ -849,6 +851,8 @@ model Alert {
   driverDocument    DriverDocument?  @relation(fields: [driverDocumentId], references: [id])
   vehicleDocumentId String?
   vehicleDocument   VehicleDocument? @relation(fields: [vehicleDocumentId], references: [id])
+  truckId           String? // relevé inhabituel
+  truck             Truck?           @relation(fields: [truckId], references: [id])
   thresholdDays     Int? // 90, 60, 30, 7, 0
   sosNature         SosNature?
   latitude          Float? // position ponctuelle du SOS

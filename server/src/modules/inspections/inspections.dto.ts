@@ -23,6 +23,12 @@ export class CreateInspectionDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(9_999_999)
   mileageKm?: number;
 
+  /** Le conducteur confirme un relevé inhabituel (plus de 5 000 km d'écart). */
+  @IsOptional()
+  @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value))
+  @IsBoolean()
+  mileageConfirmed?: boolean;
+
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100)
   fuelPercent?: number;
 

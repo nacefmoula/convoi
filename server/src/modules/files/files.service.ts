@@ -23,6 +23,7 @@ const LINKS = {
   waybillPage: { select: { id: true } },
   invoicePdf: { select: { id: true } },
   contractFile: { select: { id: true } },
+  alert: { select: { id: true } },
 } satisfies Prisma.FileAssetInclude;
 
 @Injectable()
@@ -101,6 +102,7 @@ function canRead(user: AuthUser, file: Prisma.FileAssetGetPayload<{ include: typ
   if (file.vehicleDocument || vehiclePhoto || file.inspectionPhoto || file.inspectionSignature) {
     return user.role === Role.PARC || user.role === Role.EXPLOITATION;
   }
+  if (file.alert) return user.role === Role.EXPLOITATION; // photos d'un SOS
   if (file.waybillPage) return user.role === Role.EXPLOITATION || user.role === Role.COMPTA;
   if (file.invoicePdf || file.contractFile) return user.role === Role.COMPTA;
   return false;

@@ -22,7 +22,7 @@ const OPEN_SESSION = { status: { not: 'ENDED' } } satisfies Prisma.DutySessionWh
 
 export const ASSIGNMENT_INCLUDE = {
   driver: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
-  truck: { select: { id: true, code: true, plate: true, brand: true, model: true, status: true } },
+  truck: { select: { id: true, code: true, plate: true, brand: true, model: true, status: true, mileageKm: true } },
   trailer: { select: { id: true, code: true, plate: true, kind: true, status: true } },
 } satisfies Prisma.AssignmentInclude;
 

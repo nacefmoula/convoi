@@ -7,7 +7,7 @@ import {
   OnModuleDestroy,
   BadRequestException,
 } from '@nestjs/common';
-import { AlertType, Prisma, RequestStatus, Role } from '@prisma/client';
+import { Alert, AlertType, Prisma, RequestStatus, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { daysBetween, today } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -17,7 +17,7 @@ import { ListAlertsDto } from './alerts.dto';
 import { wantedExpiryAlerts } from './expiry-alerts';
 
 const ALL = Object.values(AlertType);
-const PARC_TYPES: AlertType[] = ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST'];
+const PARC_TYPES: AlertType[] = ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST', 'MILEAGE'];
 
 /** Types d'alertes consultables par rôle. */
 const VISIBLE: Record<Role, AlertType[]> = {
@@ -41,6 +41,8 @@ const MANAGEABLE: Record<Role, AlertType[]> = {
 
 const INCLUDE = {
   driver: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
+  truck: { select: { id: true, code: true } },
+  photos: { select: { id: true }, orderBy: { createdAt: 'asc' } },
   driverDocument: { select: { id: true, type: true, expiresAt: true } },
   vehicleDocument: {
     select: {
@@ -123,14 +125,29 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
     });
   }
 
+  /** Le parc a corrigé le compteur : ses alertes de relevé inhabituel n'ont plus d'objet. */
+  async closeMileage(tx: Prisma.TransactionClient, truckId: string, resolutionNote: string, actor: AuthUser) {
+    const open = await tx.alert.findMany({ where: { type: 'MILEAGE', truckId, status: { not: 'CLOSED' } } });
+    for (const before of open) {
+      const data = { status: 'CLOSED', closedAt: new Date(), handledById: actor.id, resolutionNote } as const;
+      const after = await tx.alert.update({ where: { id: before.id }, data });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Alert', entityId: before.id, before, after }, tx);
+    }
+  }
+
   async list(query: ListAlertsDto, user: AuthUser) {
     const allowed = VISIBLE[user.role];
     const where: Prisma.AlertWhereInput = {
       type: { in: query.type ? allowed.filter((t) => t === query.type) : allowed },
       status: query.status ?? { not: 'CLOSED' },
       driverId: query.driverId,
-      vehicleDocument:
-        query.truckId || query.trailerId ? { truckId: query.truckId, trailerId: query.trailerId } : undefined,
+      OR:
+        query.truckId || query.trailerId
+          ? [
+              { vehicleDocument: { truckId: query.truckId, trailerId: query.trailerId } },
+              ...(query.truckId ? [{ truckId: query.truckId }] : []),
+            ]
+          : undefined,
     };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.alert.findMany({
@@ -173,11 +190,14 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
         where: { id },
         data: { status, handledById: user.id, resolutionNote: note, closedAt: status === 'CLOSED' ? new Date() : null },
       });
-      await this.audit.log({ actor: user, action: 'UPDATE', entity: 'Alert', entityId: id, before, after }, tx);
+      await this.audit.log({ actor: user, action: 'UPDATE', entity: 'Alert', entityId: id, before: withoutPosition(before), after: withoutPosition(after) }, tx);
     });
     return this.get(id, user);
   }
 }
+
+/** Les positions ne vont pas dans l'audit : elles y survivraient à leur purge. */
+export const withoutPosition = ({ latitude: _latitude, longitude: _longitude, ...alert }: Alert) => alert;
 
 /** Ajoute le nombre de jours restants, recalculé à chaque lecture. */
 function present(alert: Prisma.AlertGetPayload<{ include: typeof INCLUDE }>) {
