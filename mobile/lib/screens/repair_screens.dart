@@ -153,9 +153,13 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                 Options(options: {for (final category in BreakdownCategory.values) category: category.label}, value: _category, onChanged: (category) => setState(() => _category = category)),
                 const SizedBox(height: 16),
               ],
-              TextField(
-                controller: _description, onChanged: (_) => setState(() {}), maxLength: 1000, minLines: 2, maxLines: 5, textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(labelText: 'Description', hintText: widget.maintenance ? 'Ex. : vidange à prévoir' : 'Ex. : voyant moteur allumé', alignLabelWithHint: true),
+              // Nœud à part : un lecteur d'écran ne doit pas confondre le champ avec les titres autour
+              Semantics(
+                container: true,
+                child: TextField(
+                  controller: _description, onChanged: (_) => setState(() {}), maxLength: 1000, minLines: 2, maxLines: 5, textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(labelText: 'Description', hintText: widget.maintenance ? 'Ex. : vidange à prévoir' : 'Ex. : voyant moteur allumé', alignLabelWithHint: true),
+                ),
               ),
               if (!widget.maintenance) ...[
                 const SizedBox(height: 12),
