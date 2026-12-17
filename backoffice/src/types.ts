@@ -326,6 +326,20 @@ export interface Line {
   vatRate: string | number;
   waybillId?: string | null;
   waybill?: { id: string; number: string | null } | null;
+  /** Devis seulement : calcul de trajet relié (prix de revient interne, jamais sur le PDF du client). */
+  costCalculationId?: string | null;
+  costCalculation?: { id: string; label: string | null; origin: string; destination: string; totalCostCents: number; createdAt: string } | null;
+  profit?: QuoteProfit | null;
+}
+
+export type MarginLevel = 'NEGATIVE' | 'LOW' | 'OK';
+/** Montants en centimes. */
+export interface QuoteProfit {
+  costCents: number;
+  priceCents: number;
+  marginCents: number;
+  marginPercent: number | null;
+  level: MarginLevel;
 }
 
 interface Totals {
@@ -345,6 +359,8 @@ export interface Quote extends Totals {
   client: NameRef & { email?: string | null };
   lines: Line[];
   invoice: { id: string; number: string | null; status: string } | null;
+  /** Sur les seules lignes reliées à un calcul ; `null` si aucune. */
+  profitability?: (QuoteProfit & { linkedLines: number; totalLines: number; alertPpm: number }) | null;
 }
 
 export interface Invoice extends Totals {

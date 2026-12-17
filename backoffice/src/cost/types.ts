@@ -88,6 +88,13 @@ export interface FuelOverview {
   current: Fuel | null;
   national: FuelRow | null;
   history: FuelRow[];
+  /** Dernière tentative de relevé depuis le démarrage de l'API ; `null` si aucune. */
+  lastRefresh: { at: string; ok: boolean; error: string | null; manual: boolean } | null;
+}
+export interface FuelRefreshResult {
+  ok: boolean;
+  results: { zone: string; ok: boolean; priceTtcMc: number | null; stationCount: number | null; error: string | null }[];
+  fuel: FuelOverview;
 }
 
 export interface VehicleSheet {

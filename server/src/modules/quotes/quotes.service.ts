@@ -1,18 +1,18 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, QuoteStatus } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { addDays, formatDay, toDate, today } from '../../common/dates';
+import { addDays, formatDay, parisDay, toDate, today } from '../../common/dates';
 import { lockRows } from '../../common/lock';
 import { nextNumber } from '../../common/numbering';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { renderDocument } from '../billing/document-pdf';
-import { LineDto } from '../billing/lines.dto';
 import { MailService } from '../billing/mail.service';
 import { SendDocumentDto } from '../billing/send.dto';
 import { computeTotals } from '../billing/totals';
 import { SettingsService } from '../settings/settings.service';
-import { CreateQuoteDto, ListQuotesDto, UpdateQuoteDto } from './quotes.dto';
+import { CreateQuoteDto, ListQuotesDto, QuoteLineDto, UpdateQuoteDto } from './quotes.dto';
+import { lineProfit, profitOf } from './quote-profit';
 
 const ENTITY = 'Quote';
 
@@ -25,13 +25,16 @@ const NEXT: Record<QuoteStatus, QuoteStatus[]> = {
   CONVERTED: [],
 };
 
+/** Calcul de trajet relié à une ligne : ce qu'il faut pour afficher le prix de revient (interne, jamais dans le PDF). */
+const CALCULATION = { select: { id: true, label: true, origin: true, destination: true, totalCostCents: true, createdAt: true } } as const;
+
 const INCLUDE = {
   client: true,
-  lines: { orderBy: { position: 'asc' } },
+  lines: { orderBy: { position: 'asc' }, include: { costCalculation: CALCULATION } },
   invoice: { select: { id: true, number: true, status: true } },
 } satisfies Prisma.QuoteInclude;
 
-const withPositions = (lines: LineDto[]) => lines.map((line, i) => ({ ...line, position: i + 1 }));
+const withPositions = (lines: QuoteLineDto[]) => lines.map((line, i) => ({ ...line, position: i + 1 }));
 
 @Injectable()
 export class QuotesService {
@@ -56,10 +59,49 @@ export class QuotesService {
     return { items, total, page, pageSize };
   }
 
+  /** Le devis tel que le voit le bureau, avec prix de revient et marge des lignes reliées à un calcul. */
   async get(id: string) {
+    const quote = await this.load(id);
+    const alertPpm = await this.marginAlertPpm();
+    const lines = quote.lines.map(({ costCalculation, ...line }) => ({
+      ...line,
+      costCalculation,
+      profit: costCalculation ? lineProfit(line, costCalculation.totalCostCents, alertPpm) : null,
+    }));
+    const linked = lines.flatMap((line) => (line.profit ? [line.profit] : []));
+    const cost = linked.reduce((sum, p) => sum + p.costCents, 0);
+    const price = linked.reduce((sum, p) => sum + p.priceCents, 0);
+    return {
+      ...quote,
+      lines,
+      // Sur les seules lignes reliées à un calcul ; `null` si aucune n'est reliée
+      profitability: linked.length ? { ...profitOf(cost, price, alertPpm), linkedLines: linked.length, totalLines: lines.length, alertPpm } : null,
+    };
+  }
+
+  private async load(id: string) {
     const quote = await this.prisma.quote.findUnique({ where: { id }, include: INCLUDE });
     if (!quote) throw new NotFoundException('Devis introuvable');
     return quote;
+  }
+
+  /** Seuil d'alerte de marge des paramètres de l'année (ou de la plus récente avant) ; 0 tant qu'aucun n'est saisi. */
+  private async marginAlertPpm() {
+    const year = Number(parisDay(new Date()).slice(0, 4));
+    const settings = await this.prisma.costYearSettings.findFirst({
+      where: { year: { lte: year } },
+      orderBy: { year: 'desc' },
+      select: { marginAlertPpm: true },
+    });
+    return settings?.marginAlertPpm ?? 0;
+  }
+
+  /** Chaque calcul relié doit exister. */
+  private async checkCalculations(lines: QuoteLineDto[]) {
+    const ids = [...new Set(lines.flatMap((line) => (line.costCalculationId ? [line.costCalculationId] : [])))];
+    if (ids.length && (await this.prisma.costCalculation.count({ where: { id: { in: ids } } })) !== ids.length) {
+      throw new BadRequestException('Un calcul de trajet relié à une ligne est introuvable');
+    }
   }
 
   async create({ lines, ...dto }: CreateQuoteDto, actor: AuthUser) {
@@ -67,6 +109,7 @@ export class QuotesService {
     const validUntil = toDate(dto.validUntil) ?? addDays(issueDate, 30);
     this.checkValidity(issueDate, validUntil);
     await this.checkClient(dto.clientId);
+    await this.checkCalculations(lines);
     const id = await this.prisma.$transaction(async (tx) => {
       const quote = await tx.quote.create({
         data: {
@@ -87,6 +130,7 @@ export class QuotesService {
 
   async update(id: string, { lines, ...dto }: UpdateQuoteDto, actor: AuthUser) {
     if (dto.clientId) await this.checkClient(dto.clientId);
+    if (lines) await this.checkCalculations(lines);
     await this.prisma.$transaction(async (tx) => {
       const before = await this.lock(tx, id);
       this.checkDraft(before.status);
@@ -139,7 +183,8 @@ export class QuotesService {
           totalHt: quote.totalHt,
           totalVat: quote.totalVat,
           totalTtc: quote.totalTtc,
-          lines: { create: quote.lines.map(({ id: _id, quoteId: _quoteId, ...line }) => line) },
+          // Le lien vers le calcul de trajet (prix de revient) ne suit jamais sur la facture
+          lines: { create: quote.lines.map(({ id: _id, quoteId: _quoteId, costCalculationId: _calculationId, ...line }) => line) },
         },
         include: { lines: true },
       });
@@ -150,14 +195,15 @@ export class QuotesService {
   }
 
   async pdf(id: string) {
-    const quote = await this.get(id);
+    const quote = await this.load(id);
     const content = await renderDocument({
       title: 'DEVIS',
       number: quote.number,
       details: [['Date', formatDay(quote.issueDate)], ['Valable jusqu’au', formatDay(quote.validUntil)]],
       company: await this.settings.company(),
       client: quote.client,
-      lines: quote.lines,
+      // Champs listés un à un : rien du prix de revient ne doit pouvoir passer dans le PDF du client
+      lines: quote.lines.map(({ designation, quantity, unit, unitPriceHt, vatRate }) => ({ designation, quantity, unit, unitPriceHt, vatRate })),
       totals: quote,
       mentions: [...(quote.notes ? [quote.notes] : []), 'Bon pour accord (date, signature et cachet) :'],
     });
@@ -166,7 +212,7 @@ export class QuotesService {
 
   /** Envoie le devis au client ; un brouillon passe à « envoyé ». */
   async send(id: string, dto: SendDocumentDto, actor: AuthUser) {
-    const quote = await this.get(id);
+    const quote = await this.load(id);
     const to = dto.to ?? quote.client.email;
     if (!to) throw new BadRequestException('Ce client n’a pas d’adresse e-mail : indiquez un destinataire');
     const subject = `Devis ${quote.number} - Convoi`;

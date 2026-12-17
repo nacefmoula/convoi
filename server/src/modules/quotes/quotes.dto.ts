@@ -8,6 +8,12 @@ import { PaginationDto } from '../../common/pagination.dto';
 import { IsDay, Optional } from '../../common/validation';
 import { LineDto } from '../billing/lines.dto';
 
+/** Ligne de devis : peut être reliée à un calcul de trajet (prix de revient, jamais montré au client). */
+export class QuoteLineDto extends LineDto {
+  @IsOptional() @IsUUID()
+  costCalculationId?: string | null;
+}
+
 export class CreateQuoteDto {
   @IsUUID()
   clientId: string;
@@ -19,8 +25,8 @@ export class CreateQuoteDto {
   @IsOptional() @IsString() @MaxLength(1000)
   notes?: string | null;
 
-  @IsArray() @ArrayNotEmpty() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => LineDto)
-  lines: LineDto[];
+  @IsArray() @ArrayNotEmpty() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => QuoteLineDto)
+  lines: QuoteLineDto[];
 }
 
 /** Brouillon uniquement. `lines`, si présent, remplace toutes les lignes. */

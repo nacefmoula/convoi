@@ -5,9 +5,11 @@ import { CostOverviewService } from './cost-overview.service';
 import { CostSettingsService } from './cost-settings.service';
 import { CostSheetsService } from './cost-sheets.service';
 import { CostTripsService } from './cost-trips.service';
+import { FuelSchedulerService } from './fuel-scheduler.service';
+import { FuelSourceService } from './fuel-source.service';
 
 @Module({
   controllers: [CostController],
-  providers: [CostSettingsService, CostFuelService, CostSheetsService, CostTripsService, CostOverviewService],
+  providers: [CostSettingsService, CostFuelService, CostSheetsService, CostTripsService, CostOverviewService, FuelSourceService, FuelSchedulerService],
 })
 export class CostModule {}

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { CostFuelSource, CostYearSettings } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { daysBetween, toDate, today } from '../../common/dates';
@@ -7,6 +7,27 @@ import { AuditService } from '../audit/audit.service';
 import { FuelPrice, fuelNetPrice } from './engine';
 import { AddFuelPriceDto } from './cost.dto';
 import { CostSettingsService } from './cost-settings.service';
+import { FuelSourceError, FuelSourceService } from './fuel-source.service';
+
+const SYSTEM = { id: null, ip: null };
+const NATIONAL = 'FR';
+const DEFAULT_ZONE = '38,69';
+
+/** Résultat de la dernière tentative de relevé (gardé en mémoire : il sert à l'écran et à ne pas réessayer sans arrêt). */
+export interface RefreshStatus {
+  at: string;
+  ok: boolean;
+  error: string | null;
+  manual: boolean;
+}
+
+export interface ZoneRefresh {
+  zone: string;
+  ok: boolean;
+  priceTtcMc: number | null;
+  stationCount: number | null;
+  error: string | null;
+}
 
 export interface FuelReference {
   ttcMc: number;
@@ -22,11 +43,17 @@ export interface FuelReference {
 
 @Injectable()
 export class CostFuelService {
+  private readonly logger = new Logger(CostFuelService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly settings: CostSettingsService,
+    private readonly source: FuelSourceService,
   ) {}
+
+  private lastRefresh: RefreshStatus | null = null;
+  private running: Promise<ZoneRefresh[]> | null = null;
 
   /**
    * Prix du gazole à utiliser. Ne dépend jamais d'une source externe en direct : on lit le dernier prix
@@ -72,7 +99,7 @@ export class CostFuelService {
   }
 
   /** Paramètres de l'année en cours (ou la plus récente avant) ; `null` tant qu'aucune année n'est saisie. */
-  private async currentSettings(): Promise<CostYearSettings | null> {
+  async currentSettings(): Promise<CostYearSettings | null> {
     try {
       return (await this.settings.packFor()).settings;
     } catch (error) {
@@ -83,10 +110,10 @@ export class CostFuelService {
 
   async overview() {
     const settings = await this.currentSettings();
-    if (!settings) return { zone: null, mode: null, current: null, national: await this.latest('FR'), history: [] };
+    if (!settings) return { zone: null, mode: null, current: null, national: await this.latest(NATIONAL), history: [], lastRefresh: this.lastRefresh };
     const [history, national] = await Promise.all([
       this.prisma.fuelPrice.findMany({ where: { zone: settings.fuelZone }, orderBy: [{ day: 'desc' }, { createdAt: 'desc' }], take: 30 }),
-      this.latest('FR'),
+      this.latest(NATIONAL),
     ]);
     let current: FuelReference | null = null;
     try {
@@ -94,7 +121,7 @@ export class CostFuelService {
     } catch {
       current = null; // aucun prix : l'écran invite à en saisir un
     }
-    return { zone: settings.fuelZone, mode: settings.fuelMode, current, national, history };
+    return { zone: settings.fuelZone, mode: settings.fuelMode, current, national, history, lastRefresh: this.lastRefresh };
   }
 
   async add(dto: AddFuelPriceDto, actor: AuthUser) {
@@ -107,6 +134,57 @@ export class CostFuelService {
       });
       await this.audit.log({ actor, action: 'CREATE', entity: 'FuelPrice', entityId: after.id, after }, tx);
       return after;
+    });
+  }
+
+  /**
+   * Relève le prix moyen du gazole sur la zone des paramètres, puis sur toute la France, et l'ajoute à l'historique
+   * (une ligne par zone et par jour : un second relevé le même jour remplace le premier).
+   * Ne lève jamais d'erreur à cause de la source : en cas d'échec, la dernière valeur enregistrée reste utilisée.
+   * Deux demandes en même temps partagent le même relevé.
+   */
+  refresh(actor: { id: string | null; ip: string | null } = SYSTEM): Promise<ZoneRefresh[]> {
+    this.running ??= this.doRefresh(actor).finally(() => (this.running = null));
+    return this.running;
+  }
+
+  /** Vrai s'il manque le relevé du jour pour la zone et que la dernière tentative remonte à plus d'une heure. */
+  async isDue(): Promise<boolean> {
+    const settings = await this.currentSettings();
+    if (!settings || settings.fuelMode !== 'LIVE') return false;
+    if (this.lastRefresh && Date.now() - Date.parse(this.lastRefresh.at) < 3_600_000) return false;
+    const done = await this.prisma.fuelPrice.count({ where: { zone: settings.fuelZone, day: today(), source: 'LIVE' } });
+    return done === 0;
+  }
+
+  private async doRefresh(actor: { id: string | null; ip: string | null }): Promise<ZoneRefresh[]> {
+    const settings = await this.currentSettings();
+    const zone = settings?.fuelZone ?? DEFAULT_ZONE;
+    const results: ZoneRefresh[] = [];
+    for (const [name, departments] of [[zone, zone.split(',')], [NATIONAL, []]] as [string, string[]][]) {
+      try {
+        const { priceTtcMc, stationCount } = await this.source.average(departments);
+        await this.saveLive(name, priceTtcMc, stationCount, actor);
+        results.push({ zone: name, ok: true, priceTtcMc, stationCount, error: null });
+      } catch (error) {
+        const message = error instanceof FuelSourceError ? error.message : 'Relevé impossible';
+        if (!(error instanceof FuelSourceError)) this.logger.error(error);
+        results.push({ zone: name, ok: false, priceTtcMc: null, stationCount: null, error: message });
+      }
+    }
+    const failed = results.find((r) => !r.ok);
+    this.lastRefresh = { at: new Date().toISOString(), ok: !failed, error: failed?.error ?? null, manual: actor.id !== null };
+    return results;
+  }
+
+  private async saveLive(zone: string, priceTtcMc: number, stationCount: number, actor: { id: string | null; ip: string | null }) {
+    const day = today();
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.fuelPrice.findFirst({ where: { zone, day, source: 'LIVE' } });
+      const after = before
+        ? await tx.fuelPrice.update({ where: { id: before.id }, data: { priceTtcMc, stationCount } })
+        : await tx.fuelPrice.create({ data: { day, zone, priceTtcMc, stationCount, source: 'LIVE' } });
+      await this.audit.log({ actor, action: before ? 'UPDATE' : 'CREATE', entity: 'FuelPrice', entityId: after.id, before, after }, tx);
     });
   }
 }

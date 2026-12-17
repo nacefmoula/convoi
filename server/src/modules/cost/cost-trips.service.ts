@@ -144,6 +144,9 @@ export class CostTripsService {
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.costCalculation.findUnique({ where: { id } });
       if (!before) throw new NotFoundException('Calcul introuvable');
+      if (await tx.quoteLine.count({ where: { costCalculationId: id } })) {
+        throw new ConflictException('Ce calcul est relié à un devis : retirez-le du devis avant de le supprimer');
+      }
       await tx.costCalculation.delete({ where: { id } });
       await this.audit.log({ actor, action: 'DELETE', entity: 'CostCalculation', entityId: id, before: { ...before, input: undefined, result: undefined } }, tx);
     });

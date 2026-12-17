@@ -164,6 +164,17 @@ export class CostController {
     return this.fuel.add(dto, actor);
   }
 
+  /**
+   * Bouton « actualiser » : relève le prix moyen du gazole sur le site officiel (zone des paramètres + France).
+   * Répond toujours 200 : si la source ne répond pas, `ok` vaut false et la dernière valeur reste utilisée.
+   */
+  @Post('fuel/refresh')
+  @HttpCode(200)
+  async refreshFuel(@CurrentUser() actor: AuthUser) {
+    const results = await this.fuel.refresh(actor);
+    return { ok: results.every((r) => r.ok), results, fuel: await this.fuel.overview() };
+  }
+
   // ---------- Calcul de trajet ----------
   /** Calcule sans rien enregistrer. */
   @Post('trip/compute')

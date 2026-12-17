@@ -1,5 +1,5 @@
-import { Button, Col, Descriptions, Flex, Form, Input, InputNumber, Row, Segmented, Select, Switch } from 'antd';
-import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { App, Button, Col, Descriptions, Flex, Form, Input, InputNumber, Row, Segmented, Select, Switch } from 'antd';
+import { Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
@@ -8,7 +8,7 @@ import { Disclaimer } from './Disclaimer';
 import { EuroInput, IntInput, McInput, PercentInput, PmssInput } from './fields';
 import { dayFr, eur, pct, perLitre, zoneLabel } from './format';
 import { ToVerifyBadge, VerifyYearBadge } from './ToVerify';
-import type { Base, Contribution, CostSettings, FuelOverview, TravelRate, YearPack } from './types';
+import type { Base, Contribution, CostSettings, FuelOverview, FuelRefreshResult, TravelRate, YearPack } from './types';
 
 const BASES: Record<Base, string> = {
   TOTAL: 'Totalité du brut',
@@ -130,14 +130,24 @@ function Fuel({ settings }: { settings: CostSettings }) {
   const { run, pending } = useAction();
   const [adding, setAdding] = useState(false);
   const fuel = useApi<FuelOverview>('/cost/fuel');
+  const { message } = App.useApp();
+  /** Relevé sur le site officiel. Jamais bloquant : si la source ne répond pas, le dernier prix reste utilisé. */
+  const refresh = () => void run(async () => {
+    const result = await api.post<FuelRefreshResult>('/cost/fuel/refresh');
+    if (result.ok) void message.success('Prix du gazole actualisé');
+    else void message.warning(`Relevé impossible (${result.results.find((r) => !r.ok)?.error ?? 'source indisponible'}) : le dernier prix enregistré reste utilisé.`, 8);
+  });
   const save = (values: Partial<CostSettings>) => run(() => api.put(`/cost/settings/${settings.year}`, {
     fuelMode: values.fuelMode, fuelZone: values.fuelZone, manualFuelPriceTtcMc: values.manualFuelPriceTtcMc ?? null, fuelVatRecoverable: !!values.fuelVatRecoverable,
     ticpeRefundCentsPerHl: values.ticpeRefundCentsPerHl ?? 0, fuelCardDiscountPpm: values.fuelCardDiscountPpm ?? 0,
   }), 'Carburant enregistré');
   return (
-    <Section title="Carburant (gazole)" extra={<Button size="small" onClick={() => setAdding(true)}>Saisir un prix</Button>}>
+    <Section title="Carburant (gazole)" extra={<Flex gap={8}>
+      <Button size="small" icon={<RefreshCw size={14} />} loading={pending} onClick={refresh}>Actualiser</Button>
+      <Button size="small" onClick={() => setAdding(true)}>Saisir un prix</Button>
+    </Flex>}>
       <Loaded query={fuel}>
-        {({ current, history }) => current ? (
+        {({ current, history, national, lastRefresh }) => current ? (
           <Descriptions size="small" column={1} bordered style={{ marginBottom: 16 }} items={[
             {
               label: 'Prix utilisé',
@@ -150,7 +160,16 @@ function Fuel({ settings }: { settings: CostSettings }) {
             },
             { label: 'Prix de revient du litre', children: <strong>{perLitre(current.net.netMc)}</strong> },
             { label: 'Détail', children: `HT ${perLitre(current.net.htMc)} − remise ${perLitre(current.net.discountMc)} − TICPE ${perLitre(current.net.ticpeRefundMc)}` },
-            { label: 'Zone', children: current.zone ? zoneLabel(current.zone) : '-' },
+            { label: 'Zone', children: current.zone ? `${zoneLabel(current.zone)}${current.stationCount ? ` · ${current.stationCount} stations` : ''}` : '-' },
+            ...(national ? [{ label: 'Moyenne nationale', children: `${perLitre(national.priceTtcMc)} TTC · ${national.stationCount} stations · ${dayFr(national.day)}` }] : []),
+            {
+              label: 'Dernier relevé en ligne',
+              children: !lastRefresh
+                ? <span className="muted">Aucun depuis le démarrage de l’API (un relevé est fait chaque jour).</span>
+                : lastRefresh.ok
+                  ? <span className="muted">Réussi à {new Date(lastRefresh.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Source : data.economie.gouv.fr</span>
+                  : <StatusTag tone="gold">Échec : {lastRefresh.error}. Dernier prix conservé.</StatusTag>,
+            },
             ...(history.length > 1 ? [{ label: 'Historique', children: history.slice(0, 5).map((h) => `${dayFr(h.day)} : ${perLitre(h.priceTtcMc)}`).join(' · ') }] : []),
           ]} />
         ) : <p className="muted">Aucun prix du gazole enregistré : saisissez celui de votre carte carburant.</p>}
