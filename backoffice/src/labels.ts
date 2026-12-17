@@ -102,6 +102,7 @@ export const ALERT_TYPE: Record<string, string> = {
   MAINTENANCE_REQUEST: 'Maintenance',
   MILEAGE: 'Kilométrage inhabituel',
   LEASE_END: 'Fin de contrat LLD / LOA',
+  EQUIPMENT_CONTROL: 'Contrôle de matériel',
 };
 
 export const ALERT_STATUS: Labels = {
@@ -240,4 +241,27 @@ export const RATING_SHORT: Record<string, string> = {
   TEMPS_CONDUITE: 'Temps conduite',
   COMMUNICATION_CLIENT: 'Client',
   RELATION_ENTREPRISE: 'Entreprise',
+};
+
+/** Matériels (sangles, chaînes, extincteurs...). */
+export const EQUIPMENT_CATEGORY: Record<string, string> = {
+  STRAPS: 'Sangles',
+  CHAINS: 'Chaînes',
+  EXTINGUISHER: 'Extincteur',
+  PALLET_JACK: 'Transpalette',
+  VEST: 'Gilet',
+  OTHER: 'Autre',
+};
+export const EQUIPMENT_CONDITION: Labels = {
+  NEW: { text: 'Neuf', tone: 'green', icon: CircleCheck },
+  GOOD: { text: 'Bon état', tone: 'green', icon: Check },
+  WORN: { text: 'Usé', tone: 'gold', icon: TriangleAlert },
+  OUT_OF_SERVICE: { text: 'Hors service', tone: 'neutral', icon: X },
+};
+/** État du contrôle périodique ; le délai (J-n) est ajouté à l'affichage. */
+export const EQUIPMENT_CONTROL: Labels = {
+  OK: { text: 'À jour', tone: 'green', icon: Check },
+  SOON: { text: 'Contrôle proche', tone: 'gold', icon: Clock },
+  OVERDUE: { text: 'Contrôle échu', tone: 'red', icon: TriangleAlert },
+  NONE: { text: 'Sans contrôle', tone: 'neutral', icon: File },
 };

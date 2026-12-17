@@ -1,6 +1,7 @@
 import { AlertType, DriverDocumentType, Prisma, VehicleDocumentType } from '@prisma/client';
 import { daysBetween, formatDay, today } from '../../common/dates';
 import { alertThreshold } from '../../common/expiry';
+import { EQUIPMENT_THRESHOLDS } from '../../common/equipment';
 import { LEASE_THRESHOLDS, leaseEnd } from '../../common/lease';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -94,6 +95,21 @@ export async function wantedExpiryAlerts(prisma: PrismaService, thresholds: numb
       costSheetId: sheet.id,
       thresholdDays: alertAt,
       dedupeKey: `lease:${sheet.id}:${end.toISOString().slice(0, 10)}:${alertAt}`,
+    });
+  }
+
+  // Contrôles périodiques des matériels : J-30, puis échus tant que le contrôle n'est pas enregistré (hors service : plus d'alerte)
+  const equipment = await prisma.equipment.findMany({ where: { nextControlAt: { not: null }, condition: { not: 'OUT_OF_SERVICE' } } });
+  for (const item of equipment) {
+    const due = item.nextControlAt!;
+    const alertAt = alertThreshold(daysBetween(now, due), EQUIPMENT_THRESHOLDS);
+    if (alertAt === null) continue;
+    wanted.push({
+      type: AlertType.EQUIPMENT_CONTROL,
+      title: `Contrôle périodique — ${item.name}${item.serialNumber ? ` n° ${item.serialNumber}` : ''} : échéance le ${formatDay(due)}`,
+      equipmentId: item.id,
+      thresholdDays: alertAt,
+      dedupeKey: `equipment:${item.id}:${due.toISOString().slice(0, 10)}:${alertAt}`,
     });
   }
   return wanted;

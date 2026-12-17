@@ -195,6 +195,9 @@ export interface Alert {
   truck: Ref | null;
   /** Fin de contrat LLD / LOA : la fiche coûts, donc le véhicule. */
   costSheet?: { holding: string; lessor: string | null; truck: Ref | null; trailer: Ref | null } | null;
+  /** Contrôle périodique d'un matériel. */
+  equipmentId?: string | null;
+  equipment?: { id: string; name: string; category: EquipmentCategory } | null;
   /** Photos d'un SOS. */
   photos: { id: string }[];
   handledBy?: { firstName: string; lastName: string } | null;
@@ -559,4 +562,41 @@ export interface RatingHistory {
   coefficients: RatingCoefficients;
   series: { month: string; rating: Rating | null }[];
   average: number | null;
+}
+
+// ---------- Matériels ----------
+export type EquipmentCategory = 'STRAPS' | 'CHAINS' | 'EXTINGUISHER' | 'PALLET_JACK' | 'VEST' | 'OTHER';
+export type EquipmentCondition = 'NEW' | 'GOOD' | 'WORN' | 'OUT_OF_SERVICE';
+
+export interface EquipmentVehicle {
+  kind: 'truck' | 'trailer';
+  id: string;
+  code: string;
+  plate: string;
+}
+
+export interface Equipment {
+  id: string;
+  category: EquipmentCategory;
+  name: string;
+  serialNumber: string | null;
+  purchasedAt: string | null;
+  valueCents: number | null;
+  condition: EquipmentCondition;
+  notes: string | null;
+  controlEveryMonths: number | null;
+  nextControlAt: string | null;
+  /** Où il est affecté en ce moment. */
+  current: { id: string; since: string; vehicle: EquipmentVehicle | null } | null;
+  /** Contrôle : NONE sans date, OK, SOON à 30 jours ou moins, OVERDUE échu. */
+  control: { status: 'NONE' | 'OK' | 'SOON' | 'OVERDUE'; daysLeft: number | null };
+}
+
+export interface EquipmentDetail extends Equipment {
+  history: { id: string; startedAt: string; endedAt: string | null; note: string | null; vehicle: EquipmentVehicle | null; assignedBy: { firstName: string; lastName: string } | null }[];
+  controls: { id: string; performedAt: string; nextControlAt: string | null; note: string | null; file: { id: string; originalName: string; mimeType: string } | null; createdBy: { firstName: string; lastName: string } | null }[];
+}
+
+export interface EquipmentPage extends Page<Equipment> {
+  summary: { total: number; overdue: number; dueSoon: number; unassigned: number };
 }

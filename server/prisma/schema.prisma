@@ -181,6 +181,7 @@ enum AlertType {
   MAINTENANCE_REQUEST
   MILEAGE // relevé kilométrique inhabituel, confirmé par le conducteur
   LEASE_END // fin de contrat LLD / LOA proche (J-90, J-30)
+  EQUIPMENT_CONTROL // contrôle périodique d'un matériel (extincteur...) : J-30, puis échu
 }
 
 enum SosNature {
@@ -224,14 +225,16 @@ model User {
   alertStates         AlertUserState[]
   leavesDecided       Leave[]
   expensesDecided     Expense[]
-  breakdownsHandled   Breakdown[]          @relation("BreakdownHandler")
-  maintenancesHandled MaintenanceRequest[] @relation("MaintenanceHandler")
+  breakdownsHandled   Breakdown[]           @relation("BreakdownHandler")
+  maintenancesHandled MaintenanceRequest[]  @relation("MaintenanceHandler")
   filesUploaded       FileAsset[]
   driverNotes         DriverNote[]
   appointmentsCreated Appointment[]
   ratingsGiven        MonthlyRating[]
-  warningsCreated     Warning[]            @relation("WarningCreator")
-  warningsArchived    Warning[]            @relation("WarningArchiver")
+  equipmentAssigned   EquipmentAssignment[]
+  equipmentControls   EquipmentControl[]
+  warningsCreated     Warning[]             @relation("WarningCreator")
+  warningsArchived    Warning[]             @relation("WarningArchiver")
 }
 
 model Driver {
@@ -327,7 +330,7 @@ model FileAsset {
   alert         Alert?     @relation(fields: [alertId], references: [id])
   createdAt     DateTime   @default(now())
 
-  driverPhoto         Driver?          @relation("DriverPhoto")
+  driverPhoto         Driver?           @relation("DriverPhoto")
   driverDocument      DriverDocument?
   vehicleDocument     VehicleDocument?
   truckPhoto          Truck?
@@ -338,6 +341,7 @@ model FileAsset {
   invoicePdf          Invoice?
   expenseReceipt      Expense?
   contractFile        Contract?
+  equipmentControl    EquipmentControl?
 }
 
 // ---------- Parc ----------
@@ -358,13 +362,14 @@ model Truck {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  documents           VehicleDocument[]
-  assignments         Assignment[]
-  inspections         Inspection[]
-  breakdowns          Breakdown[]
-  maintenanceRequests MaintenanceRequest[]
-  alerts              Alert[]
-  costSheet           VehicleCostSheet?
+  documents            VehicleDocument[]
+  assignments          Assignment[]
+  inspections          Inspection[]
+  breakdowns           Breakdown[]
+  maintenanceRequests  MaintenanceRequest[]
+  alerts               Alert[]
+  costSheet            VehicleCostSheet?
+  equipmentAssignments EquipmentAssignment[]
 }
 
 model Trailer {
@@ -382,12 +387,13 @@ model Trailer {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  documents           VehicleDocument[]
-  assignments         Assignment[]
-  inspections         Inspection[]
-  breakdowns          Breakdown[]
-  maintenanceRequests MaintenanceRequest[]
-  costSheet           VehicleCostSheet?
+  documents            VehicleDocument[]
+  assignments          Assignment[]
+  inspections          Inspection[]
+  breakdowns           Breakdown[]
+  maintenanceRequests  MaintenanceRequest[]
+  costSheet            VehicleCostSheet?
+  equipmentAssignments EquipmentAssignment[]
 }
 
 // Exactement un des deux : truckId ou trailerId (contrainte CHECK en SQL)
@@ -1008,6 +1014,8 @@ model Alert {
   maintenanceRequest   MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id])
   costSheetId          String? // fin de contrat LLD / LOA : la fiche coûts du véhicule
   costSheet            VehicleCostSheet?   @relation(fields: [costSheetId], references: [id], onDelete: Cascade)
+  equipmentId          String? // contrôle périodique d'un matériel
+  equipment            Equipment?          @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
   thresholdDays        Int? // 90, 60, 30, 7, 0
   sosNature            SosNature?
   latitude             Float? // position ponctuelle du SOS
@@ -1275,4 +1283,81 @@ model CostCalculation {
   quoteLines      QuoteLine[]
 
   @@index([createdAt])
+}
+
+// ---------- Matériels (sangles, chaînes, extincteurs...) ----------
+enum EquipmentCategory {
+  STRAPS // sangles
+  CHAINS // chaînes
+  EXTINGUISHER // extincteur
+  PALLET_JACK // transpalette
+  VEST // gilet
+  OTHER
+}
+
+enum EquipmentCondition {
+  NEW
+  GOOD
+  WORN
+  OUT_OF_SERVICE // hors service : plus d'alerte de contrôle, plus d'affectation
+}
+
+/// Un matériel suivi : il ne se supprime pas une fois affecté ou contrôlé (historique conservé).
+model Equipment {
+  id                 String             @id @default(uuid())
+  category           EquipmentCategory
+  name               String // désignation, ex. « Extincteur 6 kg ABC »
+  serialNumber       String?
+  purchasedAt        DateTime?          @db.Date
+  valueCents         Int? // valeur d'achat, en centimes
+  condition          EquipmentCondition @default(GOOD)
+  notes              String?
+  controlEveryMonths Int? // périodicité du contrôle (extincteur : 12)
+  nextControlAt      DateTime?          @db.Date // prochain contrôle : source des alertes J-30 et échu
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  assignments EquipmentAssignment[]
+  controls    EquipmentControl[]
+  alerts      Alert[]
+
+  @@index([category])
+  @@index([nextControlAt])
+}
+
+/// Historique des affectations à un camion ou une remorque (exactement l'un des deux). Une seule affectation ouverte par matériel.
+model EquipmentAssignment {
+  id           String    @id @default(uuid())
+  equipmentId  String
+  equipment    Equipment @relation(fields: [equipmentId], references: [id])
+  truckId      String?
+  truck        Truck?    @relation(fields: [truckId], references: [id])
+  trailerId    String?
+  trailer      Trailer?  @relation(fields: [trailerId], references: [id])
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime? // vide : affecté en ce moment
+  note         String?
+  assignedById String?
+  assignedBy   User?     @relation(fields: [assignedById], references: [id])
+
+  @@index([equipmentId, startedAt])
+  @@index([truckId])
+  @@index([trailerId])
+}
+
+/// Un contrôle périodique réalisé, avec son document joint (certificat, rapport).
+model EquipmentControl {
+  id            String     @id @default(uuid())
+  equipmentId   String
+  equipment     Equipment  @relation(fields: [equipmentId], references: [id])
+  performedAt   DateTime   @db.Date
+  nextControlAt DateTime?  @db.Date // prochain contrôle fixé à ce moment-là
+  note          String?
+  fileId        String?    @unique
+  file          FileAsset? @relation(fields: [fileId], references: [id])
+  createdById   String?
+  createdBy     User?      @relation(fields: [createdById], references: [id])
+  createdAt     DateTime   @default(now())
+
+  @@index([equipmentId, performedAt])
 }

@@ -1,4 +1,4 @@
-import { Gauge, IdCard, KeyRound, LocateOff, Siren, Truck, Wrench } from 'lucide-react';
+import { Gauge, IdCard, KeyRound, LocateOff, Package, Siren, Truck, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Tone } from './tokens';
 import type { Alert, Role } from './types';
@@ -7,7 +7,7 @@ import type { Alert, Role } from './types';
 const MANAGEABLE: Partial<Record<Role, string[]>> = {
   EXPLOITATION: ['SOS', 'GPS_LOST'],
   RH: ['DRIVER_DOCUMENT'],
-  PARC: ['VEHICLE_DOCUMENT', 'MILEAGE', 'LEASE_END'],
+  PARC: ['VEHICLE_DOCUMENT', 'MILEAGE', 'LEASE_END', 'EQUIPMENT_CONTROL'],
   // COMPTA lit les fins de contrat sans pouvoir les traiter
 };
 /** Une panne se traite dans « Maintenance » : son alerte suit toute seule. */
@@ -19,8 +19,9 @@ export const leaseLink = (kind: 'truck' | 'trailer', id: string, role: Role) =>
   role === 'COMPTA' ? `/lld-loa?contrat=${kind}:${id}` : `/${kind === 'truck' ? 'camions' : 'remorques'}/${id}?onglet=lld`;
 
 /** Page à ouvrir pour traiter l'alerte. */
-export function alertTarget({ id, type, driverId, truck, vehicleDocument, costSheet, breakdownId, maintenanceRequestId }: Alert, role: Role): string | null {
+export function alertTarget({ id, type, driverId, truck, vehicleDocument, costSheet, equipmentId, breakdownId, maintenanceRequestId }: Alert, role: Role): string | null {
   if (type === 'SOS') return `/carte?sos=${id}`;
+  if (type === 'EQUIPMENT_CONTROL' && equipmentId) return `/materiels?materiel=${equipmentId}`;
   if (breakdownId) return `/maintenance?panne=${breakdownId}`;
   if (maintenanceRequestId) return `/maintenance?onglet=demandes&demande=${maintenanceRequestId}`;
   if (type === 'LEASE_END' && costSheet) {
@@ -44,6 +45,7 @@ const LOOK: Record<string, { icon: ReactNode; tone: Tone }> = {
   MAINTENANCE_REQUEST: { icon: <Wrench />, tone: 'blue' },
   MILEAGE: { icon: <Gauge />, tone: 'gold' },
   LEASE_END: { icon: <KeyRound />, tone: 'gold' },
+  EQUIPMENT_CONTROL: { icon: <Package />, tone: 'gold' },
 };
 export const alertLook = ({ type }: Alert) => LOOK[type] ?? LOOK.SOS;
 

@@ -1,6 +1,6 @@
 import { Button, Skeleton } from 'antd';
 
-import { CalendarClock, Euro, Gauge, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+import { CalendarClock, Euro, Gauge, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -124,6 +124,15 @@ export default function Todo() {
         action: go(leaseLink(sheet?.truck ? 'truck' : 'trailer', vehicle?.id ?? '', role), 'Voir le contrat'),
       };
     }),
+    // Contrôles périodiques des matériels (extincteurs...) : J-30, puis échus
+    ...ofType('EQUIPMENT_CONTROL').map((a): Task => ({
+      key: a.id,
+      icon: <Package />,
+      tone: a.daysLeft! < 0 ? 'red' : 'gold',
+      title: `${a.title.split(' — ')[1]?.split(' : ')[0] ?? 'Matériel'} : ${a.daysLeft! < 0 ? `contrôle échu depuis ${-a.daysLeft!} j` : a.daysLeft === 0 ? "contrôle aujourd'hui" : `contrôle dans ${a.daysLeft} j`}`,
+      detail: 'Contrôle périodique à faire passer',
+      action: go(`/materiels?materiel=${a.equipmentId}`, parc ? 'Enregistrer le contrôle' : 'Voir', true),
+    })),
     ...ofType('MILEAGE').map((a): Task => ({
       key: a.id, icon: <Gauge />, tone: 'gold', title: a.title.replace(' — ', ', '), detail: a.description ?? '', action: go(`/camions/${a.truck?.id}`, 'Vérifier'),
     })),

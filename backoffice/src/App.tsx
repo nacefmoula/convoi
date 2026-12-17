@@ -21,6 +21,7 @@ import AuditPage from './pages/AuditPage';
 import FcoPlanningPage from './pages/FcoPlanningPage';
 import HrPage from './pages/HrPage';
 import RatingPage from './pages/RatingPage';
+import EquipmentPage from './pages/EquipmentPage';
 import LeasesPage from './pages/LeasesPage';
 import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
@@ -67,6 +68,7 @@ const PAGES: Record<string, ReactNode> = {
   '/planification-fco': <FcoPlanningPage />,
   '/rdv-avertissements': <HrPage />,
   '/notation': <RatingPage />,
+  '/materiels': <EquipmentPage />,
 };
 
 /** Les droits d'une page sont ceux de sa rubrique dans le menu. */

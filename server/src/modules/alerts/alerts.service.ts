@@ -19,7 +19,7 @@ import { ListAlertsDto } from './alerts.dto';
 import { wantedExpiryAlerts } from './expiry-alerts';
 
 const ALL = Object.values(AlertType);
-const PARC_TYPES: AlertType[] = ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST', 'MILEAGE', 'LEASE_END'];
+const PARC_TYPES: AlertType[] = ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST', 'MILEAGE', 'LEASE_END', 'EQUIPMENT_CONTROL'];
 
 /** Types d'alertes consultables par rôle. */
 const VISIBLE: Record<Role, AlertType[]> = {
@@ -59,6 +59,7 @@ const INCLUDE = {
       trailer: { select: { id: true, code: true } },
     },
   },
+  equipment: { select: { id: true, name: true, category: true, nextControlAt: true } },
   costSheet: {
     select: {
       id: true,
@@ -115,7 +116,7 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
     const wanted = await wantedExpiryAlerts(this.prisma, await this.settings.alertThresholds());
     const wantedKeys = new Set(wanted.map((a) => a.dedupeKey));
     const existing = await this.prisma.alert.findMany({
-      where: { type: { in: ['DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT', 'LEASE_END'] } },
+      where: { type: { in: ['DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT', 'LEASE_END', 'EQUIPMENT_CONTROL'] } },
       select: { id: true, dedupeKey: true, status: true, handledById: true },
     });
     const byKey = new Map(existing.map((a) => [a.dedupeKey, a]));
@@ -301,7 +302,7 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
 }
 
 /** Ajoute le nombre de jours restants, recalculé à chaque lecture. */
-function present<T extends Pick<Prisma.AlertGetPayload<{ include: typeof INCLUDE }>, 'driverDocument' | 'vehicleDocument' | 'costSheet'>>(alert: T) {
-  const expiresAt = (alert.driverDocument ?? alert.vehicleDocument)?.expiresAt ?? (alert.costSheet ? leaseEnd(alert.costSheet) : null);
+function present<T extends Pick<Prisma.AlertGetPayload<{ include: typeof INCLUDE }>, 'driverDocument' | 'vehicleDocument' | 'costSheet' | 'equipment'>>(alert: T) {
+  const expiresAt = (alert.driverDocument ?? alert.vehicleDocument)?.expiresAt ?? (alert.costSheet ? leaseEnd(alert.costSheet) : null) ?? alert.equipment?.nextControlAt ?? null;
   return { ...alert, daysLeft: expiresAt ? daysBetween(today(), expiresAt) : null };
 }

@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
-import { DriverDocumentType, Prisma, PrismaClient, Role, VehicleDocumentType, VehicleStatus, WaybillPageKind } from '@prisma/client';
+import { DriverDocumentType, EquipmentCategory, EquipmentCondition, Prisma, PrismaClient, Role, VehicleDocumentType, VehicleStatus, WaybillPageKind } from '@prisma/client';
 import { addDays, parisMidnight, today } from '../src/common/dates';
 import { nextNumber } from '../src/common/numbering';
 import { CRITERIA, addMonthsTo, globalScore, monthOf } from '../src/common/rating';
@@ -579,6 +579,83 @@ async function seedRatings() {
   }
 }
 
+/**
+ * Matériels de démonstration : dix fiches, dont un extincteur au contrôle échu (alerte), deux contrôles à moins de 30 jours,
+ * un matériel hors service et un transpalette non affecté. Dates relatives à aujourd'hui, identifiants fixes : le seed se rejoue sans doublon.
+ */
+async function seedEquipment() {
+  const parc = await prisma.user.findUniqueOrThrow({ where: { email: 'parc@convoi.example' } });
+  const files = new FilesService(prisma, new LocalStorageService(new ConfigService()));
+  const actor = { id: parc.id, role: Role.PARC, driverId: null, deviceId: null, ip: null };
+  type Item = {
+    category: EquipmentCategory; name: string; serial?: string; boughtDays?: number; euros?: number; condition?: EquipmentCondition;
+    every?: number; next?: number; notes?: string;
+    on?: string; // code du camion (T-) ou de la remorque (R-)
+    controlDays?: number; // dernier contrôle réalisé (jours par rapport à aujourd'hui)
+    withFile?: boolean;
+  };
+  const items: Item[] = [
+    { category: 'EXTINGUISHER', name: 'Extincteur à poudre ABC 6 kg', serial: 'EXT-4521-A', boughtDays: -700, euros: 89, every: 12, next: -12, on: 'T-4521', controlDays: -377, withFile: true, notes: 'Contrôle annuel à faire passer par le prestataire habituel' },
+    { category: 'EXTINGUISHER', name: 'Extincteur à poudre ABC 6 kg', serial: 'EXT-3310-A', boughtDays: -500, euros: 89, every: 12, next: 18, on: 'T-3310', controlDays: -347 },
+    { category: 'EXTINGUISHER', name: 'Extincteur à poudre ABC 2 kg', serial: 'EXT-1180-B', boughtDays: -200, euros: 45, condition: 'NEW', every: 12, next: 165, on: 'R-1180', controlDays: -200 },
+    { category: 'STRAPS', name: 'Sangles à cliquet 5 t (lot de 10)', boughtDays: -90, euros: 240, condition: 'NEW', on: 'R-1180' },
+    { category: 'STRAPS', name: 'Sangles à cliquet 5 t (lot de 8)', boughtDays: -900, euros: 190, condition: 'WORN', notes: 'Plusieurs sangles effilochées : à remplacer', on: 'R-2042' },
+    { category: 'CHAINS', name: "Chaînes d'arrimage 8 mm (jeu de 4)", serial: 'CH-2207', boughtDays: -400, euros: 320, every: 12, next: 120, on: 'T-2207', controlDays: -245 },
+    { category: 'PALLET_JACK', name: 'Transpalette manuel 2,5 t', serial: 'TP-1145', boughtDays: -600, euros: 280, every: 12, next: 45, on: 'R-1145', controlDays: -320 },
+    { category: 'VEST', name: 'Gilets haute visibilité (lot de 6)', boughtDays: -60, euros: 36, condition: 'NEW', on: 'T-5102' },
+    { category: 'PALLET_JACK', name: 'Transpalette électrique 1,5 t', serial: 'TPE-0007', boughtDays: -300, euros: 1450, every: 12, next: 25, controlDays: -340, notes: 'À l\'atelier, pas encore affecté' },
+    { category: 'EXTINGUISHER', name: 'Extincteur à eau 6 l', serial: 'EXT-OLD-1', boughtDays: -2500, euros: 60, condition: 'OUT_OF_SERVICE', every: 12, next: -100, notes: 'Percuteur défectueux, retiré du service', on: '-T-1198' },
+  ];
+  for (const [i, item] of items.entries()) {
+    const id = sid(7600 + i);
+    if (await prisma.equipment.count({ where: { id } })) continue;
+    // « -T-1198 » : affectation passée, déjà terminée (historique)
+    const past = item.on?.startsWith('-') ? item.on.slice(1) : null;
+    const code = past ?? item.on;
+    const truck = code?.startsWith('T-') ? await prisma.truck.findUnique({ where: { code } }) : null;
+    const trailer = code?.startsWith('R-') ? await prisma.trailer.findUnique({ where: { code } }) : null;
+    await files.transaction(actor, async (tx, ops) => {
+      await tx.equipment.create({
+        data: {
+          id, category: item.category, name: item.name, serialNumber: item.serial ?? null,
+          purchasedAt: item.boughtDays === undefined ? null : inDays(item.boughtDays), valueCents: item.euros === undefined ? null : item.euros * 100,
+          condition: item.condition ?? 'GOOD', notes: item.notes ?? null, controlEveryMonths: item.every ?? null,
+          nextControlAt: item.next === undefined ? null : inDays(item.next),
+        },
+      });
+      if (truck || trailer) {
+        await tx.equipmentAssignment.create({
+          data: {
+            id: sid(7650 + i), equipmentId: id, truckId: truck?.id, trailerId: trailer?.id, assignedById: parc.id,
+            startedAt: inDays(item.boughtDays !== undefined ? Math.max(item.boughtDays, -300) : -30),
+            endedAt: past ? inDays(-100) : null, note: past ? 'Passé hors service' : null,
+          },
+        });
+      }
+      // L'extincteur échu a changé de camion : un historique à montrer
+      if (i === 0) {
+        const other = await tx.truck.findUnique({ where: { code: 'T-3310' } });
+        await tx.equipmentAssignment.create({
+          data: { id: sid(7690), equipmentId: id, truckId: other?.id, assignedById: parc.id, startedAt: inDays(-690), endedAt: inDays(-300), note: 'Remplacé sur T-3310 par un extincteur neuf' },
+        });
+      }
+      if (item.controlDays !== undefined) {
+        let fileId: string | undefined;
+        if (item.withFile) {
+          const buffer = readFileSync(join(__dirname, 'demo', 'controle-extincteur.pdf'));
+          fileId = await ops.add({ buffer, originalname: 'controle-extincteur.pdf', size: buffer.length });
+        }
+        await tx.equipmentControl.create({
+          data: {
+            id: sid(7700 + i), equipmentId: id, performedAt: inDays(item.controlDays), nextControlAt: item.next === undefined ? null : inDays(item.next),
+            note: item.withFile ? 'Conforme' : null, fileId, createdById: parc.id,
+          },
+        });
+      }
+    });
+  }
+}
+
 /** Journal d'audit de démonstration : quelques semaines d'activité fictive pour que l'écran soit rempli (aucune position GPS). */
 async function seedAuditLog() {
   const users = new Map((await prisma.user.findMany({ select: { id: true, email: true } })).map((u) => [u.email.split('@')[0], u.id]));
@@ -724,6 +801,7 @@ async function main() {
   await seedNotes();
   await seedHr();
   await seedRatings();
+  await seedEquipment();
   await seedAuditLog();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${CUSTOM_PASSWORD ? 'celui de DEMO_PASSWORD' : DEMO_PASSWORD}).`);

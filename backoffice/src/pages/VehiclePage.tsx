@@ -6,6 +6,7 @@ import { useCan } from '../auth';
 import VehicleCostPanel from '../cost/VehicleCostPanel';
 import { AssignmentTable } from '../components/AssignmentTable';
 import DocumentsPanel from '../components/DocumentsPanel';
+import EquipmentOnVehicle from '../components/EquipmentOnVehicle';
 import LeasePanel from '../components/LeasePanel';
 import { InspectionTable } from '../components/InspectionTable';
 import PhotoCard from '../components/PhotoCard';
@@ -98,6 +99,7 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
             label: 'Documents',
             children: <DocumentsPanel path={`/${kind}/${vehicle.id}/documents`} itemPath="/vehicle-documents" labels={VEHICLE_DOCUMENTS} canEdit={canEdit} />,
           },
+          { key: 'materiels', label: 'Matériels', children: <EquipmentOnVehicle kind={kind} id={vehicle.id} canEdit={canEdit} /> },
           { key: 'affectations', label: 'Affectations', children: <AssignmentTable params={params} /> },
           { key: 'inspections', label: 'États des lieux', children: <InspectionTable params={params} /> },
           { key: 'pannes', label: 'Pannes', children: <BreakdownTable params={params} /> },
