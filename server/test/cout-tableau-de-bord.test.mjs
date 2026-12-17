@@ -188,8 +188,8 @@ describe('tableau de bord prix de revient : API', () => {
   test('courbe du gazole : prix du jour, de la zone et de la France, et prix de revient au km correspondant', async () => {
     const zone = ok(await api('GET', '/cost/overview', { token: tokens.compta })).settings.fuelZone;
     const day = (daysAgo) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
-    for (const [daysAgo, ttc, zoneName] of [[3, 150_000, zone], [2, 180_000, zone], [2, 175_000, 'FR']]) {
-      const row = await prisma.fuelPrice.create({ data: { day: new Date(day(daysAgo)), zone: zoneName, priceTtcMc: ttc, stationCount: 100, source: 'LIVE' } });
+    for (const [daysAgo, ttc, zoneName, source] of [[4, 140_000, zone, 'DEMO'], [3, 150_000, zone, 'LIVE'], [2, 180_000, zone, 'LIVE'], [2, 175_000, 'FR', 'LIVE']]) {
+      const row = await prisma.fuelPrice.create({ data: { day: new Date(day(daysAgo)), zone: zoneName, priceTtcMc: ttc, stationCount: 100, source } });
       priceRows.push(row.id);
     }
     const series = ok(await api('GET', '/cost/overview', { token: tokens.compta })).dashboard.fuelSeries;
@@ -197,6 +197,8 @@ describe('tableau de bord prix de revient : API', () => {
     const c = series.find((p) => p.day === day(2));
     assert.deepEqual([a.zoneTtcMc, a.nationalTtcMc], [150_000, null]);
     assert.deepEqual([c.zoneTtcMc, c.nationalTtcMc], [180_000, 175_000], 'France et zone sur la même ligne du jour');
+    assert.equal(series.find((p) => p.day === day(4)).demo, true, 'un prix de démonstration est signalé comme tel');
+    assert.deepEqual([a.demo, c.demo], [false, false], 'un relevé réel n’est jamais marqué démonstration');
     assert.ok(c.fullPerKmMc > a.fullPerKmMc, 'gazole plus cher : prix de revient au km plus haut');
     assert.ok(c.fuelNetMc > a.fuelNetMc);
     const days = series.map((p) => p.day);

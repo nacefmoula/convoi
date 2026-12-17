@@ -113,12 +113,14 @@ export class CostOverviewService {
     const rows = await this.prisma.fuelPrice.findMany({
       where: { zone: { in: [settings.fuelZone, NATIONAL] }, day: { gte: since } },
       orderBy: [{ day: 'asc' }, { createdAt: 'asc' }],
-      select: { day: true, zone: true, priceTtcMc: true, stationCount: true },
+      select: { day: true, zone: true, priceTtcMc: true, stationCount: true, source: true },
     });
-    const days = new Map<string, { day: string; zoneTtcMc: number | null; nationalTtcMc: number | null; stationCount: number | null }>();
+    const days = new Map<string, { day: string; zoneTtcMc: number | null; nationalTtcMc: number | null; stationCount: number | null; demo: boolean }>();
     for (const r of rows) {
       const day = r.day.toISOString().slice(0, 10);
-      const point = days.get(day) ?? { day, zoneTtcMc: null, nationalTtcMc: null, stationCount: null };
+      const point = days.get(day) ?? { day, zoneTtcMc: null, nationalTtcMc: null, stationCount: null, demo: false };
+      // Un jour est « de démonstration » dès qu'un de ses prix l'est : la courbe l'annonce, rien n'est présenté comme un relevé
+      if (r.source === 'DEMO') point.demo = true;
       if (r.zone === NATIONAL && settings.fuelZone !== NATIONAL) point.nationalTtcMc = r.priceTtcMc;
       else {
         point.zoneTtcMc = r.priceTtcMc;

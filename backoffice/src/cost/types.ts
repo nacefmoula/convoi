@@ -69,7 +69,7 @@ export interface FuelNet {
 }
 export interface Fuel {
   ttcMc: number;
-  source: 'OVERRIDE' | 'LIVE' | 'MANUAL';
+  source: 'OVERRIDE' | 'LIVE' | 'MANUAL' | 'DEMO';
   day: string | null;
   ageDays: number | null;
   zone: string | null;
@@ -82,7 +82,7 @@ export interface FuelRow {
   zone: string;
   priceTtcMc: number;
   stationCount: number;
-  source: 'LIVE' | 'MANUAL';
+  source: 'LIVE' | 'MANUAL' | 'DEMO';
 }
 export interface FuelOverview {
   zone: string | null;
@@ -319,6 +319,8 @@ export interface FuelSeriesPoint {
   zoneTtcMc: number | null;
   nationalTtcMc: number | null;
   stationCount: number | null;
+  /** Prix de démonstration (seed), pas un relevé réel. */
+  demo: boolean;
   fuelNetMc: number | null;
   fullPerKmMc: number | null;
 }

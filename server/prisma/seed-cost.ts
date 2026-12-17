@@ -1,10 +1,23 @@
-// Données de départ du module « Prix de revient » : taux 2026 (tous « à vérifier ») et fiches FICTIVES
-// pour 2 camions, 2 remorques et 2 conducteurs de démonstration.
+// Données de départ du module « Prix de revient » : taux 2026 (tous « à vérifier »), fiches FICTIVES
+// pour 2 camions, 2 remorques et 2 conducteurs de démonstration, et de quoi remplir le tableau de bord :
+// 90 jours de prix moyens du gazole et 4 devis reliés à un calcul de trajet (marge confortable, faible, négative).
 //
 // Séparé de seed.ts et sans danger sur une base existante : uniquement des upsert avec `update: {}`,
 // donc rien de ce qui a été modifié depuis n'est écrasé, et on peut le relancer à volonté.
 //   npm run seed:cost   (./demarrer.sh l'appelle après seed.ts)
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CostBase, CostTravelCode, Prisma, PrismaClient } from '@prisma/client';
+import { addDays, today } from '../src/common/dates';
+import { nextNumber } from '../src/common/numbering';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { AuditService } from '../src/modules/audit/audit.service';
+import { computeTotals } from '../src/modules/billing/totals';
+import { CostFuelService } from '../src/modules/cost/cost-fuel.service';
+import { CostSettingsService } from '../src/modules/cost/cost-settings.service';
+import { CostSheetsService } from '../src/modules/cost/cost-sheets.service';
+import { CostTripsService } from '../src/modules/cost/cost-trips.service';
+import { FuelSourceService } from '../src/modules/cost/fuel-source.service';
 
 const prisma = new PrismaClient();
 const YEAR = 2026;
@@ -97,6 +110,136 @@ const DRIVERS: Record<string, Prisma.DriverCostSheetUncheckedCreateInput> = {
   },
 };
 
+// ---------- Historique du gazole ----------
+const HISTORY_DAYS = 90;
+const HISTORY_FILE = join(__dirname, 'demo', 'gazole-officiel.json');
+interface HistoryPrice { day: string; zone: string; priceTtcMc: number; stationCount: number }
+
+/**
+ * Prix moyens du gazole des 90 derniers jours.
+ * 1. Les vrais prix officiels (fichier `demo/gazole-officiel.json`, produit par `npm run gazole:archive`).
+ * 2. À défaut (fichier absent ou illisible), un historique de DÉMONSTRATION, marqué `DEMO` : la courbe l'annonce.
+ * Idempotent : un prix n'est ajouté que si la zone n'a encore rien ce jour-là ; rien d'existant n'est modifié.
+ */
+async function seedFuelHistory() {
+  let prices: HistoryPrice[] = [];
+  let origin: 'LIVE' | 'DEMO' = 'LIVE';
+  try {
+    prices = (JSON.parse(readFileSync(HISTORY_FILE, 'utf8')) as { prices: HistoryPrice[] }).prices;
+  } catch {
+    prices = [];
+  }
+  if (!prices.length) {
+    origin = 'DEMO';
+    prices = demoHistory();
+    console.log('Historique du gazole officiel introuvable : historique de DÉMONSTRATION créé (marqué « données de démonstration »).');
+  }
+  let created = 0;
+  for (const p of prices) {
+    const day = new Date(`${p.day}T00:00:00Z`);
+    if (await prisma.fuelPrice.count({ where: { zone: p.zone, day } })) continue;
+    await prisma.fuelPrice.create({ data: { day, zone: p.zone, priceTtcMc: p.priceTtcMc, stationCount: p.stationCount, source: origin } });
+    created++;
+  }
+  return { created, origin };
+}
+
+/** Historique inventé, reproductible : une marche douce autour de 1,95 €/L (zone) et 1,94 €/L (France). */
+function demoHistory(): HistoryPrice[] {
+  const out: HistoryPrice[] = [];
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let zone = 2.1;
+  let france = 2.08;
+  const end = today().toISOString().slice(0, 10);
+  for (let back = HISTORY_DAYS - 1; back >= 0; back--) {
+    zone += (random() - 0.56) * 0.02;
+    france += (random() - 0.56) * 0.02;
+    const day = addDays(new Date(`${end}T00:00:00Z`), -back).toISOString().slice(0, 10);
+    out.push({ day, zone: '38,69', priceTtcMc: Math.round(zone * 100_000), stationCount: 0 });
+    out.push({ day, zone: 'FR', priceTtcMc: Math.round(france * 100_000), stationCount: 0 });
+  }
+  return out;
+}
+
+// ---------- Devis de démonstration ----------
+const sid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+// Chaque devis est relié à un vrai calcul de trajet (le moteur du module) ; le prix de vente est fixé pour viser la marge voulue.
+const DEMO_QUOTES = [
+  { n: 6101, client: 101, status: 'ACCEPTED' as const, marginPct: 28, quantity: 6, unit: 'voyage', note: 'confortable',
+    trip: { label: 'Démo : Villefranche-sur-Saône - Dijon', origin: 'Villefranche-sur-Saône', destination: 'Dijon', returnMode: 'VIDE' as const, outKm: 245, outDays: 1, tollsCents: eur(29), returnTollsCents: eur(29), truck: 'T-4521', trailer: 'R-1180', driver: 'm.martin@convoi.example' } },
+  { n: 6102, client: 103, status: 'SENT' as const, marginPct: 3, quantity: 2, unit: 'voyage', note: 'faible',
+    trip: { label: 'Démo : Villefranche-sur-Saône - Marseille', origin: 'Villefranche-sur-Saône', destination: 'Marseille', returnMode: 'TAUX_MOYEN' as const, outKm: 315, outDays: 1, tollsCents: eur(41), returnTollsCents: 0, truck: 'T-3310', trailer: 'R-1145', driver: 's.roche@convoi.example' } },
+  { n: 6103, client: 102, status: 'ACCEPTED' as const, marginPct: -7, quantity: 1, unit: 'voyage', note: 'négative',
+    trip: { label: 'Démo : Villefranche-sur-Saône - Reims', origin: 'Villefranche-sur-Saône', destination: 'Reims', returnMode: 'VIDE' as const, outKm: 640, outDays: 2, tollsCents: eur(92), returnTollsCents: eur(92), truck: 'T-4521', trailer: 'R-1180', driver: 'm.martin@convoi.example' } },
+  { n: 6104, client: 104, status: 'SENT' as const, marginPct: 18, quantity: 1, unit: 'voyage', note: 'correcte',
+    trip: { label: 'Démo : Villefranche-sur-Saône - Paris', origin: 'Villefranche-sur-Saône', destination: 'Paris', returnMode: 'VIDE' as const, outKm: 470, outDays: 1, tollsCents: eur(68), returnTollsCents: eur(68), truck: 'T-3310', trailer: 'R-1145', driver: 's.roche@convoi.example' } },
+];
+
+/**
+ * 4 devis envoyés ou acceptés, reliés à un calcul de trajet : une marge confortable, une correcte, une faible, une négative.
+ * Idempotent : un devis déjà présent (même identifiant) n'est jamais refait ni modifié.
+ */
+async function seedDemoQuotes() {
+  const actorUser = await prisma.user.findFirst({ where: { role: 'COMPTA' } });
+  if (!actorUser) return console.log('Devis de démonstration ignorés : aucun compte COMPTA (lancez d’abord « npm run seed »).');
+  const actor = { id: actorUser.id, role: actorUser.role, driverId: null, deviceId: null, ip: null };
+
+  const audit = new AuditService(prisma as unknown as PrismaService);
+  const settings = new CostSettingsService(prisma as unknown as PrismaService, audit);
+  const fuel = new CostFuelService(prisma as unknown as PrismaService, audit, settings, new FuelSourceService());
+  const sheets = new CostSheetsService(prisma as unknown as PrismaService, audit, settings, fuel);
+  const trips = new CostTripsService(prisma as unknown as PrismaService, audit, settings, fuel, sheets);
+
+  let created = 0;
+  for (const demo of DEMO_QUOTES) {
+    if (await prisma.quote.count({ where: { id: sid(demo.n) } })) continue;
+    const client = await prisma.client.findUnique({ where: { id: sid(demo.client) } });
+    const t = demo.trip;
+    const [truck, trailer, user] = await Promise.all([
+      prisma.truck.findUnique({ where: { code: t.truck } }),
+      prisma.trailer.findUnique({ where: { code: t.trailer } }),
+      prisma.user.findUnique({ where: { email: t.driver }, include: { driver: true } }),
+    ]);
+    if (!client || !truck || !trailer || !user?.driver) {
+      console.log(`Devis de démonstration ${demo.n} ignoré : client, camion, remorque ou conducteur introuvable.`);
+      continue;
+    }
+    // Le calcul est refait avec le moteur (jamais deux calculs pour le même libellé) ; le prix en découle
+    const existing = await prisma.costCalculation.findFirst({ where: { label: t.label } });
+    const calculation =
+      existing ??
+      (await trips.save(
+        {
+          label: t.label, origin: t.origin, destination: t.destination, returnMode: t.returnMode, outKm: t.outKm, outDays: t.outDays,
+          tollsCents: t.tollsCents, returnTollsCents: t.returnTollsCents, truckId: truck.id, trailerId: trailer.id, driverId: user.driver.id,
+        },
+        actor,
+      ));
+    // Prix de vente par voyage, arrondi à l'euro, pour que la marge visée tombe juste : prix = coût / (1 - marge)
+    const unitPriceHt = Math.round(calculation.totalCostCents / 100 / (1 - demo.marginPct / 100));
+    const lines = [{ designation: `Transport ${t.origin} - ${t.destination} (par voyage)`, quantity: demo.quantity, unit: demo.unit, unitPriceHt, vatRate: 20, costCalculationId: calculation.id }];
+    await prisma.$transaction(async (tx) =>
+      tx.quote.create({
+        data: {
+          id: sid(demo.n),
+          number: await nextNumber(tx, 'D'),
+          clientId: client.id,
+          issueDate: today(),
+          validUntil: addDays(today(), 30),
+          status: demo.status,
+          notes: 'Devis de démonstration (prix de revient relié).',
+          ...computeTotals(lines),
+          lines: { create: lines.map((line, i) => ({ ...line, position: i + 1 })) },
+        },
+      }),
+    );
+    created++;
+  }
+  return created;
+}
+
 async function main() {
   const count = async () => [
     await prisma.costYearSettings.count(), await prisma.costContribution.count(), await prisma.costTravelRate.count(),
@@ -144,6 +287,9 @@ async function main() {
   }
 
   const [settings, contributions, travelRates, vehicles, drivers] = (await count()).map((n, i) => n - before[i]);
+  const history = await seedFuelHistory();
+  const quotes = (await seedDemoQuotes()) ?? 0;
+  console.log(`Tableau de bord : ${history.created} prix du gazole ajoutés (${history.origin === 'LIVE' ? 'relevés officiels' : 'DÉMONSTRATION'}), ${quotes} devis de démonstration.`);
   console.log(
     `Prix de revient ${YEAR} prêt (créé : ${settings} paramètre, ${contributions} cotisations, ${travelRates} tarifs, ` +
       `${vehicles} fiches véhicule, ${drivers} fiches conducteur). Taux « à vérifier » avec l'expert-comptable.`,

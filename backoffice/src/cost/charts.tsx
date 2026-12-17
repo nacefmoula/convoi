@@ -189,6 +189,22 @@ export function LineChart({ days, series, height = 220, yFormat, active, onActiv
   };
 
   const hasData = days.length > 0 && all.length > 0;
+  // Étiquettes de dernière valeur : si deux courbes finissent presque au même niveau, on écarte les textes (16 px au moins),
+  // dans l'ordre des courbes, pour qu'elles restent lisibles ; les points, eux, restent à leur place exacte.
+  const endLabelY = new Map<string, number>();
+  if (hasData) {
+    const ends = series
+      .map((s) => {
+        const last = s.values.reduce<number | null>((found, v, i) => (v === null ? found : i), null);
+        return last === null ? null : { key: s.key, y: y(s.values[last] as number) };
+      })
+      .flatMap((e) => e ?? [])
+      .sort((a, b) => a.y - b.y);
+    for (let i = 0; i < ends.length; i++) {
+      if (i > 0 && ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
+      endLabelY.set(ends[i].key, ends[i].y);
+    }
+  }
   const tipLeft = active === null ? 0 : x(active);
   const flip = tipLeft > width * 0.6;
   return (
@@ -219,7 +235,7 @@ export function LineChart({ days, series, height = 220, yFormat, active, onActiv
               <g key={s.key}>
                 <circle cx={x(shown)} cy={y(value)} r={6} fill="#fff" />
                 <circle cx={x(shown)} cy={y(value)} r={4} fill={s.color} />
-                {active === null && <text x={x(shown) + 10} y={y(value)} dominantBaseline="middle" fontSize={13} fontWeight={600} fill={INK}>{s.format(value)}</text>}
+                {active === null && <text x={x(shown) + 10} y={endLabelY.get(s.key) ?? y(value)} dominantBaseline="middle" fontSize={13} fontWeight={600} fill={INK}>{s.format(value)}</text>}
               </g>
             );
           })}

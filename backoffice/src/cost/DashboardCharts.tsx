@@ -126,7 +126,12 @@ export function BreakdownSection({ dashboard, workedDays }: { dashboard: Dashboa
 
 // ---------- Courbe du gazole ----------
 const PERIODS = [{ value: 30, label: '30 jours' }, { value: 90, label: '90 jours' }, { value: 365, label: '12 mois' }];
-const litre2 = (mc: number) => `${(mc / 100_000).toFixed(2).replace('.', ',')} €`;
+/** Axe en euros : 2 décimales, 3 quand la courbe varie de moins de 6 centimes (sinon deux graduations affichent la même valeur). */
+const axisEuros = (values: (number | null)[]) => {
+  const v = values.flatMap((x) => x ?? []);
+  const digits = v.length && Math.max(...v) - Math.min(...v) < 6000 ? 3 : 2;
+  return (mc: number) => `${(mc / 100_000).toFixed(digits).replace('.', ',')} €`;
+};
 
 export function FuelCurveSection({ series, zone }: { series: FuelSeriesPoint[]; zone: string }) {
   const [period, setPeriod] = useState(365);
@@ -140,6 +145,8 @@ export function FuelCurveSection({ series, zone }: { series: FuelSeriesPoint[]; 
     return series.filter((p) => p.day >= since);
   }, [series, period]);
   const days = points.map((p) => p.day);
+  // Jours dont le prix est un exemple (seed de démonstration) : annoncés sur la courbe, jamais présentés comme un relevé
+  const demoDays = points.filter((p) => p.demo).length;
   const zoneName = zone === 'FR' ? 'France' : `Départements ${zone.split(',').join(', ')}`;
 
   /** Même relevé que le bouton des Paramètres : jamais bloquant, la dernière valeur reste utilisée si la source ne répond pas. */
@@ -169,25 +176,32 @@ export function FuelCurveSection({ series, zone }: { series: FuelSeriesPoint[]; 
             { title: zoneName, align: 'right', render: (_, p) => (p.zoneTtcMc === null ? '-' : perLitre(p.zoneTtcMc).replace('/L', ' TTC/L')) },
             { title: 'France', align: 'right', render: (_, p) => (p.nationalTtcMc === null ? '-' : perLitre(p.nationalTtcMc).replace('/L', ' TTC/L')) },
             { title: 'Stations', align: 'right', render: (_, p) => p.stationCount ?? '-' },
+            { title: 'Origine', render: (_, p) => (p.demo ? <StatusTag tone="gold">Démonstration</StatusTag> : <span className="muted">Relevé</span>) },
             { title: 'Prix de revient du litre', align: 'right', render: (_, p) => perLitre(p.fuelNetMc) },
             { title: 'Prix de revient au km', align: 'right', render: (_, p) => (p.fullPerKmMc === null ? '-' : <strong>{perKm(p.fullPerKmMc)}</strong>) },
           ]}
         />
       ) : (
         <>
+          {demoDays > 0 && (
+            <Flex gap={8} align="center" wrap style={{ marginBottom: 8 }}>
+              <StatusTag tone="gold">Données de démonstration</StatusTag>
+              <span className="muted">{demoDays === points.length ? 'Tous les jours affichés' : `${demoDays} jour${demoDays > 1 ? 's' : ''} sur ${points.length}`} ne sont pas des relevés réels.</span>
+            </Flex>
+          )}
           <h4 className="chart-title">Prix du gazole à la pompe, TTC par litre</h4>
           <Legend items={[{ color: CHART.fuel, label: zoneName }, { color: CHART.driver, label: 'Moyenne nationale' }]} />
-          <LineChart name="Prix du gazole TTC par litre" days={days} active={active} onActive={setActive} yFormat={litre2}
+          <LineChart name="Prix du gazole TTC par litre" days={days} active={active} onActive={setActive} yFormat={axisEuros(points.flatMap((p) => [p.zoneTtcMc, p.nationalTtcMc]))}
             series={[
               { key: 'zone', label: zoneName, color: CHART.fuel, values: points.map((p) => p.zoneTtcMc), format: (v) => perLitre(v).replace('/L', ' /L') },
               { key: 'fr', label: 'Moyenne nationale', color: CHART.driver, values: points.map((p) => p.nationalTtcMc), format: (v) => perLitre(v).replace('/L', ' /L') },
             ]}
-            extra={(i) => points[i].stationCount ? <div className="muted">{points[i].stationCount} stations relevées</div> : null} />
+            extra={(i) => points[i].demo ? <div><strong>Donnée de démonstration</strong></div> : points[i].stationCount ? <div className="muted">{points[i].stationCount} stations relevées</div> : null} />
 
           <h4 className="chart-title" style={{ marginTop: 16 }}>Prix de revient au km de la flotte, avec le gazole de chaque jour</h4>
-          <LineChart name="Prix de revient au km de la flotte" days={days} active={active} onActive={setActive} yFormat={litre2} height={200}
+          <LineChart name="Prix de revient au km de la flotte" days={days} active={active} onActive={setActive} yFormat={axisEuros(points.map((p) => p.fullPerKmMc))} height={200}
             series={[{ key: 'km', label: 'prix de revient au km', color: '#111111', values: points.map((p) => p.fullPerKmMc), format: (v) => perKm(v) }]}
-            extra={(i) => points[i].fuelNetMc === null ? null : <div className="muted">Litre à {perLitre(points[i].fuelNetMc)} net</div>} />
+            extra={(i) => points[i].fuelNetMc === null ? null : <div className="muted">Litre à {perLitre(points[i].fuelNetMc)} net{points[i].demo ? ' (démonstration)' : ''}</div>} />
           {points.length === 1 && (
             <p className="muted" style={{ marginBottom: 0 }}>Un seul relevé pour l’instant : la courbe se dessinera au fil des jours (un relevé automatique est fait chaque jour).</p>
           )}

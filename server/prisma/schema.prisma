@@ -1010,6 +1010,7 @@ enum CostFuelMode {
 enum CostFuelSource {
   LIVE
   MANUAL
+  DEMO // historique de démonstration (seed) : affiché comme tel sur la courbe
 }
 
 enum CostReturnMode {
