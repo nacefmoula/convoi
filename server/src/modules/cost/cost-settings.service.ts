@@ -127,6 +127,23 @@ export class CostSettingsService {
     return this.pack(target);
   }
 
+  /** Marque comme vérifiés (avec l'expert-comptable) les paramètres, cotisations et tarifs de l'année. */
+  async verifyYear(year: number, actor: AuthUser) {
+    await this.pack(year);
+    await this.prisma.$transaction(async (tx) => {
+      const [contributions, travelRates, settings] = await Promise.all([
+        tx.costContribution.updateMany({ where: { year, toVerify: true }, data: { toVerify: false } }),
+        tx.costTravelRate.updateMany({ where: { year, toVerify: true }, data: { toVerify: false } }),
+        tx.costYearSettings.update({ where: { year }, data: { toVerify: false } }),
+      ]);
+      await this.audit.log(
+        { actor, action: 'UPDATE', entity: 'CostYearSettings', entityId: String(year), after: { toVerify: false, verified: { contributions: contributions.count, travelRates: travelRates.count }, year: settings.year } },
+        tx,
+      );
+    });
+    return this.pack(year);
+  }
+
   // ---------- Cotisations ----------
   contributions(year: number) {
     return this.prisma.costContribution.findMany({ where: { year }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] });

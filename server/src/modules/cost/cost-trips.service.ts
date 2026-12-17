@@ -85,7 +85,7 @@ export class CostTripsService {
       },
       truck: { id: truck.id, code: truck.code },
       trailer: trailer ? { id: trailer.id, code: trailer.code } : null,
-      driver: { id: driver.id, name: `${driver.user.firstName} ${driver.user.lastName}` },
+      driver: { id: driver.id, name: `${driver.user.firstName} ${driver.user.lastName}`, reductionsMissing: driver.costSheet.reductionsAnnualCents === 0 },
       trip,
       warnings: [...truckCost.warnings, ...(trailerCost?.warnings ?? []), ...employer.warnings, ...trip.warnings],
     };

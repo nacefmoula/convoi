@@ -922,3 +922,39 @@ button.leave {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+/* Prix de revient */
+.badge-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 999px;
+  line-height: 1;
+}
+.badge-button:focus-visible {
+  outline: 2px solid var(--blue, #123ca3);
+  outline-offset: 2px;
+}
+.badge-button .status-tag {
+  margin-inline-end: 0;
+}
+.cost-big {
+  display: block;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.cost-medium {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cost-bar {
+  display: inline-block;
+  height: 10px;
+  border-radius: 5px;
+  background: #123ca3;
+}

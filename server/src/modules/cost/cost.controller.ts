@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { CostFuelService } from './cost-fuel.service';
+import { CostOverviewService } from './cost-overview.service';
 import { CostSettingsService, YearPack } from './cost-settings.service';
 import { CostSheetsService } from './cost-sheets.service';
 import { CostTripsService, DISCLAIMER } from './cost-trips.service';
@@ -37,7 +38,14 @@ export class CostController {
     private readonly sheets: CostSheetsService,
     private readonly fuel: CostFuelService,
     private readonly trips: CostTripsService,
+    private readonly overviewService: CostOverviewService,
   ) {}
+
+  /** Camions, remorques, conducteurs avec leurs coûts, et tableau de bord (au km et par jour). */
+  @Get('overview')
+  overview(@Query() { year }: YearQueryDto) {
+    return this.overviewService.overview(year);
+  }
 
   // ---------- Paramètres de l'année ----------
   @Get('settings')
@@ -60,6 +68,13 @@ export class CostController {
   @HttpCode(201)
   duplicate(@Param('year', ParseIntPipe) year: number, @Body() dto: DuplicateYearDto, @CurrentUser() actor: AuthUser) {
     return this.settings.duplicate(year, dto.targetYear, actor);
+  }
+
+  /** Valide d'un coup les taux « à vérifier » de l'année (paramètres, cotisations, barème). */
+  @Post('settings/:year/verify')
+  @HttpCode(200)
+  verify(@Param('year', ParseIntPipe) year: number, @CurrentUser() actor: AuthUser) {
+    return this.settings.verifyYear(year, actor);
   }
 
   // ---------- Cotisations patronales ----------

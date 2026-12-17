@@ -1,6 +1,9 @@
-import { Alert, Button, Col, Form, Input, Row } from 'antd';
+import { Alert, Button, Col, Form, Input, Row, Tabs } from 'antd';
+import { useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
+import { useCan } from '../auth';
 import { Loaded, PageHeader, Section } from '../components/ui';
+import SettingsPanel from '../cost/SettingsPanel';
 
 const TO_COMPLETE = 'À COMPLÉTER';
 
@@ -24,15 +27,31 @@ const FIELDS: { name: string; label: string; span?: number; extra?: string }[] =
 
 type Company = Record<string, string>;
 
-/** Paramètres : bloc société, imprimé sur les devis et les factures. */
+/**
+ * Paramètres : bloc société (administrateur seulement), imprimé sur les devis et les factures,
+ * et paramètres du prix de revient (administrateur et comptabilité).
+ */
 export default function SettingsPage() {
-  const query = useApi<Company>('/settings/company');
+  const admin = useCan();
+  const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   return (
     <>
       <PageHeader title="Paramètres" />
-      <Loaded query={query}>{(company) => <CompanyForm key={JSON.stringify(company)} company={company} />}</Loaded>
+      <Tabs
+        activeKey={admin ? (search.get('onglet') ?? 'societe') : 'prix-de-revient'}
+        onChange={(onglet) => setSearch({ onglet }, { replace: true })}
+        items={[
+          ...(admin ? [{ key: 'societe', label: 'Société', children: <CompanyTab /> }] : []),
+          { key: 'prix-de-revient', label: 'Prix de revient', children: <SettingsPanel /> },
+        ]}
+      />
     </>
   );
+}
+
+function CompanyTab() {
+  const query = useApi<Company>('/settings/company');
+  return <Loaded query={query}>{(company) => <CompanyForm key={JSON.stringify(company)} company={company} />}</Loaded>;
 }
 
 function CompanyForm({ company }: { company: Company }) {

@@ -1,0 +1,313 @@
+/**
+ * Réponses de l'API « prix de revient ». Argent en centimes entiers, taux en millionièmes (13 % = 130 000),
+ * coûts au km et prix au litre en « Mc » : millièmes de centime (1 € = 100 000 Mc).
+ */
+export type Base = 'TOTAL' | 'PLAFONNEE_PMSS' | 'TRANCHE_1' | 'TRANCHE_2' | 'TRANCHES_1_2';
+export type Holding = 'LOA' | 'LLD' | 'ACHAT';
+export type ReturnMode = 'VIDE' | 'CHARGE' | 'TAUX_MOYEN';
+export type TravelCode = 'REPAS' | 'CASSE_CROUTE' | 'DECOUCHER' | 'GRAND_DEPLACEMENT';
+
+export interface CostSettings {
+  year: number;
+  workedDays: number;
+  annualHours: number;
+  pmssMonthlyCents: number;
+  structureCostCents: number;
+  emptyKmRatePpm: number;
+  marginAlertPpm: number;
+  fuelMode: 'LIVE' | 'MANUAL';
+  fuelZone: string;
+  manualFuelPriceTtcMc: number | null;
+  fuelVatRecoverable: boolean;
+  fuelVatRatePpm: number;
+  ticpeRefundCentsPerHl: number;
+  fuelCardDiscountPpm: number;
+  source: string | null;
+  toVerify: boolean;
+}
+
+export interface Contribution {
+  id: string;
+  year: number;
+  code: string;
+  label: string;
+  ratePpm: number;
+  base: Base;
+  ceilingPmssMilli: number | null;
+  onlyAbovePmss: boolean;
+  useDriverAtmpRate: boolean;
+  sortOrder: number;
+  source: string | null;
+  toVerify: boolean;
+}
+
+export interface TravelRate {
+  id: string;
+  year: number;
+  code: TravelCode;
+  label: string;
+  amountCents: number;
+  source: string | null;
+  toVerify: boolean;
+}
+
+export interface YearPack {
+  disclaimer: string;
+  settings: CostSettings;
+  contributions: Contribution[];
+  travelRates: TravelRate[];
+}
+
+export interface FuelNet {
+  ttcMc: number;
+  htMc: number;
+  discountMc: number;
+  ticpeRefundMc: number;
+  netMc: number;
+}
+export interface Fuel {
+  ttcMc: number;
+  source: 'OVERRIDE' | 'LIVE' | 'MANUAL';
+  day: string | null;
+  ageDays: number | null;
+  zone: string | null;
+  stationCount: number | null;
+  net: FuelNet;
+}
+export interface FuelRow {
+  id: string;
+  day: string;
+  zone: string;
+  priceTtcMc: number;
+  stationCount: number;
+  source: 'LIVE' | 'MANUAL';
+}
+export interface FuelOverview {
+  zone: string | null;
+  mode: 'LIVE' | 'MANUAL' | null;
+  current: Fuel | null;
+  national: FuelRow | null;
+  history: FuelRow[];
+}
+
+export interface VehicleSheet {
+  id: string;
+  holding: Holding;
+  monthlyRentCents: number;
+  rentMonths: number | null;
+  rentEndDate: string | null;
+  purchasePriceCents: number | null;
+  amortizationYears: number | null;
+  residualValueCents: number | null;
+  insuranceAnnualCents: number;
+  taxesAnnualCents: number;
+  parkingAnnualCents: number;
+  consumptionDeciL: number | null;
+  annualKm: number | null;
+  tyreSetCents: number | null;
+  tyreLifeKm: number | null;
+  maintenanceAnnualCents: number | null;
+  maintenancePerKmMc: number | null;
+  note: string | null;
+  toVerify: boolean;
+}
+
+export interface VehicleCosts {
+  ck: { fuelMc: number; tyresMc: number; maintenanceMc: number; totalMc: number };
+  cj: {
+    holdingAnnualCents: number;
+    insuranceAnnualCents: number;
+    taxesAnnualCents: number;
+    parkingAnnualCents: number;
+    structureAnnualCents: number;
+    totalAnnualCents: number;
+    perDayCents: number;
+  };
+  warnings: string[];
+}
+export interface VehicleCostView {
+  sheet: VehicleSheet | null;
+  year: number | null;
+  fuel: Fuel | null;
+  costs: VehicleCosts | null;
+  warnings: string[];
+}
+
+export interface DriverSheet {
+  id: string;
+  baseMonthlyCents: number;
+  overtimeMonthlyCents: number;
+  seniorityBonusAnnualCents: number;
+  thirteenthMonthAnnualCents: number;
+  otherBonusesAnnualCents: number;
+  benefitsAnnualCents: number;
+  travelMeals: number;
+  travelSnacks: number;
+  travelNights: number;
+  travelGrandDeplacement: number;
+  travelDirectAnnualCents: number | null;
+  atmpRatePpm: number;
+  reductionsAnnualCents: number;
+  note: string | null;
+}
+export interface ContributionLine {
+  code: string;
+  label: string;
+  ratePpm: number;
+  baseMonthlyCents: number;
+  monthlyCents: number;
+  annualCents: number;
+}
+export interface EmployerCost {
+  grossAnnualCents: number;
+  grossMonthlyCents: number;
+  lines: ContributionLine[];
+  contributionsMonthlyCents: number;
+  contributionsAnnualCents: number;
+  reductionsAnnualCents: number;
+  benefitsAnnualCents: number;
+  travelAnnualCents: number;
+  employerCostAnnualCents: number;
+  costPerDayCents: number;
+  costPerHourCents: number;
+  netChargeRatePpm: number;
+  warnings: string[];
+}
+export interface DriverCostView {
+  sheet: DriverSheet | null;
+  year: number | null;
+  employer: EmployerCost | null;
+  toVerify: boolean;
+  warnings: string[];
+}
+
+export interface CostParts {
+  km: number;
+  days: number;
+  ckCents: number;
+  ccCents: number;
+  cjCents: number;
+  tollsCents: number;
+  feesCents: number;
+  totalCents: number;
+}
+export interface Trip {
+  mode: ReturnMode;
+  outbound: CostParts;
+  fullRoundTrip: CostParts;
+  total: CostParts;
+  otherMissionCents: number | null;
+  emptyKm: number;
+  costPerKmMc: number | null;
+  breakEvenPerLoadedKmMc: number | null;
+  priceCents: number | null;
+  marginCents: number | null;
+  marginPercent: number | null;
+  marginLevel: 'NEGATIVE' | 'LOW' | 'OK' | null;
+  warnings: string[];
+}
+export interface TripComputation {
+  disclaimer: string;
+  settingsYear: number;
+  toVerify: boolean;
+  fuel: Fuel;
+  rates: { ckMc: number; cjCentsPerDay: number; ccCentsPerDay: number };
+  truck: { id: string; code: string };
+  trailer: { id: string; code: string } | null;
+  driver: { id: string; name: string; reductionsMissing: boolean };
+  trip: Trip;
+  warnings: string[];
+}
+
+/** Corps envoyé pour un calcul de trajet (mêmes noms que l'API). */
+export interface TripInput {
+  year?: number;
+  label?: string;
+  origin: string;
+  destination: string;
+  truckId: string;
+  trailerId?: string;
+  driverId: string;
+  returnMode: ReturnMode;
+  outKm: number;
+  returnKm?: number;
+  outDays?: number;
+  returnDays?: number;
+  tollsCents?: number;
+  returnTollsCents?: number;
+  extraFeesCents?: number;
+  shareBasis?: 'KM' | 'DAYS';
+  otherKm?: number;
+  otherDays?: number;
+  priceCents?: number;
+  fuelPriceTtcMc?: number;
+}
+
+export interface CalculationRow {
+  id: string;
+  label: string | null;
+  origin: string;
+  destination: string;
+  returnMode: ReturnMode;
+  settingsYear: number;
+  totalCostCents: number;
+  priceCents: number | null;
+  marginCents: number | null;
+  fuelPriceTtcMc: number;
+  fuelPriceDay: string | null;
+  createdAt: string;
+}
+export interface Calculation extends CalculationRow {
+  input: TripInput;
+  result: TripComputation;
+}
+
+export interface VehicleRow {
+  id: string;
+  code: string;
+  plate: string;
+  label: string;
+  status: string;
+  hasSheet: boolean;
+  ck: VehicleCosts['ck'] | null;
+  cj: VehicleCosts['cj'] | null;
+  toVerify: boolean;
+  warnings: string[];
+}
+export interface DriverRow {
+  id: string;
+  name: string;
+  hasSheet: boolean;
+  reductionsMissing: boolean;
+  employerCostAnnualCents: number | null;
+  costPerDayCents: number | null;
+}
+export interface DashboardTruck {
+  id: string;
+  code: string;
+  plate: string;
+  label: string;
+  status: string;
+  hasSheet: boolean;
+  ckMc: number | null;
+  cjCentsPerDay: number | null;
+  annualKm: number | null;
+  fullPerDayCents: number | null;
+  fullPerKmMc: number | null;
+}
+export interface Overview {
+  disclaimer: string;
+  configured: boolean;
+  year?: number;
+  settings?: CostSettings;
+  toVerify?: boolean;
+  fuel?: Fuel | null;
+  trucks?: VehicleRow[];
+  trailers?: VehicleRow[];
+  drivers?: DriverRow[];
+  dashboard?: {
+    global: { trucks: number; fullPerDayCents: number | null; fullPerKmMc: number | null; ccCentsPerDay: number; trailerCjCentsPerDay: number };
+    trucks: DashboardTruck[];
+    months: { month: string; calculations: number; plannedPerKmMc: number | null; realPerKmMc: number | null; fuelTtcMc: number | null }[];
+  };
+}

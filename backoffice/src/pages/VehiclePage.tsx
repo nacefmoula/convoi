@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
 import { useCan } from '../auth';
+import VehicleCostPanel from '../cost/VehicleCostPanel';
 import { AssignmentTable } from '../components/AssignmentTable';
 import DocumentsPanel from '../components/DocumentsPanel';
 import { InspectionTable } from '../components/InspectionTable';
@@ -27,6 +28,7 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
   const navigate = useNavigate();
   const canEdit = useCan('PARC');
   const canSeeDrivers = useCan('EXPLOITATION');
+  const canSeeCosts = useCan('COMPTA'); // prix de revient : administrateur et comptabilité
   const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
   const { run, pending } = useAction();
@@ -99,6 +101,7 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
           { key: 'inspections', label: 'États des lieux', children: <InspectionTable params={params} /> },
           { key: 'pannes', label: 'Pannes', children: <BreakdownTable params={params} /> },
           { key: 'maintenance', label: 'Maintenance', children: <RequestTable params={params} /> },
+          ...(canSeeCosts ? [{ key: 'couts', label: 'Coûts', children: <VehicleCostPanel kind={kind} id={vehicle.id} /> }] : []),
           soon('lld', 'LLD / LOA'),
         ]}
       />

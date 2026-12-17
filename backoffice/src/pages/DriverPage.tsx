@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
 import { useCan } from '../auth';
+import DriverCostPanel from '../cost/DriverCostPanel';
 import ActivationCode from '../components/ActivationCode';
 import { AssignmentTable } from '../components/AssignmentTable';
 import DocumentsPanel from '../components/DocumentsPanel';
@@ -27,6 +28,7 @@ export default function DriverPage() {
 function DriverDetail({ driver }: { driver: Driver }) {
   const exploitation = useCan('EXPLOITATION');
   const rh = useCan('RH');
+  const canSeeCosts = useCan('COMPTA'); // salaires : administrateur et comptabilité seulement
   const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
   const { modal } = App.useApp();
@@ -98,6 +100,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
               ]
             : []),
           { key: 'appareils', label: 'Appareils', children: <Devices driverId={driver.id} /> },
+          ...(canSeeCosts ? [{ key: 'cout', label: 'Coût employeur', children: <DriverCostPanel id={driver.id} /> }] : []),
           ...(rh ? [soon('notes', 'Notes')] : []),
           soon('avertissements', 'Avertissements'),
           soon('rdv', 'RDV'),

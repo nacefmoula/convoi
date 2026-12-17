@@ -67,6 +67,8 @@ describe('prix de revient : API', () => {
       ['GET', `/cost/trailers/${trailer.id}`],
       ['GET', `/cost/drivers/${driver.id}`],
       ['PUT', `/cost/drivers/${driver.id}`, {}],
+      ['GET', '/cost/overview'],
+      ['POST', `/cost/settings/${Y}/verify`],
       ['GET', '/cost/fuel'],
       ['POST', '/cost/fuel', { priceTtcMc: 170000 }],
       ['POST', '/cost/trip/compute', {}],
@@ -155,6 +157,16 @@ describe('prix de revient : API', () => {
       assert.equal(copy.settings.manualFuelPriceTtcMc, null);
       assert.equal((await api('POST', `/cost/settings/${Y}/duplicate`, { token: compta(), body: { targetYear: Y + 2 } })).status, 409);
       assert.equal((await api('POST', '/cost/settings/2089/duplicate', { token: compta(), body: {} })).status, 404);
+    });
+
+    test('valider les taux « à vérifier » d’une année, d’un clic', async () => {
+      const before = ok(await api('GET', `/cost/settings/${Y + 2}`, { token: compta() }));
+      assert.ok(before.settings.toVerify && before.contributions.every((c) => c.toVerify));
+      const done = ok(await api('POST', `/cost/settings/${Y + 2}/verify`, { token: compta() }));
+      assert.ok(!done.settings.toVerify && done.contributions.every((c) => !c.toVerify) && done.travelRates.every((r) => !r.toVerify));
+      assert.equal(done.contributions.length, 3, 'rien n’est supprimé');
+      assert.equal((await api('POST', '/cost/settings/2089/verify', { token: compta() })).status, 404);
+      assert.ok(await prisma.auditLog.findFirst({ where: { entity: 'CostYearSettings', entityId: String(Y + 2), action: 'UPDATE' } }));
     });
 
     test('les modifications sont écrites dans le journal', async () => {
@@ -254,6 +266,7 @@ describe('prix de revient : API', () => {
       assert.equal(res.trip.marginLevel, 'OK');
       assert.deepEqual(res.truck, { id: truck.id, code: 'T-4521' });
       assert.equal(res.trailer, null);
+      assert.equal(res.driver.reductionsMissing, true, 'réduction générale non saisie');
       // Le prix de revient n'expose pas le salaire
       assert.ok(!JSON.stringify(res).includes('baseMonthlyCents'));
 
@@ -277,6 +290,25 @@ describe('prix de revient : API', () => {
       assert.equal(missing.body.code, 'COST_SHEET_MISSING');
       assert.equal((await api('POST', '/cost/trip/compute', { token: tokens.compta, body: trip({ truckId: '00000000-0000-4000-8000-000000000000' }) })).status, 404);
       assert.equal((await api('POST', '/cost/trip/compute', { token: tokens.compta, body: trip({ year: 2001 }) })).status, 409, 'aucun paramètre à cette date ni avant');
+    });
+
+    test('vue d’ensemble : listes et tableau de bord', async () => {
+      const none = ok(await api('GET', '/cost/overview?year=2001', { token: tokens.compta }));
+      assert.equal(none.configured, false, 'aucun paramètre à cette date : pas d’erreur');
+      const view = ok(await api('GET', `/cost/overview?year=${Y}`, { token: tokens.compta }));
+      assert.equal(view.configured, true);
+      assert.equal(view.year, Y);
+      assert.match(view.disclaimer, /expert-comptable/);
+      const t = view.trucks.find((x) => x.code === 'T-4521');
+      assert.equal(t.hasSheet, true);
+      assert.equal(t.cj.perDayCents, 10_909);
+      assert.equal(view.trucks.find((x) => x.code === 'T-5102').hasSheet, false);
+      const d = view.drivers.find((x) => x.name === 'Marc Martin');
+      assert.deepEqual([d.hasSheet, d.costPerDayCents, d.reductionsMissing], [true, 16_889, true]);
+      assert.equal(view.dashboard.months.length, 12);
+      assert.ok(view.dashboard.months.every((m) => m.realPerKmMc === null));
+      assert.ok(view.dashboard.global.ccCentsPerDay > 0);
+      assert.ok(!JSON.stringify(view.drivers).includes('baseMonthlyCents'), 'pas de salaire dans la vue d’ensemble');
     });
 
     test('un calcul enregistré est figé : ni les taux ni les prix ne le changent après coup', async () => {
