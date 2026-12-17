@@ -175,13 +175,37 @@ export class EquipmentService {
       const next = given ?? (equipment.controlEveryMonths ? addMonths(performedAt, equipment.controlEveryMonths) : null);
       const latest = await tx.equipmentControl.findFirst({ where: { equipmentId: id }, orderBy: { performedAt: 'desc' }, select: { performedAt: true } });
       const control = await tx.equipmentControl.create({
-        data: { equipmentId: id, performedAt, nextControlAt: next, note: dto.note ?? null, fileId: file ? await files.add(file) : undefined, createdById: actor.id },
+        data: { equipmentId: id, performedAt, nextControlAt: next, previousNextControlAt: equipment.nextControlAt, note: dto.note ?? null, fileId: file ? await files.add(file) : undefined, createdById: actor.id },
       });
       await this.audit.log({ actor, action: 'CREATE', entity: 'EquipmentControl', entityId: control.id, after: control }, tx);
       if (!latest || performedAt.getTime() >= latest.performedAt.getTime()) {
         const after = await tx.equipment.update({ where: { id }, data: { nextControlAt: next } });
         await this.audit.log({ actor, action: 'UPDATE', entity: 'Equipment', entityId: id, before: equipment, after }, tx);
       }
+    });
+    await this.alerts.syncExpiry();
+    return this.get(id);
+  }
+
+  /**
+   * Supprime le DERNIER contrôle (le plus récent) : erreur de saisie. Son document est effacé, l'opération est écrite dans le journal, et le prochain contrôle
+   * est recalculé : celui du contrôle précédent, sinon celui d'avant ce contrôle. Tout autre contrôle est refusé (409) : l'historique ne se troue pas.
+   */
+  async removeControl(id: string, controlId: string, actor: AuthUser) {
+    await this.files.transaction(actor, async (tx, files) => {
+      const equipment = await tx.equipment.findUnique({ where: { id } });
+      if (!equipment) throw new NotFoundException('Matériel introuvable');
+      const [last, previous] = await tx.equipmentControl.findMany({ where: { equipmentId: id }, orderBy: [{ performedAt: 'desc' }, { createdAt: 'desc' }], take: 2 });
+      if (!last || last.id !== controlId) {
+        if (!(await tx.equipmentControl.findFirst({ where: { id: controlId, equipmentId: id }, select: { id: true } }))) throw new NotFoundException('Contrôle introuvable');
+        throw new ConflictException('Seul le dernier contrôle peut être supprimé');
+      }
+      const next = previous ? previous.nextControlAt : last.previousNextControlAt;
+      await tx.equipmentControl.delete({ where: { id: last.id } });
+      await files.remove(last.fileId);
+      await this.audit.log({ actor, action: 'DELETE', entity: 'EquipmentControl', entityId: last.id, before: last }, tx);
+      const after = await tx.equipment.update({ where: { id }, data: { nextControlAt: next } });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Equipment', entityId: id, before: equipment, after }, tx);
     });
     await this.alerts.syncExpiry();
     return this.get(id);

@@ -1,3 +1,4 @@
+import { detachEquipment } from '../equipment/equipment.helpers';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
@@ -176,6 +177,8 @@ export class LeaseService {
     if (kind === 'truck') await tx.truck.update({ where: { id }, data });
     else await tx.trailer.update({ where: { id }, data });
     await this.audit.log({ actor, action: 'UPDATE', entity: kind === 'truck' ? 'Truck' : 'Trailer', entityId: id, before: { status: from }, after: data }, tx);
+    // Ses matériels sont détachés, comme quand on retire le véhicule depuis sa fiche
+    await detachEquipment(tx, this.audit, kind === 'truck' ? { truckId: id } : { trailerId: id }, actor);
   }
 
   /** Durée en mois entiers jusqu'à la nouvelle fin : un contrat finit la veille d'un jour anniversaire de son début. */

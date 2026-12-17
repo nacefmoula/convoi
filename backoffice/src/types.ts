@@ -116,6 +116,8 @@ export interface Assignment {
   driver: DriverRef;
   truck: Ref;
   trailer: Ref | null;
+  /** Matériels au contrôle échu sur le camion ou la remorque (avertissement, jamais bloquant). */
+  equipmentWarnings?: { id: string; name: string; category: EquipmentCategory; vehicleCode: string; daysOverdue: number }[];
 }
 
 export interface Inspection {

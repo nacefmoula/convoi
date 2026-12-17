@@ -59,7 +59,7 @@ function Detail({ equipment, canEdit, onDeleted }: { equipment: EquipmentDetail;
         { key: 'value', label: 'Valeur', children: equipment.valueCents === null ? '-' : euros(equipment.valueCents / 100) },
         { key: 'every', label: 'Contrôle périodique', children: equipment.controlEveryMonths ? `tous les ${equipment.controlEveryMonths} mois` : 'Aucun' },
         { key: 'next', label: 'Prochain contrôle', children: out ? '-' : day(equipment.nextControlAt) },
-        { key: 'notes', label: 'Remarques', children: equipment.notes ?? '-', span: 2 },
+        { key: 'notes', label: 'Remarques', children: equipment.notes ?? '-' },
       ]} />
 
       <Section
@@ -89,7 +89,18 @@ function Detail({ equipment, canEdit, onDeleted }: { equipment: EquipmentDetail;
             { title: 'Prochain contrôle', render: (_, c) => day(c.nextControlAt) },
             { title: 'Remarque', render: (_, c) => c.note ?? '-' },
             { title: 'Document', render: (_, c) => (c.file ? <CopyLink fileId={c.file.id}>{c.file.originalName}</CopyLink> : <span className="muted">Aucun</span>) },
-            { title: 'Saisi par', render: (_, c) => (c.createdBy ? <span className="muted">{fullName(c.createdBy)}</span> : '-') },
+            // Seul le dernier contrôle (le plus récent, en tête de liste) se supprime
+            ...(canEdit ? [{
+              title: '',
+              align: 'right' as const,
+              render: (_: unknown, c: EquipmentDetail['controls'][number]) => (c.id === equipment.controls[0]?.id ? (
+                <Button size="small" danger icon={<Trash2 />} aria-label="Supprimer le dernier contrôle" title="Supprimer le dernier contrôle" onClick={() => confirm(
+                  'Supprimer le dernier contrôle ?',
+                  `Le contrôle du ${day(c.performedAt)}${c.file ? ' et son document' : ''} sont effacés (erreur de saisie). Le prochain contrôle revient à ${equipment.controls[1] ? `celui du contrôle précédent (${day(equipment.controls[1].nextControlAt)})` : 'sa date d\'avant ce contrôle'}. L'opération reste dans le journal d'audit.`,
+                  () => run(() => api.delete(`${path}/controls/${c.id}`), 'Contrôle supprimé : prochain contrôle recalculé'), true,
+                )} />
+              ) : null),
+            }] : []),
           ]}
         />
       </Section>

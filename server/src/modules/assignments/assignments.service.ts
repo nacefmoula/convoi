@@ -13,6 +13,7 @@ import { addDays, daysBetween, formatDay, parisDay, parisMidnight, today } from 
 import { lockAssignments, overlapToConflict } from '../../common/overlap';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { overdueEquipment } from '../equipment/equipment.helpers';
 import { CreateAssignmentDto, ListAssignmentsDto, PeriodDto, UpdateAssignmentDto } from './assignments.dto';
 
 const ENTITY = 'Assignment';
@@ -99,6 +100,23 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
 
   async get(id: string) {
     return presentAssignment(await this.find(id));
+  }
+
+  /**
+   * Avertissement non bloquant pour le bureau : matériels au contrôle échu sur le camion ou la remorque d'une affectation en cours
+   * ou à venir (affectation posée par le bureau ou choisie par le conducteur). Les affectations terminées n'en portent pas.
+   */
+  async withEquipmentWarnings<T extends { truckId: string; trailerId: string | null; status: AssignmentStatus }>(assignments: T[]) {
+    const live = assignments.filter((a) => LIVE.includes(a.status));
+    const byVehicle = await overdueEquipment(
+      this.prisma,
+      live.map((a) => a.truckId),
+      live.flatMap((a) => (a.trailerId ? [a.trailerId] : [])),
+    );
+    return assignments.map((a) => ({
+      ...a,
+      equipmentWarnings: LIVE.includes(a.status) ? [...(byVehicle.get(a.truckId) ?? []), ...(a.trailerId ? byVehicle.get(a.trailerId) ?? [] : [])] : [],
+    }));
   }
 
   /** Celle du service ouvert (même au-delà de la période), sinon celle qui couvre maintenant. */

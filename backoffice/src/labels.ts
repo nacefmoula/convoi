@@ -265,3 +265,7 @@ export const EQUIPMENT_CONTROL: Labels = {
   OVERDUE: { text: 'Contrôle échu', tone: 'red', icon: TriangleAlert },
   NONE: { text: 'Sans contrôle', tone: 'neutral', icon: File },
 };
+
+/** « Contrôle échu : extincteur, sangles » pour l'avertissement d'une affectation. */
+export const equipmentWarningText = (warnings: { category: string }[]) =>
+  `Contrôle échu : ${[...new Set(warnings.map((w) => EQUIPMENT_CATEGORY[w.category].toLowerCase()))].join(', ')}`;

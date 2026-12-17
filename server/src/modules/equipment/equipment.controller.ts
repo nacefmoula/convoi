@@ -67,4 +67,11 @@ export class EquipmentController {
   addControl(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateControlDto, @UploadedFile() file: UploadedFileData | undefined, @CurrentUser() actor: AuthUser) {
     return this.equipment.addControl(id, dto, file, actor);
   }
+
+  /** Supprime le dernier contrôle (erreur de saisie) : le prochain contrôle est recalculé. */
+  @Roles(Role.PARC)
+  @Delete(':id/controls/:controlId')
+  removeControl(@Param('id', ParseUUIDPipe) id: string, @Param('controlId', ParseUUIDPipe) controlId: string, @CurrentUser() actor: AuthUser) {
+    return this.equipment.removeControl(id, controlId, actor);
+  }
 }

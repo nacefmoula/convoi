@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Role } from '@prisma/client';
+import { AssignmentStatus, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
 import {
@@ -20,32 +20,38 @@ import { AssignmentsService } from './assignments.service';
 export class AssignmentsController {
   constructor(private readonly assignments: AssignmentsService) {}
 
+  /** Une affectation pour le bureau, avec les avertissements de matériel (jamais envoyés au conducteur). */
+  private async one<T extends { truckId: string; trailerId: string | null; status: AssignmentStatus }>(assignment: T) {
+    return (await this.assignments.withEquipmentWarnings([assignment]))[0];
+  }
+
   @Get('assignments')
   @Roles(Role.EXPLOITATION, Role.PARC)
-  list(@Query() query: ListAssignmentsDto) {
-    return this.assignments.list(query);
+  async list(@Query() query: ListAssignmentsDto) {
+    const page = await this.assignments.list(query);
+    return { ...page, items: await this.assignments.withEquipmentWarnings(page.items) };
   }
 
   @Get('assignments/:id')
   @Roles(Role.EXPLOITATION, Role.PARC)
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.assignments.get(id);
+  async get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.one(await this.assignments.get(id));
   }
 
   @Post('assignments')
-  create(@Body() dto: CreateAssignmentDto, @CurrentUser() actor: AuthUser) {
-    return this.assignments.create(dto, actor);
+  async create(@Body() dto: CreateAssignmentDto, @CurrentUser() actor: AuthUser) {
+    return this.one(await this.assignments.create(dto, actor));
   }
 
   /** Clôture les affectations en conflit (motif obligatoire). */
   @Post('assignments/force')
-  force(@Body() { reason, ...dto }: ForceAssignmentDto, @CurrentUser() actor: AuthUser) {
-    return this.assignments.create(dto, actor, reason);
+  async force(@Body() { reason, ...dto }: ForceAssignmentDto, @CurrentUser() actor: AuthUser) {
+    return this.one(await this.assignments.create(dto, actor, reason));
   }
 
   @Patch('assignments/:id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateAssignmentDto, @CurrentUser() actor: AuthUser) {
-    return this.assignments.update(id, dto, actor);
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateAssignmentDto, @CurrentUser() actor: AuthUser) {
+    return this.one(await this.assignments.update(id, dto, actor));
   }
 
   @Post('assignments/:id/end')

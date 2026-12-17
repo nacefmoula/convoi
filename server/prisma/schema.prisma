@@ -1347,17 +1347,18 @@ model EquipmentAssignment {
 
 /// Un contrôle périodique réalisé, avec son document joint (certificat, rapport).
 model EquipmentControl {
-  id            String     @id @default(uuid())
-  equipmentId   String
-  equipment     Equipment  @relation(fields: [equipmentId], references: [id])
-  performedAt   DateTime   @db.Date
-  nextControlAt DateTime?  @db.Date // prochain contrôle fixé à ce moment-là
-  note          String?
-  fileId        String?    @unique
-  file          FileAsset? @relation(fields: [fileId], references: [id])
-  createdById   String?
-  createdBy     User?      @relation(fields: [createdById], references: [id])
-  createdAt     DateTime   @default(now())
+  id                    String     @id @default(uuid())
+  equipmentId           String
+  equipment             Equipment  @relation(fields: [equipmentId], references: [id])
+  performedAt           DateTime   @db.Date
+  nextControlAt         DateTime?  @db.Date // prochain contrôle fixé à ce moment-là
+  previousNextControlAt DateTime?  @db.Date // celui d'avant ce contrôle : sert à le rétablir si on supprime ce contrôle
+  note                  String?
+  fileId                String?    @unique
+  file                  FileAsset? @relation(fields: [fileId], references: [id])
+  createdById           String?
+  createdBy             User?      @relation(fields: [createdById], references: [id])
+  createdAt             DateTime   @default(now())
 
   @@index([equipmentId, performedAt])
 }
