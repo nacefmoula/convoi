@@ -42,6 +42,9 @@ enum VehicleDocumentType {
   ASSURANCE
   CONTROLE_TECHNIQUE
   TACHYGRAPHE
+  CONTRAT_LOCATION // dossier LLD / LOA
+  ECHEANCIER_LOCATION
+  AVENANT_LOCATION
   AUTRE
 }
 
@@ -177,6 +180,7 @@ enum AlertType {
   BREAKDOWN
   MAINTENANCE_REQUEST
   MILEAGE // relevé kilométrique inhabituel, confirmé par le conducteur
+  LEASE_END // fin de contrat LLD / LOA proche (J-90, J-30)
 }
 
 enum SosNature {
@@ -939,6 +943,8 @@ model Alert {
   breakdown            Breakdown?          @relation(fields: [breakdownId], references: [id])
   maintenanceRequestId String?             @unique
   maintenanceRequest   MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id])
+  costSheetId          String? // fin de contrat LLD / LOA : la fiche coûts du véhicule
+  costSheet            VehicleCostSheet?   @relation(fields: [costSheetId], references: [id], onDelete: Cascade)
   thresholdDays        Int? // 90, 60, 30, 7, 0
   sosNature            SosNature?
   latitude             Float? // position ponctuelle du SOS
@@ -1116,10 +1122,22 @@ model VehicleCostSheet {
   tyreLifeKm             Int?
   maintenanceAnnualCents Int? // budget annuel...
   maintenancePerKmMc     Int? // ...ou coût au km (prioritaire s'il est renseigné)
+  // Contrat LLD / LOA (écran « LLD / LOA » du parc). Le loyer, la durée et la fin ci-dessus restent saisis une seule fois.
+  lessor                 String? // organisme
+  contractNumber         String?
+  rentStartDate          DateTime?   @db.Date
+  contractKm             Int? // km contractuels sur toute la durée
+  contractStartKm        Int? // compteur du camion au début du contrat
+  extraKmMc              Int? // coût du km supplémentaire, en Mc
+  contactName            String?
+  contactPhone           String?
+  contactEmail           String?
   note                   String?
   toVerify               Boolean     @default(true)
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
+
+  alerts Alert[]
 }
 
 // Fiche coût employeur d'un conducteur. Données sensibles : salaires.

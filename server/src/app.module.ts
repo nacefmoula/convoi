@@ -29,6 +29,7 @@ import { QuotesModule } from './modules/quotes/quotes.module';
 import { WaybillsModule } from './modules/waybills/waybills.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { CostModule } from './modules/cost/cost.module';
+import { LeaseModule } from './modules/lease/lease.module';
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { CostModule } from './modules/cost/cost.module';
     WaybillsModule,
     BillingModule,
     CostModule,
+    LeaseModule,
     DemoModule,
   ],
   controllers: [HealthController],

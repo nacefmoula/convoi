@@ -1,0 +1,103 @@
+import { Flex } from 'antd';
+import { CalendarClock, Container, Euro, FileSignature, KeyRound, Truck } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useApi } from '../api';
+import LeaseProgress from '../components/LeaseProgress';
+import { useFilters } from '../components/filters';
+import { Chips, DataTable, IconBadge, ObjectCell, PageHeader, rowLink, StatusTag } from '../components/ui';
+import { eur } from '../cost/format';
+import { day } from '../format';
+import { LEASE_STATUS } from '../labels';
+import type { Tone } from '../tokens';
+import type { Lease, LeaseSummary } from '../types';
+
+type View = 'running' | 'ending' | 'ended' | 'all';
+const VIEWS: { value: View; label: string }[] = [
+  { value: 'running', label: 'En cours' },
+  { value: 'ending', label: 'Fin dans 90 jours' },
+  { value: 'ended', label: 'Échus' },
+  { value: 'all', label: 'Tous' },
+];
+const EMPTY: Record<View, string> = {
+  running: "Aucun contrat en cours. Déclarez-le depuis l'onglet « LLD / LOA » de la fiche du camion ou de la remorque.",
+  ending: 'Aucun contrat ne se termine dans les 90 jours.',
+  ended: 'Aucun contrat échu.',
+  all: "Aucun contrat. Déclarez-le depuis l'onglet « LLD / LOA » de la fiche du camion ou de la remorque.",
+};
+
+const inDays = (days: number) => (days === 0 ? "aujourd'hui" : days < 0 ? `il y a ${-days} j` : `dans ${days} j`);
+const vehicleLink = (l: Pick<Lease, 'kind' | 'vehicleId'>) => `/${l.kind === 'truck' ? 'camions' : 'remorques'}/${l.vehicleId}?onglet=lld`;
+
+/** LLD / LOA (W17) : tous les contrats de location, avec leurs échéances. Parc et administrateur. */
+export default function LeasesPage() {
+  const filters = useFilters<{ view: View }>('lld-loa', { view: 'running' });
+  const { view } = filters.values;
+  const query = useApi<{ summary: LeaseSummary; items: Lease[] }>('/leases', { params: { view }, every: 60 });
+  const summary = useApi<{ summary: LeaseSummary }>('/leases', { params: { view: 'running' }, every: 60 }).data?.summary;
+  const navigate = useNavigate();
+
+  return (
+    <>
+      <PageHeader title="LLD / LOA" subtitle="Contrats de location des camions et remorques. Le loyer est celui de la fiche coûts : il alimente le prix de revient." />
+      <div className="figures">
+        <Tile icon={<FileSignature />} tone="blue" title="Contrats en cours" value={summary?.count} note={summary ? (summary.endingSoon ? `dont ${summary.endingSoon} se terminant sous 90 jours` : 'Aucune fin proche') : undefined} />
+        <Tile icon={<Euro />} tone="blue" title="Loyers mensuels HT" value={summary && eur(summary.monthlyRentCents)} note="Total des contrats en cours" />
+        <Tile
+          icon={<CalendarClock />}
+          tone={summary?.next && summary.next.daysLeft <= 30 ? 'red' : summary?.next && summary.next.daysLeft <= 90 ? 'gold' : 'blue'}
+          title="Prochaine échéance"
+          value={summary ? (summary.next ? day(summary.next.endDate) : 'Aucune') : undefined}
+          note={summary?.next && <Link to={vehicleLink(summary.next)}>{summary.next.code}, {inDays(summary.next.daysLeft)}</Link>}
+        />
+      </div>
+      <DataTable<Lease>
+        query={query}
+        items={query.data?.items}
+        filters={filters}
+        emptyIcon={KeyRound}
+        empty={EMPTY[view]}
+        onRow={rowLink((l) => void navigate(vehicleLink(l)))}
+        toolbar={<Chips<View> value={view} onChange={(value) => filters.set({ view: value })} options={VIEWS} />}
+        columns={[
+          { title: 'Véhicule', render: (_, l) => <ObjectCell icon={l.kind === 'truck' ? Truck : Container} title={l.code} detail={l.plate} /> },
+          { title: 'Contrat', render: (_, l) => <ObjectCell title={<>{l.holding}{l.lessor && ` - ${l.lessor}`}</>} detail={l.contractNumber} /> },
+          { title: 'Loyer mensuel HT', align: 'right', render: (_, l) => <strong className="tabular">{eur(l.monthlyRentCents)}</strong> },
+          {
+            title: 'Fin du contrat',
+            render: (_, l) => (
+              <Flex vertical gap={4} align="start">
+                <span className="tabular">{day(l.endDate)}</span>
+                <StatusTag labels={LEASE_STATUS} value={l.status}>
+                  {l.status === 'ACTIVE' || l.status === 'ENDING' ? `${LEASE_STATUS[l.status].text}, J-${l.daysLeft}` : undefined}
+                </StatusTag>
+              </Flex>
+            ),
+          },
+          { title: 'Durée écoulée', render: (_, l) => (l.monthsElapsed !== null && l.durationMonths ? <LeaseProgress compact label="Durée écoulée" value={l.monthsElapsed} max={l.durationMonths} unit="mois" /> : '-') },
+          {
+            title: 'Kilométrage',
+            render: (_, l) => {
+              if (l.drivenKm === null || !l.contractKm) return l.kind === 'truck' ? <span className="muted">À renseigner</span> : '-';
+              const pace = l.monthsElapsed !== null && l.durationMonths ? l.monthsElapsed / l.durationMonths : undefined;
+              return <LeaseProgress compact label="Kilomètres parcourus" value={l.drivenKm} max={l.contractKm} unit="km" pace={pace} />;
+            },
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+function Tile({ icon, tone, title, value, note }: { icon: ReactNode; tone: Tone; title: string; value?: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="figure" style={{ cursor: 'default' }}>
+      <IconBadge tone={tone}>{icon}</IconBadge>
+      <span>
+        <span className="figure-title">{title}</span>
+        <span className="figure-value">{value ?? '-'}</span>
+        <span className="muted">{note}</span>
+      </span>
+    </div>
+  );
+}

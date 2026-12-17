@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CostBase, CostTravelCode, Prisma, PrismaClient } from '@prisma/client';
 import { addDays, today } from '../src/common/dates';
+import { leaseEnd } from '../src/common/lease';
 import { nextNumber } from '../src/common/numbering';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { AuditService } from '../src/modules/audit/audit.service';
@@ -257,6 +258,59 @@ async function seedDemoQuotes() {
   return created;
 }
 
+// ---------- Contrats LLD / LOA fictifs (écran « LLD / LOA » du parc) ----------
+// Posés une seule fois, sur les fiches en location qui n'ont pas encore de date de début : on ne réécrit jamais un contrat saisi à la main.
+// Loyer et durée restent ceux de la fiche coûts. Variété voulue : un camion au rythme de km correct, un camion qui roule beaucoup,
+// un contrat qui se termine dans moins de 90 jours (alerte « À traiter ») et une remorque.
+const LEASES: Record<string, { kind: 'truck' | 'trailer'; start: string; months: number } & Partial<Sheet>> = {
+  'T-4521': {
+    kind: 'truck', start: '2024-07-01', months: 60, lessor: 'Rhône Location Finance', contractNumber: 'LOA-2024-0457',
+    contractKm: 600_000, contractStartKm: 98_000, extraKmMc: 9_000,
+    contactName: 'Isabelle Garnier', contactPhone: '01 99 00 12 34', contactEmail: 'gestion@rhone-location-finance.example',
+  },
+  'T-1198': {
+    kind: 'truck', start: '2024-04-01', months: 48, lessor: 'Alpes Poids Lourds Bail', contractNumber: 'LLD-2024-1198',
+    contractKm: 480_000, contractStartKm: 230_000, extraKmMc: 7_000,
+    contactName: 'Mathieu Roux', contactPhone: '01 99 00 45 67', contactEmail: 'contrats@alpes-pl-bail.example',
+  },
+  'T-5102': {
+    kind: 'truck', start: '2024-03-01', months: 36, lessor: 'Rhône Location Finance', contractNumber: 'LOA-2024-0212',
+    contractKm: 120_000, contractStartKm: 0, extraKmMc: 12_000,
+    contactName: 'Isabelle Garnier', contactPhone: '01 99 00 12 34', contactEmail: 'gestion@rhone-location-finance.example',
+  },
+  'R-1145': {
+    kind: 'trailer', start: '2023-12-01', months: 60, lessor: 'Alpes Poids Lourds Bail', contractNumber: 'LLD-2023-0877',
+    contactName: 'Mathieu Roux', contactPhone: '01 99 00 45 67', contactEmail: 'contrats@alpes-pl-bail.example',
+  },
+};
+
+async function seedLeases(): Promise<number> {
+  let done = 0;
+  for (const [code, { kind, start, months, ...contract }] of Object.entries(LEASES)) {
+    const vehicle = kind === 'truck' ? await prisma.truck.findUnique({ where: { code } }) : await prisma.trailer.findUnique({ where: { code } });
+    if (!vehicle) continue;
+    const where = kind === 'truck' ? { truckId: vehicle.id } : { trailerId: vehicle.id };
+    const sheet = await prisma.vehicleCostSheet.findUnique({ where });
+    if (!sheet || (sheet.holding !== 'LLD' && sheet.holding !== 'LOA') || sheet.rentStartDate) continue;
+    const rentStartDate = new Date(start);
+    await prisma.vehicleCostSheet.update({
+      where: { id: sheet.id },
+      data: { ...(contract as Prisma.VehicleCostSheetUncheckedUpdateInput), rentStartDate, rentMonths: months, rentEndDate: leaseEnd({ rentStartDate, rentMonths: months, rentEndDate: null }) },
+    });
+    done++;
+  }
+  // Quelques documents du contrat (sans copie : la démonstration n'a pas de PDF à fournir)
+  const t4521 = await prisma.truck.findUnique({ where: { code: 'T-4521' } });
+  if (t4521) {
+    const docs = [['CONTRAT_LOCATION', 'LOA-2024-0457', 2100], ['ECHEANCIER_LOCATION', '60 loyers', 2101]] as const;
+    for (const [type, number, n] of docs) {
+      const id = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+      await prisma.vehicleDocument.upsert({ where: { id }, update: {}, create: { id, truckId: t4521.id, type, number } });
+    }
+  }
+  return done;
+}
+
 async function main() {
   const count = async () => [
     await prisma.costYearSettings.count(), await prisma.costContribution.count(), await prisma.costTravelRate.count(),
@@ -293,6 +347,7 @@ async function main() {
   };
   for (const [code, data] of Object.entries(TRUCKS)) await sheetFor('truck', code, data);
   for (const [code, data] of Object.entries(TRAILERS)) await sheetFor('trailer', code, data);
+  const leases = await seedLeases();
 
   for (const [email, data] of Object.entries(DRIVERS)) {
     const user = await prisma.user.findUnique({ where: { email }, include: { driver: true } });
@@ -306,7 +361,7 @@ async function main() {
   const [settings, contributions, travelRates, vehicles, drivers] = (await count()).map((n, i) => n - before[i]);
   const history = await seedFuelHistory();
   const quotes = (await seedDemoQuotes()) ?? 0;
-  console.log(`Tableau de bord : ${history.created} prix du gazole ajoutés (${history.origin === 'LIVE' ? 'relevés officiels' : 'DÉMONSTRATION'}), ${quotes} devis de démonstration.`);
+  console.log(`Tableau de bord : ${history.created} prix du gazole ajoutés (${history.origin === 'LIVE' ? 'relevés officiels' : 'DÉMONSTRATION'}), ${quotes} devis de démonstration, ${leases} contrat(s) LLD / LOA renseigné(s).`);
   console.log(
     `Prix de revient ${YEAR} prêt (créé : ${settings} paramètre, ${contributions} cotisations, ${travelRates} tarifs, ` +
       `${vehicles} fiches véhicule, ${drivers} fiches conducteur). Taux « à vérifier » avec l'expert-comptable.`,

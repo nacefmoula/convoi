@@ -101,6 +101,7 @@ export const ALERT_TYPE: Record<string, string> = {
   BREAKDOWN: 'Panne',
   MAINTENANCE_REQUEST: 'Maintenance',
   MILEAGE: 'Kilométrage inhabituel',
+  LEASE_END: 'Fin de contrat LLD / LOA',
 };
 
 export const ALERT_STATUS: Labels = {
@@ -182,4 +183,17 @@ export const AUDIT_ENTITY: Record<string, string> = {
   Mission: 'Mission', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement',
   Expense: 'Note de frais', Leave: 'Congé', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
   AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', AuditLog: "Journal d'audit",
+};
+
+/** LLD / LOA : état d'un contrat. « Échu » = date de fin dépassée alors que le contrat n'est pas clos : à régler. */
+export const LEASE_STATUS: Labels = {
+  ACTIVE: { text: 'En cours', tone: 'green', icon: Check },
+  ENDING: { text: 'Fin proche', tone: 'gold', icon: Clock },
+  ENDED: { text: 'Échu', tone: 'red', icon: TriangleAlert },
+  INCOMPLETE: { text: 'À compléter', tone: 'gold', icon: File },
+};
+export const LEASE_DOCUMENTS: Record<string, string> = {
+  CONTRAT_LOCATION: 'Contrat de location',
+  ECHEANCIER_LOCATION: 'Échéancier',
+  AVENANT_LOCATION: 'Avenant',
 };

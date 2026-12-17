@@ -1159,3 +1159,47 @@ button.leave {
   border-radius: 8px;
   padding: 12px 16px;
 }
+
+/* Avancement d'un contrat LLD / LOA (durée, kilomètres) */
+.lease-progress {
+  display: grid;
+  gap: 6px;
+  min-width: 140px;
+}
+.lease-progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.lease-progress:not(.compact) .lease-progress-text span:first-child {
+  color: #111;
+  font-weight: 500;
+}
+.lease-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: #f1f2f4;
+  overflow: visible;
+}
+.lease-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.lease-bar-pace {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  background: #111;
+  border-radius: 1px;
+}
+.lease-progress.compact .lease-bar {
+  height: 6px;
+}
+.lease-progress.compact .lease-bar-pace {
+  top: -2px;
+  height: 10px;
+}

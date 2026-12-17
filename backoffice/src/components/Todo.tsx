@@ -1,5 +1,5 @@
 import { Button, Skeleton } from 'antd';
-import { Euro, Gauge, IdCard, Inbox, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+import { Euro, Gauge, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -103,6 +103,19 @@ export default function Todo() {
     })),
     ...(documents.data?.filter((d) => d.status === 'EXPIRED').map(documentTask) ?? []),
     ...vehicles.filter((a) => a.daysLeft! < 0).map(vehicleTask),
+    // Fins de contrat LLD / LOA : J-90 et J-30, puis échus tant que le contrat n'est pas réglé
+    ...ofType('LEASE_END').map((a): Task => {
+      const sheet = a.costSheet;
+      const vehicle = sheet?.truck ?? sheet?.trailer;
+      return {
+        key: a.id,
+        icon: <KeyRound />,
+        tone: a.daysLeft! <= 30 ? 'red' : 'gold',
+        title: `Contrat ${sheet?.holding} ${vehicle?.code} : ${a.daysLeft! < 0 ? 'échu' : a.daysLeft === 0 ? "se termine aujourd'hui" : `fin J-${a.daysLeft}`}`,
+        detail: [sheet?.lessor, a.title.split(' : ')[1]].filter(Boolean).join(', '),
+        action: go(`${sheet?.truck ? '/camions' : '/remorques'}/${vehicle?.id}?onglet=lld`, parc ? 'Voir le contrat' : 'Voir la fiche'),
+      };
+    }),
     ...ofType('MILEAGE').map((a): Task => ({
       key: a.id, icon: <Gauge />, tone: 'gold', title: a.title.replace(' — ', ', '), detail: a.description ?? '', action: go(`/camions/${a.truck?.id}`, 'Vérifier'),
     })),

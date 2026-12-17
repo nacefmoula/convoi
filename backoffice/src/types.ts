@@ -193,6 +193,8 @@ export interface Alert {
   maintenanceRequestId?: string | null;
   /** Camion d'un relevé kilométrique inhabituel ou d'une panne. */
   truck: Ref | null;
+  /** Fin de contrat LLD / LOA : la fiche coûts, donc le véhicule. */
+  costSheet?: { holding: string; lessor: string | null; truck: Ref | null; trailer: Ref | null } | null;
   /** Photos d'un SOS. */
   photos: { id: string }[];
   handledBy?: { firstName: string; lastName: string } | null;
@@ -414,4 +416,39 @@ export interface DriverNote {
   createdAt: string;
   updatedAt: string;
   author: { id: string; firstName: string; lastName: string };
+}
+
+/** Contrat LLD / LOA d'un véhicule (écran du parc). Argent en centimes, coût du km supplémentaire en Mc. */
+export interface Lease {
+  id: string;
+  kind: 'truck' | 'trailer';
+  vehicleId: string;
+  code: string;
+  plate: string;
+  holding: 'LLD' | 'LOA';
+  lessor: string | null;
+  contractNumber: string | null;
+  monthlyRentCents: number;
+  startDate: string | null;
+  endDate: string | null;
+  daysLeft: number | null;
+  status: 'ACTIVE' | 'ENDING' | 'ENDED' | 'INCOMPLETE';
+  durationMonths: number | null;
+  monthsElapsed: number | null;
+  contractKm: number | null;
+  startKm: number | null;
+  currentKm: number | null;
+  drivenKm: number | null;
+  extraKmMc: number | null;
+  projectedKm: number | null;
+  projectedOverrunCents: number | null;
+  contact: { name: string | null; phone: string | null; email: string | null };
+  toVerify: boolean;
+}
+
+export interface LeaseSummary {
+  count: number;
+  endingSoon: number;
+  monthlyRentCents: number;
+  next: { kind: 'truck' | 'trailer'; vehicleId: string; code: string; endDate: string; daysLeft: number } | null;
 }

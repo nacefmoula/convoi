@@ -18,6 +18,7 @@ import InspectionsPage from './pages/InspectionsPage';
 import InvoicePage from './pages/InvoicePage';
 import InvoicesPage from './pages/InvoicesPage';
 import AuditPage from './pages/AuditPage';
+import LeasesPage from './pages/LeasesPage';
 import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
 import MaintenancePage from './pages/MaintenancePage';
@@ -59,6 +60,7 @@ const PAGES: Record<string, ReactNode> = {
   '/prix-de-revient': <CostPage />,
   '/parametres': <SettingsPage />,
   '/journal-audit': <AuditPage />,
+  '/lld-loa': <LeasesPage />,
 };
 
 /** Les droits d'une page sont ceux de sa rubrique dans le menu. */
