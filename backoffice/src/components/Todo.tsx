@@ -1,5 +1,6 @@
 import { Button, Skeleton } from 'antd';
-import { CalendarClock, Euro, Gauge, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+
+import { CalendarClock, Euro, Gauge, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -8,8 +9,9 @@ import { leaseLink } from '../alerts';
 import { count, day, dateTime, driverName, euros, fromNow, period } from '../format';
 import { APPOINTMENT_KIND, EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../labels';
 import { lateDays } from '../invoices';
+import { currentMonth, monthName, shiftMonth } from '../rating';
 import type { Tone } from '../tokens';
-import type { Alert, Appointment, ExpensePage, ExpiringDocument, Leave, Mission, Page, Waybill } from '../types';
+import type { Alert, Appointment, ExpensePage, ExpiringDocument, Leave, Mission, Page, RatingMonth, Waybill } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import { dueLabel } from './DriverCells';
 import { EmptyState, IconBadge, Section } from './ui';
@@ -49,6 +51,9 @@ export default function Todo() {
   const leaves = useApi<Page<Leave>>('/leaves', { params: { status: 'PENDING', pageSize: 200 }, enabled: rh, every: 30 });
   // Rendez-vous dont la date est passée : la RH les clôture (effectué, absent, reporté)
   const overdue = useApi<Page<Appointment>>('/appointments', { params: { when: 'overdue', pageSize: 200 }, enabled: rh, every: 60 });
+  // Notation du mois précédent : disponible dès le 1er du mois (jamais montrée à un autre rôle, l'API refuse)
+  const previousMonth = shiftMonth(currentMonth(), -1);
+  const toRate = useApi<RatingMonth>(`/ratings/month/${previousMonth}`, { enabled: rh, every: 120 });
   const expenses = useApi<ExpensePage>('/expenses', { params: { status: 'PENDING', pageSize: 200 }, enabled: compta, every: 30 });
   const approved = useApi<ExpensePage>('/expenses', { params: { status: 'APPROVED', pageSize: 1 }, enabled: compta, every: 30 });
   const unpaid = useUnpaid(compta);
@@ -146,6 +151,14 @@ export default function Todo() {
       detail: [driverName(a.driver), APPOINTMENT_KIND[a.kind], dateTime(a.scheduledAt)].join(', '),
       action: go('/rdv-avertissements?onglet=rdv&vue=OVERDUE', 'Clôturer', true),
     })),
+    ...(toRate.data && toRate.data.items.some((i) => !i.rating) ? [{
+      key: 'notation',
+      icon: <Star />,
+      tone: 'gold' as const,
+      title: `Notation de ${monthName(previousMonth)} : ${count(toRate.data.items.filter((i) => !i.rating).length, 'conducteur')} à noter`,
+      detail: 'Six critères sur 10 par conducteur, jamais visibles par les conducteurs',
+      action: go(`/notation?mois=${previousMonth}`, 'Noter', true),
+    }] : []),
     ...(missions.data?.items ?? []).map((m): Task => ({
       key: m.id,
       icon: <Navigation />,
@@ -181,7 +194,7 @@ export default function Todo() {
     ...(documents.data?.filter((d) => d.status === 'EXPIRING' && d.daysLeft! <= SOON).map(documentTask) ?? []),
     ...vehicles.filter((a) => a.daysLeft! >= 0).map(vehicleTask),
   ];
-  const loading = [alerts, waybills, documents, missions, leaves, expenses, overdue].some((q) => q.isLoading) || (compta && !unpaid);
+  const loading = [alerts, waybills, documents, missions, leaves, expenses, overdue, toRate].some((q) => q.isLoading) || (compta && !unpaid);
 
   return (
     <Section title={loading ? 'À traiter' : `À traiter (${tasks.length})`}>

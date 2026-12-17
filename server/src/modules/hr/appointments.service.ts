@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { parisMidnight, addDays, toDate } from '../../common/dates';
+import { parisMidnight, parisDay, addDays, toDate } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { MessagesService } from '../messages/messages.service';
@@ -117,6 +117,8 @@ export class AppointmentsService {
   async complete(id: string, { documentId }: CompleteAppointmentDto, actor: AuthUser) {
     const before = await this.find(id);
     this.assertPlanned(before);
+    // « Effectué » ne se dit pas à l'avance : à partir du jour du rendez-vous seulement (jour de Paris)
+    if (!dayReached(before.scheduledAt)) throw new ConflictException('Ce rendez-vous n\'a pas encore eu lieu : il ne peut être marqué effectué qu\'à partir du jour prévu');
     let linked: string | null = null;
     if (documentId) {
       const doc = await this.prisma.driverDocument.findFirst({ where: { id: documentId, driverId: before.driverId, archivedAt: null } });
@@ -228,6 +230,9 @@ export const renewedDocument = (prisma: PrismaService, driverId: string, since: 
     select: { id: true, type: true, expiresAt: true },
   });
 
+/** Le jour du rendez-vous (heure de Paris) est arrivé ou passé. */
+const dayReached = (scheduledAt: Date) => parisDay(scheduledAt) <= parisDay(new Date());
+
 /** Rendez-vous tel que l'écran l'affiche, avec l'accusé de réception du conducteur. */
 export function view(a: Row) {
   const { message, updatedAt, ...rest } = a;
@@ -237,6 +242,8 @@ export function view(a: Row) {
     ack: receipt,
     // « À clôturer » : encore à venir dans la base, mais la date est passée
     overdue: a.status === 'PLANNED' && a.scheduledAt.getTime() <= Date.now(),
+    // « Marquer effectué » possible à partir du jour du rendez-vous
+    canComplete: a.status === 'PLANNED' && dayReached(a.scheduledAt),
     // Modifié après l'envoi : le conducteur a encore l'ancienne version, il faut renvoyer
     changedSinceSent: !!a.sentAt && a.status === 'PLANNED' && updatedAt.getTime() - a.sentAt.getTime() > 2000,
   };

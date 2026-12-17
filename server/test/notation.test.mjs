@@ -122,7 +122,7 @@ describe('notation mensuelle', () => {
     assert.deepEqual(trace.map((t) => t.action), ['CREATE']);
   });
 
-  test('correction : une seule note par conducteur et par mois, journal avant / après, coefficients recopiés à l\'enregistrement', async () => {
+  test('correction : une seule note par conducteur et par mois, journal avant / après, coefficients gardés, recalcul explicite', async () => {
     const id = drivers.martin;
     const url = `/ratings/drivers/${id}/${month(-1)}`;
     const before = (await prisma.monthlyRating.findFirstOrThrow({ where: { driverId: id } }));
@@ -130,19 +130,38 @@ describe('notation mensuelle', () => {
     ok(await api('PUT', '/settings/ratingCoefficients', { token: admin, body: { coefficients: Object.fromEntries(CRITERIA.map((c) => [c, 1])) } }));
     const history = ok(await api('GET', `/ratings/drivers/${id}`, { token: rh }));
     assert.equal(history.series.find((s) => s.month === month(-1)).rating.globalScore, 7.7);
-    // ... jusqu'à sa correction, qui recopie les coefficients en vigueur
+    // ... et sa correction GARDE les coefficients de sa saisie (2 / 1,5 / 2 / 2 / 1 / 0,5) : (18 + 10,5 + 18 + 12 + 8 + 5) / 9 = 71,5 / 9 = 7,94
     const fixed = ok(await api('PUT', url, { token: admin, body: { scores: entries([9, 7, 9, 6, 8, 10]) } }));
     assert.equal(fixed.id, before.id, 'même note, pas de doublon');
-    assert.equal(fixed.globalScore, 8.2, '49 / 6');
-    assert.ok(fixed.scores.every((s) => s.coefficient === 1));
+    assert.equal(fixed.globalScore, 7.9, '71,5 / 9');
+    assert.deepEqual(fixed.scores.map((s) => s.coefficient), [2, 1.5, 2, 2, 1, 0.5], 'coefficients d\'origine conservés');
     assert.equal(fixed.scores[0].comment, null, 'le commentaire effacé reste effacé');
     assert.ok(fixed.ratedBy.firstName, 'saisi par l\'administrateur');
     assert.equal(await prisma.monthlyRating.count({ where: { driverId: id } }), 1);
     assert.equal(await prisma.monthlyRatingScore.count({ where: { ratingId: before.id } }), 6);
+    // Une note nouvelle, elle, reçoit les coefficients en vigueur (ici 1 partout)
+    const other = ok(await api('PUT', `/ratings/drivers/${id}/${month(-5)}`, { token: rh, body: { scores: entries([5, 5, 5, 5, 5, 5]) } }));
+    assert.ok(other.scores.every((s) => s.coefficient === 1));
+    ok(await api('DELETE', `/ratings/drivers/${id}/${month(-5)}`, { token: rh }));
+
+    // Recalcul explicite avec les coefficients actuels : tout à 1, donc 49 / 6 = 8,2
+    const trace1 = await prisma.auditLog.count({ where: { entity: 'MonthlyRating', entityId: before.id } });
+    const recalculated = ok(await api('POST', `${url}/recalculate`, { token: rh }));
+    assert.equal(recalculated.globalScore, 8.2);
+    assert.ok(recalculated.scores.every((s) => s.coefficient === 1));
+    assert.deepEqual(recalculated.scores.map((s) => s.score), [9, 7, 9, 6, 8, 10], 'les notes ne changent pas');
     const trace = await prisma.auditLog.findMany({ where: { entity: 'MonthlyRating', entityId: before.id }, orderBy: { createdAt: 'asc' } });
-    assert.deepEqual(trace.map((t) => t.action), ['CREATE', 'UPDATE']);
-    assert.equal(trace[1].before.globalScore, 7.7);
-    assert.equal(trace[1].after.globalScore, 8.2);
+    assert.equal(trace.length, trace1 + 1);
+    assert.deepEqual(trace.map((t) => t.action), ['CREATE', 'UPDATE', 'UPDATE']);
+    assert.equal(trace[2].before.globalScore, 7.9);
+    assert.equal(trace[2].after.globalScore, 8.2);
+    assert.equal(trace[2].after.recalculated, true, 'tracé comme un recalcul');
+    assert.equal(trace[1].after.recalculated, undefined);
+    // Déjà à jour : rien à faire (409, pas de ligne de journal en plus) ; pas de note : 404
+    assert.equal((await api('POST', `${url}/recalculate`, { token: rh })).status, 409);
+    assert.equal((await api('POST', `/ratings/drivers/${id}/${month(-7)}/recalculate`, { token: rh })).status, 404);
+    assert.equal(await prisma.auditLog.count({ where: { entity: 'MonthlyRating', entityId: before.id } }), trace.length);
+    for (const token of [exploitation, parc, compta, martin]) assert.equal((await api('POST', `${url}/recalculate`, { token })).status, 403);
     // Remettre les coefficients pondérés pour la suite
     ok(await api('PUT', '/settings/ratingCoefficients', { token: admin, body: { coefficients: { PONCTUALITE: 2, CONDUITE_ECO: 1, TEMPS_TRAVAIL: 2, TEMPS_CONDUITE: 1, COMMUNICATION_CLIENT: 1, RELATION_ENTREPRISE: 1 } } }));
   });

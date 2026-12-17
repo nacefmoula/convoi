@@ -6,7 +6,7 @@ import { api, useAction, useApi } from '../api';
 import { LineChart } from '../cost/charts';
 import { BLUE } from '../tokens';
 import { RATING_CRITERIA, RATING_CRITERION, RATING_SHORT } from '../labels';
-import { monthName, score } from '../rating';
+import { hasOldCoefficients, monthName, score } from '../rating';
 import type { Rating, RatingHistory as History } from '../types';
 import FigureTile from './FigureTile';
 import RatingFormModal from './RatingForm';
@@ -55,7 +55,9 @@ function Content({ history }: { history: History }) {
           empty="Aucune note."
           columns={[
             { title: 'Mois', width: 150, render: (_, r) => <strong style={{ textTransform: 'capitalize' }}>{monthName(r.month)}</strong> },
-            { title: 'Note globale', render: (_, r) => (r.rating ? <strong>{score(r.rating.globalScore)} / 10</strong> : <span className="muted">Pas noté</span>) },
+            { title: 'Note globale', render: (_, r) => (r.rating
+              ? <strong>{score(r.rating.globalScore)} / 10{hasOldCoefficients(r.rating, history.coefficients) && <span className="muted" title="Calculée avec les coefficients de sa saisie, différents des coefficients actuels"> (anciens coef.)</span>}</strong>
+              : <span className="muted">Pas noté</span>) },
             ...RATING_CRITERIA.map((criterion) => ({
               title: RATING_SHORT[criterion],
               width: 92,
@@ -81,7 +83,7 @@ function Content({ history }: { history: History }) {
             },
           ]}
         />
-        <p className="muted" style={{ marginBottom: 0 }}>Coefficients en vigueur : {RATING_CRITERIA.map((c) => `${RATING_CRITERION[c].toLowerCase()} ${history.coefficients[c as keyof typeof history.coefficients].toLocaleString('fr-FR')}`).join(', ')}. Une note garde les coefficients de son enregistrement. * remarque en survol.</p>
+        <p className="muted" style={{ marginBottom: 0 }}>Coefficients en vigueur : {RATING_CRITERIA.map((c) => `${RATING_CRITERION[c].toLowerCase()} ${history.coefficients[c as keyof typeof history.coefficients].toLocaleString('fr-FR')}`).join(', ')}. Une note garde les coefficients de sa saisie, même corrigée (« Corriger » propose de la recalculer). * remarque en survol.</p>
       </Section>
       <RatingFormModal driverId={history.driver.id} driverName={name} month={editing} rating={edited} coefficients={history.coefficients} onClose={() => setEditing(null)} />
           </>

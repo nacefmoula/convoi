@@ -97,6 +97,16 @@ describe('RDV, avertissements et planification FCO', () => {
     assert.equal(again.changedSinceSent, false);
     assert.equal(again.ack.state, 'SENT', 'le nouveau message n\'est pas encore lu');
 
+    // « Effectué » ne se dit pas à l'avance : refusé avant le jour du rendez-vous
+    assert.equal(created.canComplete, false);
+    assert.equal((await api('POST', `/appointments/${created.id}/complete`, { token: rh, body: {} })).status, 409);
+    // Le jour même (même plus tard dans la journée), c'est permis
+    const soon = new Date(Date.now() + 30 * 60_000);
+    await prisma.appointment.update({ where: { id: created.id }, data: { scheduledAt: soon } });
+    const sameDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(soon) === new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+    assert.equal(ok(await api('GET', `/appointments/${created.id}`, { token: rh })).canComplete, sameDay);
+    await prisma.appointment.update({ where: { id: created.id }, data: { scheduledAt: new Date(Date.now() - 60_000) } });
+
     // Terminé : plus de modification ni d'envoi
     ok(await api('POST', `/appointments/${created.id}/complete`, { token: rh, body: {} }));
     for (const [method, path, body] of [['PATCH', '', { subject: 'x' }], ['POST', '/send'], ['POST', '/cancel', {}], ['POST', '/complete', {}]]) {
@@ -325,6 +335,10 @@ describe('RDV, avertissements et planification FCO', () => {
     assert.equal(after.renewedDocument.id, renewed.id);
     assert.equal(after.due.type, 'FIMO_CQC', 'l\'ancienne FCO est archivée');
     assert.ok(oldFco.id !== renewed.id);
+
+    // Avant le jour de la session, « effectuée » est refusé ; le jour venu, il est permis
+    assert.equal((await api('POST', `/appointments/${session.id}/complete`, { token: rh, body: {} })).status, 409);
+    await prisma.appointment.update({ where: { id: session.id }, data: { scheduledAt: new Date(Date.now() - 60_000) } });
 
     // Document d'un autre conducteur : refusé ; sans document indiqué, l'API retient le renouvelé
     const otherDoc = await prisma.driverDocument.findFirstOrThrow({ where: { driverId: { not: driverId }, archivedAt: null } });

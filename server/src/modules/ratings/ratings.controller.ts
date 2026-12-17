@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
@@ -40,6 +40,13 @@ export class RatingsController {
   @HttpCode(200)
   save(@Param('driverId', ParseUUIDPipe) driverId: string, @Param('month') month: string, @Body() dto: SaveRatingDto, @CurrentUser() actor: AuthUser) {
     return this.ratings.save(driverId, month, dto, actor);
+  }
+
+  /** Recalcule une note avec les coefficients actuels (action explicite, tracée dans le journal). */
+  @Post('drivers/:driverId/:month/recalculate')
+  @HttpCode(200)
+  recalculate(@Param('driverId', ParseUUIDPipe) driverId: string, @Param('month') month: string, @CurrentUser() actor: AuthUser) {
+    return this.ratings.recalculate(driverId, month, actor);
   }
 
   /** Efface une note saisie par erreur (écrit dans le journal d'audit). */

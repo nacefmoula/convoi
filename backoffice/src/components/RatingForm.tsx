@@ -1,7 +1,7 @@
-import { Flex, Form, Input, InputNumber } from 'antd';
+import { Alert, Button, Flex, Form, Input, InputNumber } from 'antd';
 import { api, useAction } from '../api';
 import { RATING_CRITERIA, RATING_CRITERION } from '../labels';
-import { monthName, previewGlobal, score as fmt } from '../rating';
+import { hasOldCoefficients, monthName, previewGlobal, ratingCoefficients, score as fmt } from '../rating';
 import type { Rating, RatingCoefficients, RatingCriterion } from '../types';
 import { FormModal } from './ui';
 
@@ -16,10 +16,13 @@ export default function RatingFormModal({ driverId, driverName, month, rating, c
   driverName: string;
   month: string | null;
   rating?: Rating | null;
+  /** Coefficients actuels (Paramètres). Une note déjà saisie garde les siens. */
   coefficients: RatingCoefficients;
   onClose: () => void;
 }) {
   const { run, pending } = useAction();
+  const used = ratingCoefficients(rating, coefficients) as RatingCoefficients;
+  const old = hasOldCoefficients(rating, coefficients);
   const byCriterion = Object.fromEntries((rating?.scores ?? []).map((s) => [s.criterion, s]));
   return (
     <FormModal<Values>
@@ -44,6 +47,29 @@ export default function RatingFormModal({ driverId, driverName, month, rating, c
         Six critères notés sur 10 (au demi-point près ou au dixième). La note globale est la moyenne pondérée par les coefficients, arrondie au dixième.
         Cette note n'est jamais visible par le conducteur.
       </p>
+      {old && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="Cette note garde les coefficients de sa saisie"
+          description={(
+            <>
+              Ils diffèrent des coefficients actuels des Paramètres. Corriger les notes ne les change pas.
+              <div style={{ marginTop: 8 }}>
+                <Button
+                  size="small"
+                  loading={pending}
+                  onClick={() => void run(() => api.post(`/ratings/drivers/${driverId}/${month}/recalculate`), 'Note recalculée avec les coefficients actuels').then((ok) => ok && onClose())}
+                >
+                  Recalculer avec les coefficients actuels
+                </Button>
+                <span className="muted"> (la note enregistrée est recalculée, tracé dans le journal ; vos modifications en cours sont perdues)</span>
+              </div>
+            </>
+          )}
+        />
+      )}
       <div className="rating-grid rating-head" aria-hidden>
         <span>Critère</span><span>Note</span><span>Remarque</span>
       </div>
@@ -51,7 +77,7 @@ export default function RatingFormModal({ driverId, driverName, month, rating, c
         <div key={criterion} className="rating-grid">
           <span>
             <strong>{RATING_CRITERION[criterion]}</strong>
-            <span className="muted" style={{ display: 'block' }}>coefficient {coefficients[criterion as RatingCriterion].toLocaleString('fr-FR')}</span>
+            <span className="muted" style={{ display: 'block' }}>coefficient {used[criterion as RatingCriterion].toLocaleString('fr-FR')}{old && used[criterion as RatingCriterion] !== coefficients[criterion as RatingCriterion] ? ` (actuel : ${coefficients[criterion as RatingCriterion].toLocaleString('fr-FR')})` : ''}</span>
           </span>
           <Form.Item name={['scores', criterion]} rules={[{ required: true, message: 'De 0 à 10' }]} aria-label={`Note ${RATING_CRITERION[criterion]}`}>
             <InputNumber min={0} max={10} step={0.5} precision={1} decimalSeparator="," suffix="/ 10" style={{ width: '100%' }} />
@@ -63,7 +89,7 @@ export default function RatingFormModal({ driverId, driverName, month, rating, c
       ))}
       <Form.Item noStyle shouldUpdate>
         {({ getFieldValue }) => {
-          const entries = RATING_CRITERIA.map((c) => ({ score: getFieldValue(['scores', c]) as number | undefined, coefficient: coefficients[c as RatingCriterion] }));
+          const entries = RATING_CRITERIA.map((c) => ({ score: getFieldValue(['scores', c]) as number | undefined, coefficient: used[c as RatingCriterion] }));
           const global = previewGlobal(entries);
           return (
             <Flex justify="space-between" align="baseline" style={{ borderTop: '1px solid #E5E7EB', paddingTop: 12 }}>

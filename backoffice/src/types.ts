@@ -476,6 +476,8 @@ export interface Appointment {
   status: 'PLANNED' | 'DONE' | 'CANCELLED' | 'ABSENT' | 'POSTPONED';
   /** « À clôturer » : encore à venir, mais la date est passée. */
   overdue: boolean;
+  /** « Marquer effectué » possible : à partir du jour du rendez-vous. */
+  canComplete: boolean;
   subject: string;
   scheduledAt: string;
   location: string | null;

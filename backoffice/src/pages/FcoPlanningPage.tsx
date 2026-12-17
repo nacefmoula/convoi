@@ -102,7 +102,7 @@ export default function FcoPlanningPage() {
                   {session.overdue
                     ? <Button size="small" type="primary" onClick={() => actions.close(session)}>Clôturer</Button>
                     : <Button size="small" icon={<Send />} onClick={() => void actions.send(session)}>{session.sentAt ? 'Renvoyer' : 'Envoyer'}</Button>}
-                  {!session.overdue && <Button size="small" type={r.renewedDocument ? 'primary' : 'default'} onClick={() => actions.complete(session)}>Effectuée</Button>}
+                  {!session.overdue && session.canComplete && <Button size="small" type={r.renewedDocument ? 'primary' : 'default'} onClick={() => actions.complete(session)}>Effectuée</Button>}
                 </RowActions>
               );
             },

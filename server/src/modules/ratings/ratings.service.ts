@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { today } from '../../common/dates';
@@ -81,8 +81,9 @@ export class RatingsService {
   }
 
   /**
-   * Saisit ou corrige la note d'un mois. Les coefficients en vigueur sont copiés sur chaque critère à chaque enregistrement :
-   * modifier les coefficients dans les Paramètres ne change pas les notes déjà saisies, jusqu'à leur prochaine correction.
+   * Saisit ou corrige la note d'un mois. Une nouvelle note reçoit les coefficients en vigueur ; une note corrigée GARDE ceux de
+   * sa saisie (modifier les coefficients dans les Paramètres ne change jamais une note existante). Pour adopter les coefficients
+   * actuels, il faut le demander explicitement : `recalculate`.
    */
   async save(driverId: string, value: string, dto: SaveRatingDto, actor: AuthUser) {
     const month = parseMonth(value);
@@ -93,12 +94,13 @@ export class RatingsService {
     }
     if (!(await this.prisma.driver.findUnique({ where: { id: driverId }, select: { id: true } }))) throw new NotFoundException('Conducteur introuvable');
 
-    const coefficients = await this.coefficients();
-    const scores = dto.scores.map((s) => ({ criterion: s.criterion, score: s.score, coefficient: coefficients[s.criterion], comment: s.comment ?? null }));
-    const global = globalScore(scores);
+    const current = await this.coefficients();
 
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.monthlyRating.findUnique({ where: { driverId_month: { driverId, month } }, include: INCLUDE });
+      const kept = new Map((before?.scores ?? []).map((s) => [s.criterion, Number(s.coefficient)]));
+      const scores = dto.scores.map((s) => ({ criterion: s.criterion, score: s.score, coefficient: kept.get(s.criterion) ?? current[s.criterion], comment: s.comment ?? null }));
+      const global = globalScore(scores);
       const rating = await tx.monthlyRating.upsert({
         where: { driverId_month: { driverId, month } },
         create: { driverId, month, globalScore: global, ratedById: actor.id },
@@ -108,6 +110,28 @@ export class RatingsService {
       await tx.monthlyRatingScore.createMany({ data: scores.map((s) => ({ ...s, ratingId: rating.id })) });
       const after = await tx.monthlyRating.findUniqueOrThrow({ where: { id: rating.id }, include: INCLUDE });
       await this.audit.log({ actor, action: before ? 'UPDATE' : 'CREATE', entity: 'MonthlyRating', entityId: rating.id, before: before ? view(before) : undefined, after: view(after) }, tx);
+      return view(after);
+    });
+  }
+
+  /**
+   * Recalcule une note avec les coefficients actuels (notes des critères inchangées). Demandé explicitement par la RH ;
+   * écrit dans le journal avec `recalculated: true`.
+   */
+  async recalculate(driverId: string, value: string, actor: AuthUser) {
+    const month = parseMonth(value);
+    const current = await this.coefficients();
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.monthlyRating.findUnique({ where: { driverId_month: { driverId, month } }, include: INCLUDE });
+      if (!before) throw new NotFoundException('Aucune note ce mois-là pour ce conducteur');
+      if (before.scores.every((s) => Number(s.coefficient) === current[s.criterion])) {
+        throw new ConflictException('Cette note utilise déjà les coefficients actuels');
+      }
+      const scores = before.scores.map((s) => ({ criterion: s.criterion, score: Number(s.score), coefficient: current[s.criterion] }));
+      await tx.monthlyRating.update({ where: { id: before.id }, data: { globalScore: globalScore(scores), ratedById: actor.id } });
+      for (const s of scores) await tx.monthlyRatingScore.update({ where: { ratingId_criterion: { ratingId: before.id, criterion: s.criterion } }, data: { coefficient: s.coefficient } });
+      const after = await tx.monthlyRating.findUniqueOrThrow({ where: { id: before.id }, include: INCLUDE });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'MonthlyRating', entityId: before.id, before: view(before), after: { ...view(after), recalculated: true } }, tx);
       return view(after);
     });
   }

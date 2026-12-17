@@ -144,7 +144,7 @@ export default function AppointmentsPanel({ driverId }: { driverId?: string }) {
               <RowActions
                 menu={[
                   { key: 'edit', label: 'Modifier', onClick: () => setEditing(a) },
-                  { key: 'done', label: 'Marquer effectué', onClick: () => actions.complete(a) },
+                  ...(a.canComplete ? [{ key: 'done', label: 'Marquer effectué', onClick: () => actions.complete(a) }] : []),
                   { key: 'postpone', label: 'Reporter', onClick: () => actions.close(a) },
                   { key: 'cancel', label: 'Annuler le rendez-vous', danger: true, onClick: () => actions.cancel(a) },
                 ]}

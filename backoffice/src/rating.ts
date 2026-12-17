@@ -28,3 +28,13 @@ export function previewGlobal(entries: { score?: number | null; coefficient: num
   }
   return weights > 0 ? Math.floor((2 * weighted + weights) / (2 * weights)) / 10 : null;
 }
+
+/** Coefficients d'une note : ceux de sa saisie (elle les garde même corrigée), sinon les coefficients actuels. */
+export function ratingCoefficients(rating: { scores: { criterion: string; coefficient: number }[] } | null | undefined, current: Record<string, number>): Record<string, number> {
+  if (!rating) return current;
+  return { ...current, ...Object.fromEntries(rating.scores.map((s) => [s.criterion, s.coefficient])) };
+}
+
+/** La note a été saisie avec d'autres coefficients que les coefficients actuels. */
+export const hasOldCoefficients = (rating: { scores: { criterion: string; coefficient: number }[] } | null | undefined, current: Record<string, number>) =>
+  !!rating && rating.scores.some((s) => s.coefficient !== current[s.criterion]);
