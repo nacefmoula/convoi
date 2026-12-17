@@ -24,7 +24,9 @@ import { DEMO_SESSION_ID, DONE_SHARE, STEP_SECONDS, route } from '../src/modules
 import { nextMissionReference } from '../src/modules/missions/reference';
 
 const prisma = new PrismaClient() as PrismaService;
-const DEMO_PASSWORD = 'Demo1234!';
+// DEMO_PASSWORD : mot de passe choisi pour une démo en ligne (./demarrer.sh --en-ligne)
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'Demo1234!';
+const CUSTOM_PASSWORD = DEMO_PASSWORD !== 'Demo1234!';
 
 /** Identifiant fixe, pour retrouver les éléments d'un lancement à l'autre. */
 const sid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -437,13 +439,14 @@ async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
   for (const user of OFFICE) {
-    await prisma.user.upsert({ where: { email: user.email }, update: {}, create: { ...user, passwordHash } });
+    await prisma.user.upsert({ where: { email: user.email }, update: CUSTOM_PASSWORD ? { passwordHash } : {}, create: { ...user, passwordHash } });
   }
 
   for (const [i, { docs, email, firstName, lastName, phone }] of DRIVERS.entries()) {
     const { driver } = await prisma.user.upsert({
       where: { email },
-      update: {},
+      // Mot de passe personnalisé : il remplace aussi celui d'une base déjà créée avec le mot de passe par défaut
+      update: CUSTOM_PASSWORD ? { passwordHash } : {},
       create: {
         email,
         firstName,
@@ -519,7 +522,7 @@ async function main() {
   await seedExpenses();
   await seedRepairs();
 
-  console.log(`Données de démonstration prêtes (mot de passe des comptes : ${DEMO_PASSWORD}).`);
+  console.log(`Données de démonstration prêtes (mot de passe des comptes : ${CUSTOM_PASSWORD ? 'celui de DEMO_PASSWORD' : DEMO_PASSWORD}).`);
 }
 
 main()

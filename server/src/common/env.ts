@@ -14,5 +14,12 @@ export function validateEnv(env: Record<string, unknown>) {
   if (!['127.0.0.1', 'localhost'].includes(String(env.SMTP_HOST ?? '127.0.0.1'))) {
     throw new Error('SMTP_HOST : seul Mailpit en local est autorisé dans la version de démonstration');
   }
+  // Démo en ligne : le mot de passe public ne doit jamais être celui du dépôt, ni un mot de passe faible
+  if (env.DEMO_ONLINE === 'true') {
+    const password = String(env.DEMO_PASSWORD ?? '');
+    if (password.length < 10 || password === 'Demo1234!') {
+      throw new Error('DEMO_ONLINE : DEMO_PASSWORD obligatoire (10 caractères minimum, différent de celui du dépôt)');
+    }
+  }
   return env;
 }
