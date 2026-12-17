@@ -2,17 +2,17 @@ import { Avatar, Badge, Breadcrumb, Button, Drawer, Dropdown, Layout, Menu, type
 import { Bell, ChevronDown, CircleHelp, Clock, LogOut, PanelLeft } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
-import { logout, useAction, useApi } from '../api';
+import { logout, useAction } from '../api';
 import { allowed, useCan, useUser } from '../auth';
 import { ROLES } from '../labels';
 import { MENU } from '../menu';
 import { useOnboarding } from '../onboarding';
 import { TONES } from '../tokens';
-import type { Alert, Page } from '../types';
 import AlertList from './AlertList';
 import AlertSound, { SoundButton } from './AlertSound';
 import GlobalSearch from './GlobalSearch';
 import SosBanner from './SosBanner';
+import { useAlertCenter } from './useAlertCenter';
 import { useCounts } from './useCounts';
 import Welcome from './Welcome';
 
@@ -139,14 +139,15 @@ function AlertBell() {
   const visible = useCan('EXPLOITATION', 'RH', 'PARC');
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
-  const { data } = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, enabled: visible, every: 20 });
+  // Le compteur compte mes alertes non lues et non supprimées, comme le filtre « Non lues » du volet
+  const { unreadCount } = useAlertCenter(visible);
   if (!visible) return null;
   return (
     <>
-      <Badge count={data?.total} size="small">
-        <Button shape="circle" icon={<Bell />} aria-label="Alertes" onClick={() => void navigate({ pathname, search, hash: 'alertes' })} />
+      <Badge count={unreadCount} size="small">
+        <Button shape="circle" icon={<Bell />} aria-label={unreadCount ? `Notifications, ${unreadCount} non lues` : 'Notifications'} onClick={() => void navigate({ pathname, search, hash: 'alertes' })} />
       </Badge>
-      <Drawer title="Alertes ouvertes" size={460} open={hash === '#alertes'} onClose={() => void navigate({ pathname, search }, { replace: true })}>
+      <Drawer title="Notifications" size={460} open={hash === '#alertes'} onClose={() => void navigate({ pathname, search }, { replace: true })}>
         <AlertList />
       </Drawer>
     </>

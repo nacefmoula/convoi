@@ -198,6 +198,8 @@ export interface Alert {
   handledBy?: { firstName: string; lastName: string } | null;
   resolutionNote?: string | null;
   closedAt: string | null;
+  /** Heure à laquelle l'utilisateur connecté l'a lue (centre de notifications) ; null = non lue. */
+  readAt?: string | null;
 }
 
 export interface Leave {

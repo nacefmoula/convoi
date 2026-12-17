@@ -607,6 +607,29 @@ body,
   color: #111;
   font-weight: 600;
 }
+/* Lue : titre normal. Non lue : point + titre en gras (un seul signal, jamais la couleur seule) */
+.alert-title.is-read {
+  font-weight: 400;
+}
+.alert-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--blue);
+  align-self: center;
+}
+.alert-actions {
+  flex: none;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 /* Frise horaire : un point par mission sur un filet vertical */
 .today-mission {
   position: relative;

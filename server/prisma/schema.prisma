@@ -217,6 +217,7 @@ model User {
   messagesSent        Message[]
   waybillsAssigned    Waybill[]
   alertsHandled       Alert[]
+  alertStates         AlertUserState[]
   leavesDecided       Leave[]
   expensesDecided     Expense[]
   breakdownsHandled   Breakdown[]          @relation("BreakdownHandler")
@@ -924,9 +925,25 @@ model Alert {
   createdAt            DateTime            @default(now())
   closedAt             DateTime?
 
-  photos FileAsset[]
+  photos     FileAsset[]
+  userStates AlertUserState[]
 
   @@index([status, type, createdAt])
+}
+
+/// Centre de notifications : état d'une alerte pour UN utilisateur du bureau (lue, masquée).
+/// Pas de ligne = non lue et visible. L'alerte elle-même reste commune à tous.
+model AlertUserState {
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alertId   String
+  alert     Alert     @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  readAt    DateTime?
+  hiddenAt  DateTime? // « Supprimer » : masquée pour cet utilisateur seulement
+  updatedAt DateTime  @updatedAt
+
+  @@id([userId, alertId])
+  @@index([alertId])
 }
 
 // ---------- Système ----------

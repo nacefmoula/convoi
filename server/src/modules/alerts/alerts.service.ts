@@ -131,6 +131,8 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
     await this.prisma.$transaction(async (tx) => {
       const closedAt = status === 'CLOSED' ? new Date() : null;
       const after = await tx.alert.update({ where: { id }, data: { status, closedAt, resolutionNote } });
+      // Rouverte : elle redevient non lue et visible pour tout le monde
+      if (status === 'OPEN') await tx.alertUserState.deleteMany({ where: { alertId: id } });
       await this.audit.log({ actor: SYSTEM, action: 'UPDATE', entity: 'Alert', entityId: id, after }, tx);
     });
   }
@@ -147,10 +149,16 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   async list(query: ListAlertsDto, user: AuthUser) {
     const allowed = VISIBLE[user.role].filter((t) => !query.urgent || URGENT.includes(t));
+    // Centre de notifications : « non lues » exclut aussi les masquées ; « centre » exclut seulement les masquées
+    const mine = { userId: user.id };
+    const states: Prisma.AlertWhereInput[] = [];
+    if (query.unread) states.push({ userStates: { none: { ...mine, OR: [{ readAt: { not: null } }, { hiddenAt: { not: null } }] } } });
+    else if (query.center) states.push({ userStates: { none: { ...mine, hiddenAt: { not: null } } } });
     const where: Prisma.AlertWhereInput = {
       type: { in: query.type ? allowed.filter((t) => t === query.type) : allowed },
       status: query.status ?? { not: 'CLOSED' },
       driverId: query.driverId,
+      AND: states,
       OR:
         query.truckId || query.trailerId
           ? [
@@ -162,7 +170,7 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.alert.findMany({
         where,
-        include: OFFICE_INCLUDE,
+        include: { ...OFFICE_INCLUDE, userStates: { where: mine, select: { readAt: true, hiddenAt: true } } },
         // Le type SOS est le premier de l'énumération : il reste en tête, sur la première page
         orderBy: query.status === 'CLOSED' ? { closedAt: 'desc' } : [{ type: 'asc' }, { createdAt: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
@@ -170,7 +178,7 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
       }),
       this.prisma.alert.count({ where }),
     ]);
-    return { items: items.map(present), total, page: query.page, pageSize: query.pageSize };
+    return { items: items.map(({ userStates, ...alert }) => present({ ...alert, readAt: userStates[0]?.readAt ?? null, hidden: !!userStates[0]?.hiddenAt })), total, page: query.page, pageSize: query.pageSize };
   }
 
   /** Le conducteur ne voit ni les notes du bureau, ni qui s'en occupe. */
@@ -189,6 +197,71 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!alert) throw new NotFoundException('Alerte introuvable');
     if (!VISIBLE[user.role].includes(alert.type)) throw new ForbiddenException('Accès refusé pour votre rôle');
     return present(alert);
+  }
+
+  /** Alerte que ce rôle peut voir, sinon 404 / 403. */
+  private async visibleOrThrow(id: string, user: AuthUser) {
+    const alert = await this.prisma.alert.findUnique({ where: { id }, select: { id: true, type: true, status: true } });
+    if (!alert) throw new NotFoundException('Alerte introuvable');
+    if (!VISIBLE[user.role].includes(alert.type)) throw new ForbiddenException('Accès refusé pour votre rôle');
+    return alert;
+  }
+
+  /** Un SOS non clos ne disparaît pas : il doit d'abord être traité. */
+  private static readonly PROTECTED: Prisma.AlertWhereInput = { type: 'SOS', status: { not: 'CLOSED' } };
+
+  /** Marque l'alerte lue, pour cet utilisateur seulement. Pas d'écriture dans l'audit : simple état d'affichage. */
+  async markRead(id: string, user: AuthUser) {
+    await this.visibleOrThrow(id, user);
+    const now = new Date();
+    const key = { userId_alertId: { userId: user.id, alertId: id } };
+    const state = await this.prisma.alertUserState.findUnique({ where: key });
+    if (!state?.readAt) {
+      await this.prisma.alertUserState.upsert({ where: key, create: { userId: user.id, alertId: id, readAt: now }, update: { readAt: now } });
+    }
+    return { id, readAt: (state?.readAt ?? now).toISOString() };
+  }
+
+  /** « Tout marquer comme lu » : ne touche qu'à `readAt`, sur les alertes que ce rôle voit. */
+  async markAllRead(user: AuthUser) {
+    const alerts = await this.prisma.alert.findMany({
+      where: { type: { in: VISIBLE[user.role] }, status: { not: 'CLOSED' }, userStates: { none: { userId: user.id, readAt: { not: null } } } },
+      select: { id: true },
+    });
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.alertUserState.createMany({ data: alerts.map(({ id }) => ({ userId: user.id, alertId: id, readAt: now })), skipDuplicates: true }),
+      this.prisma.alertUserState.updateMany({ where: { userId: user.id, alertId: { in: alerts.map((a) => a.id) }, readAt: null }, data: { readAt: now } }),
+    ]);
+    return { count: alerts.length };
+  }
+
+  /** « Supprimer » : masque l'alerte pour cet utilisateur seulement ; elle reste pour les autres et dans la base. */
+  async hide(id: string, user: AuthUser) {
+    const alert = await this.visibleOrThrow(id, user);
+    if (alert.type === 'SOS' && alert.status !== 'CLOSED') throw new ConflictException('Un SOS non traité ne peut pas être supprimé');
+    const key = { userId_alertId: { userId: user.id, alertId: id } };
+    const before = await this.prisma.alertUserState.findUnique({ where: key });
+    if (before?.hiddenAt) return;
+    await this.prisma.$transaction(async (tx) => {
+      const after = await tx.alertUserState.upsert({ where: key, create: { userId: user.id, alertId: id, hiddenAt: new Date() }, update: { hiddenAt: new Date() } });
+      await this.audit.log({ actor: user, action: 'DELETE', entity: 'AlertUserState', entityId: id, before: before ?? { userId: user.id, alertId: id }, after }, tx);
+    });
+  }
+
+  /** « Supprimer les lues » : seulement celles lues par cet utilisateur, jamais un SOS non traité. */
+  async hideRead(user: AuthUser) {
+    const states = await this.prisma.alertUserState.findMany({
+      where: { userId: user.id, readAt: { not: null }, hiddenAt: null, alert: { type: { in: VISIBLE[user.role] }, NOT: AlertsService.PROTECTED } },
+      select: { alertId: true },
+    });
+    if (!states.length) return { count: 0 };
+    const alertIds = states.map((s) => s.alertId);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.alertUserState.updateMany({ where: { userId: user.id, alertId: { in: alertIds } }, data: { hiddenAt: new Date() } });
+      await this.audit.log({ actor: user, action: 'DELETE', entity: 'AlertUserState', after: { userId: user.id, alertIds } }, tx);
+    });
+    return { count: alertIds.length };
   }
 
   /** Prise en charge ou clôture par une personne. */

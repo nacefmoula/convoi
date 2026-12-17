@@ -1,41 +1,75 @@
-import { Button, Flex } from 'antd';
+import { Button, Flex, Popconfirm, Segmented, Tooltip } from 'antd';
+import { Check, CheckCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { alertLook, alertTarget, canManage, isRepair, splitAlert } from '../alerts';
-import { api, useAction, useApi } from '../api';
+import { api, useAction } from '../api';
 import { useUser } from '../auth';
 import { dateTime } from '../format';
 import { ALERT_TYPE } from '../labels';
-import type { Alert, Page } from '../types';
+import type { Alert } from '../types';
 import CloseAlertModal from './CloseAlertModal';
+import { canDelete, useAlertCenter } from './useAlertCenter';
 import { dueText, EmptyState, IconBadge, Loaded, StatusTag } from './ui';
 
-/** Alertes non closes, SOS en tête et en rouge. */
+/**
+ * Centre de notifications : alertes non closes, SOS en tête et en rouge.
+ * Lue = titre normal ; non lue = point + titre en gras. « Supprimer » ne retire l'alerte que de MA liste.
+ */
 export default function AlertList() {
   const { role } = useUser();
-  const query = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, every: 20 });
+  const center = useAlertCenter();
   const { run, pending } = useAction();
   const [closing, setClosing] = useState<Alert | null>(null);
+  const [filter, setFilter] = useState<'all' | 'unread'>('all');
 
   return (
-    <Loaded query={query}>
-      {({ items }) => {
-        if (!items.length) return <EmptyState text="Aucune alerte ouverte. Tout est à jour." />;
+    <Loaded query={center.list}>
+      {({ items: all }) => {
+        const readCount = all.filter((a) => a.readAt).length;
+        const items = filter === 'unread' ? all.filter((a) => !a.readAt) : all;
         const sorted = [...items].sort((a, b) => Number(b.type === 'SOS') - Number(a.type === 'SOS') || b.createdAt.localeCompare(a.createdAt));
         return (
           <Flex vertical gap="small">
+            <Flex justify="space-between" align="center" gap="small" wrap>
+              <Segmented
+                value={filter}
+                onChange={setFilter}
+                options={[{ value: 'all', label: 'Toutes' }, { value: 'unread', label: `Non lues${center.unreadCount ? ` (${center.unreadCount})` : ''}` }]}
+              />
+              <Flex gap="small">
+                <Button size="small" icon={<CheckCheck size={16} />} disabled={!center.unreadCount} onClick={center.markAllRead}>Tout marquer comme lu</Button>
+                <Popconfirm
+                  title="Supprimer les alertes lues ?"
+                  description="Elles disparaissent de votre liste seulement. Un SOS non traité reste."
+                  okText="Supprimer"
+                  cancelText="Annuler"
+                  disabled={!readCount}
+                  onConfirm={center.removeRead}
+                >
+                  <Button size="small" icon={<Trash2 size={16} />} disabled={!readCount}>Supprimer les lues</Button>
+                </Popconfirm>
+              </Flex>
+            </Flex>
+            {!sorted.length && <EmptyState text={filter === 'unread' ? 'Aucune alerte non lue.' : 'Aucune alerte ouverte. Tout est à jour.'} />}
             {sorted.map((alert) => {
               const isSos = alert.type === 'SOS';
               const path = alertTarget(alert, role);
               const manageable = canManage(alert, role);
               const { subject, detail } = splitAlert(alert);
               const { icon, tone } = alertLook(alert);
+              const unread = !alert.readAt;
+              const title = unread ? 'alert-title' : 'alert-title is-read';
               return (
                 <div key={alert.id} className={isSos ? 'alert-row alert-sos' : 'alert-row'}>
                   <IconBadge tone={tone} label={ALERT_TYPE[alert.type] ?? alert.type} small>{icon}</IconBadge>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Flex justify="space-between" gap="small">
-                      {path ? <Link to={path} className="alert-title">{subject}</Link> : <span className="alert-title">{subject}</span>}
+                      <Flex gap={6} align="baseline" style={{ minWidth: 0 }}>
+                        {unread && <><span className="alert-dot" aria-hidden /><span className="sr-only">Non lue : </span></>}
+                        {/* Ouvrir l'alerte la marque lue */}
+                        {path ? <Link to={path} className={title} onClick={() => unread && center.markRead(alert.id)}>{subject}</Link> : <span className={title}>{subject}</span>}
+                      </Flex>
                       <span>
                         {alert.status === 'IN_PROGRESS' && <StatusTag tone="blue">Prise en charge</StatusTag>}
                         {alert.daysLeft != null && <StatusTag tone={alert.daysLeft < 0 ? 'red' : 'gold'}>{dueText(alert.daysLeft)}</StatusTag>}
@@ -55,6 +89,18 @@ export default function AlertList() {
                       </Flex>
                     )}
                   </div>
+                  <Flex vertical gap={2} className="alert-actions">
+                    {unread && (
+                      <Tooltip title="Marquer comme lue" placement="left">
+                        <Button type="text" size="small" aria-label="Marquer comme lue" icon={<Check size={16} />} onClick={() => center.markRead(alert.id)} />
+                      </Tooltip>
+                    )}
+                    <Tooltip title={canDelete(alert) ? 'Supprimer de ma liste' : 'Un SOS non traité ne peut pas être supprimé'} placement="left">
+                      <span>
+                        <Button type="text" size="small" aria-label="Supprimer de ma liste" disabled={!canDelete(alert)} icon={<Trash2 size={16} />} onClick={() => center.remove(alert.id)} />
+                      </span>
+                    </Tooltip>
+                  </Flex>
                 </div>
               );
             })}
