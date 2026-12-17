@@ -49,12 +49,15 @@ function Content({ data }: { data: Overview }) {
           items={[...dashboard.trucks].sort((a, b) => Number(b.hasSheet) - Number(a.hasSheet))} empty="Aucun camion."
           columns={[
             { title: 'Camion', render: (_, t) => <ObjectCell icon={Truck} title={t.code} detail={`${t.plate} · ${t.label}`} /> },
-            { title: <>{TERMS.ck}<div className="muted">tracteur + remorque moyenne</div></>, align: 'right', render: (_, t) => (t.hasSheet ? perKm(t.ckMc) : '-') },
+            { title: TERMS.ck, align: 'right', render: (_, t) => (t.hasSheet ? perKm(t.ckMc) : '-') },
             { title: 'CJ par jour', align: 'right', render: (_, t) => (t.hasSheet ? eur(t.cjCentsPerDay) : '-') },
             { title: 'Km annuels', align: 'right', render: (_, t) => (t.annualKm ? km(t.annualKm) : '-') },
-            { title: 'Prix de revient par jour', align: 'right', render: (_, t) => (t.fullPerDayCents === null ? '-' : <strong>{eur(t.fullPerDayCents)}</strong>) },
+            { title: 'Prix de revient / jour', align: 'right', render: (_, t) => (t.fullPerDayCents === null ? '-' : <strong>{eur(t.fullPerDayCents)}</strong>) },
             { title: TERMS.full, align: 'right', render: (_, t) => (t.fullPerKmMc === null ? '-' : <strong>{perKm(t.fullPerKmMc)}</strong>) },
-            { title: '', render: (_, t) => (!t.hasSheet ? <StatusTag tone="gold">Fiche coûts à compléter</StatusTag> : !t.annualKm ? <StatusTag tone="gold">Km annuels à renseigner</StatusTag> : null) },
+            // Colonne d'alerte : seulement s'il y a un camion à compléter (sinon elle ne ferait que rogner le tableau)
+            ...(dashboard.trucks.some((t) => !t.hasSheet || !t.annualKm)
+              ? [{ title: '', render: (_: unknown, t: DashboardTruck) => (!t.hasSheet ? <StatusTag tone="gold">Fiche coûts à compléter</StatusTag> : !t.annualKm ? <StatusTag tone="gold">Km annuels à renseigner</StatusTag> : null) }]
+              : []),
           ]}
         />
         <p className="muted" style={{ marginTop: 8 }}>
@@ -82,7 +85,7 @@ function Content({ data }: { data: Overview }) {
           ]}
         />
         <p className="muted" style={{ marginTop: 8 }}>
-          « Prévu » = coût moyen au km des trajets calculés et enregistrés ce mois-là. « Réel » apparaîtra quand les coûts réels (carburant, entretien) seront saisis.
+          « Prévu » = coût complet au km moyen (péages et frais compris) des trajets calculés et enregistrés ce mois-là. « Réel » apparaîtra quand les coûts réels (carburant, entretien) seront saisis.
         </p>
       </Section>
     </>
