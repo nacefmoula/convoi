@@ -1,5 +1,5 @@
 import { TERMS } from './terms';
-import { Button, Col, Descriptions, Flex, Form, Row, Select } from 'antd';
+import { Alert, Button, Col, Descriptions, Flex, Form, Row, Select } from 'antd';
 import { api, useAction, useApi } from '../api';
 import { DayPicker, Loaded, Section, StatusTag } from '../components/ui';
 import { EuroInput, IntInput, LitresInput, McInput } from './fields';
@@ -46,6 +46,7 @@ function Content({ kind, id, view }: { kind: 'trucks' | 'trailers'; id: string; 
   return (
     <>
       {view.year === null && <NoSettings />}
+      {sheet?.active === false && <Alert type="info" showIcon style={{ marginBottom: 16 }} title="Véhicule restitué à l'organisme de location" description="Cette fiche est inactive : elle est gardée pour l'historique et ne compte plus dans le prix de revient." />}
       {view.warnings.map((w) => <p key={w} className="muted">{w}</p>)}
       <Row gutter={16}>
         <Col xs={24} xl={13}>

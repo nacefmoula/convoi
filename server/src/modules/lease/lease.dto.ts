@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsEmail, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { IsDay } from '../../common/validation';
 
 const MAX_CENTS = 1_000_000_000; // 10 millions d'euros
@@ -29,9 +29,13 @@ export class UpdateLeaseDto {
   @Clean() @IsOptional() @IsString() @MaxLength(60)
   contractNumber?: string | null;
 
-  /** Kilométrage contractuel sur toute la durée. */
+  /** Kilométrage contractuel sur toute la durée. L'API stocke toujours le total. */
   @IsOptional() @IsInt() @Min(1) @Max(5_000_000)
   contractKm?: number | null;
+
+  /** Ou kilométrage par an : l'API en tire le total (par an x durée / 12). Un seul des deux champs. */
+  @IsOptional() @IsInt() @Min(1) @Max(1_000_000)
+  contractKmPerYear?: number | null;
 
   /** Compteur du camion au début du contrat (pour compter les km parcourus). */
   @IsOptional() @IsInt() @Min(0) @Max(5_000_000)
@@ -52,7 +56,38 @@ export class UpdateLeaseDto {
 }
 
 export class ListLeasesDto {
-  /** running = en cours, ending = fin dans 90 jours ou moins, ended = terminés. */
-  @IsOptional() @IsIn(['running', 'ending', 'ended', 'all'])
-  view?: 'running' | 'ending' | 'ended' | 'all';
+  /** running = en cours, ending = fin dans 90 jours ou moins, ended = échus (à régler), closed = terminés (restitués ou achetés). */
+  @IsOptional() @IsIn(['running', 'ending', 'ended', 'closed', 'all'])
+  view?: 'running' | 'ending' | 'ended' | 'closed' | 'all';
+}
+
+/** Terminer un contrat : trois issues. La suppression, elle, ne sert qu'à corriger une erreur de saisie. */
+export class EndLeaseDto {
+  /** RETURNED = véhicule restitué ; PURCHASED = option d'achat levée (LOA) ; EXTENDED = prolongation. */
+  @IsIn(['RETURNED', 'PURCHASED', 'EXTENDED'])
+  outcome: 'RETURNED' | 'PURCHASED' | 'EXTENDED';
+
+  /** Jour de la restitution ou du rachat (aujourd'hui par défaut). */
+  @IsOptional() @IsDay()
+  date?: string;
+
+  @Clean() @IsOptional() @IsString() @MaxLength(500)
+  note?: string | null;
+
+  /** Rachat : prix de rachat HT en centimes, amorti ensuite sur la fiche coûts. */
+  @ValidateIf((o: EndLeaseDto) => o.outcome === 'PURCHASED') @IsInt() @Min(0) @Max(MAX_CENTS)
+  purchasePriceCents?: number;
+
+  @ValidateIf((o: EndLeaseDto) => o.outcome === 'PURCHASED') @IsInt() @Min(1) @Max(30)
+  amortizationYears?: number;
+
+  @IsOptional() @IsInt() @Min(0) @Max(MAX_CENTS)
+  residualValueCents?: number | null;
+
+  /** Prolongation : nouveau dernier jour du contrat et nouveau loyer mensuel HT. */
+  @ValidateIf((o: EndLeaseDto) => o.outcome === 'EXTENDED') @IsDay()
+  endDate?: string;
+
+  @ValidateIf((o: EndLeaseDto) => o.outcome === 'EXTENDED') @IsInt() @Min(0) @Max(MAX_CENTS)
+  monthlyRentCents?: number;
 }

@@ -48,7 +48,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
       { label: 'Remorques', icon: <Container />, roles: ['PARC', 'EXPLOITATION'], path: '/remorques' },
       { label: 'Matériels', icon: <Package />, roles: ['PARC'] },
       { label: 'Maintenance', icon: <Wrench />, roles: ['PARC', 'EXPLOITATION'], path: '/maintenance', count: 'repairs' },
-      { label: 'LLD / LOA', icon: <KeyRound />, roles: ['PARC'], path: '/lld-loa' },
+      { label: 'LLD / LOA', icon: <KeyRound />, roles: ['PARC', 'COMPTA'], path: '/lld-loa' },
     ],
   },
   {

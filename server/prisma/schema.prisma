@@ -1100,6 +1100,12 @@ model CostTravelRate {
 }
 
 // Fiche coûts d'un tracteur ou d'une remorque : exactement un des deux (contrainte CHECK en SQL)
+/// Issue d'un contrat LLD / LOA terminé.
+enum LeaseOutcome {
+  RETURNED // véhicule restitué à l'organisme
+  PURCHASED // option d'achat levée (LOA)
+}
+
 model VehicleCostSheet {
   id                     String      @id @default(uuid())
   truckId                String?     @unique
@@ -1132,6 +1138,11 @@ model VehicleCostSheet {
   contactName            String?
   contactPhone           String?
   contactEmail           String?
+  // Fin de contrat : restitué ou acheté (une prolongation ne ferme rien). `active` = false : la fiche ne compte plus dans le prix de revient.
+  leaseOutcome           LeaseOutcome?
+  leaseEndedOn           DateTime?   @db.Date
+  leaseEndNote           String?
+  active                 Boolean     @default(true)
   note                   String?
   toVerify               Boolean     @default(true)
   createdAt              DateTime    @default(now())

@@ -1,15 +1,16 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { daysBetween, toDate, today } from '../../common/dates';
-import { LEASE_THRESHOLDS, leaseEnd, wholeMonths } from '../../common/lease';
+import { addDays, daysBetween, toDate, today } from '../../common/dates';
+import { LEASE_THRESHOLDS, addMonths, leaseEnd, wholeMonths } from '../../common/lease';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { AuditService } from '../audit/audit.service';
-import { ListLeasesDto, UpdateLeaseDto } from './lease.dto';
+import { EndLeaseDto, ListLeasesDto, UpdateLeaseDto } from './lease.dto';
 
 export type LeaseKind = 'truck' | 'trailer';
-export type LeaseStatus = 'ACTIVE' | 'ENDING' | 'ENDED' | 'INCOMPLETE';
+/** CLOSED = contrat terminé (restitué ou acheté) ; ENDED = date dépassée mais pas encore réglée. */
+export type LeaseStatus = 'ACTIVE' | 'ENDING' | 'ENDED' | 'INCOMPLETE' | 'CLOSED';
 
 const SOON = Math.max(...LEASE_THRESHOLDS);
 /** Au moins 3 mois de recul avant de projeter les kilomètres à l'échéance. */
@@ -21,11 +22,15 @@ const INCLUDE = {
   trailer: { select: { id: true, code: true, plate: true, status: true } },
 } as const;
 
-/** Colonnes propres au contrat : vidées quand on supprime le contrat. */
+/** Colonnes propres au contrat : vidées quand on supprime le contrat (erreur de saisie). */
 const CONTRACT_COLUMNS = {
   rentMonths: null, rentEndDate: null, rentStartDate: null, lessor: null, contractNumber: null, contractKm: null, contractStartKm: null,
   extraKmMc: null, contactName: null, contactPhone: null, contactEmail: null,
+  leaseOutcome: null, leaseEndedOn: null, leaseEndNote: null, active: true,
 } as const;
+/** Un nouveau contrat repart d'une fiche active, sans issue. */
+const OPEN_CONTRACT = { leaseOutcome: null, leaseEndedOn: null, leaseEndNote: null, active: true } as const;
+const MAX_MONTHS = 240;
 
 /**
  * Contrats LLD / LOA. Ils vivent dans la fiche coûts du véhicule (`VehicleCostSheet`) : le loyer, la durée et la fin sont
@@ -44,14 +49,18 @@ export class LeaseService {
   async list({ view = 'all' }: ListLeasesDto) {
     const sheets = await this.prisma.vehicleCostSheet.findMany({
       where: {
-        holding: { in: ['LLD', 'LOA'] },
-        OR: [{ truck: { status: { not: 'RETIRED' } } }, { trailer: { status: { not: 'RETIRED' } } }],
+        OR: [
+          // Contrats en cours : seulement les véhicules encore au parc
+          { holding: { in: ['LLD', 'LOA'] }, leaseOutcome: null, OR: [{ truck: { status: { not: 'RETIRED' } } }, { trailer: { status: { not: 'RETIRED' } } }] },
+          // Contrats terminés : toujours consultables, même si le véhicule est parti
+          { leaseOutcome: { not: null } },
+        ],
       },
       include: INCLUDE,
     });
     const now = today();
     const all = sheets.map((sheet) => this.view(sheet, now)).sort(byEnd);
-    const running = all.filter((l) => l.status !== 'ENDED');
+    const running = all.filter((l) => l.status !== 'ENDED' && l.status !== 'CLOSED');
     const next = running.find((l) => l.endDate && l.daysLeft! >= 0);
     const summary = {
       count: running.length,
@@ -59,7 +68,8 @@ export class LeaseService {
       monthlyRentCents: running.reduce((sum, l) => sum + l.monthlyRentCents, 0),
       next: next ? { kind: next.kind, vehicleId: next.vehicleId, code: next.code, endDate: next.endDate, daysLeft: next.daysLeft } : null,
     };
-    const shown = { all, running, ending: all.filter((l) => l.status === 'ENDING'), ended: all.filter((l) => l.status === 'ENDED') }[view];
+    const closed = all.filter((l) => l.status === 'CLOSED').sort((a, b) => (b.closedOn?.getTime() ?? 0) - (a.closedOn?.getTime() ?? 0));
+    const shown = { all, running, ending: all.filter((l) => l.status === 'ENDING'), ended: all.filter((l) => l.status === 'ENDED'), closed }[view];
     return { summary, items: shown };
   }
 
@@ -67,14 +77,19 @@ export class LeaseService {
   async get(kind: LeaseKind, id: string) {
     const vehicle = await this.findVehicle(kind, id);
     const sheet = await this.prisma.vehicleCostSheet.findUnique({ where: where(kind, id), include: INCLUDE });
-    const isLease = sheet && (sheet.holding === 'LLD' || sheet.holding === 'LOA');
+    const isLease = sheet && (sheet.holding === 'LLD' || sheet.holding === 'LOA' || sheet.leaseOutcome);
     return { vehicle, lease: isLease ? this.view(sheet, today()) : null };
   }
 
   async save(kind: LeaseKind, id: string, dto: UpdateLeaseDto, actor: AuthUser) {
     await this.findVehicle(kind, id);
     const start = toDate(dto.rentStartDate) as Date;
+    if (dto.contractKm && dto.contractKmPerYear) throw new BadRequestException('Indiquez les km contractuels au total ou par an, pas les deux');
+    // Saisi par an ou au total : on stocke toujours le total sur la durée du contrat
+    const contractKm = dto.contractKmPerYear ? Math.round((dto.contractKmPerYear * dto.rentMonths) / 12) : (dto.contractKm ?? null);
+    if (contractKm !== null && contractKm > 5_000_000) throw new BadRequestException('Kilométrage contractuel trop élevé');
     const data = {
+      ...OPEN_CONTRACT,
       holding: dto.holding,
       monthlyRentCents: dto.monthlyRentCents,
       rentMonths: dto.rentMonths,
@@ -83,7 +98,7 @@ export class LeaseService {
       rentEndDate: leaseEnd({ rentStartDate: start, rentMonths: dto.rentMonths, rentEndDate: null }),
       lessor: dto.lessor ?? null,
       contractNumber: dto.contractNumber ?? null,
-      contractKm: dto.contractKm ?? null,
+      contractKm,
       contractStartKm: dto.contractStartKm ?? null,
       extraKmMc: dto.extraKmMc ?? null,
       contactName: dto.contactName ?? null,
@@ -106,12 +121,73 @@ export class LeaseService {
     return this.get(kind, id);
   }
 
-  /** Supprime le contrat : le véhicule repasse en « achat » sur la fiche coûts, à revoir par la comptabilité. L'ancien contrat reste dans le journal. */
+  /**
+   * Termine le contrat, selon l'issue :
+   * - RETURNED : véhicule restitué. La fiche coûts devient inactive (elle ne compte plus dans le prix de revient), tout est gardé.
+   * - PURCHASED : option d'achat levée (LOA). La fiche passe en « achat » au prix de rachat, amorti ensuite.
+   * - EXTENDED : prolongation. Le contrat continue avec la nouvelle fin et le nouveau loyer.
+   * La comptabilité revoit la fiche coûts dans les trois cas.
+   */
+  async end(kind: LeaseKind, id: string, dto: EndLeaseDto, actor: AuthUser) {
+    await this.findVehicle(kind, id);
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.vehicleCostSheet.findUnique({ where: where(kind, id) });
+      if (!before || before.holding === 'ACHAT') throw new NotFoundException("Ce véhicule n'a pas de contrat de location en cours");
+      if (before.leaseOutcome) throw new ConflictException('Ce contrat est déjà terminé');
+      const on = toDate(dto.date) ?? today();
+      if (dto.outcome !== 'EXTENDED' && before.rentStartDate && on < before.rentStartDate) {
+        throw new BadRequestException('La date de fin ne peut pas précéder le début du contrat');
+      }
+      let data: Prisma.VehicleCostSheetUncheckedUpdateInput;
+      if (dto.outcome === 'RETURNED') {
+        data = { leaseOutcome: 'RETURNED', leaseEndedOn: on, leaseEndNote: dto.note ?? null, active: false, toVerify: true };
+      } else if (dto.outcome === 'PURCHASED') {
+        if (before.holding !== 'LOA') throw new BadRequestException("L'option d'achat n'existe qu'en LOA");
+        data = {
+          leaseOutcome: 'PURCHASED', leaseEndedOn: on, leaseEndNote: dto.note ?? null, toVerify: true,
+          holding: 'ACHAT', purchasePriceCents: dto.purchasePriceCents, amortizationYears: dto.amortizationYears, residualValueCents: dto.residualValueCents ?? null,
+        };
+      } else {
+        const months = this.monthsUntil(before, toDate(dto.endDate) as Date);
+        const rentChanged = before.monthlyRentCents !== dto.monthlyRentCents;
+        data = {
+          rentMonths: months,
+          rentEndDate: leaseEnd({ rentStartDate: before.rentStartDate, rentMonths: months, rentEndDate: null }),
+          monthlyRentCents: dto.monthlyRentCents,
+          ...(rentChanged ? { toVerify: true } : {}),
+        };
+      }
+      const after = await tx.vehicleCostSheet.update({ where: { id: before.id }, data });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'VehicleCostSheet', entityId: before.id, before, after }, tx);
+    });
+    // Les alertes de fin de contrat se ferment (restitué, acheté) ou se recalent sur la nouvelle date (prolongé)
+    await this.alerts.syncExpiry();
+    return this.get(kind, id);
+  }
+
+  /** Durée en mois entiers jusqu'à la nouvelle fin : un contrat finit la veille d'un jour anniversaire de son début. */
+  private monthsUntil(sheet: { rentStartDate: Date | null; rentMonths: number | null; rentEndDate: Date | null }, newEnd: Date): number {
+    const start = sheet.rentStartDate;
+    if (!start) throw new BadRequestException('Renseignez d\'abord la date de début du contrat');
+    const current = leaseEnd(sheet);
+    if (current && newEnd <= current) throw new BadRequestException('La nouvelle fin doit être postérieure à la fin actuelle');
+    const next = addDays(newEnd, 1);
+    const raw = (next.getUTCFullYear() - start.getUTCFullYear()) * 12 + (next.getUTCMonth() - start.getUTCMonth());
+    const months = [raw, raw + 1, raw - 1].find((m) => m > 0 && addDays(addMonths(start, m), -1).getTime() === newEnd.getTime());
+    if (!months) throw new BadRequestException('La fin doit tomber la veille d\'un jour anniversaire du début (durée en mois entiers)');
+    if (months > MAX_MONTHS) throw new BadRequestException(`Durée trop longue (${MAX_MONTHS} mois au plus)`);
+    return months;
+  }
+
+  /**
+   * Supprime le contrat : uniquement pour corriger une erreur de saisie. Le véhicule repasse en « achat » sur la fiche coûts
+   * (active, à revoir par la comptabilité). Pour un contrat réellement terminé, utiliser « Terminer le contrat ». Le contrat reste dans le journal.
+   */
   async remove(kind: LeaseKind, id: string, actor: AuthUser) {
     await this.findVehicle(kind, id);
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.vehicleCostSheet.findUnique({ where: where(kind, id) });
-      if (!before || before.holding === 'ACHAT') throw new NotFoundException("Ce véhicule n'a pas de contrat de location");
+      if (!before || (before.holding === 'ACHAT' && !before.leaseOutcome)) throw new NotFoundException("Ce véhicule n'a pas de contrat de location");
       const after = await tx.vehicleCostSheet.update({ where: { id: before.id }, data: { ...CONTRACT_COLUMNS, holding: 'ACHAT', monthlyRentCents: 0, toVerify: true } });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'VehicleCostSheet', entityId: before.id, before, after }, tx);
     });
@@ -133,7 +209,8 @@ export class LeaseService {
     const start = sheet.rentStartDate;
     const end = leaseEnd(sheet);
     const daysLeft = end ? daysBetween(now, end) : null;
-    const status: LeaseStatus = daysLeft === null ? 'INCOMPLETE' : daysLeft < 0 ? 'ENDED' : daysLeft <= SOON ? 'ENDING' : 'ACTIVE';
+    const closed = sheet.leaseOutcome !== null;
+    const status: LeaseStatus = closed ? 'CLOSED' : daysLeft === null ? 'INCOMPLETE' : daysLeft < 0 ? 'ENDED' : daysLeft <= SOON ? 'ENDING' : 'ACTIVE';
     const durationMonths = sheet.rentMonths ?? null;
     const monthsElapsed = start && durationMonths ? Math.min(durationMonths, wholeMonths(start, now)) : null;
 
@@ -157,7 +234,8 @@ export class LeaseService {
       vehicleId: vehicle.id,
       code: vehicle.code,
       plate: vehicle.plate,
-      holding: sheet.holding as 'LLD' | 'LOA',
+      // Après un rachat la fiche est en « achat » : le contrat, lui, était une LOA
+      holding: (sheet.leaseOutcome === 'PURCHASED' ? 'LOA' : sheet.holding) as 'LLD' | 'LOA',
       lessor: sheet.lessor,
       contractNumber: sheet.contractNumber,
       monthlyRentCents: sheet.monthlyRentCents,
@@ -168,12 +246,18 @@ export class LeaseService {
       durationMonths,
       monthsElapsed,
       contractKm: sheet.contractKm,
+      contractKmPerYear: sheet.contractKm && durationMonths ? Math.round((sheet.contractKm * 12) / durationMonths) : null,
       startKm: sheet.contractStartKm,
       currentKm,
       drivenKm,
       extraKmMc: sheet.extraKmMc,
       projectedKm,
       projectedOverrunCents,
+      outcome: sheet.leaseOutcome,
+      closedOn: sheet.leaseEndedOn,
+      closeNote: sheet.leaseEndNote,
+      purchase: sheet.leaseOutcome === 'PURCHASED' ? { priceCents: sheet.purchasePriceCents, amortizationYears: sheet.amortizationYears, residualValueCents: sheet.residualValueCents } : null,
+      active: sheet.active,
       contact: { name: sheet.contactName, phone: sheet.contactPhone, email: sheet.contactEmail },
       toVerify: sheet.toVerify,
     };

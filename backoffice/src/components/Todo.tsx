@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { useCan, useUser } from '../auth';
+import { leaseLink } from '../alerts';
 import { count, day, driverName, euros, fromNow, period } from '../format';
 import { EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../labels';
 import { lateDays } from '../invoices';
@@ -41,7 +42,7 @@ export default function Todo() {
   const [assigning, setAssigning] = useState<Mission | null>(null);
   const [all, setAll] = useState(false);
 
-  const alerts = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, enabled: exploitation || parc, every: 20 });
+  const alerts = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, enabled: exploitation || parc || compta, every: 20 });
   const waybills = useApi<Page<Waybill>>('/waybills', { params: { status: 'TO_ASSIGN', pageSize: 200 }, enabled: exploitation, every: 30 });
   const documents = useApi<ExpiringDocument[]>('/driver-documents/expiring', { enabled: exploitation || rh, every: 60 });
   const missions = useApi<Page<Mission>>('/missions', { params: { status: 'DRAFT', pageSize: 200 }, enabled: exploitation, every: 30 });
@@ -113,7 +114,7 @@ export default function Todo() {
         tone: a.daysLeft! <= 30 ? 'red' : 'gold',
         title: `Contrat ${sheet?.holding} ${vehicle?.code} : ${a.daysLeft! < 0 ? 'échu' : a.daysLeft === 0 ? "se termine aujourd'hui" : `fin J-${a.daysLeft}`}`,
         detail: [sheet?.lessor, a.title.split(' : ')[1]].filter(Boolean).join(', '),
-        action: go(`${sheet?.truck ? '/camions' : '/remorques'}/${vehicle?.id}?onglet=lld`, parc ? 'Voir le contrat' : 'Voir la fiche'),
+        action: go(leaseLink(sheet?.truck ? 'truck' : 'trailer', vehicle?.id ?? '', role), 'Voir le contrat'),
       };
     }),
     ...ofType('MILEAGE').map((a): Task => ({

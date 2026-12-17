@@ -284,8 +284,43 @@ const LEASES: Record<string, { kind: 'truck' | 'trailer'; start: string; months:
   },
 };
 
-async function seedLeases(): Promise<number> {
+// Deux contrats terminés, pour le filtre « Terminés » : une remorque restituée (fiche inactive) et un camion dont l'option d'achat a été levée.
+async function seedEndedLeases(): Promise<number> {
   let done = 0;
+  const trailer = await prisma.trailer.findUnique({ where: { code: 'R-2042' } });
+  if (trailer && !(await prisma.vehicleCostSheet.findUnique({ where: { trailerId: trailer.id } }))) {
+    const rentStartDate = new Date('2021-03-01');
+    await prisma.vehicleCostSheet.create({
+      data: {
+        trailerId: trailer.id, holding: 'LLD', monthlyRentCents: eur(980), rentMonths: 36, rentStartDate,
+        rentEndDate: leaseEnd({ rentStartDate, rentMonths: 36, rentEndDate: null }),
+        lessor: 'Alpes Poids Lourds Bail', contractNumber: 'LLD-2021-0310', contactName: 'Mathieu Roux', contactPhone: '01 99 00 45 67',
+        leaseOutcome: 'RETURNED', leaseEndedOn: new Date('2024-02-29'), leaseEndNote: 'Restituée en fin de contrat, état des lieux sans réserve.',
+        active: false, toVerify: false, note,
+      },
+    });
+    done++;
+  }
+  const truck = await prisma.truck.findUnique({ where: { code: 'T-2207' } });
+  const sheet = truck ? await prisma.vehicleCostSheet.findUnique({ where: { truckId: truck.id } }) : null;
+  if (sheet && sheet.holding === 'ACHAT' && !sheet.rentStartDate && !sheet.leaseOutcome) {
+    const rentStartDate = new Date('2021-09-01');
+    await prisma.vehicleCostSheet.update({
+      where: { id: sheet.id },
+      data: {
+        monthlyRentCents: eur(2290), rentMonths: 48, rentStartDate, rentEndDate: leaseEnd({ rentStartDate, rentMonths: 48, rentEndDate: null }),
+        lessor: 'Rhône Location Finance', contractNumber: 'LOA-2021-0988', contactName: 'Isabelle Garnier', contactPhone: '01 99 00 12 34',
+        contractKm: 400_000, contractStartKm: 90_000, extraKmMc: 8_000,
+        leaseOutcome: 'PURCHASED', leaseEndedOn: new Date('2025-08-31'), leaseEndNote: 'Option d\'achat levée à l\'échéance.',
+      },
+    });
+    done++;
+  }
+  return done;
+}
+
+async function seedLeases(): Promise<number> {
+  let done = await seedEndedLeases();
   for (const [code, { kind, start, months, ...contract }] of Object.entries(LEASES)) {
     const vehicle = kind === 'truck' ? await prisma.truck.findUnique({ where: { code } }) : await prisma.trailer.findUnique({ where: { code } });
     if (!vehicle) continue;

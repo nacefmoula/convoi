@@ -8,7 +8,7 @@ import { AlertsService } from './alerts.service';
 
 @ApiTags('alerts')
 @ApiBearerAuth()
-@Roles(Role.EXPLOITATION, Role.RH, Role.PARC)
+@Roles(Role.EXPLOITATION, Role.RH, Role.PARC, Role.COMPTA)
 @Controller()
 export class AlertsController {
   constructor(private readonly alerts: AlertsService) {}

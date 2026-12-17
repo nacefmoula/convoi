@@ -19,7 +19,7 @@ export default function DashboardPage() {
   const user = useUser();
   const navigate = useNavigate();
   const exploitation = useCan('EXPLOITATION');
-  const canAlerts = useCan('EXPLOITATION', 'RH', 'PARC');
+  const canAlerts = useCan('EXPLOITATION', 'RH', 'PARC', 'COMPTA');
   const canDocuments = useCan('EXPLOITATION', 'RH');
   const canInvoices = useCan('COMPTA');
   const canWaybills = useCan('EXPLOITATION', 'COMPTA');

@@ -191,7 +191,9 @@ export const LEASE_STATUS: Labels = {
   ENDING: { text: 'Fin proche', tone: 'gold', icon: Clock },
   ENDED: { text: 'Échu', tone: 'red', icon: TriangleAlert },
   INCOMPLETE: { text: 'À compléter', tone: 'gold', icon: File },
+  CLOSED: { text: 'Terminé', tone: 'neutral', icon: Check },
 };
+export const LEASE_OUTCOME: Record<string, string> = { RETURNED: 'Véhicule restitué', PURCHASED: "Option d'achat levée" };
 export const LEASE_DOCUMENTS: Record<string, string> = {
   CONTRAT_LOCATION: 'Contrat de location',
   ECHEANCIER_LOCATION: 'Échéancier',

@@ -39,6 +39,7 @@ describe('contrats LLD / LOA', () => {
   });
   const truck = async (name) => ok(await api('POST', '/trucks', { token: parc, body: { code: `L${name}-${suffix}`, plate: `L${name}-${suffix}`, brand: 'DAF', model: 'XF' } }), 201);
   const put = (kind, id, body, token = parc) => api('PUT', `/leases/vehicle/${kind}/${id}`, { token, body });
+  const truckOf = (name) => truck(name);
   const summary = async () => ok(await api('GET', '/leases', { token: parc })).summary;
   const alertsOf = async (vehicleId, token = parc) => ok(await api('GET', `/alerts?truckId=${vehicleId}&type=LEASE_END`, { token })).items;
 
@@ -53,15 +54,19 @@ describe('contrats LLD / LOA', () => {
   });
   after(stopApi);
 
-  test('réservé au parc et à l\'administrateur (liste, lecture, écriture, suppression)', async () => {
+  test('lecture : parc, comptabilité et administrateur ; modification : parc et administrateur seulement', async () => {
     const path = `/leases/vehicle/truck/${lease.A.id}`;
-    const calls = [['GET', '/leases'], ['GET', path], ['PUT', path, endingIn(300)], ['DELETE', path]];
-    for (const [method, url, body] of calls) {
-      for (const [who, token] of [['exploitation', exploitation], ['rh', rh], ['compta', compta], ['conducteur', driver]]) {
+    const reads = [['GET', '/leases'], ['GET', path]];
+    const writes = [['PUT', path, endingIn(300)], ['POST', `${path}/end`, { outcome: 'RETURNED' }], ['DELETE', path]];
+    for (const [method, url, body] of [...reads, ...writes]) {
+      for (const [who, token] of [['exploitation', exploitation], ['rh', rh], ['conducteur', driver]]) {
         assert.equal((await api(method, url, { token, body })).status, 403, `${who} ${method} ${url}`);
       }
       assert.equal((await api(method, url, { body })).status, 401);
     }
+    // La comptabilité lit (elle porte le loyer dans le prix de revient) mais ne modifie rien
+    for (const [method, url] of reads) assert.equal((await api(method, url, { token: compta })).status, 200, `compta ${method} ${url}`);
+    for (const [method, url, body] of writes) assert.equal((await api(method, url, { token: compta, body })).status, 403, `compta ${method} ${url}`);
     assert.equal((await api('GET', '/leases', { token: admin })).status, 200);
     assert.equal((await api('GET', path, { token: parc })).status, 200);
     assert.equal(ok(await api('GET', path, { token: parc })).lease, null, 'pas encore de contrat');
@@ -183,7 +188,7 @@ describe('contrats LLD / LOA', () => {
     assert.ok(!(await list('running')).items.some((l) => l.vehicleId === lease.C.id));
   });
 
-  test('alertes de fin de contrat : J-90 puis J-30, visibles du parc seulement, suivent la date', async () => {
+  test('alertes de fin de contrat : J-90 puis J-30, lues par le parc et la compta (traitées par le parc), suivent la date', async () => {
     const [b] = await alertsOf(lease.B.id);
     assert.equal(b.type, 'LEASE_END');
     assert.equal(b.thresholdDays, 90);
@@ -207,9 +212,14 @@ describe('contrats LLD / LOA', () => {
     // Qui la voit : le parc et l'administrateur, personne d'autre
     assert.equal((await alertsOf(lease.B.id, admin)).length, 1);
     for (const token of [exploitation, rh]) assert.equal((await alertsOf(lease.B.id, token)).length, 0);
-    assert.equal((await api('GET', '/alerts', { token: compta })).status, 403, 'la comptabilité n\'a pas d\'alertes');
-    for (const token of [exploitation, rh, compta]) assert.equal((await api('GET', `/alerts/${soon[0].id}`, { token })).status, 403);
+    // La comptabilité les voit, et ne voit qu'elles ; elle ne peut pas les traiter
+    const seenByCompta = ok(await api('GET', '/alerts?pageSize=100', { token: compta })).items;
+    assert.ok(seenByCompta.some((a) => a.id === soon[0].id));
+    assert.ok(seenByCompta.every((a) => a.type === 'LEASE_END'), 'rien d\'autre que les fins de contrat');
+    assert.equal(ok(await api('GET', `/alerts/${soon[0].id}`, { token: compta })).id, soon[0].id);
+    for (const token of [exploitation, rh]) assert.equal((await api('GET', `/alerts/${soon[0].id}`, { token })).status, 403);
     assert.equal((await api('POST', `/alerts/${soon[0].id}/take`, { token: compta })).status, 403);
+    assert.equal((await api('POST', `/alerts/${soon[0].id}/close`, { token: compta, body: { note: 'non' } })).status, 403);
     // Le parc la prend en charge
     assert.equal(ok(await api('POST', `/alerts/${soon[0].id}/take`, { token: parc })).status, 'IN_PROGRESS');
 
@@ -218,7 +228,7 @@ describe('contrats LLD / LOA', () => {
     assert.equal((await alertsOf(lease.B.id)).length, 0);
   });
 
-  test('supprimer le contrat : retour en « achat » à vérifier, alerte fermée, trace dans le journal', async () => {
+  test('supprimer le contrat (erreur de saisie) : retour en « achat » à vérifier, alerte fermée, trace dans le journal', async () => {
     assert.equal((await alertsOf(lease.C.id)).length, 1);
     const result = ok(await api('DELETE', `/leases/vehicle/truck/${lease.C.id}`, { token: parc }));
     assert.equal(result.lease, null);
@@ -236,6 +246,148 @@ describe('contrats LLD / LOA', () => {
     assert.deepEqual(trace.map((t) => t.action), ['CREATE', 'UPDATE'], 'création du contrat, puis suppression : tout est écrit');
     assert.equal(trace[1].before.holding, 'LLD', 'l\'ancien contrat reste lisible dans le journal');
     assert.ok(trace[0].userId);
+  });
+
+  test('km contractuels : saisis par an ou au total, toujours stockés au total', async () => {
+    const k = await truckOf('K');
+    const saved = ok(await put('truck', k.id, endingIn(300, { contractKmPerYear: 100_000, rentMonths: 36, rentStartDate: iso(addMonths(addDays(now, 301), -36)) }))).lease;
+    assert.equal(saved.contractKm, 300_000, '100 000 km par an x 3 ans');
+    assert.equal(saved.contractKmPerYear, 100_000);
+    ok(await put('truck', k.id, endingIn(300, { rentMonths: 18, rentStartDate: iso(addMonths(addDays(now, 301), -18)), contractKmPerYear: 90_001 })));
+    assert.equal(ok(await api('GET', `/leases/vehicle/truck/${k.id}`, { token: parc })).lease.contractKm, 135_002, '90 001 x 18 / 12');
+    const total = ok(await put('truck', k.id, endingIn(300, { contractKm: 150_000 }))).lease;
+    assert.equal(total.contractKm, 150_000);
+    assert.equal(total.contractKmPerYear, 150_000, '12 mois : le total est aussi le km par an');
+    assert.equal((await put('truck', k.id, endingIn(300, { contractKm: 150_000, contractKmPerYear: 100_000 }))).status, 400, 'les deux à la fois : refusé');
+    assert.equal((await put('truck', k.id, endingIn(300, { contractKmPerYear: 0 }))).status, 400);
+    assert.equal((await put('truck', k.id, endingIn(300, { rentMonths: 240, contractKmPerYear: 900_000 }))).status, 400, 'total au-delà du plafond');
+  });
+
+  test('terminer : véhicule restitué, fiche inactive, historique gardé, alerte fermée', async () => {
+    const trailer = ok(await api('POST', '/trailers', { token: parc, body: { code: `LR-${suffix}`, plate: `LR-${suffix}`, kind: 'Frigo' } }), 201);
+    ok(await put('trailer', trailer.id, endingIn(20, { monthlyRentCents: 150_000, lessor: 'Alpes Bail', contractNumber: 'LLD-9' })));
+    assert.equal((await api('GET', `/alerts?trailerId=${trailer.id}&type=LEASE_END`, { token: parc }).then((r) => r.body.items)).length, 1);
+    const path = `/leases/vehicle/trailer/${trailer.id}/end`;
+
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'INVENTE' } })).status, 400);
+    assert.equal((await api('POST', path, { token: parc, body: {} })).status, 400);
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'RETURNED', date: '2000-01-01' } })).status, 400, 'avant le début du contrat');
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'RETURNED', date: 'hier' } })).status, 400);
+
+    const done = ok(await api('POST', path, { token: parc, body: { outcome: 'RETURNED', date: iso(now), note: '  Rendue propre  ' } })).lease;
+    assert.equal(done.status, 'CLOSED');
+    assert.equal(done.outcome, 'RETURNED');
+    assert.equal(iso(new Date(done.closedOn)), iso(now));
+    assert.equal(done.closeNote, 'Rendue propre');
+    assert.equal(done.active, false);
+    assert.equal(done.lessor, 'Alpes Bail', 'le contrat reste lisible');
+    assert.equal(done.monthlyRentCents, 150_000);
+    assert.equal((await api('GET', `/alerts?trailerId=${trailer.id}&type=LEASE_END`, { token: parc }).then((r) => r.body.items)).length, 0, 'plus d\'alerte');
+
+    // Fiche coûts : gardée mais inactive, plus de calcul
+    const sheet = ok(await api('GET', `/cost/trailers/${trailer.id}`, { token: compta }));
+    assert.equal(sheet.sheet.active, false);
+    assert.equal(sheet.costs, null, 'une fiche inactive ne compte plus dans le prix de revient');
+    assert.equal(sheet.sheet.toVerify, true);
+
+    // Consultable dans « Terminés », absente des contrats en cours, hors du récapitulatif
+    const closed = ok(await api('GET', '/leases?view=closed', { token: compta })).items;
+    assert.ok(closed.some((l) => l.vehicleId === trailer.id && l.status === 'CLOSED'));
+    assert.ok(!(await api('GET', '/leases?view=running', { token: parc }).then((r) => r.body.items)).some((l) => l.vehicleId === trailer.id));
+    assert.ok(!(await api('GET', '/leases?view=ended', { token: parc }).then((r) => r.body.items)).some((l) => l.vehicleId === trailer.id));
+    assert.ok((await api('GET', '/leases?view=all', { token: parc }).then((r) => r.body.items)).some((l) => l.vehicleId === trailer.id));
+    // Même si le véhicule est retiré ensuite
+    ok(await api('PATCH', `/trailers/${trailer.id}`, { token: parc, body: { status: 'RETIRED' } }));
+    assert.ok(ok(await api('GET', '/leases?view=closed', { token: parc })).items.some((l) => l.vehicleId === trailer.id), 'historique gardé');
+
+    // On ne termine pas deux fois, et on ne modifie pas un contrat terminé sans le redéclarer
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'RETURNED' } })).status, 409);
+    const trace = await prisma.auditLog.findMany({ where: { entity: 'VehicleCostSheet', entityId: sheet.sheet.id }, orderBy: { createdAt: 'asc' } });
+    assert.deepEqual(trace.map((t) => t.action), ['CREATE', 'UPDATE']);
+    assert.equal(trace[1].after.leaseOutcome, 'RETURNED');
+  });
+
+  test('terminer : option d\'achat levée (LOA) passe en achat au prix de rachat, amorti', async () => {
+    const t = await truckOf('X');
+    const path = `/leases/vehicle/truck/${t.id}/end`;
+    ok(await put('truck', t.id, endingIn(10, { holding: 'LLD', monthlyRentCents: 180_000 })));
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'PURCHASED', purchasePriceCents: 4_000_000, amortizationYears: 5 } })).status, 400, 'pas d\'option d\'achat en LLD');
+    ok(await put('truck', t.id, endingIn(10, { holding: 'LOA', monthlyRentCents: 180_000, lessor: 'Rhône Finance' })));
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'PURCHASED' } })).status, 400, 'prix et durée d\'amortissement obligatoires');
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'PURCHASED', purchasePriceCents: 4_000_000 } })).status, 400);
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'PURCHASED', purchasePriceCents: -1, amortizationYears: 5 } })).status, 400);
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'PURCHASED', purchasePriceCents: 4_000_000, amortizationYears: 0 } })).status, 400);
+
+    const done = ok(await api('POST', path, { token: parc, body: { outcome: 'PURCHASED', purchasePriceCents: 4_200_000, amortizationYears: 6, residualValueCents: 900_000 } })).lease;
+    assert.equal(done.status, 'CLOSED');
+    assert.equal(done.outcome, 'PURCHASED');
+    assert.equal(done.holding, 'LOA', 'le contrat était une LOA, même si la fiche est maintenant en achat');
+    assert.equal(done.purchase.priceCents, 4_200_000);
+    assert.equal(done.active, true);
+    const { sheet, costs } = ok(await api('GET', `/cost/trucks/${t.id}`, { token: compta }));
+    assert.equal(sheet.holding, 'ACHAT');
+    assert.equal(sheet.purchasePriceCents, 4_200_000);
+    assert.equal(sheet.amortizationYears, 6);
+    assert.equal(sheet.residualValueCents, 900_000);
+    assert.equal(sheet.toVerify, true);
+    void costs;
+    assert.equal((await alertsOf(t.id)).length, 0);
+    assert.ok(ok(await api('GET', '/leases?view=closed', { token: parc })).items.some((l) => l.vehicleId === t.id && l.outcome === 'PURCHASED'));
+    assert.ok(!(await api('GET', '/leases?view=running', { token: parc }).then((r) => r.body.items)).some((l) => l.vehicleId === t.id));
+  });
+
+  test('terminer : prolongation avec nouvelle fin et nouveau loyer', async () => {
+    const t = await truckOf('E');
+    const path = `/leases/vehicle/truck/${t.id}/end`;
+    ok(await put('truck', t.id, endingIn(15, { monthlyRentCents: 200_000 })));
+    assert.equal((await alertsOf(t.id)).length, 1);
+    const start = ok(await api('GET', `/leases/vehicle/truck/${t.id}`, { token: parc })).lease.startDate.slice(0, 10);
+    const endAfter = (months) => iso(addDays(addMonths(utc(start), months), -1));
+
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'EXTENDED', endDate: endAfter(24) } })).status, 400, 'nouveau loyer obligatoire');
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'EXTENDED', monthlyRentCents: 210_000 } })).status, 400, 'nouvelle fin obligatoire');
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'EXTENDED', endDate: endAfter(12), monthlyRentCents: 210_000 } })).status, 400, 'pas plus tôt que la fin actuelle');
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'EXTENDED', endDate: iso(addDays(utc(endAfter(24)), 5)), monthlyRentCents: 210_000 } })).status, 400, 'durée en mois entiers');
+    assert.equal((await api('POST', path, { token: parc, body: { outcome: 'EXTENDED', endDate: endAfter(300), monthlyRentCents: 210_000 } })).status, 400, 'durée plafonnée');
+
+    const done = ok(await api('POST', path, { token: parc, body: { outcome: 'EXTENDED', endDate: endAfter(24), monthlyRentCents: 210_000 } })).lease;
+    assert.equal(done.durationMonths, 24);
+    assert.equal(done.endDate.slice(0, 10), endAfter(24));
+    assert.equal(done.monthlyRentCents, 210_000);
+    assert.equal(done.status, 'ACTIVE', 'le contrat continue');
+    assert.equal(done.outcome, null);
+    assert.equal(done.active, true);
+    assert.equal((await alertsOf(t.id)).length, 0, 'l\'alerte de l\'ancienne échéance se ferme');
+    const sheet = ok(await api('GET', `/cost/trucks/${t.id}`, { token: compta })).sheet;
+    assert.equal(sheet.monthlyRentCents, 210_000, 'le nouveau loyer est celui de la fiche coûts');
+    assert.equal(sheet.rentMonths, 24);
+    assert.equal(sheet.toVerify, true, 'loyer modifié : à vérifier par la compta');
+    // Prolonger un contrat échu fonctionne aussi
+    const late = await truckOf('Y');
+    ok(await put('truck', late.id, endingIn(-30, { monthlyRentCents: 200_000 })));
+    const lateStart = ok(await api('GET', `/leases/vehicle/truck/${late.id}`, { token: parc })).lease;
+    assert.equal(lateStart.status, 'ENDED');
+    const lateEnd = iso(addDays(addMonths(utc(lateStart.startDate.slice(0, 10)), 24), -1));
+    assert.equal(ok(await api('POST', `/leases/vehicle/truck/${late.id}/end`, { token: parc, body: { outcome: 'EXTENDED', endDate: lateEnd, monthlyRentCents: 200_000 } })).lease.status, 'ACTIVE');
+    assert.equal((await api('POST', `/leases/vehicle/truck/${lease.A.id}x/end`, { token: parc, body: { outcome: 'RETURNED' } })).status, 400);
+    assert.equal((await api('POST', `/leases/vehicle/truck/${(await truckOf('N')).id}/end`, { token: parc, body: { outcome: 'RETURNED' } })).status, 404, 'pas de contrat');
+  });
+
+  test('un contrat terminé se supprime (erreur de saisie) et peut être redéclaré', async () => {
+    const t = await truckOf('R');
+    ok(await put('truck', t.id, endingIn(100, { monthlyRentCents: 220_000 })));
+    ok(await api('POST', `/leases/vehicle/truck/${t.id}/end`, { token: parc, body: { outcome: 'RETURNED' } }));
+    // Un nouveau contrat sur le même véhicule repart d'une fiche active, sans issue
+    const again = ok(await put('truck', t.id, endingIn(200, { monthlyRentCents: 230_000 }))).lease;
+    assert.equal(again.status, 'ACTIVE');
+    assert.equal(again.outcome, null);
+    assert.equal(again.active, true);
+    ok(await api('POST', `/leases/vehicle/truck/${t.id}/end`, { token: parc, body: { outcome: 'RETURNED' } }));
+    assert.equal(ok(await api('DELETE', `/leases/vehicle/truck/${t.id}`, { token: parc })).lease, null);
+    const sheet = ok(await api('GET', `/cost/trucks/${t.id}`, { token: compta })).sheet;
+    assert.equal(sheet.holding, 'ACHAT');
+    assert.equal(sheet.active, true);
+    assert.equal(sheet.leaseOutcome, null);
   });
 
   test('véhicule retiré : ni dans la liste, ni d\'alerte', async () => {

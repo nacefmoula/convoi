@@ -76,6 +76,7 @@ export async function wantedExpiryAlerts(prisma: PrismaService, thresholds: numb
   const sheets = await prisma.vehicleCostSheet.findMany({
     where: {
       holding: { in: ['LLD', 'LOA'] },
+      leaseOutcome: null,
       OR: [{ truck: { status: { not: 'RETIRED' } } }, { trailer: { status: { not: 'RETIRED' } } }],
     },
     include: { truck: { select: { code: true } }, trailer: { select: { code: true } } },

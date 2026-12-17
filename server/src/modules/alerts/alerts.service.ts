@@ -28,7 +28,8 @@ const VISIBLE: Record<Role, AlertType[]> = {
   EXPLOITATION: ['SOS', 'GPS_LOST', 'BREAKDOWN', 'DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT'],
   RH: ['DRIVER_DOCUMENT'],
   PARC: PARC_TYPES,
-  COMPTA: [],
+  // La comptabilité voit les fins de contrat (le loyer est dans son prix de revient), sans pouvoir les traiter
+  COMPTA: ['LEASE_END'],
   CONDUCTEUR: [],
 };
 

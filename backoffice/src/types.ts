@@ -432,10 +432,11 @@ export interface Lease {
   startDate: string | null;
   endDate: string | null;
   daysLeft: number | null;
-  status: 'ACTIVE' | 'ENDING' | 'ENDED' | 'INCOMPLETE';
+  status: 'ACTIVE' | 'ENDING' | 'ENDED' | 'INCOMPLETE' | 'CLOSED';
   durationMonths: number | null;
   monthsElapsed: number | null;
   contractKm: number | null;
+  contractKmPerYear: number | null;
   startKm: number | null;
   currentKm: number | null;
   drivenKm: number | null;
@@ -443,6 +444,13 @@ export interface Lease {
   projectedKm: number | null;
   projectedOverrunCents: number | null;
   contact: { name: string | null; phone: string | null; email: string | null };
+  /** Issue d'un contrat terminé : restitué ou acheté (une prolongation ne ferme rien). */
+  outcome: 'RETURNED' | 'PURCHASED' | null;
+  closedOn: string | null;
+  closeNote: string | null;
+  purchase: { priceCents: number | null; amortizationYears: number | null; residualValueCents: number | null } | null;
+  /** false : fiche coûts inactive (véhicule restitué), elle ne compte plus dans le prix de revient. */
+  active: boolean;
   toVerify: boolean;
 }
 

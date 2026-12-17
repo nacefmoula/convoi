@@ -101,6 +101,8 @@ export interface FuelRefreshResult {
 
 export interface VehicleSheet {
   id: string;
+  /** false : contrat de location restitué, la fiche est gardée mais ne compte plus dans les calculs. */
+  active?: boolean;
   holding: Holding;
   monthlyRentCents: number;
   rentMonths: number | null;

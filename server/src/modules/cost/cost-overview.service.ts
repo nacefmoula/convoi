@@ -93,7 +93,9 @@ export class CostOverviewService {
         orderBy: { user: { lastName: 'asc' } },
       }),
     ]);
-    return { trucks, trailers, drivers };
+    // Une fiche inactive (contrat restitué) est gardée pour l'historique mais ne compte plus dans les calculs
+    const live = <T extends { costSheet: { active: boolean } | null }>(vehicles: T[]) => vehicles.map((v) => (v.costSheet?.active === false ? { ...v, costSheet: null } : v));
+    return { trucks: live(trucks), trailers: live(trailers), drivers };
   }
 
   /** Calculs enregistrés sur les 12 derniers mois (le résultat figé suffit : coût au km et péages). */

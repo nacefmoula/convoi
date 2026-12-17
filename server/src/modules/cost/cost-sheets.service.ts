@@ -34,7 +34,8 @@ export class CostSheetsService {
 
   /** CK et CJ d'une fiche. Un prix du gazole manquant n'empêche pas l'affichage : le carburant est alors à 0, avec un avertissement. */
   async vehicleCosts(kind: Kind, sheet: VehicleCostSheet | null, pack: YearPack): Promise<{ fuel: FuelReference | null; costs: VehicleCost | null }> {
-    if (!sheet) return { fuel: null, costs: null };
+    // Contrat restitué : la fiche est gardée pour l'historique mais ne compte plus
+    if (!sheet || !sheet.active) return { fuel: null, costs: null };
     let fuel: FuelReference | null = null;
     let fuelMissing = false;
     try {
