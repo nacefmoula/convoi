@@ -333,7 +333,8 @@ class SignaturePad extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         // Visible en entier même sur un petit téléphone
         height: (MediaQuery.sizeOf(context).height * 0.32).clamp(160, 280), clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Convoi.of(context).ink2, width: 2)),
+        // Trait noir sur fond clair, mais pas de blanc pur qui éblouit la nuit ; l'image envoyée reste sur fond blanc
+        decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFFE5E7EB) : Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Convoi.of(context).ink2, width: 2)),
         child: LayoutBuilder(builder: (context, box) {
           controller.size = box.biggest;
           return Semantics(

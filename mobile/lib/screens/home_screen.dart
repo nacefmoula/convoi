@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../access.dart';
+import '../adaptive.dart';
 import '../data.dart';
 import '../format.dart';
 import '../models.dart';
@@ -34,7 +35,7 @@ class HomeScreen extends ConsumerWidget {
 
     bool missing(Access item) => access[item] != null && access[item] != AccessState.granted;
 
-    return Column(children: [
+    return ContentMaxWidth(child: Column(children: [
       Expanded(
         child: RefreshIndicator(
           onRefresh: () async {
@@ -76,7 +77,7 @@ class HomeScreen extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
           child: FilledButton(onPressed: () => context.push('/service'), child: const Text('Démarrer mon service')),
         ),
-    ]);
+    ]));
   }
 }
 
@@ -172,15 +173,18 @@ class _OnDutyState extends ConsumerState<_OnDuty> {
 
 /// Mission en résumé : trajet, client, heures et statut.
 class MissionCard extends StatelessWidget {
-  const MissionCard(this.mission, {super.key, required this.onTap});
+  const MissionCard(this.mission, {super.key, required this.onTap, this.selected = false});
   final Mission mission;
   final VoidCallback onTap;
+
+  /// Liste-détail : la mission affichée à droite.
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final going = mission.status == MissionStatus.inProgress;
-    return AppCard(onTap: onTap, children: [
+    return AppCard(onTap: onTap, selected: selected, children: [
       Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [Text(mission.route, style: text.titleLarge), StatusTag.mission(mission.status)]),
       const SizedBox(height: 8),
       Text(mission.client),

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../adaptive.dart';
 import '../data.dart';
 import '../format.dart';
 import '../messages.dart';
@@ -11,7 +12,8 @@ import '../theme.dart';
 import '../tracking.dart';
 import '../widgets.dart';
 
-/// Onglets en bas sur téléphone, rail à gauche sur tablette en paysage. L'état du service reste visible en haut.
+/// Onglets en bas en Compact, rail à gauche en Medium et Expanded (`AdaptiveScaffold`).
+/// L'état du service reste visible en haut.
 class Shell extends StatelessWidget {
   const Shell(this.tabs, {super.key});
   final StatefulNavigationShell tabs;
@@ -24,51 +26,14 @@ class Shell extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    final c = Convoi.of(context);
-    final size = MediaQuery.sizeOf(context);
-    final wide = size.width > size.height && size.width >= 700;
-    void go(int index) => tabs.goBranch(index, initialLocation: index == tabs.currentIndex);
-    final body = Column(children: [
-      const _ServiceBar(),
-      const _SosNotice(),
-      Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: tabs))),
-    ]);
-    return Scaffold(
-      body: SafeArea(
-        child: wide
-            ? Row(children: [
-                NavigationRail(
-                  backgroundColor: c.card, labelType: NavigationRailLabelType.all, indicatorColor: c.blueSoft, minWidth: 96,
-                  selectedIndex: tabs.currentIndex, onDestinationSelected: go,
-                  trailing: const Padding(padding: EdgeInsets.only(top: 24), child: SosButton(size: 72)),
-                  destinations: [for (final (icon, label) in _items) NavigationRailDestination(icon: Icon(icon), label: Text(label), padding: const EdgeInsets.symmetric(vertical: 8))],
-                ),
-                Expanded(child: body),
-              ])
-            : body,
-      ),
-      bottomNavigationBar: wide
-          ? null
-          : ColoredBox(
-              color: c.card,
-              // Le SOS a sa place en bas à droite, sans recouvrir de bouton
-              child: SafeArea(
-                top: false,
-                child: Row(children: [
-                  Expanded(
-                    child: NavigationBar(
-                      backgroundColor: c.card, indicatorColor: c.blueSoft, elevation: 0,
-                      selectedIndex: tabs.currentIndex, onDestinationSelected: go,
-                      destinations: [for (final (icon, label) in _items) NavigationDestination(icon: Icon(icon), label: label)],
-                    ),
-                  ),
-                  const Padding(padding: EdgeInsets.fromLTRB(4, 4, 12, 4), child: SosButton(size: 68)),
-                ]),
-              ),
-            ),
-    );
-  }
+  Widget build(BuildContext context) => AdaptiveScaffold(
+        destinations: _items,
+        selectedIndex: tabs.currentIndex,
+        onSelected: (index) => tabs.goBranch(index, initialLocation: index == tabs.currentIndex),
+        action: (size) => SosButton(size: size),
+        // Chaque onglet limite lui-même sa largeur (ContentMaxWidth)
+        body: Column(children: [const _ServiceBar(), const _SosNotice(), Expanded(child: tabs)]),
+      );
 }
 
 /// Service et GPS, toujours visibles.

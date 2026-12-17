@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'adaptive.dart';
 import 'api.dart';
 import 'format.dart';
 import 'models.dart';
@@ -28,18 +29,31 @@ class RoundIcon extends StatelessWidget {
 }
 
 /// Écran à une tâche : illustration et texte au centre, actions toujours en bas.
-/// Tablette en paysage : illustration à gauche, texte et actions à droite.
-class TaskPage extends StatelessWidget {
+/// Medium et Expanded : illustration à gauche, texte et actions à droite.
+class TaskPage extends StatefulWidget {
   const TaskPage({super.key, required this.picture, required this.content, required this.actions, this.top});
   final Widget picture, content;
   final List<Widget> actions;
   final Widget? top;
 
   @override
+  State<TaskPage> createState() => _TaskPageState();
+}
+
+class _TaskPageState extends State<TaskPage> {
+  // Les clés gardent l'état du contenu quand la fenêtre change de disposition
+  final _picture = GlobalKey(), _content = GlobalKey(), _buttons = GlobalKey();
+
+  @override
   Widget build(BuildContext context) {
-    final buttons = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [for (final (i, action) in actions.indexed) ...[if (i > 0) const SizedBox(height: 12), action]],
+    final picture = KeyedSubtree(key: _picture, child: widget.picture);
+    final content = KeyedSubtree(key: _content, child: widget.content);
+    final buttons = KeyedSubtree(
+      key: _buttons,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [for (final (i, action) in widget.actions.indexed) ...[if (i > 0) const SizedBox(height: 12), action]],
+      ),
     );
     return Scaffold(
       body: SafeArea(
@@ -50,9 +64,9 @@ class TaskPage extends StatelessWidget {
                   child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Column(children: children)),
                 ),
               );
-          final wide = box.maxWidth > box.maxHeight && box.maxWidth >= 700;
+          final wide = !WindowSize.of(context).isCompact && box.maxWidth > box.maxHeight;
           return Column(children: [
-            ?top,
+            ?widget.top,
             Expanded(
               child: wide
                   ? Row(children: [Expanded(child: centered([picture])), Expanded(child: centered([content, const SizedBox(height: 32), buttons]))])
@@ -61,7 +75,8 @@ class TaskPage extends StatelessWidget {
             if (!wide)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: buttons),
+                // Très peu de place (clavier, texte agrandi) : les boutons défilent au lieu de déborder
+                child: ConstrainedBox(constraints: BoxConstraints(maxWidth: 560, maxHeight: box.maxHeight * 0.4), child: SingleChildScrollView(child: buttons)),
               ),
           ]);
         }),
@@ -170,8 +185,8 @@ class StatusTag extends StatelessWidget {
       Tone.neutral => (c.ink2, c.line),
       Tone.blue => (Theme.of(context).brightness == Brightness.dark ? const Color(0xFF9DB4F5) : c.blue, c.blueSoft),
       Tone.gold => (c.goldText, c.goldSoft),
-      Tone.red => (c.red, c.redSoft),
-      Tone.green => (c.success, c.successSoft),
+      Tone.red => (c.redText, c.redSoft),
+      Tone.green => (c.successText, c.successSoft),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -186,8 +201,9 @@ class StatusTag extends StatelessWidget {
 }
 
 /// Écran d'une étape : retour et titre en haut, contenu qui défile, actions toujours en bas.
+/// `embedded` : volet de détail à droite d'une liste (Medium et Expanded), sans retour ni SOS.
 class StepPage extends StatelessWidget {
-  const StepPage({super.key, required this.title, this.step, required this.children, this.actions = const [], this.onBack, this.sos = true});
+  const StepPage({super.key, required this.title, this.step, required this.children, this.actions = const [], this.onBack, this.sos = true, this.embedded = false});
   final String title;
 
   /// Bouton SOS en haut à droite : le bas est pris par l'action principale.
@@ -197,27 +213,34 @@ class StepPage extends StatelessWidget {
   final String? step;
   final List<Widget> children, actions;
   final VoidCallback? onBack;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    Widget narrow(Widget child) => Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: SizedBox(width: double.infinity, child: child)));
-    return Scaffold(
-      body: SafeArea(
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
-            child: Row(children: [
-              IconButton(
-                onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                icon: const Icon(LucideIcons.arrowLeft), tooltip: 'Retour', constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
-              ),
-              const SizedBox(width: 4),
-              Expanded(child: Text(title, style: text.titleLarge)),
-              if (step != null) Text(step!, style: text.bodySmall),
-              if (sos) ...[const SizedBox(width: 12), const SosButton()],
-            ]),
-          ),
+    Widget narrow(Widget child) => Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: ContentMaxWidth.formWidth), child: SizedBox(width: double.infinity, child: child)));
+    final page = LayoutBuilder(builder: (context, box) => Column(children: [
+          if (embedded)
+            Padding(padding: const EdgeInsets.fromLTRB(24, 16, 24, 0), child: Align(alignment: Alignment.centerLeft, child: Text(title, style: text.bodySmall)))
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+              child: Row(children: [
+                IconButton(
+                  onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+                  icon: const Icon(LucideIcons.arrowLeft), tooltip: 'Retour', constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+                ),
+                const SizedBox(width: 4),
+                // Le titre grossit avec le texte système, jusqu'à ×1,5 : au-delà il mangerait l'écran
+                Expanded(
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.5,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: text.titleLarge), if (step != null) Text(step!, style: text.bodySmall)]),
+                  ),
+                ),
+                if (sos) ...[const SizedBox(width: 12), const SosButton()],
+              ]),
+            ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
@@ -225,13 +248,16 @@ class StepPage extends StatelessWidget {
             ),
           ),
           if (actions.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-              child: narrow(Column(children: [for (final (i, action) in actions.indexed) ...[if (i > 0) const SizedBox(height: 12), action]])),
+            // Clavier ouvert, paysage ou texte très grand : les actions défilent plutôt que de couvrir le contenu
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                child: narrow(Column(children: [for (final (i, action) in actions.indexed) ...[if (i > 0) const SizedBox(height: 12), action]])),
+              ),
             ),
-        ]),
-      ),
-    );
+        ]));
+    return embedded ? page : Scaffold(body: SafeArea(child: page));
   }
 }
 

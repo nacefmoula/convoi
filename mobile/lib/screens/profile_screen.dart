@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../access.dart';
+import '../adaptive.dart';
 import '../data.dart';
 import '../session.dart';
 import '../theme.dart';
@@ -54,7 +55,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await session.logout();
     }
 
-    return ListView(padding: const EdgeInsets.all(24), children: [
+    return ContentMaxWidth(child: ListView(padding: const EdgeInsets.all(24), children: [
       Text('Profil', style: text.headlineMedium),
       Text(ref.watch(sessionProvider).value?.user?.email ?? '', style: text.bodySmall),
       const SizedBox(height: 16),
@@ -100,7 +101,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Icon(item.icon, color: c.ink2),
                 const SizedBox(width: 12),
                 Expanded(child: Text(item.name)),
-                _AccessLabel(item, access[item]),
+                Flexible(child: _AccessLabel(item, access[item])),
               ]),
             ),
           ),
@@ -109,7 +110,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       OutlinedButton.icon(onPressed: session.replayTraining, icon: const Icon(LucideIcons.graduationCap), label: const Text('Revoir la formation')),
       const SizedBox(height: 12),
       TextButton.icon(onPressed: logout, icon: const Icon(LucideIcons.logOut), label: const Text('Me déconnecter')),
-    ]);
+    ]));
   }
 }
 
@@ -124,16 +125,16 @@ class _AccessLabel extends StatelessWidget {
     final c = Convoi.of(context);
     final (icon, label, color) = switch (state) {
       null => (LucideIcons.clock, '…', c.ink2),
-      AccessState.granted => (LucideIcons.check, 'Autorisé', c.success),
+      AccessState.granted => (LucideIcons.check, 'Autorisé', c.successText),
       AccessState.partial => (LucideIcons.triangleAlert, 'Partiel', c.goldText),
       // La caméra n'est demandée qu'au premier scan : ce n'est pas un problème
       AccessState.missing when access == Access.camera => (LucideIcons.clock, 'Au premier scan', c.ink2),
       AccessState.missing => (LucideIcons.triangleAlert, 'À autoriser', c.goldText),
     };
-    return Row(children: [
+    return Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(icon, size: 18, color: color),
       const SizedBox(width: 6),
-      Text(label, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: color, fontWeight: FontWeight.w600)),
+      Flexible(child: Text(label, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: color, fontWeight: FontWeight.w600))),
     ]);
   }
 }

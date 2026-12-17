@@ -3,22 +3,68 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../adaptive.dart';
 import '../api.dart';
 import '../data.dart';
 import '../format.dart';
 import '../models.dart';
+import '../theme.dart';
 import '../widgets.dart';
 import 'home_screen.dart';
 
+/// Mission affichée à droite de la liste (Medium et Expanded). Gardée au changement de taille de fenêtre.
+class SelectedMission extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void pick(String id) => state = id;
+}
+
+final selectedMissionProvider = NotifierProvider<SelectedMission, String?>(SelectedMission.new);
+
 /// Missions à faire, puis celles livrées dans les 7 derniers jours.
+/// Compact : la liste, et un écran par mission. Medium et Expanded : liste à gauche, détail à droite.
 class MissionsScreen extends ConsumerWidget {
   const MissionsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (WindowSize.of(context).isCompact) {
+      return ContentMaxWidth(child: _MissionList(onOpen: (mission) => context.push('/mission/${mission.id}')));
+    }
+    final missions = ref.watch(missionsProvider).value ?? const <Mission>[];
+    final picked = ref.watch(selectedMissionProvider);
+    // Sans choix (ou mission disparue), la première à faire est montrée
+    final shown = missions.where((m) => m.id == picked).firstOrNull ?? missions.where((m) => m.open).firstOrNull ?? missions.firstOrNull;
+    return ContentMaxWidth.wide(
+      child: LayoutBuilder(builder: (context, box) {
+        final listWidth = (box.maxWidth * 0.4).clamp(280.0, 420.0);
+        return Row(children: [
+          SizedBox(width: listWidth, child: _MissionList(selectedId: shown?.id, onOpen: (mission) => ref.read(selectedMissionProvider.notifier).pick(mission.id))),
+          VerticalDivider(width: 1, color: Convoi.of(context).line),
+          Expanded(
+            child: shown == null
+                ? const Padding(padding: EdgeInsets.all(24), child: Notice('Choisissez une mission dans la liste.', icon: LucideIcons.info))
+                : MissionScreen(shown.id, embedded: true, key: ValueKey(shown.id)),
+          ),
+        ]);
+      }),
+    );
+  }
+}
+
+class _MissionList extends ConsumerWidget {
+  const _MissionList({required this.onOpen, this.selectedId});
+  final ValueChanged<Mission> onOpen;
+  final String? selectedId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
-    Widget card(Mission mission) =>
-        Padding(padding: const EdgeInsets.only(top: 12), child: MissionCard(mission, onTap: () => context.push('/mission/${mission.id}')));
+    Widget card(Mission mission) => Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: MissionCard(mission, selected: mission.id == selectedId, onTap: () => onOpen(mission)),
+        );
     return RefreshIndicator(
       onRefresh: () => ref.refresh(missionsProvider.future).then((_) {}, onError: (_) {}),
       child: ListView(padding: const EdgeInsets.all(24), children: [
@@ -38,8 +84,11 @@ class MissionsScreen extends ConsumerWidget {
 
 /// Une mission : adresses, heures, et la prochaine action en bas.
 class MissionScreen extends ConsumerStatefulWidget {
-  const MissionScreen(this.id, {super.key});
+  const MissionScreen(this.id, {super.key, this.embedded = false});
   final String id;
+
+  /// Volet de droite de la liste-détail : sans retour ni SOS (le rail les porte).
+  final bool embedded;
 
   @override
   ConsumerState<MissionScreen> createState() => _MissionScreenState();
@@ -84,7 +133,7 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
         ]);
 
     if (mission == null) {
-      return StepPage(title: 'Mission', children: [
+      return StepPage(title: 'Mission', embedded: widget.embedded, children: [
         Loaded(missions, retry: () => ref.invalidate(missionsProvider), builder: (_) => const Notice("Cette mission n'est plus dans votre liste : le bureau l'a modifiée.")),
       ]);
     }
@@ -95,6 +144,7 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
 
     return StepPage(
       title: mission.reference,
+      embedded: widget.embedded,
       actions: [
         if (mission.open && !(onDuty?.active ?? false))
           FilledButton(

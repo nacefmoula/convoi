@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../adaptive.dart';
 import '../api.dart';
 import '../data.dart';
 import '../photos.dart';
@@ -15,7 +16,7 @@ class WaybillsScreen extends ConsumerWidget {
   const WaybillsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Column(children: [
+  Widget build(BuildContext context, WidgetRef ref) => ContentMaxWidth(child: Column(children: [
         Expanded(
           child: RefreshIndicator(
             onRefresh: () => ref.refresh(waybillsProvider.future).then((_) {}, onError: (_) {}),
@@ -33,7 +34,7 @@ class WaybillsScreen extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
           child: FilledButton.icon(onPressed: () => context.push('/lettre'), icon: const Icon(LucideIcons.scanLine), label: const Text('Scanner une lettre')),
         ),
-      ]);
+      ]));
 }
 
 /// Scan en 3 étapes : pages, chargement, réserve. Tout part en une fois.
