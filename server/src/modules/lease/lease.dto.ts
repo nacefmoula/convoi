@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { IsDay } from '../../common/validation';
 
 const MAX_CENTS = 1_000_000_000; // 10 millions d'euros
@@ -73,6 +73,10 @@ export class EndLeaseDto {
 
   @Clean() @IsOptional() @IsString() @MaxLength(500)
   note?: string | null;
+
+  /** Restitution : passer aussi le véhicule en « Retiré » (refusé s'il est encore affecté à un conducteur). */
+  @ValidateIf((o: EndLeaseDto) => o.outcome === 'RETURNED') @IsOptional() @IsBoolean()
+  retireVehicle?: boolean;
 
   /** Rachat : prix de rachat HT en centimes, amorti ensuite sur la fiche coûts. */
   @ValidateIf((o: EndLeaseDto) => o.outcome === 'PURCHASED') @IsInt() @Min(0) @Max(MAX_CENTS)

@@ -1,4 +1,4 @@
-import { Alert, Checkbox, Flex, Form, Input, Select } from 'antd';
+import { Alert, Checkbox, Flex, Form, Input, Radio, Select } from 'antd';
 import { Send } from 'lucide-react';
 import { DriverSelect } from './selects';
 import { dateTime } from '../format';
@@ -88,3 +88,76 @@ export function AppointmentFormModal({ open, onClose, pending, appointment, driv
   );
 }
 
+
+type Outcome = 'DONE' | 'ABSENT' | 'POSTPONED';
+export interface CloseValues {
+  outcome: Outcome;
+  note?: string;
+  scheduledAt?: string;
+  location?: string;
+  reason?: string;
+  send?: boolean;
+}
+
+/**
+ * Clôturer un rendez-vous échu, avec ses trois issues : effectué, absent, reporté (le report crée un nouveau rendez-vous lié).
+ * Un rendez-vous encore à venir ne peut qu'être reporté (`postponeOnly`).
+ */
+export function CloseAppointmentModal({ appointment, postponeOnly, pending, onClose, onSubmit }: {
+  appointment: Appointment | null;
+  postponeOnly: boolean;
+  pending: boolean;
+  onClose: () => void;
+  onSubmit: (values: CloseValues) => Promise<boolean>;
+}) {
+  return (
+    <FormModal<CloseValues>
+      title={postponeOnly ? 'Reporter le rendez-vous' : 'Clôturer le rendez-vous'}
+      okText={postponeOnly ? 'Reporter' : 'Clôturer'}
+      open={!!appointment}
+      onClose={onClose}
+      pending={pending}
+      width={560}
+      initialValues={{ outcome: postponeOnly ? 'POSTPONED' : 'DONE', location: appointment?.location ?? undefined, send: !!appointment?.sentAt }}
+      onSubmit={onSubmit}
+    >
+      {appointment && (
+        <p className="muted" style={{ marginTop: 0 }}>
+          {appointment.subject}, {appointment.driver.user.firstName} {appointment.driver.user.lastName}, le {dateTime(appointment.scheduledAt)}.
+        </p>
+      )}
+      {!postponeOnly && (
+        <Form.Item name="outcome" label="Issue du rendez-vous" rules={required}>
+          <Radio.Group style={{ display: 'grid', gap: 8 }}>
+            <Radio value="DONE">Effectué <span className="muted">: le rendez-vous a eu lieu</span></Radio>
+            <Radio value="ABSENT">Absent <span className="muted">: le conducteur ne s'est pas présenté</span></Radio>
+            <Radio value="POSTPONED">Reporté <span className="muted">: un nouveau rendez-vous est créé, lié à celui-ci</span></Radio>
+          </Radio.Group>
+        </Form.Item>
+      )}
+      <Form.Item noStyle shouldUpdate={(a, b) => a.outcome !== b.outcome}>
+        {({ getFieldValue }) => {
+          const outcome = getFieldValue('outcome') as Outcome;
+          if (outcome === 'DONE') {
+            return appointment?.kind === 'FCO'
+              ? <Alert type="info" showIcon title="Session FCO : le rendez-vous est relié au document FCO ou FIMO / CQC renouvelé du conducteur, s'il en a déposé un depuis la planification." />
+              : null;
+          }
+          if (outcome === 'ABSENT') return <Form.Item name="note" label="Note (facultatif)"><Input.TextArea rows={2} maxLength={300} /></Form.Item>;
+          return (
+            <>
+              <Flex gap="middle">
+                <Form.Item name="scheduledAt" label="Nouvelle date et heure" rules={required} style={{ flex: 1 }}><InstantPicker /></Form.Item>
+                <Form.Item name="location" label="Lieu" style={{ flex: 1 }}><Input maxLength={160} /></Form.Item>
+              </Flex>
+              <Form.Item name="reason" label="Motif du report (facultatif)"><Input maxLength={300} /></Form.Item>
+              <Form.Item name="send" valuePropName="checked" extra="Le conducteur reçoit le nouveau rendez-vous comme message ; son « Lu et compris » s'affiche ici.">
+                <Checkbox><Send size={14} style={{ verticalAlign: -2 }} /> Envoyer le nouveau rendez-vous au conducteur</Checkbox>
+              </Form.Item>
+            </>
+          );
+        }}
+      </Form.Item>
+    </FormModal>
+  );
+}

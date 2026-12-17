@@ -64,6 +64,33 @@ export class CancelAppointmentDto {
   reason?: string | null;
 }
 
+/** Rendez-vous échu, clôturé « absent » : note facultative. */
+export class AbsentAppointmentDto {
+  @Clean() @IsOptional() @IsString() @MaxLength(300)
+  note?: string | null;
+}
+
+/** Rendez-vous reporté : le nouveau rendez-vous reprend l'objet, le lieu et les précisions, sauf ce qui est indiqué ici. */
+export class PostponeAppointmentDto {
+  /** Nouvel instant (ISO 8601), dans le futur. */
+  @IsDateString()
+  scheduledAt: string;
+
+  @Clean() @IsOptional() @IsString() @MaxLength(160)
+  location?: string | null;
+
+  @Clean() @IsOptional() @IsString() @MaxLength(1000)
+  notes?: string | null;
+
+  /** Motif du report, gardé sur l'ancien rendez-vous. */
+  @Clean() @IsOptional() @IsString() @MaxLength(300)
+  reason?: string | null;
+
+  /** Envoyer aussitôt le nouveau rendez-vous au conducteur. */
+  @IsOptional() @IsBoolean()
+  send?: boolean;
+}
+
 export class ListAppointmentsDto extends PaginationDto {
   @IsOptional() @IsUUID()
   driverId?: string;
@@ -73,6 +100,10 @@ export class ListAppointmentsDto extends PaginationDto {
 
   @IsOptional() @IsEnum(AppointmentKind)
   kind?: AppointmentKind;
+
+  /** À venir (date future) ou à clôturer (statut « à venir » dont la date est passée). */
+  @IsOptional() @IsIn(['upcoming', 'overdue'])
+  when?: 'upcoming' | 'overdue';
 
   /** Jours de Paris, bornes comprises. */
   @IsOptional() @IsDay()

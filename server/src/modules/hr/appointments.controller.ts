@@ -5,7 +5,7 @@ import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { AppointmentsService } from './appointments.service';
 import { FcoPlanningService } from './fco-planning.service';
-import { CancelAppointmentDto, CompleteAppointmentDto, CreateAppointmentDto, ListAppointmentsDto, ListFcoDto, UpdateAppointmentDto } from './hr.dto';
+import { AbsentAppointmentDto, CancelAppointmentDto, CompleteAppointmentDto, CreateAppointmentDto, ListAppointmentsDto, ListFcoDto, PostponeAppointmentDto, UpdateAppointmentDto } from './hr.dto';
 
 /** Rendez-vous RH et planification FCO : RH et administrateur seulement. Jamais renvoyés au conducteur (il ne reçoit que le message). */
 @ApiTags('hr')
@@ -54,6 +54,19 @@ export class AppointmentsController {
   @HttpCode(200)
   cancel(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelAppointmentDto, @CurrentUser() actor: AuthUser) {
     return this.appointments.cancel(id, dto, actor);
+  }
+
+  @Post('appointments/:id/absent')
+  @HttpCode(200)
+  absent(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AbsentAppointmentDto, @CurrentUser() actor: AuthUser) {
+    return this.appointments.absent(id, dto, actor);
+  }
+
+  /** Reporte le rendez-vous : crée le nouveau rendez-vous (lié) et renvoie celui-ci. */
+  @Post('appointments/:id/postpone')
+  @HttpCode(200)
+  postpone(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PostponeAppointmentDto, @CurrentUser() actor: AuthUser) {
+    return this.appointments.postpone(id, dto, actor);
   }
 
   @Get('fco-planning')

@@ -485,14 +485,19 @@ async function seedHr() {
     return sid(n);
   };
 
-  const appointments: [number, string, 'FCO' | 'MEDICAL' | 'EVALUATION' | 'OTHER', string, Date, string | null, string | null, 'PLANNED' | 'DONE', number | null, number | null][] = [
+  const appointments: [number, string, 'FCO' | 'MEDICAL' | 'EVALUATION' | 'OTHER', string, Date, string | null, string | null, 'PLANNED' | 'DONE' | 'ABSENT' | 'POSTPONED', number | null, number | null, Partial<Prisma.AppointmentUncheckedCreateInput>?][] = [
     // id, conducteur, nature, objet, date, lieu, notes, statut, envoyé il y a N jours, lu il y a N jours
     [7101, 'm.martin@convoi.example', 'FCO', 'Formation continue FCO', at(14, 7), 'Centre de formation de Bourgoin-Jallieu', 'Durée : 5 jours. Repas du midi pris en charge.', 'PLANNED', 2, null],
     [7102, 'p.garcia@convoi.example', 'MEDICAL', 'Visite médicale', at(20, 9), 'Médecine du travail, Villefranche-sur-Saône', null, 'PLANNED', 4, 3],
     [7103, 'k.diallo@convoi.example', 'EVALUATION', 'Entretien annuel', at(5, 13), 'Bureau RH', 'Prévoir 45 minutes.', 'PLANNED', null, null],
     [7104, 'l.petit@convoi.example', 'OTHER', "Point d'accueil", at(-10, 8), 'Bureau RH', null, 'DONE', 12, 12],
+    // Échus : un « à clôturer » (date passée, toujours à venir), un absent, un reporté (remplacé par le 7108)
+    [7105, 's.roche@convoi.example', 'EVALUATION', 'Entretien de suivi', at(-2, 13), 'Bureau RH', 'Bilan de fin de période d\'essai.', 'PLANNED', 6, 5],
+    [7106, 'l.petit@convoi.example', 'EVALUATION', 'Entretien après avertissement', at(-6, 14), 'Bureau RH', null, 'ABSENT', 9, 8, { closedAt: at(-6, 16), closeNote: 'Ne s\'est pas présenté, injoignable ce jour-là.' }],
+    [7107, 'k.diallo@convoi.example', 'MEDICAL', 'Visite médicale périodique', at(-8, 9), 'Médecine du travail, Villefranche-sur-Saône', null, 'POSTPONED', 14, 13, { closedAt: at(-9, 10), closeNote: 'Camion immobilisé ce jour-là.' }],
+    [7108, 'k.diallo@convoi.example', 'MEDICAL', 'Visite médicale périodique', at(9, 9), 'Médecine du travail, Villefranche-sur-Saône', null, 'PLANNED', null, null, { postponedFromId: sid(7107) }],
   ];
-  for (const [n, email, kind, subject, scheduledAt, location, notes, status, sentAgo, readAgo] of appointments) {
+  for (const [n, email, kind, subject, scheduledAt, location, notes, status, sentAgo, readAgo, extra] of appointments) {
     const driver = await driverId(email);
     const messageId = sentAgo === null ? null : await message(7300 + (n - 7100), email, `Rendez-vous : ${subject}`, `Rendez-vous : ${subject}.\n${location ?? ''}`, sentAgo, readAgo);
     await prisma.appointment.upsert({
@@ -501,7 +506,7 @@ async function seedHr() {
       create: {
         id: sid(n), driverId: driver, kind, status, subject, scheduledAt, location, notes, createdById: rh.id,
         messageId, sentAt: sentAgo === null ? null : ago(sentAgo, 9), doneAt: status === 'DONE' ? scheduledAt : null,
-        createdAt: ago((sentAgo ?? 3) + 1, 9), updatedAt: ago(sentAgo ?? 3, 9),
+        createdAt: ago((sentAgo ?? 3) + 1, 9), updatedAt: ago(sentAgo ?? 3, 9), ...extra,
       },
     });
   }

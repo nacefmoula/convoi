@@ -473,7 +473,9 @@ export interface Appointment {
   driverId: string;
   driver: DriverRef;
   kind: 'EVALUATION' | 'FCO' | 'MEDICAL' | 'OTHER';
-  status: 'PLANNED' | 'DONE' | 'CANCELLED';
+  status: 'PLANNED' | 'DONE' | 'CANCELLED' | 'ABSENT' | 'POSTPONED';
+  /** « À clôturer » : encore à venir, mais la date est passée. */
+  overdue: boolean;
   subject: string;
   scheduledAt: string;
   location: string | null;
@@ -481,6 +483,11 @@ export interface Appointment {
   sentAt: string | null;
   doneAt: string | null;
   cancelReason: string | null;
+  closedAt: string | null;
+  /** Motif d'un report ou note d'une absence. */
+  closeNote: string | null;
+  postponedFrom: { id: string; scheduledAt: string } | null;
+  postponedTo: { id: string; scheduledAt: string } | null;
   documentId: string | null;
   document: { id: string; type: string; expiresAt: string | null } | null;
   createdBy: { firstName: string; lastName: string } | null;

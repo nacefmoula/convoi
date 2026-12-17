@@ -307,6 +307,45 @@ describe('contrats LLD / LOA', () => {
     assert.equal(trace[1].after.leaseOutcome, 'RETURNED');
   });
 
+  test('terminer : restitué avec « Passer le véhicule en Retiré » (refusé si le véhicule est affecté, rien n\'est alors terminé)', async () => {
+    const free = await truckOf('R1');
+    const kept = await truckOf('R2');
+    const assigned = await truckOf('R3');
+    for (const t of [free, kept, assigned]) ok(await put('truck', t.id, endingIn(40)));
+    const end = (t, body) => api('POST', `/leases/vehicle/truck/${t.id}/end`, { token: parc, body: { outcome: 'RETURNED', ...body } });
+    const statusOf = async (t) => (await prisma.truck.findUniqueOrThrow({ where: { id: t.id } })).status;
+
+    // Sans la case : le véhicule garde son statut ; mauvais type : refusé
+    ok(await end(kept, { retireVehicle: false }));
+    assert.equal(await statusOf(kept), 'AVAILABLE');
+    assert.equal((await end(free, { retireVehicle: 'oui' })).status, 400);
+    const purchase = await truckOf('R4');
+    ok(await put('truck', purchase.id, endingIn(40, { holding: 'LOA' })));
+    assert.equal((await api('POST', `/leases/vehicle/truck/${purchase.id}/end`, { token: parc, body: { outcome: 'PURCHASED', purchasePriceCents: 5_000_000, amortizationYears: 5, retireVehicle: true } })).status, 400, 'Retiré ne concerne que la restitution');
+
+    // Véhicule affecté : 409 et le contrat reste ouvert
+    const martin = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
+    const assignment = await prisma.assignment.create({ data: { driverId: martin.id, truckId: assigned.id, startAt: addDays(now, 200), endAt: addDays(now, 202), status: 'PLANNED' } });
+    try {
+      assert.equal((await end(assigned, { retireVehicle: true })).status, 409);
+      assert.equal(await statusOf(assigned), 'AVAILABLE');
+      assert.equal(ok(await api('GET', `/leases/vehicle/truck/${assigned.id}`, { token: parc })).lease.status, 'ENDING', 'contrat toujours ouvert (fin dans 40 jours)');
+      // Décochée, la restitution passe malgré l'affectation
+      ok(await end(assigned, { retireVehicle: false }));
+    } finally {
+      await prisma.assignment.delete({ where: { id: assignment.id } });
+    }
+
+    // Avec la case : contrat terminé et véhicule retiré, dans le journal
+    const done = ok(await end(free, { retireVehicle: true })).lease;
+    assert.equal(done.status, 'CLOSED');
+    assert.equal(await statusOf(free), 'RETIRED');
+    const trace = await prisma.auditLog.findMany({ where: { entity: 'Truck', entityId: free.id, action: 'UPDATE' } });
+    assert.ok(trace.some((t) => t.after?.status === 'RETIRED' && t.before?.status === 'AVAILABLE'));
+    assert.ok(ok(await api('GET', '/leases?view=closed', { token: parc })).items.some((l) => l.vehicleId === free.id), 'contrat consultable malgré le véhicule retiré');
+    assert.equal((await end(free, { retireVehicle: true })).status, 409, 'déjà terminé');
+  });
+
   test('terminer : option d\'achat levée (LOA) passe en achat au prix de rachat, amorti', async () => {
     const t = await truckOf('X');
     const path = `/leases/vehicle/truck/${t.id}/end`;

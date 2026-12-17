@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Flex, Form, Input, Radio, Select } from 'antd';
+import { Alert, Button, Checkbox, Descriptions, Flex, Form, Input, Radio, Select } from 'antd';
 import dayjs from 'dayjs';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
@@ -44,6 +44,7 @@ interface EndValues {
   residualValueCents?: number | null;
   endDate?: string;
   monthlyRentCents?: number;
+  retireVehicle?: boolean;
 }
 
 /** Fin d'un contrat : début + durée - 1 jour (même règle que l'API, qui fait foi). */
@@ -162,9 +163,9 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
                 onClose={close}
                 pending={pending}
                 width={600}
-                initialValues={{ outcome: 'RETURNED', date: dayjs().format('YYYY-MM-DD'), monthlyRentCents: open.monthlyRentCents, endDate: endOf(toDay(open.startDate), (open.durationMonths ?? 0) + 12)?.format('YYYY-MM-DD') }}
-                onSubmit={({ outcome, date, note, purchasePriceCents, amortizationYears, residualValueCents, endDate, monthlyRentCents }) => run(() => api.post(`${path}/end`, emptyToNull(
-                  outcome === 'RETURNED' ? { outcome, date, note }
+                initialValues={{ outcome: 'RETURNED', retireVehicle: true, date: dayjs().format('YYYY-MM-DD'), monthlyRentCents: open.monthlyRentCents, endDate: endOf(toDay(open.startDate), (open.durationMonths ?? 0) + 12)?.format('YYYY-MM-DD') }}
+                onSubmit={({ outcome, date, note, retireVehicle, purchasePriceCents, amortizationYears, residualValueCents, endDate, monthlyRentCents }) => run(() => api.post(`${path}/end`, emptyToNull(
+                  outcome === 'RETURNED' ? { outcome, date, note, retireVehicle: !!retireVehicle }
                     : outcome === 'PURCHASED' ? { outcome, date, note, purchasePriceCents, amortizationYears, residualValueCents: residualValueCents ?? null }
                       : { outcome, endDate, monthlyRentCents, note },
                 )), 'Contrat mis à jour')}
@@ -192,6 +193,11 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
                     return (
                       <>
                         <Form.Item name="date" label={outcome === 'PURCHASED' ? 'Date du rachat' : 'Date de restitution'} rules={required} style={{ maxWidth: 220 }}><DayPicker /></Form.Item>
+                        {outcome === 'RETURNED' && (
+                          <Form.Item name="retireVehicle" valuePropName="checked" extra="Il n'apparaît plus parmi les véhicules disponibles ; son historique est gardé. Refusé s'il est encore affecté à un conducteur.">
+                            <Checkbox>Passer le véhicule en « Retiré »</Checkbox>
+                          </Form.Item>
+                        )}
                         {outcome === 'PURCHASED' && (
                           <Flex gap="middle">
                             <Form.Item name="purchasePriceCents" label="Prix de rachat HT" rules={required} style={{ flex: 1 }}><EuroInput /></Form.Item>

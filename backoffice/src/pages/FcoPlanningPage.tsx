@@ -10,6 +10,7 @@ import FigureTile from '../components/FigureTile';
 import { useFilters } from '../components/filters';
 import { Chips, DataTable, DocumentTag, PageHeader, RowActions, StatusTag } from '../components/ui';
 import { dateTime, day } from '../format';
+import { APPOINTMENT_STATUS } from '../labels';
 import type { FcoRow, FcoSummary } from '../types';
 
 type View = 'all' | 'due' | 'unplanned' | 'planned';
@@ -78,6 +79,8 @@ export default function FcoPlanningPage() {
               ? (
                 <Flex vertical gap={4} align="start">
                   <span className="tabular">{dateTime(r.session.scheduledAt)}</span>
+                  {r.session.overdue && <StatusTag labels={APPOINTMENT_STATUS} value="OVERDUE" />}
+                  {r.session.postponedFrom && <span className="muted">Report du {dateTime(r.session.postponedFrom.scheduledAt)}</span>}
                   {r.session.location && <span className="muted">{r.session.location}</span>}
                   <AckCell ack={r.session.ack} changed={r.session.changedSinceSent} />
                   {r.renewedDocument && <StatusTag tone="green">Document renouvelé ({DOC[r.renewedDocument.type as 'FCO']} jusqu'au {day(r.renewedDocument.expiresAt)})</StatusTag>}
@@ -92,9 +95,14 @@ export default function FcoPlanningPage() {
               const session = r.session;
               if (!session) return <Button size="small" type="primary" icon={<CalendarPlus />} onClick={() => setPlanning([r.driver.id])}>Planifier</Button>;
               return (
-                <RowActions menu={[{ key: 'cancel', label: 'Annuler la session', danger: true, onClick: () => actions.cancel(session) }]}>
-                  <Button size="small" icon={<Send />} onClick={() => void actions.send(session)}>{session.sentAt ? 'Renvoyer' : 'Envoyer'}</Button>
-                  <Button size="small" type={r.renewedDocument ? 'primary' : 'default'} onClick={() => actions.complete(session)}>Effectuée</Button>
+                <RowActions menu={[
+                  ...(session.overdue ? [] : [{ key: 'postpone', label: 'Reporter la session', onClick: () => actions.close(session) }]),
+                  { key: 'cancel', label: 'Annuler la session', danger: true, onClick: () => actions.cancel(session) },
+                ]}>
+                  {session.overdue
+                    ? <Button size="small" type="primary" onClick={() => actions.close(session)}>Clôturer</Button>
+                    : <Button size="small" icon={<Send />} onClick={() => void actions.send(session)}>{session.sentAt ? 'Renvoyer' : 'Envoyer'}</Button>}
+                  {!session.overdue && <Button size="small" type={r.renewedDocument ? 'primary' : 'default'} onClick={() => actions.complete(session)}>Effectuée</Button>}
                 </RowActions>
               );
             },
@@ -113,6 +121,7 @@ export default function FcoPlanningPage() {
         )}
       />
       {actions.cancelModal}
+      {actions.closeModal}
     </>
   );
 }

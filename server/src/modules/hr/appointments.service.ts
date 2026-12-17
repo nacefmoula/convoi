@@ -5,7 +5,7 @@ import { parisMidnight, addDays, toDate } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { MessagesService } from '../messages/messages.service';
-import { CancelAppointmentDto, CompleteAppointmentDto, CreateAppointmentDto, ListAppointmentsDto, UpdateAppointmentDto } from './hr.dto';
+import { AbsentAppointmentDto, CancelAppointmentDto, CompleteAppointmentDto, CreateAppointmentDto, ListAppointmentsDto, PostponeAppointmentDto, UpdateAppointmentDto } from './hr.dto';
 import { DRIVER, MESSAGE, PERSON, ack, formatInstant } from './hr-common';
 
 const INCLUDE = {
@@ -13,6 +13,9 @@ const INCLUDE = {
   createdBy: PERSON,
   message: MESSAGE,
   document: { select: { id: true, type: true, expiresAt: true } },
+  // Chaîne des reports : « reporté au… » sur l'ancien, « report du… » sur le nouveau
+  postponedFrom: { select: { id: true, scheduledAt: true } },
+  postponedTo: { select: { id: true, scheduledAt: true } },
 } satisfies Prisma.AppointmentInclude;
 type Row = Prisma.AppointmentGetPayload<{ include: typeof INCLUDE }>;
 
@@ -27,11 +30,14 @@ export class AppointmentsService {
     private readonly messages: MessagesService,
   ) {}
 
-  async list({ driverId, status, kind, from, to, page, pageSize }: ListAppointmentsDto) {
+  async list({ driverId, status, kind, when, from, to, page, pageSize }: ListAppointmentsDto) {
+    const now = new Date();
     const where: Prisma.AppointmentWhereInput = {
       driverId,
-      status,
+      // À venir ou à clôturer : toujours un rendez-vous « à venir » dans la base ; seule la date les distingue
+      status: when ? 'PLANNED' : status,
       kind,
+      AND: when ? [{ scheduledAt: when === 'overdue' ? { lte: now } : { gt: now } }] : undefined,
       scheduledAt: from || to ? { gte: from ? parisMidnight(toDate(from) as Date) : undefined, lt: to ? parisMidnight(addDays(toDate(to) as Date, 1)) : undefined } : undefined,
     };
     const [items, total] = await this.prisma.$transaction([
@@ -39,7 +45,7 @@ export class AppointmentsService {
         where,
         include: INCLUDE,
         // À venir : le plus proche d'abord ; le reste : le plus récent d'abord
-        orderBy: { scheduledAt: status === 'PLANNED' ? 'asc' : 'desc' },
+        orderBy: { scheduledAt: status === 'PLANNED' || when ? 'asc' : 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -126,6 +132,50 @@ export class AppointmentsService {
     });
   }
 
+  /** Rendez-vous échu où le conducteur ne s'est pas présenté. Avant la date, ce serait une annulation ou un report. */
+  async absent(id: string, { note }: AbsentAppointmentDto, actor: AuthUser) {
+    const before = await this.find(id);
+    this.assertPlanned(before);
+    if (before.scheduledAt.getTime() > Date.now()) throw new ConflictException('Ce rendez-vous n\'a pas encore eu lieu : annulez-le ou reportez-le');
+    return this.prisma.$transaction(async (tx) => {
+      const after = await tx.appointment.update({ where: { id }, data: { status: 'ABSENT', closedAt: new Date(), closeNote: note ?? null }, include: INCLUDE });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Appointment', entityId: id, before: plain(before), after: plain(after) }, tx);
+      return view(after);
+    });
+  }
+
+  /**
+   * Reporte le rendez-vous : l'ancien passe « reporté », un nouveau rendez-vous lié est créé (même conducteur, nature, objet).
+   * Le nouveau garde la date de planification d'origine (`createdAt`) : un document FCO déposé entre-temps reste reconnu comme renouvelé.
+   */
+  async postpone(id: string, dto: PostponeAppointmentDto, actor: AuthUser) {
+    const before = await this.find(id);
+    this.assertPlanned(before);
+    const scheduledAt = new Date(dto.scheduledAt);
+    this.assertFuture(scheduledAt);
+    return this.prisma.$transaction(async (tx) => {
+      const closed = await tx.appointment.update({ where: { id }, data: { status: 'POSTPONED', closedAt: new Date(), closeNote: dto.reason ?? null }, include: INCLUDE });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Appointment', entityId: id, before: plain(before), after: plain(closed) }, tx);
+      const created = await tx.appointment.create({
+        data: {
+          driverId: before.driverId,
+          kind: before.kind,
+          subject: before.subject,
+          scheduledAt,
+          location: dto.location === undefined ? before.location : dto.location,
+          notes: dto.notes === undefined ? before.notes : dto.notes,
+          createdById: actor.id,
+          postponedFromId: id,
+          createdAt: before.createdAt,
+        },
+        include: INCLUDE,
+      });
+      await this.audit.log({ actor, action: 'CREATE', entity: 'Appointment', entityId: created.id, after: plain(created) }, tx);
+      if (dto.send) await this.deliver(tx, created, actor);
+      return view(await tx.appointment.findUniqueOrThrow({ where: { id: created.id }, include: INCLUDE }));
+    });
+  }
+
   async cancel(id: string, { reason }: CancelAppointmentDto, actor: AuthUser) {
     const before = await this.find(id);
     this.assertPlanned(before);
@@ -161,7 +211,7 @@ export class AppointmentsService {
   }
 
   private assertPlanned({ status }: { status: string }) {
-    if (status !== 'PLANNED') throw new ConflictException('Ce rendez-vous est déjà clos (effectué ou annulé)');
+    if (status !== 'PLANNED') throw new ConflictException('Ce rendez-vous est déjà clos (effectué, annulé, absent ou reporté)');
   }
 
   private assertFuture(scheduledAt: Date) {
@@ -185,12 +235,14 @@ export function view(a: Row) {
   return {
     ...rest,
     ack: receipt,
+    // « À clôturer » : encore à venir dans la base, mais la date est passée
+    overdue: a.status === 'PLANNED' && a.scheduledAt.getTime() <= Date.now(),
     // Modifié après l'envoi : le conducteur a encore l'ancienne version, il faut renvoyer
     changedSinceSent: !!a.sentAt && a.status === 'PLANNED' && updatedAt.getTime() - a.sentAt.getTime() > 2000,
   };
 }
 
 const plain = (a: Row) => {
-  const { driver: _driver, createdBy: _by, message: _m, document: _d, ...fields } = a;
+  const { driver: _driver, createdBy: _by, message: _m, document: _d, postponedFrom: _f, postponedTo: _t, ...fields } = a;
   return fields;
 };

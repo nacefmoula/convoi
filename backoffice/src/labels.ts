@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, Check, CircleCheck, Clock, Download, File, Inbox, LocateOff, LogIn, LogOut, Moon, Navigation, Pause, Pencil, Plus, Send, Trash2, TriangleAlert, Truck, UserCheck, UserPlus, Wrench, X,
+  ArrowLeftRight, Calendar, CalendarClock, Check, CircleCheck, Clock, Download, File, Inbox, LocateOff, LogIn, LogOut, Moon, Navigation, Pause, Pencil, Plus, Send, Trash2, TriangleAlert, Truck, UserCheck, UserPlus, UserX, Wrench, X,
   type LucideIcon,
 } from 'lucide-react';
 import type { Tone } from './tokens';
@@ -200,6 +200,10 @@ export const APPOINTMENT_STATUS: Labels = {
   PLANNED: { text: 'À venir', tone: 'blue', icon: Calendar },
   DONE: { text: 'Effectué', tone: 'green', icon: Check },
   CANCELLED: { text: 'Annulé', tone: 'neutral', icon: X },
+  ABSENT: { text: 'Absent', tone: 'red', icon: UserX },
+  POSTPONED: { text: 'Reporté', tone: 'neutral', icon: CalendarClock },
+  /** Pas un statut de la base : un rendez-vous « à venir » dont la date est passée. */
+  OVERDUE: { text: 'À clôturer', tone: 'gold', icon: Clock },
 };
 export const ACK: Labels = {
   NOT_SENT: { text: 'Pas envoyé', tone: 'neutral', icon: Clock },

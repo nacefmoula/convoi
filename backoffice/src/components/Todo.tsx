@@ -1,15 +1,15 @@
 import { Button, Skeleton } from 'antd';
-import { Euro, Gauge, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+import { CalendarClock, Euro, Gauge, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { useCan, useUser } from '../auth';
 import { leaseLink } from '../alerts';
-import { count, day, driverName, euros, fromNow, period } from '../format';
-import { EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../labels';
+import { count, day, dateTime, driverName, euros, fromNow, period } from '../format';
+import { APPOINTMENT_KIND, EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../labels';
 import { lateDays } from '../invoices';
 import type { Tone } from '../tokens';
-import type { Alert, ExpensePage, ExpiringDocument, Leave, Mission, Page, Waybill } from '../types';
+import type { Alert, Appointment, ExpensePage, ExpiringDocument, Leave, Mission, Page, Waybill } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import { dueLabel } from './DriverCells';
 import { EmptyState, IconBadge, Section } from './ui';
@@ -47,6 +47,8 @@ export default function Todo() {
   const documents = useApi<ExpiringDocument[]>('/driver-documents/expiring', { enabled: exploitation || rh, every: 60 });
   const missions = useApi<Page<Mission>>('/missions', { params: { status: 'DRAFT', pageSize: 200 }, enabled: exploitation, every: 30 });
   const leaves = useApi<Page<Leave>>('/leaves', { params: { status: 'PENDING', pageSize: 200 }, enabled: rh, every: 30 });
+  // Rendez-vous dont la date est passée : la RH les clôture (effectué, absent, reporté)
+  const overdue = useApi<Page<Appointment>>('/appointments', { params: { when: 'overdue', pageSize: 200 }, enabled: rh, every: 60 });
   const expenses = useApi<ExpensePage>('/expenses', { params: { status: 'PENDING', pageSize: 200 }, enabled: compta, every: 30 });
   const approved = useApi<ExpensePage>('/expenses', { params: { status: 'APPROVED', pageSize: 1 }, enabled: compta, every: 30 });
   const unpaid = useUnpaid(compta);
@@ -136,6 +138,14 @@ export default function Todo() {
       detail: `${LEAVE_TYPE[l.type]}, du ${day(l.startDate)} au ${day(l.endDate)}`,
       action: go(`/conges?demande=${l.id}`, 'Traiter'),
     })),
+    ...(overdue.data?.items ?? []).map((a): Task => ({
+      key: a.id,
+      icon: <CalendarClock />,
+      tone: 'gold',
+      title: `Rendez-vous à clôturer : ${a.subject}`,
+      detail: [driverName(a.driver), APPOINTMENT_KIND[a.kind], dateTime(a.scheduledAt)].join(', '),
+      action: go('/rdv-avertissements?onglet=rdv&vue=OVERDUE', 'Clôturer', true),
+    })),
     ...(missions.data?.items ?? []).map((m): Task => ({
       key: m.id,
       icon: <Navigation />,
@@ -171,7 +181,7 @@ export default function Todo() {
     ...(documents.data?.filter((d) => d.status === 'EXPIRING' && d.daysLeft! <= SOON).map(documentTask) ?? []),
     ...vehicles.filter((a) => a.daysLeft! >= 0).map(vehicleTask),
   ];
-  const loading = [alerts, waybills, documents, missions, leaves, expenses].some((q) => q.isLoading) || (compta && !unpaid);
+  const loading = [alerts, waybills, documents, missions, leaves, expenses, overdue].some((q) => q.isLoading) || (compta && !unpaid);
 
   return (
     <Section title={loading ? 'À traiter' : `À traiter (${tasks.length})`}>

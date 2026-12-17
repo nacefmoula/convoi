@@ -30,7 +30,7 @@ describe('RDV, avertissements et planification FCO', () => {
     const id = '00000000-0000-4000-8000-000000000999';
     const calls = [
       ['GET', '/appointments'], ['GET', `/appointments/${id}`], ['POST', '/appointments', {}], ['PATCH', `/appointments/${id}`, {}],
-      ['POST', `/appointments/${id}/send`], ['POST', `/appointments/${id}/complete`, {}], ['POST', `/appointments/${id}/cancel`, {}], ['GET', '/fco-planning'],
+      ['POST', `/appointments/${id}/send`], ['POST', `/appointments/${id}/complete`, {}], ['POST', `/appointments/${id}/cancel`, {}], ['POST', `/appointments/${id}/absent`, {}], ['POST', `/appointments/${id}/postpone`, {}], ['GET', '/fco-planning'],
       ['GET', '/warnings'], ['GET', `/warnings/${id}`], ['POST', '/warnings', {}], ['PATCH', `/warnings/${id}`, {}],
       ['POST', `/warnings/${id}/send`], ['POST', `/warnings/${id}/archive`],
     ];
@@ -128,6 +128,90 @@ describe('RDV, avertissements et planification FCO', () => {
     assert.equal((await api('GET', '/appointments?status=AUTRE', { token: rh })).status, 400);
     const trace = await prisma.auditLog.findMany({ where: { entity: 'Appointment', entityId: pair[0].id }, orderBy: { createdAt: 'asc' } });
     assert.deepEqual(trace.map((t) => t.action), ['CREATE', 'SEND', 'UPDATE']);
+  });
+
+  test('rendez-vous échus : « à clôturer », puis effectué, absent ou reporté (le report crée un rendez-vous lié)', async () => {
+    const driverId = await driverOf('p.garcia@convoi.example');
+    const make = async (extra = {}) => ok(await api('POST', '/appointments', { token: rh, body: { driverIds: [driverId], kind: 'MEDICAL', subject: `Échu ${run}`, scheduledAt: inDays(-2), location: 'Médecine du travail', notes: 'Apporter la carte vitale.', ...extra } }), 201)[0];
+    const overdue = async () => ok(await api('GET', '/appointments?when=overdue&pageSize=200', { token: rh })).items;
+
+    const a = await make();
+    assert.equal(a.status, 'PLANNED');
+    assert.equal(a.overdue, true, 'date passée : à clôturer');
+    assert.ok((await overdue()).some((x) => x.id === a.id));
+    assert.ok(!ok(await api('GET', '/appointments?when=upcoming&pageSize=200', { token: rh })).items.some((x) => x.id === a.id));
+    const future = await make({ scheduledAt: inDays(6) });
+    assert.equal(future.overdue, false);
+    assert.ok(ok(await api('GET', '/appointments?when=upcoming&pageSize=200', { token: rh })).items.some((x) => x.id === future.id));
+    assert.ok(!(await overdue()).some((x) => x.id === future.id));
+    assert.equal((await api('GET', '/appointments?when=bientot', { token: rh })).status, 400);
+    assert.equal((await api('GET', '/appointments?when=overdue', { token: exploitation })).status, 403);
+
+    // Absent : seulement une fois la date passée
+    assert.equal((await api('POST', `/appointments/${future.id}/absent`, { token: rh, body: {} })).status, 409, 'pas encore eu lieu');
+    const absent = ok(await api('POST', `/appointments/${a.id}/absent`, { token: rh, body: { note: '  Injoignable ' } }));
+    assert.equal(absent.status, 'ABSENT');
+    assert.equal(absent.overdue, false);
+    assert.equal(absent.closeNote, 'Injoignable');
+    assert.ok(absent.closedAt);
+    assert.ok(!(await overdue()).some((x) => x.id === a.id), 'plus à clôturer');
+    for (const [action, body] of [['complete', {}], ['absent', {}], ['cancel', {}], ['postpone', { scheduledAt: inDays(5) }]]) {
+      assert.equal((await api('POST', `/appointments/${a.id}/${action}`, { token: rh, body })).status, 409, `déjà clos : ${action}`);
+    }
+    assert.equal((await api('PATCH', `/appointments/${a.id}`, { token: rh, body: { subject: 'Autre' } })).status, 409);
+
+    // Effectué
+    const b = await make();
+    assert.equal(ok(await api('POST', `/appointments/${b.id}/complete`, { token: rh, body: {} })).status, 'DONE');
+
+    // Reporté : l'ancien est clos, le nouveau est lié et reprend objet, lieu et précisions
+    const c = await make();
+    for (const bad of [{}, { scheduledAt: 'bientôt' }, { scheduledAt: inDays(5), location: 'x'.repeat(161) }, { scheduledAt: inDays(5), reason: 'x'.repeat(301) }]) {
+      assert.equal((await api('POST', `/appointments/${c.id}/postpone`, { token: rh, body: bad })).status, 400, JSON.stringify(bad));
+    }
+    assert.equal((await api('POST', `/appointments/${c.id}/postpone`, { token: rh, body: { scheduledAt: inDays(-1) } })).status, 409, 'le nouveau rendez-vous doit être à venir');
+    assert.equal(await prisma.appointment.count({ where: { driverId, subject: c.subject, status: 'PLANNED', postponedFromId: c.id } }), 0);
+    const next = ok(await api('POST', `/appointments/${c.id}/postpone`, { token: rh, body: { scheduledAt: inDays(8, 10), reason: '  Médecin indisponible ', send: true } }));
+    assert.equal(next.status, 'PLANNED');
+    assert.equal(next.overdue, false);
+    assert.equal(next.postponedFrom.id, c.id);
+    assert.equal(next.subject, c.subject);
+    assert.equal(next.kind, 'MEDICAL');
+    assert.equal(next.location, 'Médecine du travail');
+    assert.equal(next.notes, 'Apporter la carte vitale.');
+    assert.equal(next.ack.state, 'SENT', 'envoyé au conducteur');
+    assert.ok((await inbox(garcia)).some((m) => m.id === next.messageId || m.subject === `Rendez-vous : ${c.subject}`));
+    const old = ok(await api('GET', `/appointments/${c.id}`, { token: rh }));
+    assert.equal(old.status, 'POSTPONED');
+    assert.equal(old.closeNote, 'Médecin indisponible');
+    assert.equal(old.postponedTo.id, next.id);
+    assert.ok(!(await overdue()).some((x) => x.id === c.id));
+    assert.equal((await api('POST', `/appointments/${c.id}/postpone`, { token: rh, body: { scheduledAt: inDays(9) } })).status, 409, 'on ne reporte pas deux fois le même');
+
+    // Un rendez-vous à venir se reporte aussi (lieu changé), et le report se reporte à son tour
+    const again = ok(await api('POST', `/appointments/${next.id}/postpone`, { token: rh, body: { scheduledAt: inDays(12), location: 'Cabinet du Dr Roux', notes: null } }));
+    assert.equal(again.location, 'Cabinet du Dr Roux');
+    assert.equal(again.notes, null);
+    assert.equal(again.postponedFrom.id, next.id);
+    const trace = await prisma.auditLog.findMany({ where: { entity: 'Appointment', entityId: c.id }, orderBy: { createdAt: 'asc' } });
+    assert.deepEqual(trace.map((t) => t.action), ['CREATE', 'UPDATE']);
+    assert.equal(trace[1].after.status, 'POSTPONED');
+    assert.ok(await prisma.auditLog.findFirst({ where: { entity: 'Appointment', entityId: next.id, action: 'CREATE' } }));
+  });
+
+  test('session FCO échue : reportée, elle garde la date de planification et reste reliée au document renouvelé', async () => {
+    const driverId = await driverOf('l.petit@convoi.example');
+    const session = ok(await api('POST', '/appointments', { token: rh, body: { driverIds: [driverId], kind: 'FCO', subject: `FCO ${run}`, scheduledAt: inDays(-1) } }), 201)[0];
+    let row = ok(await api('GET', '/fco-planning', { token: rh })).items.find((r) => r.driver.id === driverId);
+    assert.equal(row.session.id, session.id);
+    assert.equal(row.session.overdue, true);
+    const next = ok(await api('POST', `/appointments/${session.id}/postpone`, { token: rh, body: { scheduledAt: inDays(15) } }));
+    assert.equal(new Date(next.createdAt).getTime(), new Date(session.createdAt).getTime(), 'date de planification d\'origine');
+    row = ok(await api('GET', '/fco-planning', { token: rh })).items.find((r) => r.driver.id === driverId);
+    assert.equal(row.session.id, next.id);
+    assert.equal(row.session.overdue, false);
+    assert.equal(row.session.postponedFrom.id, session.id);
+    ok(await api('POST', `/appointments/${next.id}/cancel`, { token: rh, body: {} }));
   });
 
   test('avertissement : modifiable avant l\'envoi, figé après, archivable, jamais supprimé', async () => {

@@ -852,31 +852,38 @@ enum AppointmentStatus {
   PLANNED
   DONE
   CANCELLED
+  ABSENT // le conducteur ne s'est pas présenté
+  POSTPONED // reporté : un nouveau rendez-vous est lié (postponedTo)
 }
 
 // Rendez-vous RH avec un conducteur. Envoyé au conducteur comme message (messagerie existante) : « lu et compris » = accusé de réception.
 model Appointment {
-  id             String            @id @default(uuid())
-  driverId       String
-  driver         Driver            @relation(fields: [driverId], references: [id])
-  kind           AppointmentKind   @default(OTHER)
-  status         AppointmentStatus @default(PLANNED)
-  subject        String // évaluation, formation FCO, visite médicale...
-  scheduledAt    DateTime
-  location       String?
-  notes          String?
-  acknowledgedAt DateTime? // inutilisé : l'accusé se lit sur le message envoyé (MessageReceipt)
-  createdById    String?
-  createdBy      User?             @relation(fields: [createdById], references: [id])
-  messageId      String?           @unique
-  message        Message?          @relation(fields: [messageId], references: [id])
-  sentAt         DateTime?
-  doneAt         DateTime?
-  cancelReason   String?
-  documentId     String? // FCO : document renouvelé à l'issue de la session
-  document       DriverDocument?   @relation(fields: [documentId], references: [id])
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @default(now()) @updatedAt
+  id              String            @id @default(uuid())
+  driverId        String
+  driver          Driver            @relation(fields: [driverId], references: [id])
+  kind            AppointmentKind   @default(OTHER)
+  status          AppointmentStatus @default(PLANNED)
+  subject         String // évaluation, formation FCO, visite médicale...
+  scheduledAt     DateTime
+  location        String?
+  notes           String?
+  acknowledgedAt  DateTime? // inutilisé : l'accusé se lit sur le message envoyé (MessageReceipt)
+  createdById     String?
+  createdBy       User?             @relation(fields: [createdById], references: [id])
+  messageId       String?           @unique
+  message         Message?          @relation(fields: [messageId], references: [id])
+  sentAt          DateTime?
+  doneAt          DateTime?
+  cancelReason    String?
+  documentId      String? // FCO : document renouvelé à l'issue de la session
+  document        DriverDocument?   @relation(fields: [documentId], references: [id])
+  closedAt        DateTime? // clôture « absent » ou « reporté » (l'effectué a doneAt)
+  closeNote       String?
+  postponedFromId String?           @unique // ce rendez-vous remplace un rendez-vous reporté
+  postponedFrom   Appointment?      @relation("Postponed", fields: [postponedFromId], references: [id])
+  postponedTo     Appointment?      @relation("Postponed")
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @default(now()) @updatedAt
 
   @@index([driverId, scheduledAt])
   @@index([kind, status])

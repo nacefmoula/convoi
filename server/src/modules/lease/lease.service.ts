@@ -129,7 +129,8 @@ export class LeaseService {
    * La comptabilité revoit la fiche coûts dans les trois cas.
    */
   async end(kind: LeaseKind, id: string, dto: EndLeaseDto, actor: AuthUser) {
-    await this.findVehicle(kind, id);
+    const vehicle = await this.findVehicle(kind, id);
+    if (dto.retireVehicle && dto.outcome !== 'RETURNED') throw new BadRequestException('« Retiré » ne concerne que la restitution du véhicule');
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.vehicleCostSheet.findUnique({ where: where(kind, id) });
       if (!before || before.holding === 'ACHAT') throw new NotFoundException("Ce véhicule n'a pas de contrat de location en cours");
@@ -141,6 +142,8 @@ export class LeaseService {
       let data: Prisma.VehicleCostSheetUncheckedUpdateInput;
       if (dto.outcome === 'RETURNED') {
         data = { leaseOutcome: 'RETURNED', leaseEndedOn: on, leaseEndNote: dto.note ?? null, active: false, toVerify: true };
+        // Même transaction : si le véhicule ne peut pas être retiré, le contrat n'est pas terminé non plus
+        if (dto.retireVehicle && vehicle.status !== 'RETIRED') await this.retire(tx, kind, id, vehicle.status, actor);
       } else if (dto.outcome === 'PURCHASED') {
         if (before.holding !== 'LOA') throw new BadRequestException("L'option d'achat n'existe qu'en LOA");
         data = {
@@ -163,6 +166,16 @@ export class LeaseService {
     // Les alertes de fin de contrat se ferment (restitué, acheté) ou se recalent sur la nouvelle date (prolongé)
     await this.alerts.syncExpiry();
     return this.get(kind, id);
+  }
+
+  /** Passe le véhicule en « Retiré » (comme sur sa fiche), sauf s'il est encore affecté à un conducteur. */
+  private async retire(tx: Prisma.TransactionClient, kind: LeaseKind, id: string, from: string, actor: AuthUser) {
+    const assigned = await tx.assignment.count({ where: { [kind === 'truck' ? 'truckId' : 'trailerId']: id, status: { in: ['PLANNED', 'ACTIVE'] }, endAt: { gte: new Date() } } });
+    if (assigned) throw new ConflictException('Ce véhicule est affecté à un conducteur : terminez son affectation, ou décochez « Passer le véhicule en Retiré »');
+    const data = { status: 'RETIRED' } as const;
+    if (kind === 'truck') await tx.truck.update({ where: { id }, data });
+    else await tx.trailer.update({ where: { id }, data });
+    await this.audit.log({ actor, action: 'UPDATE', entity: kind === 'truck' ? 'Truck' : 'Trailer', entityId: id, before: { status: from }, after: data }, tx);
   }
 
   /** Durée en mois entiers jusqu'à la nouvelle fin : un contrat finit la veille d'un jour anniversaire de son début. */

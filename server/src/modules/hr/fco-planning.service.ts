@@ -29,7 +29,7 @@ export class FcoPlanningService {
         documents: { where: { type: { in: [...FCO_DOCUMENTS] }, archivedAt: null }, select: { id: true, type: true, expiresAt: true, createdAt: true } },
         appointments: {
           where: { kind: 'FCO', status: 'PLANNED' },
-          include: { driver: DRIVER, createdBy: PERSON, message: MESSAGE, document: { select: { id: true, type: true, expiresAt: true } } },
+          include: { driver: DRIVER, createdBy: PERSON, message: MESSAGE, document: { select: { id: true, type: true, expiresAt: true } }, postponedFrom: { select: { id: true, scheduledAt: true } }, postponedTo: { select: { id: true, scheduledAt: true } } },
           orderBy: { scheduledAt: 'asc' },
           take: 1,
         },
