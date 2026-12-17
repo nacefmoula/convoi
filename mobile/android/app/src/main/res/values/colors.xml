@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fond de l'écran de lancement : le même que la page de l'application (DESIGN.md), pour qu'aucun flash ne s'intercale -->
+    <color name="launch_background">#F5F6F8</color>
+</resources>

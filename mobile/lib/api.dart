@@ -111,14 +111,42 @@ class Api {
       return (await call()).data as T;
     } on DioException catch (error) {
       final body = error.response?.data;
-      final message = body is Map ? body['message'] : null;
-      throw ApiException(switch (message) {
-        final String text => text,
-        final List<dynamic> list => list.join('\n'),
-        _ when error.response == null => 'Pas de connexion avec le bureau. Vérifiez votre réseau, puis réessayez.',
-        _ => 'Le serveur a rencontré un problème. Réessayez dans un instant.',
-      }, status: error.response?.statusCode, code: body is Map ? body['code'] as String? : null);
+      throw ApiException(humanMessage(error, body is Map ? body['message'] : null), status: error.response?.statusCode, code: body is Map ? body['code'] as String? : null);
     }
+  }
+
+  /// Dit ce qui s'est passé et quoi faire. Les messages précis du bureau (« Camion déjà affecté »…) sont gardés ;
+  /// le reste, trop technique ou trop vague, est remplacé.
+  @visibleForTesting
+  static String humanMessage(DioException error, Object? sent) {
+    var text = switch (sent) { final String s => s, final List<dynamic> l => l.join('\n'), _ => null };
+    // Libellés HTTP par défaut du serveur (« Unauthorized »…) : pas un message pour le conducteur
+    if (text != null && RegExp(r'^(Unauthorized|Forbidden( resource)?|Not Found|Bad Request|Conflict|Internal Server Error|ThrottlerException.*|Cannot \w+ .*)$').hasMatch(text.trim())) text = null;
+    // Réponse de validation brute (« phone must be… ») : le conducteur n'a rien à en tirer
+    final technical = text != null && RegExp(r'\b(must be|should not be|must match|must contain|must not be)\b').hasMatch(text);
+    switch (error.response?.statusCode) {
+      case null:
+        return switch (error.type) {
+          DioExceptionType.connectionTimeout || DioExceptionType.sendTimeout || DioExceptionType.receiveTimeout =>
+            'Le réseau est trop lent : rien n’a été perdu. Réessayez quand la couverture est meilleure.',
+          _ => 'Pas de connexion avec le bureau. Vérifiez votre réseau, puis réessayez.',
+        };
+      case 401:
+        // À la connexion, le bureau explique lui-même (« mot de passe incorrect ») ; ailleurs, la session est finie
+        return text != null && !technical ? text : 'Votre session a expiré. Reconnectez-vous pour continuer.';
+      case 403:
+        return text != null && !technical ? text : 'Cette action n’est pas autorisée pour votre compte. Contactez le bureau.';
+      case 404:
+        return text != null && !technical ? text : 'Cet élément n’existe plus : le bureau l’a peut-être modifié. Revenez en arrière et actualisez.';
+      case 413:
+        return 'Le fichier est trop lourd. Reprenez la photo, puis réessayez.';
+      case 429:
+        return 'Trop d’essais en peu de temps. Attendez une minute, puis réessayez.';
+      case final int code when code >= 500:
+        return 'Le bureau ne peut pas répondre pour l’instant. Réessayez dans un instant ; si cela continue, appelez le bureau.';
+    }
+    if (text == null) return 'La demande n’a pas abouti. Réessayez ; si cela continue, prévenez le bureau.';
+    return technical ? 'Une information est manquante ou incorrecte. Vérifiez ce que vous avez saisi, puis réessayez.' : text;
   }
 
   Future<Map<String, dynamic>> login(Map<String, dynamic> body) => _run(() => _plain.post('/auth/login', data: body));

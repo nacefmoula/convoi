@@ -1,10 +1,10 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'feel.dart';
 import 'main.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -40,7 +40,7 @@ class _SosButtonState extends ConsumerState<SosButton> with SingleTickerProvider
 
   void _fire() {
     _progress.reset();
-    HapticFeedback.vibrate();
+    Feel.sos();
     openSos(context, ref);
   }
 

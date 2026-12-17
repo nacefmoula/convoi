@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -42,6 +43,12 @@ class FakeApi implements Api {
   void Function()? onExpired;
 
   bool onDuty = false, active = true;
+
+  /// Tant qu'il n'est pas terminé, le bureau « répond » aux missions et au service : les squelettes de chargement restent à l'écran.
+  Completer<void>? hold;
+
+  /// Aucune mission au planning.
+  bool noMissions = false;
 
   /// Affectation fixée par le bureau : le conducteur ne peut pas en changer.
   bool byOffice = false;
@@ -113,6 +120,7 @@ class FakeApi implements Api {
 
   @override
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
+    if (path == '/me/missions' || path == '/me/duty/current') await hold?.future;
     final todo = [for (final target in ['truck', 'trailer']) if (!inspected.contains(target)) target];
     final items = [{'code': 'C1', 'label': 'Pneus et feux OK'}];
     return jsonDecode(jsonEncode(switch (path) {
@@ -125,7 +133,7 @@ class FakeApi implements Api {
           'canStart': todo.isEmpty && !onDuty,
           'blockers': [for (final target in todo) 'État des lieux obligatoire : $target'],
         },
-      '/me/missions' => [
+      '/me/missions' => noMissions ? <Object>[] : [
           {
             'id': 'm1', 'reference': 'M-2026-0002', 'client': {'name': 'Brasserie Nord'}, 'status': mission,
             'pickupAddress': '80 avenue de la Carrière', 'pickupCity': 'Lyon', 'pickupAt': '2026-12-16T19:00:00Z',

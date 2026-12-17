@@ -27,7 +27,8 @@ class LeavesScreen extends ConsumerWidget {
 
     return StepPage(
       title: 'Mes congés',
-      actions: [FilledButton(onPressed: () => context.push('/conge'), child: const Text('Demander un congé'))],
+      // Sans demande, l'action est dans l'état vide : pas deux boutons identiques
+      actions: [if (ref.watch(leavesProvider).value?.items.isNotEmpty ?? true) FilledButton(onPressed: () => context.push('/conge'), child: const Text('Demander un congé'))],
       children: [
         Loaded(ref.watch(leavesProvider), retry: () => ref.invalidate(leavesProvider), builder: (leaves) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               AppCard(children: [
@@ -38,7 +39,8 @@ class LeavesScreen extends ConsumerWidget {
               const SizedBox(height: 24),
               Text('Mes demandes', style: text.titleLarge),
               const SizedBox(height: 12),
-              if (leaves.items.isEmpty) const AppCard(children: [Text('Aucune demande pour le moment.')]),
+              if (leaves.items.isEmpty)
+                EmptyNote('Aucune demande de congé pour le moment. Votre solde est ci-dessus.', icon: LucideIcons.calendar, actionLabel: 'Demander un congé', onAction: () => context.push('/conge')),
               for (final leave in leaves.items)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),

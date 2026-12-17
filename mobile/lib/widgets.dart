@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'adaptive.dart';
 import 'api.dart';
+import 'errors.dart';
 import 'format.dart';
 import 'models.dart';
 import 'sos_button.dart';
@@ -123,18 +124,110 @@ class Notice extends StatelessWidget {
   }
 }
 
-/// Bouton principal qui montre son attente.
+/// Bouton principal qui montre son attente. `look` : couleur, texte et icône propres à l'étape (mission).
 class ActionButton extends StatelessWidget {
-  const ActionButton(this.label, {super.key, required this.onPressed, this.pending = false});
+  const ActionButton(this.label, {super.key, required this.onPressed, this.pending = false, this.look});
   final String label;
   final VoidCallback onPressed;
   final bool pending;
+  final ButtonLook? look;
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-        onPressed: pending ? null : onPressed,
-        child: pending ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)) : Text(label, textAlign: TextAlign.center),
+  Widget build(BuildContext context) {
+    final child = pending ? SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3, color: look?.foreground)) : Text(label, textAlign: TextAlign.center);
+    final style = look == null ? null : FilledButton.styleFrom(backgroundColor: look!.background, foregroundColor: look!.foreground, disabledBackgroundColor: look!.background.withValues(alpha: .6));
+    if (look == null || pending) return FilledButton(style: style, onPressed: pending ? null : onPressed, child: child);
+    return FilledButton.icon(style: style, onPressed: onPressed, icon: Icon(look!.icon), label: child);
+  }
+}
+
+/// Apparence d'un bouton d'étape : fond, texte et icône. Le texte reste lisible (≥ 4,5:1) sur son fond, clair ou sombre.
+class ButtonLook {
+  const ButtonLook(this.icon, this.background, this.foreground);
+  final IconData icon;
+  final Color background, foreground;
+}
+
+/// Gabarit gris qui pulse doucement à la place d'un contenu en chargement. Fixe si « réduire les animations » est actif.
+class Skeleton extends StatefulWidget {
+  const Skeleton({super.key, this.height = 16, this.width, this.radius = 8});
+  final double height, radius;
+  final double? width;
+
+  @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+  bool _still = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+    if (_still) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Convoi.of(context);
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (_, _) => Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(color: Color.lerp(c.line, c.ink2.withValues(alpha: .35), _still ? 0 : _pulse.value * .5), borderRadius: BorderRadius.circular(widget.radius)),
+      ),
+    );
+  }
+}
+
+/// Une carte en chargement : même cadre qu'`AppCard`, quelques lignes grises. Annoncée « Chargement » aux lecteurs d'écran.
+class SkeletonCard extends StatelessWidget {
+  const SkeletonCard({super.key, this.lines = 3});
+  final int lines;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Chargement en cours',
+        container: true,
+        child: ExcludeSemantics(
+          child: AppCard(children: [
+            const Skeleton(height: 24, width: 180),
+            for (var i = 1; i < lines; i++) ...[const SizedBox(height: 12), Skeleton(width: i.isOdd ? 260 : 140)],
+          ]),
+        ),
       );
+}
+
+/// État vide utile : une phrase et l'action qui suit.
+class EmptyNote extends StatelessWidget {
+  const EmptyNote(this.text, {super.key, required this.actionLabel, required this.onAction, this.icon = LucideIcons.inbox});
+  final String text, actionLabel;
+  final VoidCallback onAction;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => AppCard(children: [
+        Row(children: [
+          RoundIcon(icon),
+          const SizedBox(width: 16),
+          Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge)),
+        ]),
+        const SizedBox(height: 16),
+        OutlinedButton(onPressed: onAction, child: Text(actionLabel)),
+      ]);
 }
 
 /// Carte blanche (ou sombre) à bord fin.
@@ -397,16 +490,15 @@ void say(BuildContext context, String message, {bool error = false}) {
         Expanded(child: Text(message, style: TextStyle(fontFamily: 'Inter', fontSize: 17, color: c.ink))),
       ]),
     ));
-  if (!error) HapticFeedback.mediumImpact();
 }
 
-/// Lance une action de l'API et affiche l'erreur éventuelle. Vrai si elle a réussi.
+/// Lance une action de l'API et affiche l'erreur éventuelle, en clair (ce qui s'est passé, quoi faire). Vrai si elle a réussi.
 Future<bool> attempt(BuildContext context, Future<void> Function() action) async {
   try {
     await action();
     return true;
-  } on ApiException catch (error) {
-    if (context.mounted) say(context, error.message, error: true);
+  } on Exception catch (error) {
+    if (context.mounted) say(context, humanError(error), error: true);
     return false;
   }
 }
@@ -450,19 +542,22 @@ class KeepWork extends StatelessWidget {
 
 /// Contenu chargé depuis l'API : attente, erreur avec « Réessayer », ou données.
 class Loaded<T> extends StatelessWidget {
-  const Loaded(this.value, {super.key, required this.retry, required this.builder});
+  const Loaded(this.value, {super.key, required this.retry, required this.builder, this.skeleton});
   final AsyncValue<T> value;
   final VoidCallback retry;
   final Widget Function(T data) builder;
+
+  /// Gabarit montré pendant le chargement, à la place de la roue (Ma journée et Missions).
+  final Widget? skeleton;
 
   @override
   Widget build(BuildContext context) {
     // Une relecture ratée garde les dernières données à l'écran
     if (value.hasValue) return builder(value.requireValue);
-    if (!value.hasError) return const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()));
+    if (!value.hasError) return skeleton ?? const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()));
     final error = value.error;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Notice(error is ApiException ? error.message : "Ces informations n'ont pas pu être lues.", icon: LucideIcons.cloudOff),
+      Notice(error is ApiException ? humanError(error) : "Ces informations n'ont pas pu être lues. Réessayez ; si cela continue, prévenez le bureau.", icon: LucideIcons.cloudOff),
       const SizedBox(height: 12),
       OutlinedButton(onPressed: retry, child: const Text('Réessayer')),
     ]);

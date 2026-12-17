@@ -5,12 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import 'access.dart';
 import 'data.dart';
 import 'external.dart';
+import 'feel.dart';
 import 'messages.dart';
 import 'screens/access_screens.dart';
+import 'screens/delivered_screen.dart';
 import 'screens/duty_screens.dart';
 import 'screens/expense_screens.dart';
 import 'screens/home_screen.dart';
 import 'screens/inspection_screen.dart';
+import 'screens/launch_screen.dart';
 import 'screens/leave_screens.dart';
 import 'screens/login_screens.dart';
 import 'screens/message_screens.dart';
@@ -56,7 +59,14 @@ final routerProvider = Provider((ref) {
     redirect: (context, state) => guard(ref.read(sessionProvider), state.uri.path),
     routes: [
       StatefulShellRoute.indexedStack(
-        builder: (_, _, tabs) => Shell(tabs),
+        // Arrivée sur « Ma journée » en fondu (200 ms), sans animation si « réduire les animations » est actif
+        pageBuilder: (context, state, tabs) => CustomTransitionPage(
+          key: state.pageKey,
+          child: Shell(tabs),
+          transitionDuration: motion(context),
+          reverseTransitionDuration: motion(context),
+          transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
+        ),
         branches: [
           for (final (path, screen) in const [('/', HomeScreen()), ('/missions', MissionsScreen()), ('/lettres', WaybillsScreen()), ('/profil', ProfileScreen())])
             StatefulShellBranch(routes: [GoRoute(path: path, builder: (_, _) => screen)]),
@@ -68,6 +78,7 @@ final routerProvider = Provider((ref) {
       GoRoute(path: '/localisation', builder: (_, _) => const LocationRequiredScreen()),
       GoRoute(path: '/etat-des-lieux/:target', builder: (_, state) => InspectionScreen(truck: state.pathParameters['target'] == 'truck')),
       GoRoute(path: '/mission/:id', builder: (_, state) => MissionScreen(state.pathParameters['id']!)),
+      GoRoute(path: '/mission/:id/livree', builder: (_, state) => DeliveredScreen(state.pathParameters['id']!)),
       GoRoute(path: '/conges', builder: (_, _) => const LeavesScreen()),
       GoRoute(path: '/conge', builder: (_, _) => const AskLeaveScreen()),
       GoRoute(path: '/frais', builder: (_, _) => const ExpensesScreen()),
@@ -78,7 +89,7 @@ final routerProvider = Provider((ref) {
       GoRoute(path: '/messages', builder: (_, _) => const MessagesScreen()),
       GoRoute(path: '/message/:id', builder: (_, state) => MessageScreen(state.pathParameters['id']!)),
       GoRoute(path: '/lettre', builder: (_, state) => ScanScreen(missionId: state.uri.queryParameters['mission'])),
-      GoRoute(path: '/attente', builder: (_, _) => const Scaffold(body: Center(child: CircularProgressIndicator()))),
+      GoRoute(path: '/attente', builder: (_, _) => const LaunchScreen()),
       GoRoute(path: '/connexion', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/activation', builder: (_, _) => const LoginScreen(key: ValueKey('activation'), activation: true)),
       GoRoute(path: '/formation', builder: (_, _) => const TrainingScreen()),

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../access.dart';
 import '../adaptive.dart';
 import '../data.dart';
+import '../feel.dart';
 import '../format.dart';
 import '../messages.dart';
 import '../models.dart';
@@ -32,7 +33,7 @@ class HomeScreen extends ConsumerWidget {
       const SizedBox(height: 12),
       const _NextMission(),
       const SizedBox(height: 24),
-      Loaded(duty, retry: () => ref.invalidate(dutyProvider), builder: (duty) => duty == null ? const _OffDuty() : _OnDuty(duty)),
+      Loaded(duty, retry: () => ref.invalidate(dutyProvider), skeleton: const SkeletonCard(lines: 2), builder: (duty) => duty == null ? const _OffDuty() : _OnDuty(duty)),
     ];
     final alerts = _alerts(context, ref);
     final hasAlerts = alerts.isNotEmpty;
@@ -107,7 +108,7 @@ class _NextMission extends ConsumerWidget {
   const _NextMission();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Loaded(ref.watch(missionsProvider), retry: () => ref.invalidate(missionsProvider), builder: (missions) {
+  Widget build(BuildContext context, WidgetRef ref) => Loaded(ref.watch(missionsProvider), retry: () => ref.invalidate(missionsProvider), skeleton: const SkeletonCard(), builder: (missions) {
         final mission = nextMission(missions);
         if (mission == null) return const AppCard(children: [Text('Aucune mission prévue. Le bureau vous enverra la prochaine ici.')]);
         return MissionCard(mission, onTap: () => context.push('/mission/${mission.id}'));
@@ -154,12 +155,15 @@ class _OnDutyState extends ConsumerState<_OnDuty> {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action, String done) async {
+  Future<void> _run(Future<void> Function() action, String done, {bool strong = false}) async {
     setState(() => _pending = true);
     final ok = await attempt(context, action);
     if (!mounted) return;
     setState(() => _pending = false);
-    if (ok) say(context, done);
+    if (!ok) return;
+    // Fin de service : retour marqué ; pause et reprise : léger
+    strong ? Feel.strong() : Feel.light();
+    say(context, done);
   }
 
   @override
@@ -170,7 +174,7 @@ class _OnDutyState extends ConsumerState<_OnDuty> {
 
     Future<void> end() async {
       if (await confirm(context, title: 'Terminer votre service ?', message: 'Le suivi de votre position s\'arrête tout de suite.', yes: 'Terminer') && mounted) {
-        await _run(controller.end, 'Service terminé');
+        await _run(controller.end, 'Service terminé', strong: true);
       }
     }
 

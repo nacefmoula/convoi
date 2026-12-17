@@ -101,7 +101,9 @@ class MessagesScreen extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     return StepPage(title: 'Messages du bureau', children: [
       Loaded(ref.watch(messagesProvider), retry: () => ref.invalidate(messagesProvider), builder: (messages) {
-        if (messages.isEmpty) return const AppCard(children: [Text('Aucun message pour le moment.')]);
+        if (messages.isEmpty) {
+          return EmptyNote('Aucun message pour le moment. Le bureau vous écrira ici.', icon: LucideIcons.messageSquareText, actionLabel: 'Retour à Ma journée', onAction: () => context.go('/'));
+        }
         return Column(children: [
           for (final message in messages)
             Padding(

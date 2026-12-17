@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../adaptive.dart';
 import '../api.dart';
 import '../data.dart';
+import '../feel.dart';
 import '../photos.dart';
 import '../widgets.dart';
 import 'mission_screens.dart';
@@ -96,6 +97,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     setState(() => _pending = false);
     if (!ok) return;
     ref.invalidate(waybillsProvider);
+    Feel.light();
     say(context, 'Lettre de voiture envoyée');
     context.pop();
   }

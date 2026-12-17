@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../access.dart';
 import '../api.dart';
 import '../data.dart';
+import '../feel.dart';
 import '../format.dart';
 import '../location.dart';
 import '../models.dart';
@@ -43,6 +44,7 @@ class _StartDutyScreenState extends ConsumerState<StartDutyScreen> {
       final place = await ref.read(locationProvider).current();
       await ref.read(dutyProvider.notifier).start(place);
       if (!mounted) return;
+      Feel.light();
       say(context, 'Bonne route !');
       context.go('/');
     } on NoLocation {

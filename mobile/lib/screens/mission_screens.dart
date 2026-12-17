@@ -7,6 +7,7 @@ import '../adaptive.dart';
 import '../api.dart';
 import '../data.dart';
 import '../external.dart';
+import '../feel.dart';
 import '../format.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -70,10 +71,23 @@ class _MissionList extends ConsumerWidget {
       onRefresh: () => ref.refresh(missionsProvider.future).then((_) {}, onError: (_) {}),
       child: ListView(padding: const EdgeInsets.all(24), children: [
         Text('Mes missions', style: text.headlineMedium),
-        Loaded(ref.watch(missionsProvider), retry: () => ref.invalidate(missionsProvider), builder: (missions) {
+        Loaded(
+          ref.watch(missionsProvider),
+          retry: () => ref.invalidate(missionsProvider),
+          skeleton: const Padding(padding: EdgeInsets.only(top: 12), child: Column(children: [SkeletonCard(), SizedBox(height: 12), SkeletonCard()])),
+          builder: (missions) {
           final open = missions.where((m) => m.open), delivered = missions.where((m) => m.status == MissionStatus.delivered).toList().reversed;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (open.isEmpty) const Padding(padding: EdgeInsets.only(top: 12), child: AppCard(children: [Text('Aucune mission prévue. Le bureau vous enverra la prochaine ici.')])),
+            if (open.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: EmptyNote(
+                  'Aucune mission prévue pour le moment. Le bureau vous enverra la prochaine ici.',
+                  icon: LucideIcons.route,
+                  actionLabel: 'Voir mes congés',
+                  onAction: () => context.push('/conges'),
+                ),
+              ),
             ...open.map(card),
             if (delivered.isNotEmpty) ...[const SizedBox(height: 32), Text('Livrées cette semaine', style: text.titleLarge), ...delivered.map(card)],
           ]);
@@ -106,9 +120,16 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
     if (ok) {
       await ref.read(missionsProvider.future).then((_) {}, onError: (_) {});
       if (!mounted) return;
-      say(context, step == MissionStep.deliver ? 'Mission livrée' : step.done);
+      Feel.light();
+      // La livraison a son propre écran de réussite ; les autres étapes se lisent dans « Avancement »
+      if (step == MissionStep.deliver) {
+        setState(() => _pending = false);
+        await context.push('/mission/${widget.id}/livree');
+        return;
+      }
+      say(context, step.done);
     }
-    setState(() => _pending = false);
+    if (mounted) setState(() => _pending = false);
   }
 
   Future<void> _call(String phone) async {
@@ -171,7 +192,7 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
           )
         else if (next == MissionStep.start || next == MissionStep.enRoute || next == MissionStep.arrived || next == MissionStep.loaded) ...[
           // Un seul geste à la fois : la prochaine étape
-          ActionButton(next!.button, pending: _pending, onPressed: () => _progress(next)),
+          ActionButton(next!.button, pending: _pending, look: stepLook(context, next), onPressed: () => _progress(next)),
           if (going) OutlinedButton.icon(onPressed: openScan, icon: const Icon(LucideIcons.scanLine), label: Text(scan ? 'Scanner la lettre' : 'Scanner une autre lettre')),
         ] else if (going) ...[
           if (scan) FilledButton.icon(onPressed: openScan, icon: const Icon(LucideIcons.scanLine), label: const Text('Scanner la lettre')),
@@ -186,7 +207,7 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
               child: const Text('Livré'),
             )
           else ...[
-            ActionButton('Livré', pending: _pending, onPressed: () => _progress(MissionStep.deliver)),
+            ActionButton('Livré', pending: _pending, look: stepLook(context, MissionStep.deliver), onPressed: () => _progress(MissionStep.deliver)),
             OutlinedButton.icon(onPressed: openScan, icon: const Icon(LucideIcons.scanLine), label: const Text('Scanner une autre lettre')),
           ],
         ] else if (mission.status == MissionStatus.delivered)
@@ -215,10 +236,40 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
   }
 }
 
+/// Couleur, texte et icône du bouton de chaque étape. Bleu pour avancer, or à l'arrivée (on attend sur place), vert à la livraison.
+/// Le texte reste lisible (≥ 4,5:1) : noir sur l'or, et sur le vert du mode sombre.
+ButtonLook stepLook(BuildContext context, MissionStep step) {
+  final c = Convoi.of(context);
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  const black = Color(0xFF111111);
+  return switch (step) {
+    MissionStep.start => ButtonLook(LucideIcons.play, c.blue, Colors.white),
+    MissionStep.enRoute => ButtonLook(LucideIcons.navigation, c.blue, Colors.white),
+    MissionStep.arrived => ButtonLook(LucideIcons.mapPin, c.gold, black),
+    MissionStep.loaded => ButtonLook(LucideIcons.packageCheck, c.blue, Colors.white),
+    MissionStep.deliver => dark ? ButtonLook(LucideIcons.circleCheck, c.success, black) : ButtonLook(LucideIcons.circleCheck, c.successText, Colors.white),
+  };
+}
+
 /// Les étapes de la mission : coche, libellé et heure (jamais la couleur seule).
-class _Progress extends StatelessWidget {
+/// Une heure qui vient d'être enregistrée entre en fondu ; celles d'avant l'ouverture de l'écran sont déjà là.
+class _Progress extends StatefulWidget {
   const _Progress(this.mission);
   final Mission mission;
+
+  @override
+  State<_Progress> createState() => _ProgressState();
+}
+
+class _ProgressState extends State<_Progress> {
+  // Relevé à l'ouverture de l'écran (pas à la première lecture) : ce qui est déjà là ne s'anime pas
+  late final Set<MissionStep> _already;
+
+  @override
+  void initState() {
+    super.initState();
+    _already = {for (final (step, at) in widget.mission.steps) if (at != null) step};
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -227,7 +278,7 @@ class _Progress extends StatelessWidget {
     return AppCard(children: [
       Text('Avancement', style: text.titleLarge),
       const SizedBox(height: 8),
-      for (final (step, at) in mission.steps)
+      for (final (step, at) in widget.mission.steps)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(children: [
@@ -237,7 +288,10 @@ class _Progress extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(step.done, style: at == null ? text.bodyLarge!.copyWith(color: c.ink2) : text.bodyLarge),
-                Text(at == null ? 'à faire' : hour(at), style: text.bodySmall!.copyWith(fontWeight: FontWeight.w600)),
+                if (at == null)
+                  Text('à faire', style: text.bodySmall!.copyWith(fontWeight: FontWeight.w600))
+                else
+                  Appear(key: ValueKey('$step-$at'), animate: !_already.contains(step), child: Text(hour(at), style: text.bodySmall!.copyWith(fontWeight: FontWeight.w600))),
               ]),
             ),
           ]),
