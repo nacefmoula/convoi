@@ -93,6 +93,43 @@ describe('flotte : répartition du prix de revient (calcul pur)', () => {
   });
 });
 
+// ---------- Cohérence des grandeurs au km (mêmes profils que les camions de démonstration du seed) ----------
+describe('coût kilométrique, coût complet au km et carburant : cohérence', () => {
+  // Trois camions aux profils variés : location, achat, autre consommation et autres km annuels
+  const sheets = [
+    truckSheet({ consumptionDeciL: 308, annualKm: 120_000, monthlyRentCents: 265_000, maintenancePerKmMc: 7_500 }),
+    truckSheet({ holding: 'ACHAT', monthlyRentCents: null, purchasePriceCents: 13_200_000, residualValueCents: 4_800_000, amortizationYears: 7, consumptionDeciL: 326, annualKm: 95_000, maintenancePerKmMc: null, maintenanceAnnualCents: 950_000 }),
+    truckSheet({ consumptionDeciL: 312, annualKm: 130_000, monthlyRentCents: 221_000, maintenancePerKmMc: 11_000 }),
+  ];
+  const fleet = {
+    trucks: sheets.map((costSheet, i) => ({ id: `c${i}`, code: `C-${i}`, plate: `ZZ-00${i}-ZZ`, brand: 'X', model: 'Y', status: 'AVAILABLE', costSheet })),
+    trailers: [],
+    drivers: data.drivers,
+  };
+  const NET_MC = 148_366; // gazole à 1,4837 €/L net, comme sur la démo
+  const result = fleetAt(pack, fleet, fleetBase(pack, fleet), NET_MC, 0);
+
+  test('par camion : coût complet au km >= CK >= carburant au km, et les ordres de grandeur sont réalistes (pas d’erreur d’unité)', () => {
+    for (const [i, truck] of result.dashboard.entries()) {
+      const fuelPerKmMc = Math.round((sheets[i].consumptionDeciL * NET_MC) / 1000); // L/100 km x prix net du litre
+      assert.ok(truck.fullPerKmMc > truck.ckMc, `${truck.code} : coût complet (${truck.fullPerKmMc}) > CK (${truck.ckMc}), il y a en plus le conducteur et le véhicule`);
+      assert.ok(truck.ckMc > fuelPerKmMc, `${truck.code} : CK (${truck.ckMc}) > carburant seul (${fuelPerKmMc}), il y a en plus les pneus ou l’entretien`);
+      // Unités : 1 € = 100 000 Mc. Carburant ~0,45 €/km, CK ~0,5-0,8 €/km, coût complet ~1-2 €/km pour un 44 t
+      assert.ok(fuelPerKmMc > 35_000 && fuelPerKmMc < 60_000, `carburant ${fuelPerKmMc / 100_000} €/km`);
+      assert.ok(truck.ckMc > 45_000 && truck.ckMc < 90_000, `CK ${truck.ckMc / 100_000} €/km`);
+      assert.ok(truck.fullPerKmMc > 100_000 && truck.fullPerKmMc < 250_000, `coût complet ${truck.fullPerKmMc / 100_000} €/km`);
+    }
+  });
+
+  test('la moyenne de la flotte est comprise entre le camion le moins cher et le plus cher', () => {
+    const perKm = result.dashboard.map((t) => t.fullPerKmMc);
+    assert.equal(result.global.trucks, 3);
+    assert.ok(result.global.fullPerKmMc >= Math.min(...perKm) && result.global.fullPerKmMc <= Math.max(...perKm));
+    assert.ok(Math.min(...perKm) < Math.max(...perKm), 'profils réellement différents');
+    assert.equal(result.global.fullPerKmMc, Math.round(perKm.reduce((a, b) => a + b, 0) / perKm.length), 'moyenne simple des camions chiffrés');
+  });
+});
+
 // ---------- API ----------
 describe('tableau de bord prix de revient : API', () => {
   const TAG = `TB${run}`;

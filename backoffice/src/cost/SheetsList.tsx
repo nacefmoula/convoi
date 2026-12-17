@@ -1,3 +1,4 @@
+import { TERMS } from './terms';
 import { Button, Drawer } from 'antd';
 import { Container, Truck, UserRound } from 'lucide-react';
 import { useState } from 'react';
@@ -54,7 +55,7 @@ function Vehicles({ kind, title, rows, onOpen, truck, icon }: { kind: 'trucks' |
         items={rows} empty="Aucun véhicule."
         columns={[
           { title: 'Véhicule', render: (_, v) => <ObjectCell icon={icon} title={v.code} detail={`${v.plate} · ${v.label}`} /> },
-          ...(truck ? [{ title: 'CK (terme km)', align: 'right' as const, render: (_: unknown, v: VehicleRow) => (v.ck ? perKm(v.ck.totalMc) : '-') }] : []),
+          ...(truck ? [{ title: TERMS.ck, align: 'right' as const, render: (_: unknown, v: VehicleRow) => (v.ck ? perKm(v.ck.totalMc) : '-') }] : []),
           { title: 'CJ par jour', align: 'right', render: (_, v) => (v.cj ? eur(v.cj.perDayCents) : '-') },
           { title: '', render: (_, v) => !v.hasSheet ? <StatusTag tone="gold">Fiche à compléter</StatusTag> : v.toVerify ? <ToVerifyBadge what={`la fiche de ${v.code}`} onValidate={() => run(() => api.put(`/cost/${kind}/${v.id}`, { toVerify: false }), 'Fiche marquée comme vérifiée')} /> : null },
           { title: '', render: (_, v) => <RowActions><Button size="small" onClick={() => onOpen(v)}>{v.hasSheet ? 'Ouvrir' : 'Compléter'}</Button></RowActions> },

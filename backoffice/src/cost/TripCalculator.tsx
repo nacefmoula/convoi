@@ -1,3 +1,4 @@
+import { TERMS } from './terms';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Alert, Button, Col, Descriptions, Drawer, Flex, Form, Input, Row, Segmented, Select, Skeleton, Table } from 'antd';
 import { Eye, Info, RotateCcw, Save, Trash2 } from 'lucide-react';
@@ -163,7 +164,7 @@ function Result({ data, refreshing, actions, frozen }: { data: TripComputation; 
   const { trip, rates, fuel } = data;
   const mode = MODES[trip.mode];
   const lines: { label: string; detail: string; key: keyof CostParts }[] = [
-    { label: 'Carburant, pneus, entretien (CK)', detail: `${km(trip.total.km)} × ${perKm(rates.ckMc)}`, key: 'ckCents' },
+    { label: `${TERMS.ck} : ${TERMS.ckContent}`, detail: `${km(trip.total.km)} × ${perKm(rates.ckMc)}`, key: 'ckCents' },
     { label: 'Conducteur (CC)', detail: `${trip.total.days} j × ${eur(rates.ccCentsPerDay)}`, key: 'ccCents' },
     { label: 'Véhicules (CJ)', detail: `${trip.total.days} j × ${eur(rates.cjCentsPerDay)}`, key: 'cjCents' },
     { label: 'Péages', detail: '', key: 'tollsCents' },
@@ -180,7 +181,7 @@ function Result({ data, refreshing, actions, frozen }: { data: TripComputation; 
         </Flex>
         <p className="muted" style={{ marginBottom: 12 }}>
           {km(trip.total.km)} parcourus{trip.emptyKm > 0 && trip.mode === 'TAUX_MOYEN' ? ` dont ${km(trip.emptyKm)} à vide en moyenne` : ''}, {trip.total.days} jour{trip.total.days > 1 ? 's' : ''}
-          {trip.costPerKmMc !== null && <> · {perKm(trip.costPerKmMc)} parcouru</>}
+          {trip.costPerKmMc !== null && <> · {TERMS.full.toLowerCase()} parcouru, péages et frais compris : {perKm(trip.costPerKmMc)}</>}
         </p>
         <Table<(typeof lines)[number]>
           size="small" rowKey="key" pagination={false} dataSource={lines}
@@ -214,8 +215,8 @@ function Result({ data, refreshing, actions, frozen }: { data: TripComputation; 
 
       <Section title="Seuil de rentabilité et hypothèses">
         <Descriptions size="small" column={1} items={[
-          ...(trip.breakEvenPerLoadedKmMc !== null ? [{ label: 'Seuil de rentabilité', children: <strong>{perKm(trip.breakEvenPerLoadedKmMc)} en charge</strong> }] : []),
-          { label: 'Gazole', children: <>{perLitre(fuel.ttcMc).replace('/L', ' TTC/L')} → {perLitre(fuel.net.netMc)} de prix de revient{' '}
+          ...(trip.breakEvenPerLoadedKmMc !== null ? [{ label: 'Seuil de rentabilité', children: <><strong>{perKm(trip.breakEvenPerLoadedKmMc)}</strong> <span className="muted">({TERMS.full.toLowerCase()} en charge, péages et frais compris)</span></> }] : []),
+          { label: 'Gazole', children: <>{perLitre(fuel.ttcMc).replace('/L', ' TTC/L')} → {perLitre(fuel.net.netMc)} de prix net du litre{' '}
             {stale ? <StatusTag tone="gold">prix du {dayFr(fuel.day)}</StatusTag> : fuel.source === 'OVERRIDE' ? <span className="muted">(prix saisi)</span> : fuel.day ? <span className="muted">(du {dayFr(fuel.day)})</span> : <span className="muted">(prix de la carte)</span>}</> },
           { label: 'Conducteur', children: <>{data.driver.name} · {eur(rates.ccCentsPerDay)} par jour{data.driver.reductionsMissing && <p style={{ margin: '4px 0 0' }}><StatusTag tone="gold" icon={Info}>{REDUCTIONS_NOTE}</StatusTag></p>}</> },
           { label: 'Véhicules', children: `${data.truck.code}${data.trailer ? ` + ${data.trailer.code}` : ''} · ${eur(rates.cjCentsPerDay)} par jour` },

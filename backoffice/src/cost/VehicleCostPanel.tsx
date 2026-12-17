@@ -1,3 +1,4 @@
+import { TERMS } from './terms';
 import { Button, Col, Descriptions, Flex, Form, Row, Select } from 'antd';
 import { api, useAction, useApi } from '../api';
 import { DayPicker, Loaded, Section, StatusTag } from '../components/ui';
@@ -93,11 +94,12 @@ function Content({ kind, id, view }: { kind: 'trucks' | 'trailers'; id: string; 
         </Col>
         <Col xs={24} xl={11}>
           <Section title="Résultat calculé">
-            {!costs ? <p className="muted">Enregistrez la fiche pour voir le terme kilométrique (CK) et le terme journalier (CJ).</p> : (
+            {!costs ? <p className="muted">Enregistrez la fiche pour voir le coût kilométrique (CK) et le terme journalier (CJ).</p> : (
               <>
-                <h4>CK, terme kilométrique : {perKm(costs.ck.totalMc)}</h4>
+                <h4>{TERMS.ck} : {perKm(costs.ck.totalMc)}</h4>
+                <p className="muted" style={{ marginTop: -4 }}>{truck ? 'Du tracteur seul' : 'De la remorque seule'} : {TERMS.ckContent}.</p>
                 <Descriptions size="small" column={1} bordered items={[
-                  ...(truck ? [{ label: <>Carburant{view.fuel && <span className="muted"> (gazole {perLitre(view.fuel.net.netMc)} net)</span>}</>, children: perKm(costs.ck.fuelMc) }] : []),
+                  ...(truck ? [{ label: <>Carburant{view.fuel && <span className="muted"> (prix net du litre : {perLitre(view.fuel.net.netMc)})</span>}</>, children: perKm(costs.ck.fuelMc) }] : []),
                   { label: 'Pneumatiques', children: perKm(costs.ck.tyresMc) },
                   { label: 'Entretien et réparations', children: perKm(costs.ck.maintenanceMc) },
                 ]} />

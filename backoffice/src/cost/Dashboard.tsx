@@ -5,6 +5,7 @@ import { DataTable, IconBadge, Loaded, ObjectCell, Section, StatusTag } from '..
 import ClientMargins from './ClientMargins';
 import { BreakdownSection, FuelCurveSection } from './DashboardCharts';
 import { Disclaimer, NoSettings } from './Disclaimer';
+import { TERMS } from './terms';
 import Simulator from './Simulator';
 import { dayFr, eur, km, perKm, perLitre } from './format';
 import type { DashboardTruck, Overview } from './types';
@@ -32,10 +33,10 @@ function Content({ data }: { data: Overview }) {
   return (
     <>
       <div className="figures">
-        <Figure icon={<Gauge />} title="Prix de revient au km" value={perKm(global.fullPerKmMc)} note={`moyenne de ${global.trucks} camion${global.trucks > 1 ? 's' : ''}, ensemble complet`} />
+        <Figure icon={<Gauge />} title={TERMS.full} value={perKm(global.fullPerKmMc)} note={`moyenne de ${global.trucks} camion${global.trucks > 1 ? 's' : ''}, hors péages`} />
         <Figure icon={<Truck />} title="Prix de revient par jour" value={eur(global.fullPerDayCents)} note="tracteur + remorque + conducteur + km" />
         <Figure icon={<UserRound />} title="Conducteur moyen par jour" value={eur(global.ccCentsPerDay)} note="coût employeur / jours travaillés" />
-        <Figure icon={<FuelIcon />} title="Gazole, prix de revient du litre" value={fuel ? perLitre(fuel.net.netMc) : '-'} note={fuel ? `${perLitre(fuel.ttcMc).replace('/L', ' TTC/L')}${fuel.day ? ` · prix du ${dayFr(fuel.day)}` : ' · prix de la carte'}` : 'aucun prix saisi'} />
+        <Figure icon={<FuelIcon />} title={`Gazole, ${TERMS.litre.toLowerCase()}`} value={fuel ? perLitre(fuel.net.netMc) : '-'} note={fuel ? `${perLitre(fuel.ttcMc).replace('/L', ' TTC/L')}${fuel.day ? ` · prix du ${dayFr(fuel.day)}` : ' · prix de la carte'}` : 'aucun prix saisi'} />
       </div>
 
       <BreakdownSection dashboard={dashboard} workedDays={data.settings!.workedDays} />
@@ -48,16 +49,16 @@ function Content({ data }: { data: Overview }) {
           items={[...dashboard.trucks].sort((a, b) => Number(b.hasSheet) - Number(a.hasSheet))} empty="Aucun camion."
           columns={[
             { title: 'Camion', render: (_, t) => <ObjectCell icon={Truck} title={t.code} detail={`${t.plate} · ${t.label}`} /> },
-            { title: 'CK (terme km)', align: 'right', render: (_, t) => (t.hasSheet ? perKm(t.ckMc) : '-') },
+            { title: <>{TERMS.ck}<div className="muted">tracteur + remorque moyenne</div></>, align: 'right', render: (_, t) => (t.hasSheet ? perKm(t.ckMc) : '-') },
             { title: 'CJ par jour', align: 'right', render: (_, t) => (t.hasSheet ? eur(t.cjCentsPerDay) : '-') },
             { title: 'Km annuels', align: 'right', render: (_, t) => (t.annualKm ? km(t.annualKm) : '-') },
             { title: 'Prix de revient par jour', align: 'right', render: (_, t) => (t.fullPerDayCents === null ? '-' : <strong>{eur(t.fullPerDayCents)}</strong>) },
-            { title: 'Prix de revient au km', align: 'right', render: (_, t) => (t.fullPerKmMc === null ? '-' : <strong>{perKm(t.fullPerKmMc)}</strong>) },
+            { title: TERMS.full, align: 'right', render: (_, t) => (t.fullPerKmMc === null ? '-' : <strong>{perKm(t.fullPerKmMc)}</strong>) },
             { title: '', render: (_, t) => (!t.hasSheet ? <StatusTag tone="gold">Fiche coûts à compléter</StatusTag> : !t.annualKm ? <StatusTag tone="gold">Km annuels à renseigner</StatusTag> : null) },
           ]}
         />
         <p className="muted" style={{ marginTop: 8 }}>
-          Ensemble comparable : tracteur du camion, remorque moyenne ({eur(global.trailerCjCentsPerDay)} par jour) et conducteur moyen, sur les km annuels prévus de la fiche.
+          Coût kilométrique = {TERMS.ckContent}. Coût complet au km = {TERMS.fullContent} (péages non compris). Ensemble comparable : tracteur du camion, remorque moyenne ({eur(global.trailerCjCentsPerDay)} par jour) et conducteur moyen, sur les km annuels prévus de la fiche.
         </p>
       </Section>
 

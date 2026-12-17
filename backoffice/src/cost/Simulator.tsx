@@ -1,4 +1,5 @@
 // Tableau de bord : simulateur « et si ». Le serveur recalcule avec le moteur des écrans ; rien n'est enregistré.
+import { TERMS } from './terms';
 import { Alert, Button, Flex, InputNumber, Slider } from 'antd';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Equal, RotateCcw } from 'lucide-react';
@@ -76,8 +77,8 @@ export default function Simulator({ start, trucks }: { start: Start; trucks: num
           {query.isError && <Alert type="warning" showIcon style={{ marginTop: 16 }} title={query.error.message} />}
           {sim && (
             <div className="sim-results" style={{ opacity: query.isPlaceholderData ? 0.6 : 1 }} aria-live="polite">
-              <Result title="Coût au km parcouru" now={sim.scenario.perKmMc} before={sim.baseline.perKmMc} format={perKm} hint="conducteur, véhicules, structure et gazole, sur tous les km" />
-              <Result title="Coût au km en charge" now={sim.scenario.perLoadedKmMc} before={sim.baseline.perLoadedKmMc} format={perKm} hint="les km à vide sont payés par les km chargés : le prix minimum à facturer au km" />
+              <Result title={`${TERMS.full} parcouru`} now={sim.scenario.perKmMc} before={sim.baseline.perKmMc} format={perKm} hint="coût kilométrique, conducteur, véhicules et structure, sur tous les km, hors péages" />
+              <Result title={`${TERMS.full} en charge`} now={sim.scenario.perLoadedKmMc} before={sim.baseline.perLoadedKmMc} format={perKm} hint="les km à vide sont payés par les km chargés : le prix minimum à facturer au km" />
               <Result
                 title={`Coût du trajet type (${tripKm} km, ${tripDays} jour${tripDays > 1 ? 's' : ''})`}
                 now={sim.scenario.trip?.totalCents ?? null} before={sim.baseline.trip?.totalCents ?? null} format={eur}

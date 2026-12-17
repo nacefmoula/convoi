@@ -8,13 +8,14 @@ import { DataTable, EmptyState, ObjectCell, Section, StatusTag } from '../compon
 import { CHART } from '../tokens';
 import { Legend, LineChart, SegmentedBar, Swatch, type BarPart } from './charts';
 import { eur, perKm, perLitre } from './format';
+import { TERMS } from './terms';
 import type { Breakdown, DashboardTruck, FuelRefreshResult, FuelSeriesPoint, Overview } from './types';
 
 type Dashboard = NonNullable<Overview['dashboard']>;
 
 // ---------- Répartition du prix de revient ----------
 const POSTES: { key: keyof Breakdown; label: string; color: string; hint: string }[] = [
-  { key: 'fuelCents', label: 'Carburant', color: CHART.fuel, hint: 'litres au km × prix de revient du litre' },
+  { key: 'fuelCents', label: 'Carburant', color: CHART.fuel, hint: 'litres au km × prix net du litre' },
   { key: 'driverCents', label: 'Conducteur', color: CHART.driver, hint: 'coût employeur moyen par jour' },
   { key: 'vehicleCents', label: 'Véhicule', color: CHART.vehicle, hint: 'tracteur et remorque : loyer, assurance, taxes, pneus, entretien' },
   { key: 'structureCents', label: 'Structure', color: CHART.structure, hint: 'frais de structure répartis par camion' },
@@ -157,7 +158,7 @@ export function FuelCurveSection({ series, zone }: { series: FuelSeriesPoint[]; 
   });
 
   return (
-    <Section title="Prix du gazole et coût au km" extra={
+    <Section title="Prix du gazole et coût complet au km" extra={
       <Flex gap={8} wrap>
         <Segmented<number> value={period} onChange={(v) => { setPeriod(v); setActive(null); }} options={PERIODS} />
         <ViewSwitch value={view} onChange={setView} labels={['Courbe', 'Tableau']} />
@@ -177,8 +178,8 @@ export function FuelCurveSection({ series, zone }: { series: FuelSeriesPoint[]; 
             { title: 'France', align: 'right', render: (_, p) => (p.nationalTtcMc === null ? '-' : perLitre(p.nationalTtcMc).replace('/L', ' TTC/L')) },
             { title: 'Stations', align: 'right', render: (_, p) => p.stationCount ?? '-' },
             { title: 'Origine', render: (_, p) => (p.demo ? <StatusTag tone="gold">Démonstration</StatusTag> : <span className="muted">Relevé</span>) },
-            { title: 'Prix de revient du litre', align: 'right', render: (_, p) => perLitre(p.fuelNetMc) },
-            { title: 'Prix de revient au km', align: 'right', render: (_, p) => (p.fullPerKmMc === null ? '-' : <strong>{perKm(p.fullPerKmMc)}</strong>) },
+            { title: TERMS.litre, align: 'right', render: (_, p) => perLitre(p.fuelNetMc) },
+            { title: TERMS.full, align: 'right', render: (_, p) => (p.fullPerKmMc === null ? '-' : <strong>{perKm(p.fullPerKmMc)}</strong>) },
           ]}
         />
       ) : (
@@ -198,17 +199,17 @@ export function FuelCurveSection({ series, zone }: { series: FuelSeriesPoint[]; 
             ]}
             extra={(i) => points[i].demo ? <div><strong>Donnée de démonstration</strong></div> : points[i].stationCount ? <div className="muted">{points[i].stationCount} stations relevées</div> : null} />
 
-          <h4 className="chart-title" style={{ marginTop: 16 }}>Prix de revient au km de la flotte, avec le gazole de chaque jour</h4>
-          <LineChart name="Prix de revient au km de la flotte" days={days} active={active} onActive={setActive} yFormat={axisEuros(points.map((p) => p.fullPerKmMc))} height={200}
-            series={[{ key: 'km', label: 'prix de revient au km', color: '#111111', values: points.map((p) => p.fullPerKmMc), format: (v) => perKm(v) }]}
-            extra={(i) => points[i].fuelNetMc === null ? null : <div className="muted">Litre à {perLitre(points[i].fuelNetMc)} net{points[i].demo ? ' (démonstration)' : ''}</div>} />
+          <h4 className="chart-title" style={{ marginTop: 16 }}>{TERMS.full} de la flotte, avec le gazole de chaque jour</h4>
+          <LineChart name={`${TERMS.full} de la flotte`} days={days} active={active} onActive={setActive} yFormat={axisEuros(points.map((p) => p.fullPerKmMc))} height={200}
+            series={[{ key: 'km', label: TERMS.full.toLowerCase(), color: '#111111', values: points.map((p) => p.fullPerKmMc), format: (v) => perKm(v) }]}
+            extra={(i) => points[i].fuelNetMc === null ? null : <div className="muted">Prix net du litre : {perLitre(points[i].fuelNetMc)}{points[i].demo ? ' (démonstration)' : ''}</div>} />
           {points.length === 1 && (
             <p className="muted" style={{ marginBottom: 0 }}>Un seul relevé pour l’instant : la courbe se dessinera au fil des jours (un relevé automatique est fait chaque jour).</p>
           )}
         </>
       )}
       <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>
-        Source : prix des carburants en France (data.economie.gouv.fr). Le coût au km est celui de l’ensemble de la flotte (conducteur, véhicules, structure)
+        Source : prix des carburants en France (data.economie.gouv.fr). Le coût complet au km (hors péages) est celui de l’ensemble de la flotte (conducteur, véhicules, structure)
         recalculé avec le prix du gazole de chaque jour : seul le carburant change.
       </p>
     </Section>

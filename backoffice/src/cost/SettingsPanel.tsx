@@ -1,3 +1,4 @@
+import { TERMS } from './terms';
 import { App, Button, Col, Descriptions, Flex, Form, Input, InputNumber, Row, Segmented, Select, Switch } from 'antd';
 import { Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -158,7 +159,7 @@ function Fuel({ settings }: { settings: CostSettings }) {
                   : <span className="muted">{current.day ? `du ${dayFr(current.day)}` : 'prix de la carte (paramètres)'}</span>}
               </>,
             },
-            { label: 'Prix de revient du litre', children: <strong>{perLitre(current.net.netMc)}</strong> },
+            { label: TERMS.litre, children: <strong>{perLitre(current.net.netMc)}</strong> },
             { label: 'Détail', children: `HT ${perLitre(current.net.htMc)} − remise ${perLitre(current.net.discountMc)} − TICPE ${perLitre(current.net.ticpeRefundMc)}` },
             { label: 'Zone', children: current.zone ? `${zoneLabel(current.zone)}${current.stationCount ? ` · ${current.stationCount} stations` : ''}` : '-' },
             ...(national ? [{ label: 'Moyenne nationale', children: `${perLitre(national.priceTtcMc)} TTC · ${national.stationCount} stations · ${dayFr(national.day)}` }] : []),
