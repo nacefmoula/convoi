@@ -229,6 +229,7 @@ model User {
   filesUploaded       FileAsset[]
   driverNotes         DriverNote[]
   appointmentsCreated Appointment[]
+  ratingsGiven        MonthlyRating[]
   warningsCreated     Warning[]            @relation("WarningCreator")
   warningsArchived    Warning[]            @relation("WarningArchiver")
 }
@@ -935,12 +936,15 @@ model MonthlyRating {
   driver      Driver   @relation(fields: [driverId], references: [id])
   month       DateTime @db.Date // premier jour du mois
   globalScore Decimal  @db.Decimal(3, 1)
+  ratedById   String? // qui a saisi ou corrigé la note en dernier
+  ratedBy     User?    @relation(fields: [ratedById], references: [id])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   scores MonthlyRatingScore[]
 
   @@unique([driverId, month])
+  @@index([month])
 }
 
 model MonthlyRatingScore {

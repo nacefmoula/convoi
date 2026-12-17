@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { DriverDocumentType, Prisma, PrismaClient, Role, VehicleDocumentType, VehicleStatus, WaybillPageKind } from '@prisma/client';
 import { addDays, parisMidnight, today } from '../src/common/dates';
 import { nextNumber } from '../src/common/numbering';
+import { CRITERIA, addMonthsTo, globalScore, monthOf } from '../src/common/rating';
 import { hashPassword } from '../src/common/password';
 import { workingDays } from '../src/common/working-days';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -533,6 +534,51 @@ async function seedHr() {
   }
 }
 
+/**
+ * Notation mensuelle de démonstration : coefficients réglés, puis douze mois de notes fictives pour chaque conducteur (valeurs calculées,
+ * sans hasard : le seed rejoué donne les mêmes notes). Ce mois-ci, trois conducteurs sont déjà notés, deux restent « à noter ».
+ */
+async function seedRatings() {
+  const rh = await prisma.user.findUniqueOrThrow({ where: { email: 'rh@convoi.example' } });
+  const coefficients = { PONCTUALITE: 2, CONDUITE_ECO: 1.5, TEMPS_TRAVAIL: 2, TEMPS_CONDUITE: 2, COMMUNICATION_CLIENT: 1, RELATION_ENTREPRISE: 1 };
+  await prisma.appSetting.upsert({ where: { key: 'ratingCoefficients' }, update: {}, create: { key: 'ratingCoefficients', value: coefficients } });
+
+  // Profil de chaque conducteur : notes de départ par critère (ordre de CRITERIA) et pente mensuelle
+  const profiles: [string, number[], number, boolean][] = [
+    ['s.roche@convoi.example', [9, 8.5, 9, 9, 9.5, 9], 0, true],
+    ['m.martin@convoi.example', [8, 7.5, 8.5, 8, 7.5, 8], 0.05, true],
+    ['p.garcia@convoi.example', [7, 7, 7.5, 7.5, 7, 7.5], 0.08, true],
+    ['k.diallo@convoi.example', [7.5, 6, 7.5, 7, 8, 7], -0.03, false],
+    ['l.petit@convoi.example', [4.5, 6, 6.5, 6, 6, 5], 0.2, false], // en progrès depuis son avertissement
+  ];
+  const comments: Record<string, string> = {
+    's.roche@convoi.example': 'Toujours à l\'heure, très apprécié des clients.',
+    'l.petit@convoi.example': 'Retards au chargement : point fait avec lui.',
+  };
+  const thisMonth = monthOf(today());
+  for (const [driverIndex, [email, base, slope, ratedNow]] of profiles.entries()) {
+    const driverId = (await prisma.driver.findFirstOrThrow({ where: { user: { email } }, select: { id: true } })).id;
+    for (let delta = ratedNow ? 0 : -1; delta >= -12; delta--) {
+      const month = addMonthsTo(thisMonth, delta);
+      const step = 12 + delta; // 0 = il y a un an
+      const scores = CRITERIA.map((criterion, i) => {
+        const wobble = (((step * 7 + i * 3 + driverIndex * 5) % 5) - 2) * 0.5; // -1 à +1, par pas de 0,5
+        const value = Math.min(10, Math.max(0, base[i] + slope * step + wobble * 0.5));
+        return { criterion, score: Math.round(value * 2) / 2, coefficient: (coefficients as Record<string, number>)[criterion], comment: i === 0 && step === 11 ? comments[email] ?? null : null };
+      });
+      await prisma.monthlyRating.upsert({
+        where: { driverId_month: { driverId, month } },
+        update: {},
+        create: {
+          id: sid(7400 + driverIndex * 20 + step), driverId, month, globalScore: globalScore(scores), ratedById: rh.id,
+          createdAt: addDays(month, 27), updatedAt: addDays(month, 27),
+          scores: { create: scores },
+        },
+      });
+    }
+  }
+}
+
 /** Journal d'audit de démonstration : quelques semaines d'activité fictive pour que l'écran soit rempli (aucune position GPS). */
 async function seedAuditLog() {
   const users = new Map((await prisma.user.findMany({ select: { id: true, email: true } })).map((u) => [u.email.split('@')[0], u.id]));
@@ -677,6 +723,7 @@ async function main() {
   await seedRepairs();
   await seedNotes();
   await seedHr();
+  await seedRatings();
   await seedAuditLog();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${CUSTOM_PASSWORD ? 'celui de DEMO_PASSWORD' : DEMO_PASSWORD}).`);

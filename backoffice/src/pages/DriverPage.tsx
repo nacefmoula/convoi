@@ -8,6 +8,7 @@ import DriverCostPanel from '../cost/DriverCostPanel';
 import ActivationCode from '../components/ActivationCode';
 import { AssignmentTable } from '../components/AssignmentTable';
 import DocumentsPanel from '../components/DocumentsPanel';
+import RatingHistory from '../components/RatingHistory';
 import AppointmentsPanel from '../components/AppointmentsPanel';
 import DriverNotes from '../components/DriverNotes';
 import WarningsPanel from '../components/WarningsPanel';
@@ -105,6 +106,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
           ...(canSeeCosts ? [{ key: 'cout', label: 'Coût employeur', children: <DriverCostPanel id={driver.id} /> }] : []),
           ...(rh ? [{ key: 'notes', label: 'Notes', children: <DriverNotes driverId={driver.id} /> }] : []),
           ...(rh ? [{ key: 'avertissements', label: 'Avertissements', children: <WarningsPanel driverId={driver.id} /> }, { key: 'rdv', label: 'RDV', children: <AppointmentsPanel driverId={driver.id} /> }] : []),
+          ...(rh ? [{ key: 'notation', label: 'Notation', children: <RatingHistory driverId={driver.id} /> }] : []),
           ...(rh ? [{ key: 'conges', label: 'Congés', children: <><LeaveTable params={{ driverId: driver.id }} /><LeaveDrawer /></> }] : []),
         ]}
       />

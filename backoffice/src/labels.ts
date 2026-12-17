@@ -221,3 +221,23 @@ export const LEASE_DOCUMENTS: Record<string, string> = {
   ECHEANCIER_LOCATION: 'Échéancier',
   AVENANT_LOCATION: 'Avenant',
 };
+
+/** Notation mensuelle : les six critères, notés sur 10. */
+export const RATING_CRITERION: Record<string, string> = {
+  PONCTUALITE: 'Ponctualité',
+  CONDUITE_ECO: 'Conduite économique',
+  TEMPS_TRAVAIL: 'Respect du temps de travail',
+  TEMPS_CONDUITE: 'Temps de conduite',
+  COMMUNICATION_CLIENT: 'Communication client',
+  RELATION_ENTREPRISE: "Relation avec l'entreprise",
+};
+export const RATING_CRITERIA = Object.keys(RATING_CRITERION) as (keyof typeof RATING_CRITERION)[];
+/** Titres courts des colonnes. */
+export const RATING_SHORT: Record<string, string> = {
+  PONCTUALITE: 'Ponctualité',
+  CONDUITE_ECO: 'Conduite éco',
+  TEMPS_TRAVAIL: 'Temps travail',
+  TEMPS_CONDUITE: 'Temps conduite',
+  COMMUNICATION_CLIENT: 'Client',
+  RELATION_ENTREPRISE: 'Entreprise',
+};

@@ -37,7 +37,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
       { label: 'Alertes documents', icon: <FileClock />, roles: ['EXPLOITATION', 'RH'], path: '/alertes-documents', count: 'documents' },
       { label: 'Planification FCO', icon: <GraduationCap />, roles: ['RH'], path: '/planification-fco' },
       { label: 'Congés', icon: <Palmtree />, roles: ['RH'], path: '/conges', count: 'leaves' },
-      { label: 'Notation', icon: <Star />, roles: ['RH'] },
+      { label: 'Notation', icon: <Star />, roles: ['RH'], path: '/notation' },
       { label: 'RDV et avertissements', icon: <CalendarClock />, roles: ['RH'], path: '/rdv-avertissements' },
     ],
   },

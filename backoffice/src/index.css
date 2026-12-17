@@ -275,6 +275,9 @@ body,
   color: var(--blue);
   font-weight: 500;
 }
+.rating-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) 130px minmax(0, 1.4fr); gap: 0 16px; align-items: start; padding-top: 6px; }
+.rating-grid > span:first-child { padding-top: 4px; }
+.rating-head { padding: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .muted {
   color: var(--ink-2);

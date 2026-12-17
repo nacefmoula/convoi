@@ -109,7 +109,7 @@ const shortDay = (iso: string, withYear: boolean) => dayjs(iso).format(withYear 
  * Courbe dans le temps (axe des jours à l'échelle réelle : des relevés espacés ne sont pas collés).
  * `active` / `onActive` : jour survolé, partagé entre plusieurs courbes pour que le trait vertical suive sur toutes.
  */
-export function LineChart({ days, series, height = 220, yFormat, active, onActive, name, extra }: {
+export function LineChart({ days, series, height = 220, yFormat, active, onActive, name, extra, yDomain, xLabel, tipTitle, dots = false }: {
   days: string[];
   series: LineSeries[];
   height?: number;
@@ -119,6 +119,13 @@ export function LineChart({ days, series, height = 220, yFormat, active, onActiv
   name: string;
   /** Ligne ajoutée à l'infobulle (par exemple le nombre de stations). */
   extra?: (index: number) => ReactNode;
+  /** Axe vertical imposé (par exemple 0 à 10 pour une note), au lieu de celui des valeurs. */
+  yDomain?: [number, number];
+  /** Texte sous l'axe et titre de l'infobulle, pour des points qui ne sont pas des jours (des mois). */
+  xLabel?: (iso: string, withYear: boolean) => string;
+  tipTitle?: (iso: string) => string;
+  /** Un point sur chaque valeur (utile quand des valeurs isolées ne sont reliées à aucune autre). */
+  dots?: boolean;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const all = series.flatMap((s) => s.values.flatMap((v) => v ?? []));
@@ -130,8 +137,8 @@ export function LineChart({ days, series, height = 220, yFormat, active, onActiv
   const t1 = stamps[stamps.length - 1] ?? 0;
   const x = (i: number) => M.left + (t1 === t0 ? plotW / 2 : ((stamps[i] - t0) / (t1 - t0)) * plotW);
 
-  const lo = Math.min(...all);
-  const hi = Math.max(...all);
+  const lo = yDomain ? yDomain[0] : Math.min(...all);
+  const hi = yDomain ? yDomain[1] : Math.max(...all);
   const ticks = all.length ? niceTicks(lo, hi) : [];
   const yMin = ticks[0] ?? 0;
   const yMax = ticks[ticks.length - 1] ?? 1;
@@ -220,10 +227,11 @@ export function LineChart({ days, series, height = 220, yFormat, active, onActiv
           ))}
           {xTicks.map((i) => (
             <text key={i} x={x(i)} y={height - 8} textAnchor={xTicks.length > 1 && i === xTicks[0] ? 'start' : xTicks.length > 1 && i === xTicks[xTicks.length - 1] ? 'end' : 'middle'} fontSize={13} fill={INK_2}>
-              {shortDay(days[i], withYear)}
+              {(xLabel ?? shortDay)(days[i], withYear)}
             </text>
           ))}
           {active !== null && <line x1={x(active)} x2={x(active)} y1={M.top} y2={M.top + plotH} stroke={INK_2} strokeWidth={1} />}
+          {dots && series.map((s) => s.values.map((v, i) => v !== null && <circle key={`${s.key}-dot-${i}`} cx={x(i)} cy={y(v)} r={3} fill={s.color} />))}
           {series.map((s, k) => paths[k].map((d, n) => <path key={`${s.key}${n}`} d={d} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />))}
           {series.map((s) => {
             // Point d'arrivée : la dernière valeur connue, écrite à droite ; au survol, le point du jour
@@ -243,7 +251,7 @@ export function LineChart({ days, series, height = 220, yFormat, active, onActiv
       )}
       {active !== null && hasData && (
         <div className="chart-tip" style={{ left: flip ? undefined : tipLeft + 14, right: flip ? width - tipLeft + 14 : undefined, top: M.top }} role="status">
-          <div className="chart-tip-day">{dayjs(days[active]).format('dddd D MMMM YYYY')}</div>
+          <div className="chart-tip-day">{tipTitle ? tipTitle(days[active]) : dayjs(days[active]).format('dddd D MMMM YYYY')}</div>
           {series.map((s) => s.values[active] !== null && (
             <div key={s.key} className="chart-tip-row">
               <span aria-hidden className="chart-tip-key" style={{ background: s.color }} />

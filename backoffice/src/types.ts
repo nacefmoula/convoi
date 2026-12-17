@@ -528,3 +528,33 @@ export interface FcoSummary {
   planned: number;
   toPlan: number;
 }
+
+// ---------- Notation mensuelle (RH et administrateur seulement) ----------
+export type RatingCriterion = 'PONCTUALITE' | 'CONDUITE_ECO' | 'TEMPS_TRAVAIL' | 'TEMPS_CONDUITE' | 'COMMUNICATION_CLIENT' | 'RELATION_ENTREPRISE';
+
+export interface Rating {
+  id: string;
+  driverId: string;
+  /** AAAA-MM. */
+  month: string;
+  globalScore: number;
+  scores: { criterion: RatingCriterion; score: number; coefficient: number; comment: string | null }[];
+  ratedBy: { firstName: string; lastName: string } | null;
+  updatedAt: string;
+}
+
+export type RatingCoefficients = Record<RatingCriterion, number>;
+
+export interface RatingMonth {
+  month: string;
+  coefficients: RatingCoefficients;
+  summary: { drivers: number; rated: number; average: number | null };
+  items: { driver: DriverRef & { status: string }; rating: Rating | null; previous: number | null }[];
+}
+
+export interface RatingHistory {
+  driver: DriverRef & { status: string };
+  coefficients: RatingCoefficients;
+  series: { month: string; rating: Rating | null }[];
+  average: number | null;
+}
