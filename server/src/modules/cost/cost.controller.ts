@@ -4,9 +4,11 @@ import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { CostFuelService } from './cost-fuel.service';
+import { CostMarginsService } from './cost-margins.service';
 import { CostOverviewService } from './cost-overview.service';
 import { CostSettingsService, YearPack } from './cost-settings.service';
 import { CostSheetsService } from './cost-sheets.service';
+import { CostSimulatorService } from './cost-simulator.service';
 import { CostTripsService, DISCLAIMER } from './cost-trips.service';
 import {
   AddFuelPriceDto,
@@ -15,6 +17,7 @@ import {
   CreateTravelRateDto,
   DuplicateYearDto,
   ListCalculationsDto,
+  SimulateDto,
   TripDto,
   UpdateContributionDto,
   UpdateDriverSheetDto,
@@ -39,12 +42,27 @@ export class CostController {
     private readonly fuel: CostFuelService,
     private readonly trips: CostTripsService,
     private readonly overviewService: CostOverviewService,
+    private readonly marginsService: CostMarginsService,
+    private readonly simulator: CostSimulatorService,
   ) {}
 
   /** Camions, remorques, conducteurs avec leurs coûts, et tableau de bord (au km et par jour). */
   @Get('overview')
   overview(@Query() { year }: YearQueryDto) {
     return this.overviewService.overview(year);
+  }
+
+  /** Marge par client, à partir des devis reliés à un calcul de trajet. */
+  @Get('margins')
+  margins() {
+    return this.marginsService.byClient();
+  }
+
+  /** Simulateur « et si » : recalcule le coût au km et celui d'un trajet type, sans rien enregistrer. */
+  @Post('simulate')
+  @HttpCode(200)
+  simulate(@Body() dto: SimulateDto) {
+    return this.simulator.simulate(dto);
   }
 
   // ---------- Paramètres de l'année ----------

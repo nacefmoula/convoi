@@ -1,3 +1,5 @@
+import type { MarginLevel } from '../types';
+
 /**
  * Réponses de l'API « prix de revient ». Argent en centimes entiers, taux en millionièmes (13 % = 130 000),
  * coûts au km et prix au litre en « Mc » : millièmes de centime (1 € = 100 000 Mc).
@@ -289,6 +291,14 @@ export interface DriverRow {
   employerCostAnnualCents: number | null;
   costPerDayCents: number | null;
 }
+/** Postes d'un jour de travail, en centimes ; les péages s'ajoutent au prix de revient du jour. */
+export interface Breakdown {
+  fuelCents: number;
+  driverCents: number;
+  vehicleCents: number;
+  structureCents: number;
+  tollsCents: number;
+}
 export interface DashboardTruck {
   id: string;
   code: string;
@@ -300,6 +310,16 @@ export interface DashboardTruck {
   cjCentsPerDay: number | null;
   annualKm: number | null;
   fullPerDayCents: number | null;
+  fullPerKmMc: number | null;
+  breakdown: Breakdown | null;
+}
+/** Un jour de la courbe du gazole : prix TTC de la zone et de la France, et prix de revient au km de la flotte à ce prix. */
+export interface FuelSeriesPoint {
+  day: string;
+  zoneTtcMc: number | null;
+  nationalTtcMc: number | null;
+  stationCount: number | null;
+  fuelNetMc: number | null;
   fullPerKmMc: number | null;
 }
 export interface Overview {
@@ -316,5 +336,43 @@ export interface Overview {
     global: { trucks: number; fullPerDayCents: number | null; fullPerKmMc: number | null; ccCentsPerDay: number; trailerCjCentsPerDay: number };
     trucks: DashboardTruck[];
     months: { month: string; calculations: number; plannedPerKmMc: number | null; realPerKmMc: number | null; fuelTtcMc: number | null }[];
+    fuelSeries: FuelSeriesPoint[];
+    /** Valeurs de départ du simulateur « et si ». */
+    simulator: { tripKm: number; tripDays: number; tripTollsCents: number; emptyKmPct: number; tollsKnown: boolean };
   };
+}
+
+export interface ClientMargin {
+  clientId: string;
+  name: string;
+  quotes: number;
+  lines: number;
+  revenueCents: number;
+  costCents: number;
+  marginCents: number;
+  marginPercent: number | null;
+  level: MarginLevel;
+}
+export interface MarginsView {
+  alertPpm: number;
+  statuses: string[];
+  total: { revenueCents: number; costCents: number; marginCents: number; marginPercent: number | null; level: MarginLevel; clients: number; quotes: number };
+  clients: ClientMargin[];
+}
+
+/** Réponse du simulateur : la situation actuelle et le scénario, calculés par le même moteur. */
+export interface SimulationScenario {
+  fuelTtcMc: number;
+  fuelNetMc: number;
+  driverCentsPerDay: number;
+  fullPerDayCents: number | null;
+  perKmMc: number | null;
+  perLoadedKmMc: number | null;
+  trip: { totalCents: number; km: number; emptyKm: number; ckCents: number; ccCents: number; cjCents: number; tollsCents: number; breakEvenPerLoadedKmMc: number | null } | null;
+}
+export interface Simulation {
+  trucks: number;
+  inputs: { fuelPct: number; salaryPct: number; emptyKmPct: number; tripKm: number; tripDays: number; tripTollsCents: number };
+  baseline: SimulationScenario;
+  scenario: SimulationScenario;
 }

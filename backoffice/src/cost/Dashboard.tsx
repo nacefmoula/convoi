@@ -2,7 +2,10 @@ import { Flex } from 'antd';
 import { Fuel as FuelIcon, Gauge, Truck, UserRound } from 'lucide-react';
 import { useApi } from '../api';
 import { DataTable, IconBadge, Loaded, ObjectCell, Section, StatusTag } from '../components/ui';
+import ClientMargins from './ClientMargins';
+import { BreakdownSection, FuelCurveSection } from './DashboardCharts';
 import { Disclaimer, NoSettings } from './Disclaimer';
+import Simulator from './Simulator';
 import { dayFr, eur, km, perKm, perLitre } from './format';
 import type { DashboardTruck, Overview } from './types';
 
@@ -34,6 +37,11 @@ function Content({ data }: { data: Overview }) {
         <Figure icon={<UserRound />} title="Conducteur moyen par jour" value={eur(global.ccCentsPerDay)} note="coût employeur / jours travaillés" />
         <Figure icon={<FuelIcon />} title="Gazole, prix de revient du litre" value={fuel ? perLitre(fuel.net.netMc) : '-'} note={fuel ? `${perLitre(fuel.ttcMc).replace('/L', ' TTC/L')}${fuel.day ? ` · prix du ${dayFr(fuel.day)}` : ' · prix de la carte'}` : 'aucun prix saisi'} />
       </div>
+
+      <BreakdownSection dashboard={dashboard} workedDays={data.settings!.workedDays} />
+      <FuelCurveSection series={dashboard.fuelSeries} zone={data.settings!.fuelZone} />
+      <ClientMargins />
+      <Simulator start={dashboard.simulator} trucks={global.trucks} />
 
       <Section title="Par camion">
         <DataTable<DashboardTruck>

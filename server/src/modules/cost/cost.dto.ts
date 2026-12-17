@@ -354,3 +354,28 @@ export class ListCalculationsDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200)
   limit: number = 50;
 }
+
+// ---------- Simulateur « et si » (rien n'est enregistré) ----------
+export class SimulateDto {
+  /** Variation du prix du gazole à la pompe, en %. */
+  @Optional() @IsInt() @Min(-20) @Max(30)
+  fuelPct?: number;
+
+  /** Revalorisation des salaires, en %. */
+  @Optional() @IsInt() @Min(0) @Max(10)
+  salaryPct?: number;
+
+  /** Taux de km à vide, en %. */
+  @Optional() @IsInt() @Min(0) @Max(40)
+  emptyKmPct?: number;
+
+  /** Trajet type : km en charge, jours mobilisés, péages. */
+  @Optional() @IsInt() @Min(1) @Max(5000)
+  tripKm?: number;
+
+  @Optional() @IsInt() @Min(0) @Max(30)
+  tripDays?: number;
+
+  @Optional() @Cents()
+  tripTollsCents?: number;
+}

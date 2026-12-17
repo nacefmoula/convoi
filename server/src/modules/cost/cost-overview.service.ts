@@ -2,12 +2,30 @@ import { Injectable } from '@nestjs/common';
 import { parisDay } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CostFuelService } from './cost-fuel.service';
-import { driverInput, vehicleInput } from './cost-inputs';
+import { FleetBase, FleetData, FleetPack, fleetAt, fleetBase, mean } from './cost-fleet';
 import { CostSettingsService } from './cost-settings.service';
 import { DISCLAIMER } from './cost-trips.service';
-import { employerCost, mulDiv, structureShareCents, vehicleCost } from './engine';
+import { MC_PER_CENT, fuelNetPrice, mulDiv } from './engine';
 
-const mean = (values: number[]) => (values.length ? mulDiv(values.reduce((a, b) => a + b, 0), 1, values.length) : null);
+const NATIONAL = 'FR';
+/** Longueur de la courbe du gazole. */
+const SERIES_DAYS = 365;
+/** Trajet type du simulateur : Villefranche-sur-Saône → Paris, 470 km (cas de référence du cahier des charges). */
+export const SIMULATOR_TRIP_KM = 470;
+
+/** Péages moyens au km (en Mc) sur les trajets calculés : total des péages / total des km, 0 s'il n'y en a pas. */
+export function tollsPerKm(calculations: { result: unknown }[]): number {
+  let tolls = 0;
+  let km = 0;
+  for (const c of calculations) {
+    const total = (c.result as { trip?: { total?: { km?: number; tollsCents?: number } } }).trip?.total;
+    if (total?.km && total.km > 0) {
+      km += total.km;
+      tolls += total.tollsCents ?? 0;
+    }
+  }
+  return km > 0 ? mulDiv(tolls * MC_PER_CENT, 1, km) : 0;
+}
 
 /**
  * Vue d'ensemble : listes pour le calculateur et les fiches, et le tableau de bord (prix de revient au km et par jour).
@@ -34,62 +52,14 @@ export class CostOverviewService {
     }
     const fuelNetMc = fuel?.net.netMc ?? 0;
 
-    const [trucks, trailers, drivers] = await Promise.all([
-      this.prisma.truck.findMany({ where: { status: { not: 'RETIRED' } }, include: { costSheet: true }, orderBy: { code: 'asc' } }),
-      this.prisma.trailer.findMany({ where: { status: { not: 'RETIRED' } }, include: { costSheet: true }, orderBy: { code: 'asc' } }),
-      this.prisma.driver.findMany({
-        where: { status: 'ACTIVE' },
-        include: { costSheet: true, user: { select: { firstName: true, lastName: true } } },
-        orderBy: { user: { lastName: 'asc' } },
-      }),
-    ]);
-
-    const share = structureShareCents(settings.structureCostCents, trucks.length);
-    const truckRows = trucks.map((t) => {
-      const costs = t.costSheet ? vehicleCost(vehicleInput(t.costSheet, settings, fuelNetMc, share)) : null;
-      return { id: t.id, code: t.code, plate: t.plate, label: [t.brand, t.model].join(' '), status: t.status, hasSheet: !!t.costSheet, sheet: t.costSheet, costs };
-    });
-    const trailerRows = trailers.map((t) => {
-      const costs = t.costSheet ? vehicleCost(vehicleInput(t.costSheet, settings, fuelNetMc, 0)) : null;
-      return { id: t.id, code: t.code, plate: t.plate, label: [t.kind, t.brand].filter(Boolean).join(' '), status: t.status, hasSheet: !!t.costSheet, sheet: t.costSheet, costs };
-    });
-    const driverRows = drivers.map((d) => {
-      const employer = d.costSheet ? employerCost(driverInput(d.costSheet, settings, pack.contributions, pack.travelRates)) : null;
-      return {
-        id: d.id,
-        name: `${d.user.firstName} ${d.user.lastName}`,
-        hasSheet: !!d.costSheet,
-        reductionsMissing: !!d.costSheet && d.costSheet.reductionsAnnualCents === 0,
-        employerCostAnnualCents: employer?.employerCostAnnualCents ?? null,
-        costPerDayCents: employer?.costPerDayCents ?? null,
-      };
-    });
-
-    // Ensemble moyen : conducteur et remorque moyens, pour comparer les camions entre eux
-    const ccAvg = mean(driverRows.flatMap((d) => (d.costPerDayCents === null ? [] : [d.costPerDayCents]))) ?? 0;
-    const trailerCj = mean(trailerRows.flatMap((t) => (t.costs ? [t.costs.cj.perDayCents] : []))) ?? 0;
-    const trailerCk = mean(trailerRows.flatMap((t) => (t.costs ? [t.costs.ck.totalMc] : []))) ?? 0;
-
-    const dashboard = truckRows.map((t) => {
-      if (!t.costs || !t.sheet) return { id: t.id, code: t.code, plate: t.plate, label: t.label, status: t.status, hasSheet: t.hasSheet, ckMc: null, cjCentsPerDay: null, annualKm: null, fullPerDayCents: null, fullPerKmMc: null };
-      const ckMc = t.costs.ck.totalMc + trailerCk;
-      const annualKm = t.sheet.annualKm;
-      // Coût du jour = véhicules + conducteur + km du jour x CK
-      const kmCostPerDay = annualKm ? mulDiv(ckMc * annualKm, 1, 1000 * settings.workedDays) : null;
-      const fullPerDayCents = kmCostPerDay === null ? null : t.costs.cj.perDayCents + trailerCj + ccAvg + kmCostPerDay;
-      return {
-        id: t.id, code: t.code, plate: t.plate, label: t.label, status: t.status, hasSheet: true,
-        ckMc, cjCentsPerDay: t.costs.cj.perDayCents + trailerCj, annualKm, fullPerDayCents,
-        fullPerKmMc: fullPerDayCents === null || !annualKm ? null : mulDiv(fullPerDayCents * 1000 * settings.workedDays, 1, annualKm),
-      };
-    });
-    const global = {
-      trucks: dashboard.filter((t) => t.fullPerDayCents !== null).length,
-      fullPerDayCents: mean(dashboard.flatMap((t) => (t.fullPerDayCents === null ? [] : [t.fullPerDayCents]))),
-      fullPerKmMc: mean(dashboard.flatMap((t) => (t.fullPerKmMc === null ? [] : [t.fullPerKmMc]))),
-      ccCentsPerDay: ccAvg,
-      trailerCjCentsPerDay: trailerCj,
-    };
+    const data = await this.loadFleet();
+    const base = fleetBase(pack, data);
+    // Un seul chargement des calculs enregistrés : péages moyens au km, et courbe mensuelle
+    const calculations = await this.recentCalculations();
+    const tollsPerKmMc = tollsPerKm(calculations);
+    const fleet = fleetAt(pack, data, base, fuelNetMc, tollsPerKmMc);
+    const { truckRows, trailerRows } = fleet;
+    const driverRows = base.driverRows;
 
     return {
       disclaimer: DISCLAIMER,
@@ -101,22 +71,83 @@ export class CostOverviewService {
       trucks: truckRows.map(({ costs, sheet, ...t }) => ({ ...t, ck: costs?.ck ?? null, cj: costs?.cj ?? null, toVerify: sheet?.toVerify ?? false, warnings: costs?.warnings ?? [] })),
       trailers: trailerRows.map(({ costs, sheet, ...t }) => ({ ...t, ck: costs?.ck ?? null, cj: costs?.cj ?? null, toVerify: sheet?.toVerify ?? false, warnings: costs?.warnings ?? [] })),
       drivers: driverRows,
-      dashboard: { global, trucks: dashboard, months: await this.months(settings.fuelZone) },
+      dashboard: {
+        global: fleet.global,
+        trucks: fleet.dashboard,
+        months: await this.months(settings.fuelZone, calculations),
+        fuelSeries: await this.fuelSeries(pack, data, base, tollsPerKmMc),
+        // Valeurs de départ du simulateur « et si » : le trajet type du cahier des charges, péages au tarif observé
+        simulator: { tripKm: SIMULATOR_TRIP_KM, tripDays: 1, tripTollsCents: mulDiv(tollsPerKmMc * SIMULATOR_TRIP_KM, 1, MC_PER_CENT), emptyKmPct: Math.round(settings.emptyKmRatePpm / 10_000), tollsKnown: tollsPerKmMc > 0 },
+      },
     };
+  }
+
+  /** Camions, remorques et conducteurs en activité, avec leurs fiches de coûts. */
+  async loadFleet(): Promise<FleetData> {
+    const [trucks, trailers, drivers] = await Promise.all([
+      this.prisma.truck.findMany({ where: { status: { not: 'RETIRED' } }, include: { costSheet: true }, orderBy: { code: 'asc' } }),
+      this.prisma.trailer.findMany({ where: { status: { not: 'RETIRED' } }, include: { costSheet: true }, orderBy: { code: 'asc' } }),
+      this.prisma.driver.findMany({
+        where: { status: 'ACTIVE' },
+        include: { costSheet: true, user: { select: { firstName: true, lastName: true } } },
+        orderBy: { user: { lastName: 'asc' } },
+      }),
+    ]);
+    return { trucks, trailers, drivers };
+  }
+
+  /** Calculs enregistrés sur les 12 derniers mois (le résultat figé suffit : coût au km et péages). */
+  private recentCalculations() {
+    const now = new Date();
+    const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+    return this.prisma.costCalculation.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true, result: true } });
+  }
+
+  /**
+   * Courbe du gazole : prix TTC de la zone (et de la France) jour par jour, et prix de revient au km de la flotte
+   * si le litre avait coûté ce prix-là (seul le carburant change : même conducteur, mêmes véhicules, mêmes paramètres).
+   */
+  private async fuelSeries(pack: FleetPack, data: FleetData, base: FleetBase, tollsPerKmMc: number) {
+    const { settings } = pack;
+    const since = new Date(Date.now() - SERIES_DAYS * 86_400_000);
+    const rows = await this.prisma.fuelPrice.findMany({
+      where: { zone: { in: [settings.fuelZone, NATIONAL] }, day: { gte: since } },
+      orderBy: [{ day: 'asc' }, { createdAt: 'asc' }],
+      select: { day: true, zone: true, priceTtcMc: true, stationCount: true },
+    });
+    const days = new Map<string, { day: string; zoneTtcMc: number | null; nationalTtcMc: number | null; stationCount: number | null }>();
+    for (const r of rows) {
+      const day = r.day.toISOString().slice(0, 10);
+      const point = days.get(day) ?? { day, zoneTtcMc: null, nationalTtcMc: null, stationCount: null };
+      if (r.zone === NATIONAL && settings.fuelZone !== NATIONAL) point.nationalTtcMc = r.priceTtcMc;
+      else {
+        point.zoneTtcMc = r.priceTtcMc;
+        point.stationCount = r.stationCount;
+      }
+      days.set(day, point);
+    }
+    return [...days.values()].map((p) => {
+      if (p.zoneTtcMc === null) return { ...p, fullPerKmMc: null, fuelNetMc: null };
+      const net = fuelNetPrice({
+        ttcMc: p.zoneTtcMc,
+        vatRecoverable: settings.fuelVatRecoverable,
+        vatRatePpm: settings.fuelVatRatePpm,
+        cardDiscountPpm: settings.fuelCardDiscountPpm,
+        ticpeRefundCentsPerHl: settings.ticpeRefundCentsPerHl,
+      });
+      return { ...p, fuelNetMc: net.netMc, fullPerKmMc: fleetAt(pack, data, base, net.netMc, tollsPerKmMc).global.fullPerKmMc };
+    });
   }
 
   /**
    * 12 derniers mois : coût au km des calculs enregistrés et prix du gazole.
    * Pas encore de coûts réels (carburant réel, entretien facturé) : la colonne « réel » reste vide.
    */
-  private async months(zone: string) {
+  private async months(zone: string, calculations: { createdAt: Date; result: unknown }[]) {
     const now = new Date();
     const keys = Array.from({ length: 12 }, (_, i) => parisDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11 + i, 1))).slice(0, 7));
     const since = new Date(`${keys[0]}-01T00:00:00Z`);
-    const [calculations, prices] = await Promise.all([
-      this.prisma.costCalculation.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true, result: true } }),
-      this.prisma.fuelPrice.findMany({ where: { zone, day: { gte: since } }, select: { day: true, priceTtcMc: true } }),
-    ]);
+    const prices = await this.prisma.fuelPrice.findMany({ where: { zone, day: { gte: since } }, select: { day: true, priceTtcMc: true } });
     const perKm = (result: unknown) => (result as { trip?: { costPerKmMc?: number | null } }).trip?.costPerKmMc ?? null;
     return keys.map((month) => {
       const costs = calculations.filter((c) => parisDay(c.createdAt).startsWith(month)).flatMap((c) => perKm(c.result) ?? []);
