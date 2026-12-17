@@ -86,6 +86,23 @@ const TRUCKS: Record<string, Omit<Sheet, 'truckId' | 'trailerId'>> = {
     insuranceAnnualCents: eur(6400), taxesAnnualCents: eur(850), parkingAnnualCents: eur(1200),
     consumptionDeciL: 320, annualKm: 105_000, tyreSetCents: eur(3100), tyreLifeKm: 115_000, maintenanceAnnualCents: eur(11_000), note,
   },
+  // Trois autres camions, aux profils variés (location longue durée, achat récent très roulant, LOA courte) : toutes les valeurs
+  // sont inventées et « à vérifier », pour qu'aucun camion de démonstration ne reste « à compléter ».
+  'T-1198': {
+    holding: 'LLD', monthlyRentCents: eur(2650), rentMonths: 48, rentEndDate: new Date('2028-03-31'),
+    insuranceAnnualCents: eur(7200), taxesAnnualCents: eur(850), parkingAnnualCents: eur(1100),
+    consumptionDeciL: 308, annualKm: 120_000, tyreSetCents: eur(3400), tyreLifeKm: 125_000, maintenancePerKmMc: 7_500, toVerify: true, note,
+  },
+  'T-2207': {
+    holding: 'ACHAT', purchasePriceCents: eur(132_000), residualValueCents: eur(48_000), amortizationYears: 7,
+    insuranceAnnualCents: eur(7800), taxesAnnualCents: eur(850), parkingAnnualCents: eur(1500),
+    consumptionDeciL: 326, annualKm: 95_000, tyreSetCents: eur(3300), tyreLifeKm: 110_000, maintenanceAnnualCents: eur(9500), toVerify: true, note,
+  },
+  'T-5102': {
+    holding: 'LOA', monthlyRentCents: eur(2210), rentMonths: 36, rentEndDate: new Date('2027-09-30'),
+    insuranceAnnualCents: eur(6500), taxesAnnualCents: eur(850), parkingAnnualCents: eur(900),
+    consumptionDeciL: 312, annualKm: 130_000, tyreSetCents: eur(3000), tyreLifeKm: 118_000, maintenancePerKmMc: 11_000, toVerify: true, note,
+  },
 };
 const TRAILERS: Record<string, Omit<Sheet, 'truckId' | 'trailerId'>> = {
   'R-1180': {
