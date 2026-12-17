@@ -56,6 +56,7 @@ npm install --no-audit --no-fund
 npx prisma generate
 npx prisma migrate deploy
 npm run seed
+npm run seed:cost   # prix de revient : taux 2026 « à vérifier » et fiches fictives (sans effet sur l'existant)
 
 # 4 bis. Démo en ligne : le back-office est compilé (adresse /api relative) et servi par l'API elle-même
 if $ONLINE; then
