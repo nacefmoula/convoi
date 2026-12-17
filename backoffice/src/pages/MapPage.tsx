@@ -29,6 +29,7 @@ export default function MapPage() {
   const live = useApi<LiveSession[]>('/gps/live', { every: 10 });
   const drivers = useApi<Page<Driver>>('/drivers', { params: { status: 'ACTIVE', pageSize: 200 } });
   const missions = useApi<Page<Mission>>('/missions', { params: { status: 'IN_PROGRESS', pageSize: 200 }, every: 30 });
+  const planned = useApi<Page<Mission>>('/missions', { params: { status: 'PLANNED', pageSize: 200 }, every: 30 });
   const alerts = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, every: 10 });
   const track = useApi<{ positions: { latitude: number; longitude: number }[] }>(`/duty-sessions/${selected}/track`, { enabled: !!selected, every: 10 });
 
@@ -46,6 +47,8 @@ export default function MapPage() {
     && [fullName(row.driver), row.session?.truck.code, row.session?.truck.plate].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
 
   const missionOf = (driverId: string) => missions.data?.items.find((m) => m.driverId === driverId);
+  /** Sa prochaine mission prévue : la plus proche dans le temps. */
+  const nextOf = (driverId: string) => planned.data?.items.filter((m) => m.driverId === driverId).sort((a, b) => a.pickupAt.localeCompare(b.pickupAt))[0];
   const current = sessions.find((s) => s.sessionId === selected);
   const sos = alerts.data?.items.filter((a) => a.type === 'SOS') ?? [];
   const openedSos = sos.find((a) => a.id === sosId);
@@ -117,7 +120,7 @@ export default function MapPage() {
         />
         {openedSos && <SosDetail sos={openedSos} phone={phoneOf(openedSos.driverId)} onClose={() => select()} />}
         {current && (
-          <Detail session={current} mission={missionOf(current.driver.id)} phone={phoneOf(current.driver.id)} onClose={() => select()} />
+          <Detail session={current} mission={missionOf(current.driver.id)} next={nextOf(current.driver.id)} phone={phoneOf(current.driver.id)} onClose={() => select()} />
         )}
       </div>
     </div>
@@ -125,7 +128,7 @@ export default function MapPage() {
 }
 
 /** Service choisi : mission, vitesse, début du service et appel du conducteur. */
-function Detail({ session, mission, phone, onClose }: { session: LiveSession; mission?: Mission; phone?: string | null; onClose: () => void }) {
+function Detail({ session, mission, next, phone, onClose }: { session: LiveSession; mission?: Mission; next?: Mission; phone?: string | null; onClose: () => void }) {
   const { driver, truck, trailer, position, startedAt } = session;
   return (
     <section className="map-detail" aria-label={`Service de ${fullName(driver)}`}>
@@ -136,7 +139,7 @@ function Detail({ session, mission, phone, onClose }: { session: LiveSession; mi
         items={[
           { label: 'Camion', children: `${truck.code} (${truck.plate})` },
           { label: 'Remorque', children: trailer ? `${trailer.code} (${trailer.plate})` : '-' },
-          { label: 'Mission', children: mission ? <>{mission.pickupCity} → {mission.deliveryCity}<br />{mission.client.name}<br />{period(mission.pickupAt, mission.deliveryAt)}</> : 'Aucune en cours' },
+          { label: 'Mission', children: mission ? <>{mission.pickupCity} → {mission.deliveryCity}<br />{mission.client.name}<br />{period(mission.pickupAt, mission.deliveryAt)}</> : next ? `Prochaine : ${next.reference}` : 'Aucune en cours' },
           { label: 'Vitesse', children: position ? `${Math.round(position.speedKmh ?? 0)} km/h` : '-' },
           { label: 'Service', children: `Démarré le ${dateTime(startedAt)}` },
         ]}
