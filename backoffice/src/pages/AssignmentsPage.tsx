@@ -17,7 +17,7 @@ export default function AssignmentsPage() {
   const [editing, setEditing] = useState<Assignment | 'new' | null>(null);
   return (
     <>
-      <PageHeader title="Affectations" subtitle="Quel conducteur roule avec quel camion, et jusqu'à quand.">
+      <PageHeader title="Affectations" subtitle="Quel conducteur roule avec quel camion, et jusqu'à quand. Une affectation faite ici est fixée : le conducteur ne peut pas la remplacer.">
         {canEdit && <Button type="primary" onClick={() => setEditing('new')}>Nouvelle affectation</Button>}
       </PageHeader>
       <AssignmentTable

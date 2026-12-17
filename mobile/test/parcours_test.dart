@@ -96,6 +96,16 @@ void main() {
   });
   tearDown(() => gps.close());
 
+  for (final byOffice in const [false, true]) {
+    testWidgets('affectation ${byOffice ? 'fixée par le bureau : pas de changement de véhicule' : 'choisie par le conducteur : changement possible'}', (tester) async {
+      api.byOffice = byOffice;
+      await start(tester);
+      await tap(tester, 'Démarrer mon service');
+      expect(find.text('Changer de véhicule'), byOffice ? findsNothing : findsOneWidget);
+      expect(find.textContaining('fixés par le bureau'), byOffice ? findsOneWidget : findsNothing);
+    });
+  }
+
   for (final (name, size) in const [('téléphone', Size(390, 844)), ('petit téléphone', Size(320, 568)), ('tablette en paysage', Size(1280, 800))]) {
     testWidgets('parcours de démonstration complet sur $name', (tester) async {
       await start(tester, size: size);

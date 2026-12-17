@@ -32,6 +32,7 @@ export function AssignmentTable({ params, filters, toolbar, emptyAction, onEdit 
           render: (_, a) => (
             <>
               <StatusTag labels={ASSIGNMENT_STATUS} value={a.status} />
+              {a.byOffice && live(a) && <Tooltip title="Le conducteur ne peut pas la remplacer : seule l'exploitation la change"><StatusTag tone="blue">Fixée par le bureau</StatusTag></Tooltip>}
               {a.forced && <Tooltip title={`Motif : ${a.forceReason}`}><StatusTag tone="gold">Forcée</StatusTag></Tooltip>}
             </>
           ),

@@ -41,6 +41,9 @@ class FakeApi implements Api {
   void Function()? onExpired;
 
   bool onDuty = false, active = true;
+
+  /// Affectation fixée par le bureau : le conducteur ne peut pas en changer.
+  bool byOffice = false;
   final inspected = <String>{};
   String mission = 'PLANNED';
   final letters = <Map<String, dynamic>>[];
@@ -111,7 +114,7 @@ class FakeApi implements Api {
     return jsonDecode(jsonEncode(switch (path) {
       '/me/duty/current' => _duty,
       '/me/duty/checks' => {
-          'assignment': {'id': 'a1', 'from': '2026-12-16', 'to': '2026-12-20', 'truck': {..._truck, 'mileageKm': mileage}, 'trailer': _trailer},
+          'assignment': {'id': 'a1', 'from': '2026-12-16', 'to': '2026-12-20', 'byOffice': byOffice, 'truck': {..._truck, 'mileageKm': mileage}, 'trailer': _trailer},
           'documents': [{'label': 'FIMO / FCO', 'status': 'EXPIRED'}],
           'inspections': {for (final target in ['truck', 'trailer']) target: {'required': true, 'done': inspected.contains(target)}},
           'checklists': {'truck': items, 'trailer': items},

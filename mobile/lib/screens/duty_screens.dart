@@ -82,7 +82,11 @@ class _StartDutyScreenState extends ConsumerState<StartDutyScreen> {
             _VehicleCard('Camion', LucideIcons.truck, assignment.truck, data.truck),
             if (assignment.trailer case final trailer?) ...[const SizedBox(height: 12), _VehicleCard('Remorque', LucideIcons.container, trailer, data.trailer)],
             const SizedBox(height: 8),
-            TextButton.icon(onPressed: () => _open('/camion'), icon: const Icon(LucideIcons.repeat), label: const Text('Changer de véhicule')),
+            // Affectation du bureau : le conducteur ne peut pas la remplacer (l'API la refuserait aussi)
+            if (assignment.byOffice)
+              Notice("Véhicules fixés par le bureau jusqu'au ${fullDay(DateTime.parse(assignment.to))}. Pour en changer, contactez l'exploitation.", icon: LucideIcons.lock)
+            else
+              TextButton.icon(onPressed: () => _open('/camion'), icon: const Icon(LucideIcons.repeat), label: const Text('Changer de véhicule')),
             // L'état des lieux a déjà son bouton en bas
             for (final blocker in data.blockers.where((b) => !b.startsWith('État des lieux'))) ...[const SizedBox(height: 12), Notice(blocker, tone: NoticeTone.red)],
             for (final document in data.documents)

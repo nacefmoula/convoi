@@ -278,7 +278,7 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
 
         const forced = others.length > 0;
         const created = await tx.assignment.create({
-          data: { ...slot, forced, forceReason: forced ? reason : null },
+          data: { ...slot, forced, forceReason: forced ? reason : null, byOffice: actor.role !== 'CONDUCTEUR' },
         });
         await this.audit.log({ actor, action: 'CREATE', entity: ENTITY, entityId: created.id, after: created }, tx);
         return created.id;
@@ -307,11 +307,22 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
     throw new ConflictException({ statusCode: 409, message, conflicts: conflicts.map(presentAssignment) });
   }
 
-  /** Le nouveau choix remplace l'affectation en cours du conducteur. */
+  /**
+   * Le nouveau choix remplace l'affectation en cours du conducteur,
+   * sauf si l'exploitation l'a posée : seule l'exploitation peut alors la changer.
+   */
   private async replaceOwn(tx: Prisma.TransactionClient, slot: Slot, actor: AuthUser) {
     const own = await tx.assignment.findMany({
       where: { driverId: slot.driverId, status: { in: LIVE }, ...overlapping(slot) },
     });
+    const imposed = own.find((a) => a.byOffice);
+    if (imposed && actor.role === 'CONDUCTEUR') {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'ASSIGNMENT_LOCKED',
+        message: `Votre affectation a été fixée par le bureau (jusqu'au ${formatDay(new Date(`${parisDay(new Date(imposed.endAt.getTime() - 1))}T00:00:00Z`))}) : contactez l'exploitation pour la changer`,
+      });
+    }
     for (const previous of own) {
       if (previous.startAt > new Date()) {
         throw new ConflictException(

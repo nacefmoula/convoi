@@ -30,7 +30,7 @@ test('un document expiré ne bloque que si le blocage est activé, FIMO ou FCO s
 });
 
 describe('affectations, service et GPS', () => {
-  let exploitation, admin, alice, bruno, chloe, diane, brunoTablet, newTruck;
+  let exploitation, admin, alice, bruno, chloe, diane, erin, brunoTablet, newTruck;
   let t1, t2, t3, r1, assignment;
   const period = { from: day(0), to: day(2) };
 
@@ -53,7 +53,7 @@ describe('affectations, service et GPS', () => {
       const session = await login(email, { device: device(`tel-${name}-${run}`) });
       return { id: driver.id, email, token: session.accessToken };
     };
-    [alice, bruno, chloe, diane] = await Promise.all(['alice', 'bruno', 'chloe', 'diane'].map(newDriver));
+    [alice, bruno, chloe, diane, erin] = await Promise.all(['alice', 'bruno', 'chloe', 'diane', 'erin'].map(newDriver));
     brunoTablet = (await login(bruno.email, { device: device(`tab-bruno-${run}`) })).accessToken;
 
     const suffix = String(run).slice(-8);
@@ -70,6 +70,13 @@ describe('affectations, service et GPS', () => {
 
   const choose = (driver, truck, extra = {}) =>
     api('POST', '/me/assignments', { token: driver.token, body: { ...period, truckId: truck.id, ...extra } });
+  /** Le bureau libère le conducteur : une affectation qu'il a posée ne se remplace pas par un simple choix. */
+  const release = async (driver) => {
+    const { items } = ok(await api('GET', `/assignments?driverId=${driver.id}&pageSize=100`, { token: exploitation }), 200);
+    for (const a of items.filter((a) => ['PLANNED', 'ACTIVE'].includes(a.status))) {
+      await api('POST', `/assignments/${a.id}/end`, { token: exploitation });
+    }
+  };
   const force = (driver, truck, reason) =>
     api('POST', '/assignments/force', { token: exploitation, body: { ...period, driverId: driver.id, truckId: truck.id, reason } });
   const checks = async (driver) => ok(await api('GET', '/me/duty/checks', { token: driver.token }), 200);
@@ -109,6 +116,7 @@ describe('affectations, service et GPS', () => {
   });
 
   test('un véhicule pris ne peut pas être choisi ; seule l’exploitation force, avec un motif', async () => {
+    await release(alice); // le test précédent l'a affectée par forçage
     const first = ok(await choose(alice, t1, { trailerId: r1.id }));
 
     const refused = await choose(bruno, t1);
@@ -130,6 +138,32 @@ describe('affectations, service et GPS', () => {
     assert.equal(old.status, 'ENDED');
     const logs = ok(await api('GET', `/audit-logs?entityId=${first.id}`, { token: admin }), 200);
     assert.ok(logs.items.some((log) => log.after?.motifForcage === 'Panne du camion prévu'));
+  });
+
+  test('l’affectation posée par le bureau prime : le conducteur ne peut pas la remplacer', async () => {
+    const [mine, imposed, other] = await Promise.all([9, 10, 11].map(newTruck));
+    // Un choix du conducteur reste remplaçable par un autre choix
+    const chosen = ok(await choose(erin, mine));
+    assert.equal(chosen.byOffice, false);
+    ok(await choose(erin, imposed));
+
+    // Le bureau pose une affectation : elle remplace celle du conducteur et se verrouille
+    const body = { ...period, driverId: erin.id, truckId: mine.id };
+    const office = ok(await api('POST', '/assignments', { token: exploitation, body }));
+    assert.equal(office.byOffice, true);
+
+    const refused = await choose(erin, other);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.code, 'ASSIGNMENT_LOCKED');
+    assert.match(refused.body.message, /fixée par le bureau/);
+    const current = ok(await api('GET', '/me/assignments/current', { token: erin.token }), 200);
+    assert.equal(current.current.id, office.id, 'l’affectation du bureau est toujours en cours');
+    // Une période qui commence après la sienne n'est pas concernée
+    ok(await api('POST', '/me/assignments', { token: erin.token, body: { from: day(3), to: day(3), truckId: other.id } }));
+
+    // Le bureau, lui, peut la changer ; une fois terminée, le conducteur choisit de nouveau
+    ok(await api('POST', `/assignments/${office.id}/end`, { token: exploitation }), 200);
+    ok(await choose(erin, other));
   });
 
   test('état des lieux obligatoire et signé avant de démarrer un autre camion', async () => {
@@ -257,6 +291,9 @@ describe('affectations, service et GPS', () => {
     assert.match(blocked.body.message, /Permis C\+E/);
     ok(await api('PUT', '/settings/blockingDocuments', { token: admin, body: { types: [] } }), 200);
 
+    // Son affectation vient du bureau (forçage) : il faut qu'elle soit libérée avant un autre choix
+    assert.equal((await choose(bruno, t2)).status, 409);
+    await release(bruno);
     assignment = ok(await choose(bruno, t2));
     const other = await checks(bruno);
     assert.deepEqual([other.inspections.truck.required, other.canStart], [true, false]);

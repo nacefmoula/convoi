@@ -46,10 +46,14 @@ class Assignment {
         from = json['from'] as String,
         to = json['to'] as String,
         truck = Vehicle.fromJson(json['truck'] as Json),
-        trailer = Vehicle.maybe(json['trailer']);
+        trailer = Vehicle.maybe(json['trailer']),
+        byOffice = json['byOffice'] == true;
   final String id, from, to;
   final Vehicle truck;
   final Vehicle? trailer;
+
+  /// Fixée par le bureau : seul le bureau peut la changer.
+  final bool byOffice;
 }
 
 class CheckItem {

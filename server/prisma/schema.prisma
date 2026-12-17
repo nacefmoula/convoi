@@ -410,6 +410,8 @@ model Assignment {
   status      AssignmentStatus @default(PLANNED)
   forced      Boolean          @default(false)
   forceReason String?
+  // Posée par l'exploitation : le conducteur ne peut pas la remplacer par un autre choix
+  byOffice    Boolean          @default(false)
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 

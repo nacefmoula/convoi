@@ -149,6 +149,7 @@ async function seedActivity() {
       trailerId: (await prisma.trailer.findUniqueOrThrow({ where: { code: trailer } })).id,
       startAt: parisMidnight(inDays(days[0])),
       endAt: parisMidnight(inDays(days[1] + 1)),
+      byOffice: true,
     };
     try {
       await prisma.assignment.create({ data });

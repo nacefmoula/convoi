@@ -110,6 +110,7 @@ export interface Assignment {
   status: string;
   forced: boolean;
   forceReason: string | null;
+  byOffice: boolean;
   from: string;
   to: string;
   driver: DriverRef;
