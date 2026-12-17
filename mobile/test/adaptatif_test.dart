@@ -8,9 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:convoi_conducteur/access.dart';
 import 'package:convoi_conducteur/adaptive.dart';
 import 'package:convoi_conducteur/api.dart';
+import 'package:convoi_conducteur/external.dart';
 import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/main.dart';
 import 'package:convoi_conducteur/messages.dart';
+import 'package:convoi_conducteur/offline.dart';
 import 'package:convoi_conducteur/photos.dart';
 import 'package:convoi_conducteur/screens/mission_screens.dart';
 import 'package:convoi_conducteur/theme.dart';
@@ -61,6 +63,8 @@ void main() {
         cameraProvider.overrideWithValue(FakeCamera()),
         locationProvider.overrideWithValue(FakeLocation(gps.stream)),
         ringerProvider.overrideWithValue(FakeRinger()),
+        awakeProvider.overrideWithValue(FakeAwake()),
+        externalProvider.overrideWithValue(FakeExternal()),
       ],
       child: const ConvoiApp(),
     ));
@@ -95,6 +99,36 @@ void main() {
           final error = tester.takeException();
           // Le détail (quel widget déborde) aide à corriger
           expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          semantics.dispose();
+        });
+      }
+    }
+  });
+
+  // Écrans pleins : service en cours, mission en route, message non lu, bandeau hors ligne
+  group('états chargés : aucun débordement, cibles de 48 dp et libellées', () {
+    for (final (size, scale, dark) in [
+      (_phone, 1.3, false), (_phone, 2.0, false), (_bigPhone, 1.3, true), (_tablet, 1.3, false), (_tablet, 2.0, true),
+    ]) {
+      for (final path in ['/', '/mission/m1', '/missions']) {
+        testWidgets('${size.width.toInt()}×${size.height.toInt()} · texte ×$scale${dark ? ' · sombre' : ''} · $path en service', (tester) async {
+          api
+            ..onDuty = true
+            ..inspected.addAll(['truck', 'trailer'])
+            ..mission = 'IN_PROGRESS'
+            ..stamps['enroute'] = DateTime.now().toUtc().toIso8601String()
+            ..message('n1', 'Passez au dépôt avant 17 h');
+          final semantics = tester.ensureSemantics();
+          final app = await start(tester, size, scale: scale, dark: dark);
+          app.read(waitingProvider.notifier).sos(true);
+          app.read(laterProvider.notifier).add('n1'); // sinon le plein écran couvre la page
+          await open(tester, app, path);
+          final error = tester.takeException();
+          expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
+          // Le bandeau est sous la barre de service : les onglets, pas les écrans de saisie ou de détail
+          expect(find.text(OfflineBanner.label), path == '/mission/m1' ? findsNothing : findsOneWidget);
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
           semantics.dispose();

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'data.dart';
 import 'location.dart';
+import 'offline.dart';
 
 enum GpsStatus { off, searching, active, lost }
 
@@ -102,6 +103,8 @@ class GpsTracker extends Notifier<Gps> {
       }
     } finally {
       _sending = false;
+      // Ce qui reste n'a pas pu partir : le bandeau « hors ligne » le dit, et se vide à la reprise
+      if (ref.mounted) ref.read(waitingProvider.notifier).positions(_queue.length);
     }
   }
 }

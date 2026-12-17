@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:convoi_conducteur/access.dart';
 import 'package:convoi_conducteur/api.dart';
+import 'package:convoi_conducteur/external.dart';
 import 'package:convoi_conducteur/format.dart';
 import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/main.dart';
@@ -36,6 +37,8 @@ void main() {
         cameraProvider.overrideWithValue(FakeCamera()),
         locationProvider.overrideWithValue(FakeLocation(gps.stream)),
         ringerProvider.overrideWithValue(ringer),
+        awakeProvider.overrideWithValue(FakeAwake()),
+        externalProvider.overrideWithValue(FakeExternal()),
       ],
       child: const ConvoiApp(),
     ));
@@ -121,6 +124,9 @@ void main() {
 
       await tap(tester, 'Lyon → Reims');
       await tap(tester, 'Commencer la mission');
+      for (final step in ['Je suis en route', 'Je suis arrivé', 'Camion chargé']) {
+        await tap(tester, step);
+      }
       await tap(tester, 'Scanner la lettre');
       await tap(tester, 'Photographier la lettre');
       await tap(tester, '+ Page');

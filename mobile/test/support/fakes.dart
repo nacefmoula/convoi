@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:convoi_conducteur/access.dart';
 import 'package:convoi_conducteur/api.dart';
+import 'package:convoi_conducteur/external.dart';
 import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/messages.dart';
 import 'package:convoi_conducteur/photos.dart';
@@ -46,6 +47,9 @@ class FakeApi implements Api {
   bool byOffice = false;
   final inspected = <String>{};
   String mission = 'PLANNED';
+
+  /// Heures des étapes de la mission (enroute, arrived, loaded, deliver), comme le bureau les horodate.
+  final stamps = <String, String>{};
   final letters = <Map<String, dynamic>>[];
   final uploads = <(String, Map<String, Object?>, List<String>)>[];
   final positions = <dynamic>[];
@@ -126,6 +130,9 @@ class FakeApi implements Api {
             'id': 'm1', 'reference': 'M-2026-0002', 'client': {'name': 'Brasserie Nord'}, 'status': mission,
             'pickupAddress': '80 avenue de la Carrière', 'pickupCity': 'Lyon', 'pickupAt': '2026-12-16T19:00:00Z',
             'deliveryAddress': '4 boulevard des Malteries', 'deliveryCity': 'Reims', 'deliveryAt': '2026-12-17T01:00:00Z',
+            // Contact au chargement complet ; à la livraison, un nom sans téléphone
+            'pickupContactName': 'Mme Garnier', 'pickupContactPhone': '01 99 00 12 01', 'deliveryContactName': 'M. Lambert', 'deliveryContactPhone': null,
+            'enRouteAt': stamps['enroute'], 'arrivedAt': stamps['arrived'], 'loadedAt': stamps['loaded'], 'deliveredAt': stamps['deliver'],
           },
         ],
       '/me/waybills' => {'items': letters},
@@ -173,9 +180,19 @@ class FakeApi implements Api {
         onDuty = false;
       case '/me/missions/m1/start':
         mission = 'IN_PROGRESS';
+      case '/me/missions/m1/enroute' || '/me/missions/m1/arrived' || '/me/missions/m1/loaded':
+        // Mêmes règles que l'API : dans l'ordre, une fois chacune
+        final step = path.split('/').last;
+        const order = ['enroute', 'arrived', 'loaded'];
+        if (mission != 'IN_PROGRESS' || stamps.containsKey(step) || (order.indexOf(step) > 0 && !stamps.containsKey(order[order.indexOf(step) - 1]))) {
+          throw ApiException('Étape refusée', status: 409);
+        }
+        stamps[step] = DateTime.now().toUtc().toIso8601String();
       case '/me/missions/m1/deliver':
         mission = 'DELIVERED';
+        stamps['deliver'] = DateTime.now().toUtc().toIso8601String();
       case '/me/positions':
+        if (offline) throw ApiException('Pas de connexion avec le bureau.');
         positions.addAll((body! as Map)['positions'] as List);
     }
     return _duty;
@@ -228,4 +245,31 @@ class FakeLocation implements LocationSource {
   Stream<Place> watch() => places;
   @override
   Future<void> openSettings() async {}
+}
+
+/// Téléphone et navigation simulés : ce que l'application a demandé d'ouvrir.
+class FakeExternal implements External {
+  final calls = <String>[], routes = <String>[];
+
+  /// Faux : l'appareil ne peut pas appeler (tablette sans SIM) ni naviguer.
+  bool works = true;
+
+  @override
+  Future<bool> call(String phone) async {
+    calls.add(phone);
+    return works;
+  }
+
+  @override
+  Future<bool> navigate(String address) async {
+    routes.add(address);
+    return works;
+  }
+}
+
+/// Écran allumé simulé : l'état demandé en dernier.
+class FakeAwake implements Awake {
+  bool on = false;
+  @override
+  Future<void> set(bool value) async => on = value;
 }

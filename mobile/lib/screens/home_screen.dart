@@ -9,12 +9,14 @@ import '../access.dart';
 import '../adaptive.dart';
 import '../data.dart';
 import '../format.dart';
+import '../messages.dart';
 import '../models.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-/// « Que dois-je faire maintenant ? » : mon service, puis la prochaine étape.
+/// « Ma journée » : la prochaine mission en tête, puis mon service, les alertes et les messages à lire.
+/// Expanded : la mission et le service à gauche, les alertes et les messages à droite.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -22,20 +24,34 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
     final duty = ref.watch(dutyProvider);
-    final access = ref.watch(accessProvider).value ?? const {};
-    final expired = [
-      for (final d in ref.watch(checksProvider).value?.documents ?? const <DocumentCheck>[]) if (d.status == 'EXPIRED' || d.status == 'MISSING') d.label,
-    ];
     final off = duty.hasValue && duty.value == null;
+    final size = WindowSize.of(context);
 
-    Future<void> open(Access item) async {
-      await context.push('/autorisation/${item.index}');
-      ref.invalidate(accessProvider);
-    }
+    final today = [
+      Text('Prochaine mission', style: text.titleLarge),
+      const SizedBox(height: 12),
+      const _NextMission(),
+      const SizedBox(height: 24),
+      Loaded(duty, retry: () => ref.invalidate(dutyProvider), builder: (duty) => duty == null ? const _OffDuty() : _OnDuty(duty)),
+    ];
+    final alerts = _alerts(context, ref);
+    final hasAlerts = alerts.isNotEmpty;
 
-    bool missing(Access item) => access[item] != null && access[item] != AccessState.granted;
+    final body = size == WindowSize.expanded
+        ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: today)),
+            const SizedBox(width: 24),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('À savoir', style: text.titleLarge),
+                const SizedBox(height: 12),
+                if (hasAlerts) ...alerts else const AppCard(children: [Text('Aucune alerte, aucun message à lire.')]),
+              ]),
+            ),
+          ])
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...today, if (hasAlerts) ...[const SizedBox(height: 24), ...alerts]]);
 
-    return ContentMaxWidth(child: Column(children: [
+    return (size == WindowSize.expanded ? ContentMaxWidth.wide : ContentMaxWidth.new)(child: Column(children: [
       Expanded(
         child: RefreshIndicator(
           onRefresh: () async {
@@ -45,30 +61,7 @@ class HomeScreen extends ConsumerWidget {
           child: ListView(padding: const EdgeInsets.all(24), children: [
             Text('Bonjour ${ref.watch(sessionProvider).value?.user?.firstName ?? ''}', style: text.headlineMedium),
             const SizedBox(height: 16),
-            if (missing(Access.location)) ...[
-              Notice(
-                access[Access.location] == AccessState.partial ? 'Localisation à passer sur « Toujours autoriser »' : 'Localisation à autoriser avant de démarrer un service',
-                icon: LucideIcons.locateOff, onTap: () => open(Access.location),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (missing(Access.notifications)) ...[
-              Notice('Notifications désactivées', icon: LucideIcons.bellOff, onTap: () => open(Access.notifications)),
-              const SizedBox(height: 12),
-            ],
-            if (expired.isNotEmpty) ...[
-              Notice('${expired.join(', ')} : à renouveler. Contactez le bureau.', tone: NoticeTone.red, onTap: () => context.go('/profil')),
-              const SizedBox(height: 12),
-            ],
-            Loaded(duty, retry: () => ref.invalidate(dutyProvider), builder: (duty) => duty == null ? const _OffDuty() : _OnDuty(duty)),
-            const SizedBox(height: 24),
-            Text('Prochaine étape', style: text.titleLarge),
-            const SizedBox(height: 12),
-            Loaded(ref.watch(missionsProvider), retry: () => ref.invalidate(missionsProvider), builder: (missions) {
-              final mission = nextMission(missions);
-              if (mission == null) return const AppCard(children: [Text('Aucune mission prévue. Le bureau vous enverra la prochaine ici.')]);
-              return MissionCard(mission, onTap: () => context.push('/mission/${mission.id}'));
-            }),
+            body,
           ]),
         ),
       ),
@@ -79,6 +72,46 @@ class HomeScreen extends ConsumerWidget {
         ),
     ]));
   }
+
+  /// Autorisations manquantes, documents à renouveler, puis messages non lus. Vide si tout va bien.
+  List<Widget> _alerts(BuildContext context, WidgetRef ref) {
+    final access = ref.watch(accessProvider).value ?? const {};
+    final expired = [
+      for (final d in ref.watch(checksProvider).value?.documents ?? const <DocumentCheck>[]) if (d.status == 'EXPIRED' || d.status == 'MISSING') d.label,
+    ];
+    final unread = ref.watch(unreadProvider).length;
+
+    Future<void> open(Access item) async {
+      await context.push('/autorisation/${item.index}');
+      ref.invalidate(accessProvider);
+    }
+
+    bool missing(Access item) => access[item] != null && access[item] != AccessState.granted;
+
+    final notices = <Widget>[
+      if (missing(Access.location))
+        Notice(
+          access[Access.location] == AccessState.partial ? 'Localisation à passer sur « Toujours autoriser »' : 'Localisation à autoriser avant de démarrer un service',
+          icon: LucideIcons.locateOff, onTap: () => open(Access.location),
+        ),
+      if (missing(Access.notifications)) Notice('Notifications désactivées', icon: LucideIcons.bellOff, onTap: () => open(Access.notifications)),
+      if (expired.isNotEmpty) Notice('${expired.join(', ')} : à renouveler. Contactez le bureau.', tone: NoticeTone.red, onTap: () => context.go('/profil')),
+      if (unread > 0) Notice(unread == 1 ? '1 message du bureau à lire' : '$unread messages du bureau à lire', icon: LucideIcons.messageSquareText, onTap: () => context.push('/messages')),
+    ];
+    return [for (final (i, notice) in notices.indexed) ...[if (i > 0) const SizedBox(height: 12), notice]];
+  }
+}
+
+/// La mission en cours, sinon la prochaine prévue.
+class _NextMission extends ConsumerWidget {
+  const _NextMission();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Loaded(ref.watch(missionsProvider), retry: () => ref.invalidate(missionsProvider), builder: (missions) {
+        final mission = nextMission(missions);
+        if (mission == null) return const AppCard(children: [Text('Aucune mission prévue. Le bureau vous enverra la prochaine ici.')]);
+        return MissionCard(mission, onTap: () => context.push('/mission/${mission.id}'));
+      });
 }
 
 class _OffDuty extends ConsumerWidget {

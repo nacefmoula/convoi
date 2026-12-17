@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../adaptive.dart';
 import '../data.dart';
 import '../format.dart';
+import '../models.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../sos_button.dart';
 import '../theme.dart';
 import '../tracking.dart';
@@ -32,7 +34,7 @@ class Shell extends StatelessWidget {
         onSelected: (index) => tabs.goBranch(index, initialLocation: index == tabs.currentIndex),
         action: (size) => SosButton(size: size),
         // Chaque onglet limite lui-même sa largeur (ContentMaxWidth)
-        body: Column(children: [const _ServiceBar(), const _SosNotice(), Expanded(child: tabs)]),
+        body: Column(children: [const _ServiceBar(), const OfflineBanner(), const _SosNotice(), Expanded(child: tabs)]),
       );
 }
 
@@ -102,7 +104,8 @@ class _SosNotice extends ConsumerWidget {
   }
 }
 
-/// Au-delà de 10 km/h : statut, destination, heure et SOS. Rien d'autre.
+/// Au-delà de 10 km/h : statut, destination, heure, étape suivante et SOS. Rien d'autre :
+/// l'écran couvre toute l'application, donc ni saisie ni photo tant que le camion roule.
 class DrivingScreen extends ConsumerWidget {
   const DrivingScreen({super.key});
 
@@ -110,28 +113,44 @@ class DrivingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
     final mission = nextMission(ref.watch(missionsProvider).value ?? const []);
+    final next = mission?.next;
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const StatusTag('En service', LucideIcons.truck, Tone.blue),
-              const SizedBox(height: 40),
-              if (mission != null) ...[
-                Text(mission.deliveryCity, style: text.headlineMedium!.copyWith(fontSize: 44), textAlign: TextAlign.center),
-                const SizedBox(height: 12),
-                Text(hour(mission.deliveryAt), style: text.headlineMedium!.copyWith(fontSize: 40), textAlign: TextAlign.center),
-                const SizedBox(height: 40),
-              ],
-              if (ref.watch(unreadProvider).isNotEmpty) ...[
-                const Notice("Nouveau message, lisible à l'arrêt", icon: LucideIcons.messageSquareText),
-                const SizedBox(height: 40),
-              ],
-              Text("L'application revient à l'arrêt.", style: text.bodyLarge, textAlign: TextAlign.center),
-              const SizedBox(height: 40),
-              const SosButton(size: 112),
-            ]),
+        // Texte très grand ou petit écran : l'information défile au lieu de déborder
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const StatusTag('En service', LucideIcons.truck, Tone.blue),
+                    const OfflineBanner(),
+                    const SizedBox(height: 32),
+                    if (mission != null) ...[
+                      Text(mission.deliveryCity, style: text.headlineMedium!.copyWith(fontSize: 44), textAlign: TextAlign.center),
+                      const SizedBox(height: 8),
+                      Text(mission.deliveryAddress, style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      Text(hour(mission.deliveryAt), style: text.headlineMedium!.copyWith(fontSize: 40), textAlign: TextAlign.center),
+                      if (next != null && next != MissionStep.start) ...[
+                        const SizedBox(height: 24),
+                        Text('Ensuite : ${next.button}', style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),
+                      ],
+                      const SizedBox(height: 32),
+                    ],
+                    if (ref.watch(unreadProvider).isNotEmpty) ...[
+                      const Notice("Nouveau message, lisible à l'arrêt", icon: LucideIcons.messageSquareText),
+                      const SizedBox(height: 32),
+                    ],
+                    Text("L'application revient à l'arrêt.", style: text.bodyLarge, textAlign: TextAlign.center),
+                    const SizedBox(height: 32),
+                    const SosButton(size: 112),
+                  ]),
+                ),
+              ),
+            ),
           ),
         ),
       ),

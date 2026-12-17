@@ -19,6 +19,8 @@ dependencies:
   lucide_icons_flutter: ^4.0.5
   material_ui: ^1.1.0
   permission_handler: ^13.1.1
+  url_launcher: ^6.3.3
+  wakelock_plus: ^1.8.0
 
 dev_dependencies:
   flutter_test:

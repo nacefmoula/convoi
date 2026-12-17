@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../adaptive.dart';
 import '../api.dart';
 import '../data.dart';
+import '../external.dart';
 import '../format.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -97,17 +98,25 @@ class MissionScreen extends ConsumerStatefulWidget {
 class _MissionScreenState extends ConsumerState<MissionScreen> {
   bool _pending = false;
 
-  Future<void> _progress(String step, String done) async {
+  Future<void> _progress(MissionStep step) async {
     setState(() => _pending = true);
-    final ok = await attempt(context, () => ref.read(apiProvider).post('/me/missions/${widget.id}/$step'));
+    final ok = await attempt(context, () => ref.read(apiProvider).post('/me/missions/${widget.id}/${step.route}'));
     ref.invalidate(missionsProvider);
     if (!mounted) return;
     if (ok) {
       await ref.read(missionsProvider.future).then((_) {}, onError: (_) {});
       if (!mounted) return;
-      say(context, done);
+      say(context, step == MissionStep.deliver ? 'Mission livrée' : step.done);
     }
     setState(() => _pending = false);
+  }
+
+  Future<void> _call(String phone) async {
+    if (!await ref.read(externalProvider).call(phone) && mounted) say(context, 'Appel impossible depuis cet appareil. Numéro : $phone', error: true);
+  }
+
+  Future<void> _navigate(String address, String city) async {
+    if (!await ref.read(externalProvider).navigate('$address, $city') && mounted) say(context, "Aucune application de navigation n'a pu s'ouvrir.", error: true);
   }
 
   @override
@@ -118,7 +127,7 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
     final onDuty = ref.watch(dutyProvider).value;
     final letters = [for (final w in ref.watch(waybillsProvider).value ?? const <Waybill>[]) if (w.missionId == widget.id) w];
 
-    Widget stop(String kind, IconData icon, String address, String city, DateTime at) => AppCard(children: [
+    Widget stop(String kind, IconData icon, String address, String city, DateTime at, Contact? contact) => AppCard(children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             RoundIcon(icon),
             const SizedBox(width: 16),
@@ -127,9 +136,17 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
                 Text('$kind · ${moment(at)}', style: text.bodySmall),
                 Text(city, style: text.titleLarge),
                 Text(address),
+                if (contact?.name case final name?) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Contact : $name')),
               ]),
             ),
           ]),
+          const SizedBox(height: 16),
+          // Un tap : l'application de navigation du téléphone, ou l'appel au contact
+          OutlinedButton.icon(onPressed: () => _navigate(address, city), icon: const Icon(LucideIcons.navigation), label: const Text('Lancer la navigation')),
+          if (contact?.phone case final phone?) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(onPressed: () => _call(phone), icon: const Icon(LucideIcons.phone), label: Text('Appeler $phone')),
+          ],
         ]);
 
     if (mission == null) {
@@ -139,6 +156,7 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
     }
 
     final going = mission.status == MissionStatus.inProgress;
+    final next = mission.next;
     final scan = going && letters.isEmpty;
     void openScan() => context.push('/lettre?mission=${mission.id}');
 
@@ -151,9 +169,11 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
             onPressed: () => onDuty == null ? context.push('/service') : context.go('/'),
             child: Text(onDuty == null ? "Démarrer mon service d'abord" : "Reprendre mon service d'abord"),
           )
-        else if (mission.status == MissionStatus.planned)
-          ActionButton('Commencer la mission', pending: _pending, onPressed: () => _progress('start', 'Mission commencée'))
-        else if (going) ...[
+        else if (next == MissionStep.start || next == MissionStep.enRoute || next == MissionStep.arrived || next == MissionStep.loaded) ...[
+          // Un seul geste à la fois : la prochaine étape
+          ActionButton(next!.button, pending: _pending, onPressed: () => _progress(next)),
+          if (going) OutlinedButton.icon(onPressed: openScan, icon: const Icon(LucideIcons.scanLine), label: Text(scan ? 'Scanner la lettre' : 'Scanner une autre lettre')),
+        ] else if (going) ...[
           if (scan) FilledButton.icon(onPressed: openScan, icon: const Icon(LucideIcons.scanLine), label: const Text('Scanner la lettre')),
           if (scan)
             OutlinedButton(
@@ -161,12 +181,12 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
                   ? null
                   : () async {
                       final yes = await confirm(context, title: 'Livrer sans lettre de voiture ?', message: "Le bureau n'a pas encore reçu la lettre signée. Vous pourrez la scanner plus tard.", yes: 'Livré');
-                      if (yes) await _progress('deliver', 'Mission livrée');
+                      if (yes) await _progress(MissionStep.deliver);
                     },
               child: const Text('Livré'),
             )
           else ...[
-            ActionButton('Livré', pending: _pending, onPressed: () => _progress('deliver', 'Mission livrée')),
+            ActionButton('Livré', pending: _pending, onPressed: () => _progress(MissionStep.deliver)),
             OutlinedButton.icon(onPressed: openScan, icon: const Icon(LucideIcons.scanLine), label: const Text('Scanner une autre lettre')),
           ],
         ] else if (mission.status == MissionStatus.delivered)
@@ -177,9 +197,10 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
         const SizedBox(height: 4),
         Text(mission.client),
         const SizedBox(height: 16),
-        stop('Chargement', LucideIcons.packageOpen, mission.pickupAddress, mission.pickupCity, mission.pickupAt),
+        if (going || mission.status == MissionStatus.delivered) ...[_Progress(mission), const SizedBox(height: 12)],
+        stop('Chargement', LucideIcons.packageOpen, mission.pickupAddress, mission.pickupCity, mission.pickupAt, mission.pickupContact),
         const SizedBox(height: 12),
-        stop('Livraison', LucideIcons.mapPin, mission.deliveryAddress, mission.deliveryCity, mission.deliveryAt),
+        stop('Livraison', LucideIcons.mapPin, mission.deliveryAddress, mission.deliveryCity, mission.deliveryAt, mission.deliveryContact),
         if (mission.goods != null || mission.weightKg != null) ...[
           const SizedBox(height: 12),
           AppCard(children: [
@@ -191,6 +212,37 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
         for (final letter in letters) ...[const SizedBox(height: 12), WaybillCard(letter)],
       ],
     );
+  }
+}
+
+/// Les étapes de la mission : coche, libellé et heure (jamais la couleur seule).
+class _Progress extends StatelessWidget {
+  const _Progress(this.mission);
+  final Mission mission;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Convoi.of(context);
+    final text = Theme.of(context).textTheme;
+    return AppCard(children: [
+      Text('Avancement', style: text.titleLarge),
+      const SizedBox(height: 8),
+      for (final (step, at) in mission.steps)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [
+            Icon(at == null ? LucideIcons.circle : LucideIcons.circleCheck, color: at == null ? c.ink2 : c.successText),
+            const SizedBox(width: 12),
+            // L'heure sous le libellé : à texte agrandi, rien ne se serre sur une ligne
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(step.done, style: at == null ? text.bodyLarge!.copyWith(color: c.ink2) : text.bodyLarge),
+                Text(at == null ? 'à faire' : hour(at), style: text.bodySmall!.copyWith(fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          ]),
+        ),
+    ]);
   }
 }
 

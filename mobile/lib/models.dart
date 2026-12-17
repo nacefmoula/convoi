@@ -100,6 +100,29 @@ class DutyChecks {
 
 enum MissionStatus { planned, inProgress, delivered, cancelled }
 
+/// Les gestes d'une mission, dans l'ordre. [route] : l'appel de l'API ; [done] : ce que le conducteur lit une fois fait.
+enum MissionStep {
+  start('start', 'Commencer la mission', 'Mission commencée'),
+  enRoute('enroute', 'Je suis en route', 'En route'),
+  arrived('arrived', 'Je suis arrivé', 'Arrivé au chargement'),
+  loaded('loaded', 'Camion chargé', 'Chargé'),
+  deliver('deliver', 'Livré', 'Livré');
+
+  const MissionStep(this.route, this.button, this.done);
+  final String route, button, done;
+}
+
+/// Personne à joindre sur place. Le téléphone est facultatif.
+class Contact {
+  const Contact(this.name, this.phone);
+  final String? name, phone;
+
+  static Contact? maybe(Object? name, Object? phone) {
+    final n = (name as String?)?.trim(), p = (phone as String?)?.trim();
+    return (n?.isEmpty ?? true) && (p?.isEmpty ?? true) ? null : Contact(n?.isEmpty ?? true ? null : n, p?.isEmpty ?? true ? null : p);
+  }
+}
+
 class Mission {
   Mission.fromJson(Json json)
       : id = json['id'] as String,
@@ -112,6 +135,11 @@ class Mission {
         pickupAt = _date(json['pickupAt'])!,
         deliveryAt = _date(json['deliveryAt'])!,
         deliveredAt = _date(json['deliveredAt']),
+        enRouteAt = _date(json['enRouteAt']),
+        arrivedAt = _date(json['arrivedAt']),
+        loadedAt = _date(json['loadedAt']),
+        pickupContact = Contact.maybe(json['pickupContactName'], json['pickupContactPhone']),
+        deliveryContact = Contact.maybe(json['deliveryContactName'], json['deliveryContactPhone']),
         goods = json['goods'] as String?,
         weightKg = (json['weightKg'] as num?)?.toInt(),
         instructions = json['instructions'] as String?,
@@ -123,12 +151,26 @@ class Mission {
         };
   final String id, reference, client, pickupAddress, pickupCity, deliveryAddress, deliveryCity;
   final DateTime pickupAt, deliveryAt;
-  final DateTime? deliveredAt;
+  final DateTime? deliveredAt, enRouteAt, arrivedAt, loadedAt;
+  final Contact? pickupContact, deliveryContact;
   final String? goods, instructions;
   final int? weightKg;
   final MissionStatus status;
 
   String get route => '$pickupCity → $deliveryCity';
+
+  /// Prochaine étape à enregistrer, ou `null` si la mission est livrée ou annulée.
+  MissionStep? get next => switch (status) {
+        MissionStatus.planned => MissionStep.start,
+        MissionStatus.inProgress => enRouteAt == null ? MissionStep.enRoute : arrivedAt == null ? MissionStep.arrived : loadedAt == null ? MissionStep.loaded : MissionStep.deliver,
+        _ => null,
+      };
+
+  /// Étapes dans l'ordre, avec l'heure de chacune quand elle est faite.
+  List<(MissionStep, DateTime?)> get steps => [
+        (MissionStep.enRoute, enRouteAt), (MissionStep.arrived, arrivedAt), (MissionStep.loaded, loadedAt), (MissionStep.deliver, deliveredAt),
+      ];
+
   bool get open => status == MissionStatus.planned || status == MissionStatus.inProgress;
 }
 

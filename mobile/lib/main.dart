@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'access.dart';
 import 'data.dart';
+import 'external.dart';
 import 'messages.dart';
 import 'screens/access_screens.dart';
 import 'screens/duty_screens.dart';
@@ -104,6 +105,7 @@ class ConvoiApp extends ConsumerWidget {
     // Écouté ici, à la racine : le suivi continue quel que soit l'écran affiché
     final driving = ref.watch(gpsProvider.select((g) => g.driving));
     final sosOpen = ref.watch(sosOpenProvider);
+    ref.watch(keepAwakeProvider);
     ref.watch(bellProvider);
     final message = ref.watch(messageToShowProvider);
     return MaterialApp.router(

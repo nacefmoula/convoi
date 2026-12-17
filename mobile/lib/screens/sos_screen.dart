@@ -11,6 +11,7 @@ import '../data.dart';
 import '../format.dart';
 import '../location.dart';
 import '../models.dart';
+import '../offline.dart';
 import '../photos.dart';
 import '../theme.dart';
 import '../tracking.dart';
@@ -42,9 +43,19 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   bool _another = false;
   bool _addingPhoto = false;
 
+  late final WaitingState _queued;
+
+  @override
+  void initState() {
+    super.initState();
+    _queued = ref.read(waitingProvider.notifier);
+  }
+
   @override
   void dispose() {
     _retry?.cancel();
+    // Plus de renvoi automatique : l'appel n'attend plus « en ligne »
+    Future.microtask(() => _queued.sos(false));
     super.dispose();
   }
 
@@ -68,6 +79,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     final controller = ref.read(sosProvider.notifier);
     try {
       await controller.send(nature, _requestId, await _place());
+      _queued.sos(false);
       HapticFeedback.vibrate();
       if (mounted) {
         setState(() {
@@ -79,6 +91,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _error = error.message);
+      _queued.sos(true);
       // Ne jamais faire croire que c'est parti : on réessaie seul tant que l'écran est ouvert
       _retry = Timer(const Duration(seconds: 5), () => _send(nature));
     }
@@ -132,6 +145,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     return PopScope(
       canPop: failed,
       child: TaskPage(
+        top: failed ? const OfflineBanner() : null,
         picture: failed
             ? RoundIcon(LucideIcons.cloudOff, size: 160, color: c.red, background: c.redSoft)
             : SizedBox.square(dimension: 160, child: CircularProgressIndicator(strokeWidth: 10, color: c.red)),
