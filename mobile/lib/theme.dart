@@ -21,7 +21,7 @@ class Convoi extends ThemeExtension<Convoi> {
     page: Color(0xFFF5F6F8), card: Color(0xFFFFFFFF), ink: Color(0xFF111111), ink2: Color(0xFF4B5563), line: Color(0xFFE5E7EB),
   );
   static const dark = Convoi(
-    blue: Color(0xFF4C74E0), blueSoft: Color(0xFF1B2747), red: Color(0xFFFF4D55), redSoft: Color(0xFF3A1A1E),
+    blue: Color(0xFF4469D6), blueSoft: Color(0xFF1B2747), red: Color(0xFFFF4D55), redSoft: Color(0xFF3A1A1E),
     gold: Color(0xFFE0B048), goldSoft: Color(0xFF332A16), goldText: Color(0xFFE0B048), success: Color(0xFF4CC38A), successSoft: Color(0xFF15301F),
     redText: Color(0xFFFF4D55), successText: Color(0xFF4CC38A),
     page: Color(0xFF0F1115), card: Color(0xFF171A21), ink: Color(0xFFF3F4F6), ink2: Color(0xFFA7B0C0), line: Color(0xFF262B35),
@@ -63,7 +63,7 @@ ThemeData convoiTheme(Brightness brightness) {
       style: OutlinedButton.styleFrom(minimumSize: size, shape: shape, textStyle: label, foregroundColor: c.ink, side: BorderSide(color: c.line, width: 2)),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(minimumSize: const Size(64, 56), textStyle: label.copyWith(fontSize: 17), foregroundColor: c.blue),
+      style: TextButton.styleFrom(minimumSize: const Size(64, 56), textStyle: label.copyWith(fontSize: 17), foregroundColor: brightness == Brightness.dark ? const Color(0xFF9DB4F5) : c.blue),
     ),
     // Tout passe par les couleurs de DESIGN.md : ni blanc pur la nuit, ni teinte Material par défaut
     dividerTheme: DividerThemeData(color: c.line, space: 1),

@@ -63,7 +63,11 @@ Règles :
 
 ### Mode sombre (application mobile, et plus tard back-office)
 - Fond #0F1115, surfaces #171A21, bordures #262B35, texte #F3F4F6 / #A7B0C0.
-- Bleu éclairci pour le contraste : #4C74E0. Rouge #FF4D55. Or #E0B048.
+- Bleu d'action `brand.blue.dark` : **#4469D6**. Rouge #FF4D55. Or #E0B048.
+  Dérogation à la charte (bleu #123CA3), pour le contraste : texte blanc dessus 4,96:1 (≥ 4,5:1), contre le fond #0F1115 3,81:1
+  et contre les surfaces #171A21 3,51:1 (≥ 3:1). L'ancien #4C74E0 donnait seulement 4,3:1 avec du blanc.
+  Un bleu aussi sombre ne suffit pas pour du TEXTE bleu sur surface sombre (3,51:1) : les boutons-texte et les étiquettes « bleu »
+  y prennent #9DB4F5 (7:1 sur #1B2747).
 
 ---
 
