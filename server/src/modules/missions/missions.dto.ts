@@ -27,6 +27,9 @@ const IsInstant = () =>
 
 const Text = () => applyDecorators(IsString(), IsNotEmpty(), MaxLength(200));
 
+/** Numéro à composer : chiffres, espaces, points, tirets, parenthèses, « + » en tête. */
+const Phone = () => applyDecorators(Matches(/^\+?[0-9 ().-]{6,20}$/, { message: '$property : numéro de téléphone invalide' }), IsString());
+
 export class CreateMissionDto {
   @IsUUID()
   clientId: string;
@@ -42,11 +45,23 @@ export class CreateMissionDto {
   @IsInstant()
   pickupAt: string;
 
+  @IsOptional() @IsString() @MaxLength(100)
+  pickupContactName?: string;
+
+  @IsOptional() @Phone()
+  pickupContactPhone?: string;
+
   @Text() deliveryAddress: string;
   @Text() deliveryCity: string;
 
   @IsInstant()
   deliveryAt: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  deliveryContactName?: string;
+
+  @IsOptional() @Phone()
+  deliveryContactPhone?: string;
 
   @IsOptional() @IsString() @MaxLength(200)
   goods?: string;

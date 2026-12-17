@@ -64,6 +64,27 @@ export class MissionsController {
     return this.missions.progress(id, 'start', user);
   }
 
+  @Post('me/missions/:id/enroute')
+  @DriverOnly()
+  @HttpCode(200)
+  enRoute(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.missions.progress(id, 'enroute', user);
+  }
+
+  @Post('me/missions/:id/arrived')
+  @DriverOnly()
+  @HttpCode(200)
+  arrived(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.missions.progress(id, 'arrived', user);
+  }
+
+  @Post('me/missions/:id/loaded')
+  @DriverOnly()
+  @HttpCode(200)
+  loaded(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.missions.progress(id, 'loaded', user);
+  }
+
   @Post('me/missions/:id/deliver')
   @DriverOnly()
   @HttpCode(200)

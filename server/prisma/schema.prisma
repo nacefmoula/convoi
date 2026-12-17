@@ -596,26 +596,35 @@ model Contract {
 }
 
 model Mission {
-  id              String        @id @default(uuid())
-  reference       String        @unique // M-2026-0001
-  clientId        String
-  client          Client        @relation(fields: [clientId], references: [id])
-  driverId        String?
-  driver          Driver?       @relation(fields: [driverId], references: [id])
-  pickupAddress   String
-  pickupCity      String
-  pickupAt        DateTime
-  deliveryAddress String
-  deliveryCity    String
-  deliveryAt      DateTime
-  goods           String?
-  weightKg        Int?
-  instructions    String?
-  status          MissionStatus @default(DRAFT)
-  startedAt       DateTime?
-  deliveredAt     DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id                   String        @id @default(uuid())
+  reference            String        @unique // M-2026-0001
+  clientId             String
+  client               Client        @relation(fields: [clientId], references: [id])
+  driverId             String?
+  driver               Driver?       @relation(fields: [driverId], references: [id])
+  pickupAddress        String
+  pickupCity           String
+  pickupAt             DateTime
+  // Personne à joindre sur place (nom et téléphone, d'un tap dans l'application)
+  pickupContactName    String?
+  pickupContactPhone   String?
+  deliveryAddress      String
+  deliveryCity         String
+  deliveryAt           DateTime
+  deliveryContactName  String?
+  deliveryContactPhone String?
+  goods                String?
+  weightKg             Int?
+  instructions         String?
+  status               MissionStatus @default(DRAFT)
+  startedAt            DateTime?
+  // Étapes en un geste, dans l'ordre : en route, arrivé au chargement, chargé (puis livré)
+  enRouteAt            DateTime?
+  arrivedAt            DateTime?
+  loadedAt             DateTime?
+  deliveredAt          DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   waybills Waybill[]
 

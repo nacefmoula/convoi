@@ -199,16 +199,17 @@ async function seedActivity() {
   await assign(sid(3004), marc, 'T-4521', 'R-1180', [0, 4]);
   await assign(sid(3003), karim, 'T-3310', 'R-1145', [0, 4]);
 
+  // Contacts fictifs : numéros inventés de la plage réservée à la fiction (01 99 00 xx xx), jamais de vrais numéros
   const [lyon, dijon, reims, grenoble] = [
-    { address: '80 avenue de la Carrière', city: 'Lyon' },
-    { address: '12 rue des Entrepôts', city: 'Dijon' },
-    { address: '4 boulevard des Malteries', city: 'Reims' },
-    { address: '3 chemin des Silos', city: 'Grenoble' },
+    { address: '80 avenue de la Carrière', city: 'Lyon', contact: 'Mme Garnier (quai 3)', phone: '01 99 00 12 01' },
+    { address: '12 rue des Entrepôts', city: 'Dijon', contact: 'M. Lambert (réception)', phone: '01 99 00 12 02' },
+    { address: '4 boulevard des Malteries', city: 'Reims', contact: 'Mme Roussel (accueil)', phone: '01 99 00 12 03' },
+    { address: '3 chemin des Silos', city: 'Grenoble', contact: 'M. Perrin (silos)', phone: '01 99 00 12 04' },
   ];
   const arrival = new Date(startedAt.getTime() + points.length * STEP_SECONDS * 1000);
   const soon = new Date(Math.ceil(Date.now() / 1_800_000) * 1_800_000); // prochaine demi-heure
   const missions = [
-    { n: 1, driverId: sami, client: 101, from: lyon, to: dijon, pickupAt: startedAt, deliveryAt: arrival, goods: 'Pièces industrielles (33 palettes)', weightKg: 18500, status: 'IN_PROGRESS' as const, startedAt },
+    { n: 1, driverId: sami, client: 101, from: lyon, to: dijon, pickupAt: startedAt, deliveryAt: arrival, goods: 'Pièces industrielles (33 palettes)', weightKg: 18500, status: 'IN_PROGRESS' as const, startedAt, enRouteAt: startedAt, arrivedAt: startedAt, loadedAt: startedAt },
     { n: 2, driverId: marc, client: 102, from: lyon, to: reims, pickupAt: soon, deliveryAt: new Date(soon.getTime() + 6 * 3_600_000), goods: 'Fûts vides', weightKg: 9000, status: 'PLANNED' as const },
     { n: 3, driverId: karim, client: 104, from: grenoble, to: lyon, pickupAt: at(1, 7), deliveryAt: at(1, 10), goods: 'Céréales en big bags', weightKg: 22000, status: 'PLANNED' as const },
     { n: 4, driverId: null, client: 103, from: lyon, to: grenoble, pickupAt: at(2, 8), deliveryAt: at(2, 11), goods: 'Matériaux de construction', weightKg: 24000, status: 'DRAFT' as const },
@@ -226,8 +227,12 @@ async function seedActivity() {
           clientId: sid(client),
           pickupAddress: from.address,
           pickupCity: from.city,
+          pickupContactName: from.contact,
+          pickupContactPhone: from.phone,
           deliveryAddress: to.address,
           deliveryCity: to.city,
+          deliveryContactName: to.contact,
+          deliveryContactPhone: to.phone,
         },
       });
     });

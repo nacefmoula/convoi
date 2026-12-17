@@ -11,6 +11,14 @@ import type { Filters } from './filters';
 import MissionForm from './MissionForm';
 import { Loaded, ObjectCell, PagedTable, RowActions, rowLink, StatusTag, useConfirm } from './ui';
 
+const contact = (name: string | null, phone: string | null, label: string) =>
+  name || phone ? <div key={label}>{label} : {[name, phone].filter(Boolean).join(', ')}</div> : null;
+
+/** Étapes saisies par le conducteur, avec leur heure. */
+const steps = (m: Mission): [string, string | null][] => [
+  ['En route', m.enRouteAt], ['Arrivé au chargement', m.arrivedAt], ['Chargé', m.loadedAt], ['Livré', m.deliveredAt],
+];
+
 const goods = (m: Mission) => [m.goods, m.weightKg && tons(m.weightKg)].filter(Boolean).join(', ') || '-';
 
 /** Liste des missions ; la mission ouverte est dans l'adresse (?mission=...). */
@@ -90,7 +98,9 @@ function MissionDetail({ id, actions }: { id: string; actions: (mission: Mission
               { label: 'Client', children: <strong>{m.client.name}</strong> },
               { label: 'Enlèvement', children: <>{m.pickupAddress}, {m.pickupCity}<br />{dateTime(m.pickupAt)}</> },
               { label: 'Livraison', children: <>{m.deliveryAddress}, {m.deliveryCity}<br />{dateTime(m.deliveryAt)}</> },
+              { label: 'Contacts', children: <>{contact(m.pickupContactName, m.pickupContactPhone, 'Chargement')}{contact(m.deliveryContactName, m.deliveryContactPhone, 'Livraison')}</> },
               { label: 'Conducteur', children: driverName(m.driver) },
+              { label: 'Avancement', children: <>{steps(m).map(([label, at]) => <div key={label}>{label} : {at ? dateTime(at) : '-'}</div>)}</> },
               { label: 'Marchandise', children: goods(m) },
               { label: 'Consignes', children: m.instructions || '-' },
             ]}

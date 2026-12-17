@@ -279,6 +279,53 @@ describe('affectations, service et GPS', () => {
     assert.equal(ok(await step(bruno, 'deliver'), 200).status, 'DELIVERED');
   });
 
+  test('mission : en route, arrivé, chargé dans l\'ordre, horodatés ; contacts validés', async () => {
+    const [client] = ok(await api('GET', '/clients', { token: exploitation }), 200);
+    const body = {
+      clientId: client.id,
+      pickupAddress: '1 rue A', pickupCity: 'Lyon', pickupAt: `${day(0)}T08:00:00+01:00`,
+      deliveryAddress: '2 rue B', deliveryCity: 'Dijon', deliveryAt: `${day(0)}T12:00:00+01:00`,
+    };
+    // Le numéro est contrôlé ; un contact valide est enregistré et visible du conducteur
+    assert.equal((await api('POST', '/missions', { token: exploitation, body: { ...body, pickupContactPhone: 'appelez-moi' } })).status, 400);
+    const mission = ok(await api('POST', '/missions', {
+      token: exploitation,
+      body: { ...body, driverId: bruno.id, pickupContactName: 'Mme Test', pickupContactPhone: '01 99 00 12 34', deliveryContactPhone: '+33 1 99 00 56 78' },
+    }));
+    const step = (driver, action) => api('POST', `/me/missions/${mission.id}/${action}`, { token: driver.token });
+    const mine = async () => ok(await api('GET', `/me/missions/${mission.id}`, { token: bruno.token }), 200);
+    assert.equal((await mine()).pickupContactPhone, '01 99 00 12 34');
+
+    // Avant le démarrage, ou par un autre conducteur : refusé
+    assert.equal((await step(bruno, 'enroute')).status, 409);
+    assert.equal((await step(alice, 'enroute')).status, 404);
+    ok(await step(bruno, 'start'), 200);
+
+    // Dans l'ordre, une seule fois chacune, horodatées
+    assert.equal((await step(bruno, 'arrived')).status, 409, 'pas encore en route');
+    assert.equal((await step(bruno, 'loaded')).status, 409);
+    const en = ok(await step(bruno, 'enroute'), 200);
+    assert.ok(en.enRouteAt && !en.arrivedAt);
+    assert.equal((await step(bruno, 'enroute')).status, 409, 'déjà enregistrée');
+    assert.equal((await step(bruno, 'loaded')).status, 409, 'pas encore arrivé');
+    assert.ok(ok(await step(bruno, 'arrived'), 200).arrivedAt);
+    const loaded = ok(await step(bruno, 'loaded'), 200);
+    assert.ok(loaded.loadedAt);
+    assert.ok(new Date(loaded.enRouteAt) <= new Date(loaded.arrivedAt) && new Date(loaded.arrivedAt) <= new Date(loaded.loadedAt));
+
+    // Service en pause : les étapes sont refusées, comme livrer
+    ok(await api('POST', '/me/duty/pause', { token: bruno.token }), 200);
+    assert.equal((await step(bruno, 'deliver')).status, 409);
+    ok(await api('POST', '/me/duty/resume', { token: bruno.token }), 200);
+    assert.equal(ok(await step(bruno, 'deliver'), 200).status, 'DELIVERED');
+    assert.equal((await step(bruno, 'loaded')).status, 409, 'mission livrée');
+
+    // Chaque étape est dans le journal, sans position
+    const logs = await prisma.auditLog.findMany({ where: { entity: 'Mission', entityId: mission.id, action: 'UPDATE' } });
+    assert.ok(logs.length >= 5);
+    assert.ok(!JSON.stringify(logs).includes('latitude'));
+  });
+
   test('après le service : plus de positions, et même camion sans nouvel état des lieux', async () => {
     assert.equal((await api('POST', '/me/duty/end', { token: bruno.token })).status, 204);
     assert.equal((await send(bruno.token, here())).status, 409);

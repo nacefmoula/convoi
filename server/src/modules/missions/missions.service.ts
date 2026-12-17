@@ -10,6 +10,9 @@ import { nextMissionReference } from './reference';
 const ENTITY = 'Mission';
 const FROZEN: MissionStatus[] = ['DELIVERED', 'CANCELLED'];
 
+export type MissionStep = 'start' | 'enroute' | 'arrived' | 'loaded' | 'deliver';
+const LABEL = { enRouteAt: 'en route', arrivedAt: 'arrivé au chargement' };
+
 const INCLUDE = {
   client: { select: { id: true, name: true } },
   driver: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
@@ -119,22 +122,33 @@ export class MissionsService {
     return mission;
   }
 
-  /** Démarrer ou livrer : réservé à un conducteur en service (la consultation, non). */
-  async progress(id: string, step: 'start' | 'deliver', user: AuthUser) {
+  /**
+   * Étapes du conducteur, dans l'ordre : démarrer, en route, arrivé, chargé, livrer.
+   * Elles exigent un service en cours (la consultation, non). « Livrer » reste possible à tout moment
+   * d'une mission en cours : une mission sans étapes intermédiaires se livre comme avant.
+   */
+  async progress(id: string, step: MissionStep, user: AuthUser) {
     const driverId = user.driverId!;
     const before = await this.getMine(id, driverId);
-    const expected: MissionStatus = step === 'start' ? 'PLANNED' : 'IN_PROGRESS';
-    if (before.status !== expected) {
+    if (before.status !== (step === 'start' ? 'PLANNED' : 'IN_PROGRESS')) {
       throw new ConflictException(step === 'start' ? 'Cette mission ne peut pas être démarrée' : "Cette mission n'est pas en cours");
     }
+    // Chaque étape intermédiaire exige la précédente, et ne se refait pas
+    const previous: Partial<Record<MissionStep, 'enRouteAt' | 'arrivedAt'>> = { arrived: 'enRouteAt', loaded: 'arrivedAt' };
+    const stamp: Partial<Record<MissionStep, 'enRouteAt' | 'arrivedAt' | 'loadedAt'>> = { enroute: 'enRouteAt', arrived: 'arrivedAt', loaded: 'loadedAt' };
+    const field = stamp[step];
+    if (field && before[field]) throw new ConflictException('Étape déjà enregistrée');
+    const need = previous[step];
+    if (need && !before[need]) throw new ConflictException(`Étape précédente manquante : ${LABEL[need]}`);
     if (!(await this.prisma.dutySession.count({ where: { driverId, status: 'ACTIVE' } }))) {
       throw new ConflictException('Démarrez (ou reprenez) votre service avant');
     }
     const { client: _client, ...mission } = before;
+    const now = new Date();
     const data: Prisma.MissionUncheckedUpdateInput =
-      step === 'start'
-        ? { status: 'IN_PROGRESS', startedAt: new Date() }
-        : { status: 'DELIVERED', deliveredAt: new Date() };
+      step === 'start' ? { status: 'IN_PROGRESS', startedAt: now }
+      : step === 'deliver' ? { status: 'DELIVERED', deliveredAt: now }
+      : { [field!]: now };
     await this.change(mission, data, user);
     return this.getMine(id, driverId);
   }

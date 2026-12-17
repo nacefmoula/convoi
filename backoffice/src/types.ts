@@ -150,8 +150,16 @@ export interface Mission {
   goods: string | null;
   weightKg: number | null;
   instructions: string | null;
+  pickupContactName: string | null;
+  pickupContactPhone: string | null;
+  deliveryContactName: string | null;
+  deliveryContactPhone: string | null;
   status: string;
   startedAt: string | null;
+  enRouteAt: string | null;
+  arrivedAt: string | null;
+  loadedAt: string | null;
+  deliveredAt: string | null;
   client: NameRef;
   driver: DriverRef | null;
 }
