@@ -18,6 +18,8 @@ import InspectionsPage from './pages/InspectionsPage';
 import InvoicePage from './pages/InvoicePage';
 import InvoicesPage from './pages/InvoicesPage';
 import AuditPage from './pages/AuditPage';
+import FcoPlanningPage from './pages/FcoPlanningPage';
+import HrPage from './pages/HrPage';
 import LeasesPage from './pages/LeasesPage';
 import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
@@ -61,6 +63,8 @@ const PAGES: Record<string, ReactNode> = {
   '/parametres': <SettingsPage />,
   '/journal-audit': <AuditPage />,
   '/lld-loa': <LeasesPage />,
+  '/planification-fco': <FcoPlanningPage />,
+  '/rdv-avertissements': <HrPage />,
 };
 
 /** Les droits d'une page sont ceux de sa rubrique dans le menu. */

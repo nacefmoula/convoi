@@ -35,10 +35,10 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
     entries: [
       { label: 'Conducteurs', icon: <Users />, roles: ['EXPLOITATION', 'RH'], path: '/conducteurs' },
       { label: 'Alertes documents', icon: <FileClock />, roles: ['EXPLOITATION', 'RH'], path: '/alertes-documents', count: 'documents' },
-      { label: 'Planification FCO', icon: <GraduationCap />, roles: ['RH'] },
+      { label: 'Planification FCO', icon: <GraduationCap />, roles: ['RH'], path: '/planification-fco' },
       { label: 'Congés', icon: <Palmtree />, roles: ['RH'], path: '/conges', count: 'leaves' },
       { label: 'Notation', icon: <Star />, roles: ['RH'] },
-      { label: 'RDV et avertissements', icon: <CalendarClock />, roles: ['RH'] },
+      { label: 'RDV et avertissements', icon: <CalendarClock />, roles: ['RH'], path: '/rdv-avertissements' },
     ],
   },
   {

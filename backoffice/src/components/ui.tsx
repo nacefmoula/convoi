@@ -267,16 +267,18 @@ interface DateProps {
   id?: string;
   disabled?: boolean;
   min?: string;
+  max?: string;
 }
 
 /** Champ jour : AAAA-MM-JJ dans le formulaire. */
-export const DayPicker = ({ value, onChange, min, ...rest }: DateProps) => (
+export const DayPicker = ({ value, onChange, min, max, ...rest }: DateProps) => (
   <DatePicker
     {...rest}
     format="DD/MM/YYYY"
     style={{ width: '100%' }}
     value={value ? dayjs(value) : null}
     minDate={min ? dayjs(min) : undefined}
+    maxDate={max ? dayjs(max) : undefined}
     onChange={(date) => onChange?.(date ? date.format('YYYY-MM-DD') : null)}
   />
 );

@@ -461,6 +461,73 @@ async function seedNotes() {
   }
 }
 
+/**
+ * Rendez-vous RH, avertissements et planification FCO de démonstration (fictifs, rejouables sans doublon).
+ * Les envois passent par la messagerie : message confidentiel, lu ou non par le conducteur.
+ */
+async function seedHr() {
+  const rh = await prisma.user.findUniqueOrThrow({ where: { email: 'rh@convoi.example' } });
+  const driverId = async (email: string) => (await prisma.driver.findFirstOrThrow({ where: { user: { email } }, select: { id: true } })).id;
+  const at = (days: number, hour: number) => new Date(inDays(days).getTime() + hour * 3_600_000); // heure UTC, proche de l'heure de Paris
+
+  /** Message confidentiel du bureau RH, avec son accusé (null = pas encore lu). */
+  const message = async (n: number, to: string, subject: string, body: string, sentDaysAgo: number, readDaysAgo: number | null) => {
+    const driver = await driverId(to);
+    const sent = ago(sentDaysAgo, 9);
+    await prisma.message.upsert({
+      where: { id: sid(n) },
+      update: {},
+      create: {
+        id: sid(n), senderId: rh.id, subject, body, confidential: true, createdAt: sent,
+        receipts: { create: [{ driverId: driver, deliveredAt: sent, readAt: readDaysAgo === null ? null : ago(readDaysAgo, 18) }] },
+      },
+    });
+    return sid(n);
+  };
+
+  const appointments: [number, string, 'FCO' | 'MEDICAL' | 'EVALUATION' | 'OTHER', string, Date, string | null, string | null, 'PLANNED' | 'DONE', number | null, number | null][] = [
+    // id, conducteur, nature, objet, date, lieu, notes, statut, envoyé il y a N jours, lu il y a N jours
+    [7101, 'm.martin@convoi.example', 'FCO', 'Formation continue FCO', at(14, 7), 'Centre de formation de Bourgoin-Jallieu', 'Durée : 5 jours. Repas du midi pris en charge.', 'PLANNED', 2, null],
+    [7102, 'p.garcia@convoi.example', 'MEDICAL', 'Visite médicale', at(20, 9), 'Médecine du travail, Villefranche-sur-Saône', null, 'PLANNED', 4, 3],
+    [7103, 'k.diallo@convoi.example', 'EVALUATION', 'Entretien annuel', at(5, 13), 'Bureau RH', 'Prévoir 45 minutes.', 'PLANNED', null, null],
+    [7104, 'l.petit@convoi.example', 'OTHER', "Point d'accueil", at(-10, 8), 'Bureau RH', null, 'DONE', 12, 12],
+  ];
+  for (const [n, email, kind, subject, scheduledAt, location, notes, status, sentAgo, readAgo] of appointments) {
+    const driver = await driverId(email);
+    const messageId = sentAgo === null ? null : await message(7300 + (n - 7100), email, `Rendez-vous : ${subject}`, `Rendez-vous : ${subject}.\n${location ?? ''}`, sentAgo, readAgo);
+    await prisma.appointment.upsert({
+      where: { id: sid(n) },
+      update: {},
+      create: {
+        id: sid(n), driverId: driver, kind, status, subject, scheduledAt, location, notes, createdById: rh.id,
+        messageId, sentAt: sentAgo === null ? null : ago(sentAgo, 9), doneAt: status === 'DONE' ? scheduledAt : null,
+        createdAt: ago((sentAgo ?? 3) + 1, 9), updatedAt: ago(sentAgo ?? 3, 9),
+      },
+    });
+  }
+
+  const warnings: [number, string, string, string | null, number, number | null, number | null, boolean][] = [
+    // id, conducteur, motif, détail, faits il y a N jours, remis il y a N jours, envoyé il y a N jours (lu le lendemain), archivé
+    [7201, 'l.petit@convoi.example', 'Retards répétés', 'Trois retards au chargement en novembre.', 30, 29, 29, false],
+    [7202, 'k.diallo@convoi.example', 'Carte conducteur non insérée', "Contrôle routier : carte absente du lecteur pendant 40 minutes. Enregistré, pas encore envoyé.", 4, null, null, false],
+    [7203, 'm.martin@convoi.example', 'Non-respect des consignes de sécurité', 'Gilet non porté sur un site client. Archivé après entretien.', 210, 209, 209, true],
+  ];
+  for (const [n, email, reason, description, daysAgo, handedAgo, sentAgo, archived] of warnings) {
+    const driver = await driverId(email);
+    const occurredAt = addDays(today(), -daysAgo);
+    const messageId = sentAgo === null ? null : await message(7310 + (n - 7200), email, 'Avertissement', `Avertissement concernant les faits du ${occurredAt.toLocaleDateString('fr-FR', { timeZone: 'UTC' })} : ${reason}.`, sentAgo, sentAgo - 1);
+    await prisma.warning.upsert({
+      where: { id: sid(n) },
+      update: {},
+      create: {
+        id: sid(n), driverId: driver, reason, description, occurredAt, documentHandedOn: handedAgo === null ? null : addDays(today(), -handedAgo), createdById: rh.id,
+        messageId, sentAt: sentAgo === null ? null : ago(sentAgo, 9), archivedAt: archived ? ago(150, 10) : null, archivedById: archived ? rh.id : null,
+        createdAt: ago(daysAgo - 1, 9), updatedAt: ago(sentAgo ?? daysAgo - 1, 9),
+      },
+    });
+  }
+}
+
 /** Journal d'audit de démonstration : quelques semaines d'activité fictive pour que l'écran soit rempli (aucune position GPS). */
 async function seedAuditLog() {
   const users = new Map((await prisma.user.findMany({ select: { id: true, email: true } })).map((u) => [u.email.split('@')[0], u.id]));
@@ -604,6 +671,7 @@ async function main() {
   await seedExpenses();
   await seedRepairs();
   await seedNotes();
+  await seedHr();
   await seedAuditLog();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${CUSTOM_PASSWORD ? 'celui de DEMO_PASSWORD' : DEMO_PASSWORD}).`);

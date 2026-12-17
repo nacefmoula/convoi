@@ -460,3 +460,64 @@ export interface LeaseSummary {
   monthlyRentCents: number;
   next: { kind: 'truck' | 'trailer'; vehicleId: string; code: string; endDate: string; daysLeft: number } | null;
 }
+
+/** Accusé de réception d'un rendez-vous ou d'un avertissement : il se lit sur le message envoyé au conducteur. */
+export interface Ack {
+  state: 'NOT_SENT' | 'SENT' | 'DELIVERED' | 'READ';
+  deliveredAt: string | null;
+  readAt: string | null;
+}
+
+export interface Appointment {
+  id: string;
+  driverId: string;
+  driver: DriverRef;
+  kind: 'EVALUATION' | 'FCO' | 'MEDICAL' | 'OTHER';
+  status: 'PLANNED' | 'DONE' | 'CANCELLED';
+  subject: string;
+  scheduledAt: string;
+  location: string | null;
+  notes: string | null;
+  sentAt: string | null;
+  doneAt: string | null;
+  cancelReason: string | null;
+  documentId: string | null;
+  document: { id: string; type: string; expiresAt: string | null } | null;
+  createdBy: { firstName: string; lastName: string } | null;
+  ack: Ack;
+  /** Modifié depuis l'envoi : le conducteur a encore l'ancienne version. */
+  changedSinceSent: boolean;
+}
+
+export interface Warning {
+  id: string;
+  driverId: string;
+  driver: DriverRef;
+  reason: string;
+  description: string | null;
+  occurredAt: string;
+  documentHandedOn: string | null;
+  sentAt: string | null;
+  archivedAt: string | null;
+  createdBy: { firstName: string; lastName: string } | null;
+  archivedBy: { firstName: string; lastName: string } | null;
+  /** Envoyé : plus modifiable, seulement archivable. */
+  locked: boolean;
+  ack: Ack;
+}
+
+export interface FcoRow {
+  driver: DriverRef & { status: string };
+  documents: { id: string; type: 'FCO' | 'FIMO_CQC'; expiresAt: string | null; status: 'VALID' | 'EXPIRING' | 'EXPIRED' | 'NO_EXPIRY'; daysLeft: number | null }[];
+  due: { type: 'FCO' | 'FIMO_CQC'; expiresAt: string | null; status: 'VALID' | 'EXPIRING' | 'EXPIRED' | 'NO_EXPIRY'; daysLeft: number | null } | null;
+  session: Appointment | null;
+  renewedDocument: { id: string; type: string; expiresAt: string | null } | null;
+}
+
+export interface FcoSummary {
+  total: number;
+  expired: number;
+  expiring: number;
+  planned: number;
+  toPlan: number;
+}

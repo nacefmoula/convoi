@@ -1,18 +1,17 @@
 import { Drawer, Flex } from 'antd';
 import { CalendarClock, Container, Euro, FileSignature, KeyRound, Truck } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useApi } from '../api';
 import { leaseLink } from '../alerts';
 import { useCan, useUser } from '../auth';
+import FigureTile from '../components/FigureTile';
 import LeasePanel from '../components/LeasePanel';
 import LeaseProgress from '../components/LeaseProgress';
 import { useFilters } from '../components/filters';
-import { Chips, DataTable, IconBadge, ObjectCell, PageHeader, rowLink, StatusTag } from '../components/ui';
+import { Chips, DataTable, ObjectCell, PageHeader, rowLink, StatusTag } from '../components/ui';
 import { eur } from '../cost/format';
 import { day } from '../format';
 import { LEASE_OUTCOME, LEASE_STATUS } from '../labels';
-import type { Tone } from '../tokens';
 import type { Lease, LeaseSummary } from '../types';
 
 type View = 'running' | 'ending' | 'ended' | 'closed' | 'all';
@@ -55,9 +54,9 @@ export default function LeasesPage() {
     <>
       <PageHeader title="LLD / LOA" subtitle="Contrats de location des camions et remorques. Le loyer est celui de la fiche coûts : il alimente le prix de revient." />
       <div className="figures">
-        <Tile icon={<FileSignature />} tone="blue" title="Contrats en cours" value={summary?.count} note={summary ? (summary.endingSoon ? `dont ${summary.endingSoon} se terminant sous 90 jours` : 'Aucune fin proche') : undefined} />
-        <Tile icon={<Euro />} tone="blue" title="Loyers mensuels HT" value={summary && eur(summary.monthlyRentCents)} note="Total des contrats en cours" />
-        <Tile
+        <FigureTile icon={<FileSignature />} tone="blue" title="Contrats en cours" value={summary?.count} note={summary ? (summary.endingSoon ? `dont ${summary.endingSoon} se terminant sous 90 jours` : 'Aucune fin proche') : undefined} />
+        <FigureTile icon={<Euro />} tone="blue" title="Loyers mensuels HT" value={summary && eur(summary.monthlyRentCents)} note="Total des contrats en cours" />
+        <FigureTile
           icon={<CalendarClock />}
           tone={summary?.next && summary.next.daysLeft <= 30 ? 'red' : summary?.next && summary.next.daysLeft <= 90 ? 'gold' : 'blue'}
           title="Prochaine échéance"
@@ -101,22 +100,9 @@ export default function LeasesPage() {
           },
         ]}
       />
-      <Drawer title={shown ? 'Contrat de location' : undefined} size={720} open={!!shown && !parc} onClose={() => setSearch({}, { replace: true })}>
+      <Drawer title={shown ? 'Contrat de location' : undefined} size={820} open={!!shown && !parc} onClose={() => setSearch({}, { replace: true })}>
         {shown && !parc && <LeasePanel kind={shown.kind === 'truck' ? 'trucks' : 'trailers'} id={shown.id} canEdit={false} />}
       </Drawer>
     </>
-  );
-}
-
-function Tile({ icon, tone, title, value, note }: { icon: ReactNode; tone: Tone; title: string; value?: ReactNode; note?: ReactNode }) {
-  return (
-    <div className="figure" style={{ cursor: 'default' }}>
-      <IconBadge tone={tone}>{icon}</IconBadge>
-      <span>
-        <span className="figure-title">{title}</span>
-        <span className="figure-value">{value ?? '-'}</span>
-        <span className="muted">{note}</span>
-      </span>
-    </div>
   );
 }

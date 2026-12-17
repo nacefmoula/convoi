@@ -194,6 +194,24 @@ export const LEASE_STATUS: Labels = {
   CLOSED: { text: 'Terminé', tone: 'neutral', icon: Check },
 };
 export const LEASE_OUTCOME: Record<string, string> = { RETURNED: 'Véhicule restitué', PURCHASED: "Option d'achat levée" };
+/** Rendez-vous RH : nature, état, et accusé de réception du conducteur (« lu et compris » dans sa messagerie). */
+export const APPOINTMENT_KIND: Record<string, string> = { EVALUATION: 'Évaluation', FCO: 'Session FCO', MEDICAL: 'Visite médicale', OTHER: 'Autre' };
+export const APPOINTMENT_STATUS: Labels = {
+  PLANNED: { text: 'À venir', tone: 'blue', icon: Calendar },
+  DONE: { text: 'Effectué', tone: 'green', icon: Check },
+  CANCELLED: { text: 'Annulé', tone: 'neutral', icon: X },
+};
+export const ACK: Labels = {
+  NOT_SENT: { text: 'Pas envoyé', tone: 'neutral', icon: Clock },
+  SENT: { text: 'Envoyé', tone: 'gold', icon: Send },
+  DELIVERED: { text: 'Reçu', tone: 'gold', icon: Send },
+  READ: { text: 'Lu et compris', tone: 'green', icon: Check },
+};
+export const WARNING_STATE: Labels = {
+  DRAFT: { text: 'Non envoyé', tone: 'gold', icon: Pencil },
+  SENT: { text: 'Envoyé', tone: 'blue', icon: Send },
+  ARCHIVED: { text: 'Archivé', tone: 'neutral', icon: File },
+};
 export const LEASE_DOCUMENTS: Record<string, string> = {
   CONTRAT_LOCATION: 'Contrat de location',
   ECHEANCIER_LOCATION: 'Échéancier',

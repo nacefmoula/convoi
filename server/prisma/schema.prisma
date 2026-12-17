@@ -228,6 +228,9 @@ model User {
   maintenancesHandled MaintenanceRequest[] @relation("MaintenanceHandler")
   filesUploaded       FileAsset[]
   driverNotes         DriverNote[]
+  appointmentsCreated Appointment[]
+  warningsCreated     Warning[]            @relation("WarningCreator")
+  warningsArchived    Warning[]            @relation("WarningArchiver")
 }
 
 model Driver {
@@ -299,7 +302,8 @@ model DriverDocument {
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
 
-  alerts Alert[]
+  alerts       Alert[]
+  appointments Appointment[]
 
   @@index([driverId, type])
   @@index([expiresAt])
@@ -836,27 +840,71 @@ model Leave {
   @@index([status, startDate])
 }
 
+/// Nature d'un rendez-vous RH. FCO = session de formation continue (planification FCO).
+enum AppointmentKind {
+  EVALUATION
+  FCO
+  MEDICAL
+  OTHER
+}
+
+enum AppointmentStatus {
+  PLANNED
+  DONE
+  CANCELLED
+}
+
+// Rendez-vous RH avec un conducteur. Envoyé au conducteur comme message (messagerie existante) : « lu et compris » = accusé de réception.
 model Appointment {
-  id             String    @id @default(uuid())
+  id             String            @id @default(uuid())
   driverId       String
-  driver         Driver    @relation(fields: [driverId], references: [id])
+  driver         Driver            @relation(fields: [driverId], references: [id])
+  kind           AppointmentKind   @default(OTHER)
+  status         AppointmentStatus @default(PLANNED)
   subject        String // évaluation, formation FCO, visite médicale...
   scheduledAt    DateTime
   location       String?
   notes          String?
-  acknowledgedAt DateTime?
-  createdAt      DateTime  @default(now())
+  acknowledgedAt DateTime? // inutilisé : l'accusé se lit sur le message envoyé (MessageReceipt)
+  createdById    String?
+  createdBy      User?             @relation(fields: [createdById], references: [id])
+  messageId      String?           @unique
+  message        Message?          @relation(fields: [messageId], references: [id])
+  sentAt         DateTime?
+  doneAt         DateTime?
+  cancelReason   String?
+  documentId     String? // FCO : document renouvelé à l'issue de la session
+  document       DriverDocument?   @relation(fields: [documentId], references: [id])
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @default(now()) @updatedAt
+
+  @@index([driverId, scheduledAt])
+  @@index([kind, status])
 }
 
+// Avertissement : simple enregistrement (date, motif, document remis). Envoyé au conducteur comme message ; jamais modifiable après l'envoi,
+// seulement archivable. SUPER_ADMIN et RH seulement.
 model Warning {
-  id             String    @id @default(uuid())
-  driverId       String
-  driver         Driver    @relation(fields: [driverId], references: [id])
-  reason         String
-  description    String?
-  occurredAt     DateTime  @db.Date
-  acknowledgedAt DateTime?
-  createdAt      DateTime  @default(now())
+  id               String    @id @default(uuid())
+  driverId         String
+  driver           Driver    @relation(fields: [driverId], references: [id])
+  reason           String
+  description      String?
+  occurredAt       DateTime  @db.Date
+  documentHandedOn DateTime? @db.Date // date de remise du document au conducteur
+  acknowledgedAt   DateTime? // inutilisé : l'accusé se lit sur le message envoyé (MessageReceipt)
+  createdById      String?
+  createdBy        User?     @relation("WarningCreator", fields: [createdById], references: [id])
+  messageId        String?   @unique
+  message          Message?  @relation(fields: [messageId], references: [id])
+  sentAt           DateTime?
+  archivedAt       DateTime?
+  archivedById     String?
+  archivedBy       User?     @relation("WarningArchiver", fields: [archivedById], references: [id])
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
+
+  @@index([driverId, occurredAt])
 }
 
 // Note interne RH sur un conducteur. Réservée à SUPER_ADMIN et RH : jamais renvoyée au conducteur ni aux autres rôles.
@@ -902,14 +950,18 @@ model MonthlyRatingScore {
 
 // ---------- Messages et alertes ----------
 model Message {
-  id        String   @id @default(uuid())
-  senderId  String
-  sender    User     @relation(fields: [senderId], references: [id])
-  subject   String?
-  body      String
-  createdAt DateTime @default(now())
+  id           String   @id @default(uuid())
+  senderId     String
+  sender       User     @relation(fields: [senderId], references: [id])
+  subject      String?
+  body         String
+  // Message du bureau RH (rendez-vous, avertissement) : absent de la messagerie de l'exploitation, lu par le conducteur seulement
+  confidential Boolean  @default(false)
+  createdAt    DateTime @default(now())
 
-  receipts MessageReceipt[] // une ligne par destinataire
+  receipts    MessageReceipt[] // une ligne par destinataire
+  appointment Appointment?
+  warning     Warning?
 }
 
 model MessageReceipt {
@@ -1107,21 +1159,21 @@ enum LeaseOutcome {
 }
 
 model VehicleCostSheet {
-  id                     String      @id @default(uuid())
-  truckId                String?     @unique
-  truck                  Truck?      @relation(fields: [truckId], references: [id], onDelete: Cascade)
-  trailerId              String?     @unique
-  trailer                Trailer?    @relation(fields: [trailerId], references: [id], onDelete: Cascade)
-  holding                CostHolding @default(ACHAT)
-  monthlyRentCents       Int         @default(0) // LOA / LLD
+  id                     String        @id @default(uuid())
+  truckId                String?       @unique
+  truck                  Truck?        @relation(fields: [truckId], references: [id], onDelete: Cascade)
+  trailerId              String?       @unique
+  trailer                Trailer?      @relation(fields: [trailerId], references: [id], onDelete: Cascade)
+  holding                CostHolding   @default(ACHAT)
+  monthlyRentCents       Int           @default(0) // LOA / LLD
   rentMonths             Int?
-  rentEndDate            DateTime?   @db.Date
+  rentEndDate            DateTime?     @db.Date
   purchasePriceCents     Int? // achat
   amortizationYears      Int?
   residualValueCents     Int?
-  insuranceAnnualCents   Int         @default(0)
-  taxesAnnualCents       Int         @default(0)
-  parkingAnnualCents     Int         @default(0)
+  insuranceAnnualCents   Int           @default(0)
+  taxesAnnualCents       Int           @default(0)
+  parkingAnnualCents     Int           @default(0)
   consumptionDeciL       Int? // L/100 km x 10 (33,0 L = 330)
   annualKm               Int? // km annuels prévus
   tyreSetCents           Int? // un train complet
@@ -1131,7 +1183,7 @@ model VehicleCostSheet {
   // Contrat LLD / LOA (écran « LLD / LOA » du parc). Le loyer, la durée et la fin ci-dessus restent saisis une seule fois.
   lessor                 String? // organisme
   contractNumber         String?
-  rentStartDate          DateTime?   @db.Date
+  rentStartDate          DateTime?     @db.Date
   contractKm             Int? // km contractuels sur toute la durée
   contractStartKm        Int? // compteur du camion au début du contrat
   extraKmMc              Int? // coût du km supplémentaire, en Mc
@@ -1140,13 +1192,13 @@ model VehicleCostSheet {
   contactEmail           String?
   // Fin de contrat : restitué ou acheté (une prolongation ne ferme rien). `active` = false : la fiche ne compte plus dans le prix de revient.
   leaseOutcome           LeaseOutcome?
-  leaseEndedOn           DateTime?   @db.Date
+  leaseEndedOn           DateTime?     @db.Date
   leaseEndNote           String?
-  active                 Boolean     @default(true)
+  active                 Boolean       @default(true)
   note                   String?
-  toVerify               Boolean     @default(true)
-  createdAt              DateTime    @default(now())
-  updatedAt              DateTime    @updatedAt
+  toVerify               Boolean       @default(true)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
 
   alerts Alert[]
 }
