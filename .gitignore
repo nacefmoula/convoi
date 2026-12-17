@@ -4,5 +4,5 @@ dist/
 *.log
 server/uploads/
 
-# Documents confidentiels : restent sur le poste
-docs/*.pdf
+# Dossier docs/ : documents confidentiels (PDF) et captures d'écran, restent sur le poste
+docs/
