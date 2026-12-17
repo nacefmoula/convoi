@@ -435,6 +435,88 @@ async function seedRepairs() {
   }
 }
 
+/** Date passée, relative à maintenant (jours et heure de la journée), pour un journal toujours récent le jour de la démo. */
+const ago = (days: number, hour: number, minute = 0) => {
+  const date = new Date(addDays(today(), -days));
+  date.setUTCHours(hour - 1, minute, 0, 0); // heure de Paris approximative (UTC+1 en hiver)
+  return date;
+};
+
+/** Notes RH fictives sur deux conducteurs (visibles de la RH et du SUPER_ADMIN seulement). */
+async function seedNotes() {
+  const rh = await prisma.user.findUniqueOrThrow({ where: { email: 'rh@convoi.example' } });
+  const notes: [number, string, number, string][] = [
+    [7001, 'm.martin@convoi.example', 12, "Entretien du mois : souhaite faire plus de longues distances à partir de mars. À revoir lors du bilan annuel."],
+    [7002, 'm.martin@convoi.example', 3, "FIMO à renouveler avant la fin de l'année : formation à planifier avec l'organisme habituel."],
+    [7003, 'k.diallo@convoi.example', 6, "Retour de congés : point d'accueil fait, aucun sujet particulier."],
+  ];
+  for (const [n, email, days, body] of notes) {
+    const driver = await prisma.driver.findFirstOrThrow({ where: { user: { email } }, select: { id: true } });
+    const createdAt = ago(days, 10);
+    await prisma.driverNote.upsert({
+      where: { id: sid(n) },
+      update: {},
+      create: { id: sid(n), driverId: driver.id, authorId: rh.id, body, createdAt, updatedAt: createdAt },
+    });
+  }
+}
+
+/** Journal d'audit de démonstration : quelques semaines d'activité fictive pour que l'écran soit rempli (aucune position GPS). */
+async function seedAuditLog() {
+  const users = new Map((await prisma.user.findMany({ select: { id: true, email: true } })).map((u) => [u.email.split('@')[0], u.id]));
+  type Row = [daysAgo: number, hour: number, who: string, action: string, entity: string, entityId: string | undefined, before: object | undefined, after: object | undefined];
+  const rows: Row[] = [
+    [20, 8, 'admin', 'LOGIN', 'User', undefined, undefined, undefined],
+    [20, 9, 'admin', 'UPDATE', 'AppSetting', undefined, { rateLimit: 5 }, { rateLimit: 10 }],
+    [19, 14, 'rh', 'UPDATE', 'Driver', undefined, { phone: '06 00 00 00 01' }, { phone: '06 00 00 00 11' }],
+    [18, 10, 'parc', 'CREATE', 'Truck', undefined, undefined, { code: 'T-5102', plate: 'GH-512-JK', status: 'AVAILABLE' }],
+    [18, 11, 'parc', 'CREATE', 'VehicleDocument', undefined, undefined, { type: 'ASSURANCE', expiresAt: '2027-06-30' }],
+    [17, 9, 'compta', 'CREATE', 'Quote', undefined, undefined, { number: 'D-2026-0004', status: 'DRAFT' }],
+    [17, 15, 'compta', 'UPDATE', 'Quote', undefined, { status: 'DRAFT' }, { status: 'SENT' }],
+    [15, 8, 'exploitation', 'CREATE', 'Mission', undefined, undefined, { title: 'Lyon → Dijon', status: 'PLANNED' }],
+    [15, 9, 'exploitation', 'UPDATE', 'Mission', undefined, { status: 'DRAFT' }, { status: 'PLANNED' }],
+    [14, 16, 'exploitation', 'SEND', 'Message', undefined, undefined, { subject: 'Consignes de la semaine', recipients: 5 }],
+    [13, 10, 'rh', 'UPDATE', 'Leave', undefined, { status: 'PENDING' }, { status: 'APPROVED' }],
+    [12, 10, 'rh', 'CREATE', 'DriverNote', sid(7001), undefined, { body: '(note RH)' }],
+    [11, 14, 'compta', 'UPDATE', 'Expense', undefined, { status: 'PENDING' }, { status: 'APPROVED' }],
+    [10, 9, 'compta', 'CREATE', 'Invoice', undefined, undefined, { status: 'DRAFT' }],
+    [10, 11, 'compta', 'UPDATE', 'Invoice', undefined, { status: 'DRAFT' }, { status: 'ISSUED', number: 'F-2026-0003' }],
+    [9, 8, 'admin', 'LOGIN', 'User', undefined, undefined, undefined],
+    [9, 9, 'admin', 'CREATE', 'User', undefined, undefined, { email: 'stagiaire@convoi.example', role: 'EXPLOITATION' }],
+    [9, 9, 'admin', 'UPDATE', 'User', undefined, { isActive: true }, { isActive: false }],
+    [8, 13, 'parc', 'UPDATE', 'MaintenanceRequest', undefined, { status: 'OPEN' }, { status: 'IN_PROGRESS' }],
+    [7, 10, 'parc', 'UPDATE', 'Truck', undefined, { mileage: 411200 }, { mileage: 412380 }],
+    [6, 10, 'rh', 'CREATE', 'DriverNote', sid(7003), undefined, { body: '(note RH)' }],
+    [6, 15, 'exploitation', 'UPDATE', 'Waybill', undefined, { status: 'TO_ASSIGN' }, { status: 'ASSIGNED' }],
+    [5, 9, 'compta', 'CREATE', 'Payment', undefined, undefined, { amount: '1800' }],
+    [4, 11, 'compta', 'UPDATE', 'VehicleCostSheet', undefined, { monthlyRentCents: 185000 }, { monthlyRentCents: 189000 }],
+    [3, 10, 'rh', 'CREATE', 'DriverNote', sid(7002), undefined, { body: '(note RH)' }],
+    [3, 14, 'rh', 'CREATE', 'DriverDocument', undefined, undefined, { type: 'VISITE_MEDICALE', expiresAt: '2027-09-14' }],
+    [2, 8, 'exploitation', 'UPDATE', 'Alert', undefined, { status: 'OPEN' }, { status: 'CLOSED' }],
+    [2, 16, 'compta', 'DELETE', 'Invoice', undefined, { status: 'DRAFT' }, undefined],
+    [1, 9, 'parc', 'DELETE', 'VehicleDocument', undefined, { type: 'AUTRE' }, undefined],
+    [1, 10, 'admin', 'EXPORT', 'AuditLog', undefined, undefined, { lignes: 42 }],
+    [0, 8, 'admin', 'LOGIN', 'User', undefined, undefined, undefined],
+  ];
+  for (const [i, [daysAgo, hour, who, action, entity, entityId, before, after]] of rows.entries()) {
+    await prisma.auditLog.upsert({
+      where: { id: sid(8000 + i) },
+      update: {},
+      create: {
+        id: sid(8000 + i),
+        userId: users.get(who) ?? null,
+        action,
+        entity,
+        entityId,
+        before,
+        after,
+        ip: `192.168.1.${20 + (i % 6)}`,
+        createdAt: ago(daysAgo, hour, (i * 7) % 60),
+      },
+    });
+  }
+}
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -521,6 +603,8 @@ async function main() {
   await seedLeaves();
   await seedExpenses();
   await seedRepairs();
+  await seedNotes();
+  await seedAuditLog();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${CUSTOM_PASSWORD ? 'celui de DEMO_PASSWORD' : DEMO_PASSWORD}).`);
 }

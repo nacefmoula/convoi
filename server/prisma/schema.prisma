@@ -223,6 +223,7 @@ model User {
   breakdownsHandled   Breakdown[]          @relation("BreakdownHandler")
   maintenancesHandled MaintenanceRequest[] @relation("MaintenanceHandler")
   filesUploaded       FileAsset[]
+  driverNotes         DriverNote[]
 }
 
 model Driver {
@@ -256,6 +257,7 @@ model Driver {
   alerts              Alert[]
   appointments        Appointment[]
   warnings            Warning[]
+  notes               DriverNote[]
   ratings             MonthlyRating[]
   positions           GpsPosition[]
   files               FileAsset[]          @relation("DriverFiles")
@@ -853,6 +855,20 @@ model Warning {
   createdAt      DateTime  @default(now())
 }
 
+// Note interne RH sur un conducteur. Réservée à SUPER_ADMIN et RH : jamais renvoyée au conducteur ni aux autres rôles.
+model DriverNote {
+  id        String   @id @default(uuid())
+  driverId  String
+  driver    Driver   @relation(fields: [driverId], references: [id])
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([driverId, createdAt])
+}
+
 // Jamais exposé au rôle CONDUCTEUR
 model MonthlyRating {
   id          String   @id @default(uuid())
@@ -976,6 +992,7 @@ model AuditLog {
 
   @@index([entity, entityId])
   @@index([createdAt])
+  @@index([userId, createdAt])
 }
 
 // ---------- Prix de revient (SUPER_ADMIN et COMPTA) ----------

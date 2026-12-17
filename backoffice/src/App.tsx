@@ -17,6 +17,7 @@ import ExpensesPage from './pages/ExpensesPage';
 import InspectionsPage from './pages/InspectionsPage';
 import InvoicePage from './pages/InvoicePage';
 import InvoicesPage from './pages/InvoicesPage';
+import AuditPage from './pages/AuditPage';
 import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
 import MaintenancePage from './pages/MaintenancePage';
@@ -57,6 +58,7 @@ const PAGES: Record<string, ReactNode> = {
   '/notes-de-frais': <ExpensesPage />,
   '/prix-de-revient': <CostPage />,
   '/parametres': <SettingsPage />,
+  '/journal-audit': <AuditPage />,
 };
 
 /** Les droits d'une page sont ceux de sa rubrique dans le menu. */

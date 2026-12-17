@@ -66,7 +66,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
     title: 'Administration',
     entries: [
       { label: 'Paramètres', icon: <Settings />, roles: ['COMPTA'], path: '/parametres' },
-      { label: "Journal d'audit", icon: <History />, roles: [] },
+      { label: "Journal d'audit", icon: <History />, roles: [], path: '/journal-audit' },
     ],
   },
 ];

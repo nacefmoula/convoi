@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, Check, CircleCheck, Clock, File, Inbox, LocateOff, LogOut, Moon, Navigation, Pause, Send, TriangleAlert, Truck, UserCheck, UserPlus, Wrench, X,
+  ArrowLeftRight, Calendar, Check, CircleCheck, Clock, Download, File, Inbox, LocateOff, LogIn, LogOut, Moon, Navigation, Pause, Pencil, Plus, Send, Trash2, TriangleAlert, Truck, UserCheck, UserPlus, Wrench, X,
   type LucideIcon,
 } from 'lucide-react';
 import type { Tone } from './tokens';
@@ -162,3 +162,24 @@ export const SOS_NATURE: Record<string, string> = {
 /** Options d'une liste déroulante à partir d'un dictionnaire de libellés. */
 export const options = (labels: Labels | Record<string, string>) =>
   Object.entries(labels).map(([value, label]) => ({ value, label: typeof label === 'string' ? label : label.text }));
+
+/** Journal d'audit : type d'opération. La suppression est en rouge (DESIGN.md § 2), le reste reste discret. */
+export const AUDIT_ACTION: Labels = {
+  CREATE: { text: 'Création', tone: 'blue', icon: Plus },
+  UPDATE: { text: 'Modification', tone: 'neutral', icon: Pencil },
+  DELETE: { text: 'Suppression', tone: 'red', icon: Trash2 },
+  LOGIN: { text: 'Connexion', tone: 'neutral', icon: LogIn },
+  ACTIVATE: { text: 'Activation', tone: 'green', icon: UserCheck },
+  REVOKE: { text: 'Révocation', tone: 'gold', icon: X },
+  SEND: { text: 'Envoi', tone: 'blueLight', icon: Send },
+  EXPORT: { text: 'Export', tone: 'gold', icon: Download },
+};
+/** Journal d'audit : nom du modèle de l'API vers un libellé lisible (les autres s'affichent tels quels). */
+export const AUDIT_ENTITY: Record<string, string> = {
+  User: 'Utilisateur', Driver: 'Conducteur', DriverDocument: 'Document conducteur', DriverNote: 'Note RH', DriverCostSheet: 'Coût employeur',
+  Truck: 'Camion', Trailer: 'Remorque', VehicleDocument: 'Document véhicule', VehicleCostSheet: 'Fiche coûts véhicule',
+  Assignment: 'Affectation', Inspection: 'État des lieux', Breakdown: 'Panne', MaintenanceRequest: 'Demande de maintenance',
+  Mission: 'Mission', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement',
+  Expense: 'Note de frais', Leave: 'Congé', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
+  AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', AuditLog: "Journal d'audit",
+};

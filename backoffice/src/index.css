@@ -1147,3 +1147,15 @@ button.leave {
     text-align: left;
   }
 }
+
+/* Chiffres alignés (dates, identifiants) */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Note interne RH sur la fiche d'un conducteur */
+.note {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 16px;
+}

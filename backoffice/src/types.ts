@@ -387,3 +387,31 @@ export interface Invoice extends Totals {
   payments: { id: string; amount: string; paidOn: string; method: string | null; reference: string | null }[];
   lines: Line[];
 }
+
+/** Ligne du journal d'audit (SUPER_ADMIN). Les positions GPS n'y figurent jamais. */
+export interface AuditEntry {
+  id: string;
+  createdAt: string;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  ip: string | null;
+  before: unknown;
+  after: unknown;
+  user: { email: string; firstName: string; lastName: string } | null;
+}
+
+export interface AuditFilterValues {
+  entities: string[];
+  actions: string[];
+  users: { id: string; email: string; firstName: string; lastName: string }[];
+}
+
+/** Note interne RH sur un conducteur (SUPER_ADMIN et RH seulement). */
+export interface DriverNote {
+  id: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  author: { id: string; firstName: string; lastName: string };
+}

@@ -8,6 +8,7 @@ import DriverCostPanel from '../cost/DriverCostPanel';
 import ActivationCode from '../components/ActivationCode';
 import { AssignmentTable } from '../components/AssignmentTable';
 import DocumentsPanel from '../components/DocumentsPanel';
+import DriverNotes from '../components/DriverNotes';
 import DriverFields from '../components/DriverFields';
 import { MissionTable } from '../components/MissionTable';
 import LeaveTable, { LeaveDrawer } from '../components/LeaveTable';
@@ -101,7 +102,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
             : []),
           { key: 'appareils', label: 'Appareils', children: <Devices driverId={driver.id} /> },
           ...(canSeeCosts ? [{ key: 'cout', label: 'Coût employeur', children: <DriverCostPanel id={driver.id} /> }] : []),
-          ...(rh ? [soon('notes', 'Notes')] : []),
+          ...(rh ? [{ key: 'notes', label: 'Notes', children: <DriverNotes driverId={driver.id} /> }] : []),
           soon('avertissements', 'Avertissements'),
           soon('rdv', 'RDV'),
           ...(rh ? [{ key: 'conges', label: 'Congés', children: <><LeaveTable params={{ driverId: driver.id }} /><LeaveDrawer /></> }] : []),
