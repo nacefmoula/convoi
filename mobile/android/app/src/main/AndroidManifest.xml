@@ -15,7 +15,7 @@
 
     <!-- usesCleartextTraffic : API locale en http pour la démonstration. À retirer avec l'hébergement en https. -->
     <application
-        android:label="Convoi Conducteur"
+        android:label="Convoi"
         android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
