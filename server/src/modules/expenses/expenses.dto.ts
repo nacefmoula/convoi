@@ -16,6 +16,13 @@ export class CreateExpenseDto {
   @Min(0.01) @Max(5000)
   amountTtc: number;
 
+  /** TVA de la note, si le justificatif l'indique (facultatif) : le résultat de gestion en déduit le montant HT. */
+  @EmptyAsNull() @IsOptional()
+  @Transform(({ obj, key }) => (obj[key] == null || obj[key] === '' ? null : Number(String(obj[key]).trim().replace(',', '.'))))
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false }, { message: 'TVA invalide : deux décimales au plus' })
+  @Min(0) @Max(5000)
+  vatAmount?: number | null;
+
   @IsDay()
   spentAt: string;
 
@@ -40,6 +47,13 @@ export class ListExpensesDto extends PaginationDto {
   /** Nom ou prénom du conducteur : la comptabilité n'a pas accès aux fiches conducteurs. */
   @IsOptional() @IsString() @MaxLength(80)
   q?: string;
+}
+
+/** Corps facultatif de la validation : la comptabilité peut compléter la TVA lue sur le justificatif. */
+export class ApproveExpenseDto {
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2, allowNaN: false }, { message: 'TVA invalide : deux décimales au plus' })
+  @Min(0) @Max(5000)
+  vatAmount?: number;
 }
 
 export class RejectExpenseDto {

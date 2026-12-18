@@ -13,6 +13,12 @@ import { ProfitabilityService } from './profitability.service';
 export class ProfitabilityController {
   constructor(private readonly profitability: ProfitabilityService) {}
 
+  /** Tendance sur six périodes. */
+  @Get('trend')
+  trend(@Query() { period, date }: ProfitabilityQueryDto) {
+    return this.profitability.trend(period, date);
+  }
+
   @Get()
   get(@Query() { period, date }: ProfitabilityQueryDto) {
     return this.profitability.compute(period, date);

@@ -2,19 +2,21 @@ import { Col, Form, Input, InputNumber, Row } from 'antd';
 import { api, emptyToNull, useAction } from '../api';
 import type { Mission } from '../types';
 import { ClientSelect, DriverSelect } from './selects';
+import { PlannedFields, plannedBody, transportForm } from './Transport';
 import { FormModal, InstantPicker, required } from './ui';
 
 /** Création ou modification d'une mission. */
 export default function MissionForm({ mission, onClose }: { mission?: Mission; onClose: () => void }) {
   const { run, pending } = useAction();
   const save = (values: object) => {
-    const body = emptyToNull(values);
+    // Péages saisis en euros, envoyés en centimes ; un champ vidé n'est pas envoyé comme une valeur
+    const body = emptyToNull(plannedBody(values));
     return mission
       ? run(() => api.patch(`/missions/${mission.id}`, body), 'Mission modifiée')
       : run(() => api.post('/missions', body), 'Mission créée');
   };
   return (
-    <FormModal title={mission ? `Modifier ${mission.reference}` : 'Nouvelle mission'} open onClose={onClose} pending={pending} width={720} initialValues={mission} onSubmit={save}>
+    <FormModal title={mission ? `Modifier ${mission.reference}` : 'Nouvelle mission'} open onClose={onClose} pending={pending} width={720} initialValues={mission && { ...mission, ...transportForm(mission) }} onSubmit={save}>
       <Row gutter={16}>
         <Col span={mission ? 24 : 12}><Form.Item name="clientId" label="Client" rules={required}><ClientSelect /></Form.Item></Col>
         {!mission && <Col span={12}><Form.Item name="driverId" label="Conducteur (facultatif)"><DriverSelect /></Form.Item></Col>}
@@ -41,6 +43,7 @@ export default function MissionForm({ mission, onClose }: { mission?: Mission; o
         <Col span={16}><Form.Item name="goods" label="Marchandise"><Input maxLength={200} /></Form.Item></Col>
         <Col span={8}><Form.Item name="weightKg" label="Poids"><InputNumber min={0} max={60000} precision={0} suffix="kg" style={{ width: '100%' }} /></Form.Item></Col>
         <Col span={24}><Form.Item name="instructions" label="Consignes"><Input.TextArea rows={3} maxLength={1000} /></Form.Item></Col>
+        <PlannedFields />
       </Row>
     </FormModal>
   );

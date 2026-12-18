@@ -13,6 +13,8 @@ import { PeriodKind, periodLabel, periodOf } from './period';
 
 export const TITLE = 'Résultat de gestion (estimé)';
 export const DISCLAIMER = 'Outil de gestion, ne remplace pas la comptabilité officielle.';
+/** Le carburant et les péages sont des estimations du prix de revient, pas des relevés réels. */
+export const ESTIMATE_NOTE = 'Carburant et péages : estimés ; le relevé de carte carburant les remplacera.';
 
 const dec = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value);
 /** Euros (Decimal) vers centimes entiers. */
@@ -24,6 +26,12 @@ const result = (revenueCents: number, costCents: number, alertPpm: number) => {
   const profit = profitOf(costCents, revenueCents, alertPpm);
   return { resultCents: profit.marginCents, resultPercent: profit.marginPercent, level: revenueCents === 0 && costCents === 0 ? null : profit.level };
 };
+
+/** Transport prévu et réel d'une mission, tel que la compta peut le corriger à l'écran. */
+const transportOf = (m: { plannedKm: number | null; plannedDays: number | null; plannedTollsCents: number | null; actualKm: number | null; actualDays: number | null; actualTollsCents: number | null; costCalculationId: string | null }) => ({
+  plannedKm: m.plannedKm, plannedDays: m.plannedDays, plannedTollsCents: m.plannedTollsCents,
+  actualKm: m.actualKm, actualDays: m.actualDays, actualTollsCents: m.actualTollsCents, costCalculationId: m.costCalculationId,
+});
 
 /** Frais déjà dans l'estimation (carburant, péages, indemnités de déplacement du conducteur) : jamais ajoutés une seconde fois. */
 const INCLUDED_EXPENSES = ['CARBURANT', 'PEAGE', 'REPAS', 'HEBERGEMENT'];
@@ -50,6 +58,19 @@ export class ProfitabilityService {
     private readonly settings: CostSettingsService,
     private readonly fuel: CostFuelService,
   ) {}
+
+  /** Les six dernières périodes, jusqu'à celle qui contient `date` : de quoi dessiner la tendance (chiffre d'affaires, coûts, résultat). */
+  async trend(kind: PeriodKind, date?: string) {
+    const last = periodOf(kind, date ? toDate(date)! : today());
+    const points: { from: string; label: string; revenueCents: number; costCents: number; resultCents: number; resultPercent: number | null }[] = [];
+    for (let back = 5; back >= 0; back--) {
+      const f = last.from;
+      const anchor = { day: addDays(f, -back), week: addDays(f, -7 * back), month: new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() - back, 1)), year: new Date(Date.UTC(f.getUTCFullYear() - back, 0, 1)) }[kind];
+      const one = await this.compute(kind, anchor.toISOString().slice(0, 10));
+      points.push({ from: one.period.from, label: one.period.label, revenueCents: one.revenueCents, costCents: one.costs.totalCents, resultCents: one.resultCents, resultPercent: one.resultPercent });
+    }
+    return { kind, points };
+  }
 
   async compute(kind: PeriodKind, date?: string) {
     const day = date ? toDate(date)! : today();
@@ -139,7 +160,7 @@ export class ProfitabilityService {
       id: true, reference: true, clientId: true, client: { select: { name: true } }, driverId: true, status: true,
       pickupCity: true, deliveryCity: true, pickupAt: true, deliveryAt: true, startedAt: true, deliveredAt: true,
       plannedKm: true, plannedDays: true, plannedTollsCents: true, actualKm: true, actualDays: true, actualTollsCents: true,
-      truckId: true, trailerId: true,
+      costCalculationId: true, truckId: true, trailerId: true,
     } satisfies Prisma.MissionSelect;
     const invoiced = { invoice: { type: 'INVOICE' as const, status: 'ISSUED' as const, creditedTtc: { lt: this.prisma.invoice.fields.totalTtc } } };
     const [revenueMissions, notInvoiced, notInvoicedTotal, activity, sessions] = await Promise.all([
@@ -171,7 +192,7 @@ export class ProfitabilityService {
     const drivers = [...new Set(all.flatMap((m) => m.driverId ?? []))];
     const expenses = await this.prisma.expense.findMany({
       where: { status: { in: ['APPROVED', 'REIMBURSED'] }, spentAt: { gte: period.from, lte: period.to } },
-      select: { driverId: true, category: true, amountTtc: true, spentAt: true },
+      select: { driverId: true, category: true, amountTtc: true, vatAmount: true, spentAt: true },
     });
     const assignments = await this.prisma.assignment.findMany({
       where: { status: { not: 'CANCELLED' }, driverId: { in: [...new Set([...drivers, ...expenses.map((e) => e.driverId)])] } },
@@ -218,8 +239,11 @@ export class ProfitabilityService {
     const expenseByTruck = new Map<string | null, number>();
     let addedExpensesCents = 0;
     let includedExpensesCents = 0;
+    let estimatedHtExpenses = 0; // notes sans TVA saisie : HT = TTC / 1,2 (estimation)
     for (const e of expenses) {
-      const cents = toCents(e.amountTtc);
+      // Tout l'écran est en HT : TTC - TVA de la note si elle est saisie, sinon TTC / 1,2
+      const cents = e.vatAmount !== null ? toCents(e.amountTtc.minus(e.vatAmount)) : toCents(e.amountTtc.div(1.2));
+      if (e.vatAmount === null && ADDED_EXPENSES.includes(e.category)) estimatedHtExpenses++;
       if (INCLUDED_EXPENSES.includes(e.category)) includedExpensesCents += cents;
       else if (ADDED_EXPENSES.includes(e.category)) {
         addedExpensesCents += cents;
@@ -304,7 +328,7 @@ export class ProfitabilityService {
         revenueCents: revenue, costCents: cost,
         // « OK » chiffrée, « MISSING » non chiffrée, « EARLIER » coût déjà compté dans une période précédente
         costStatus: !isCounted ? 'EARLIER' : c.status, costNote: isCounted ? c.reason : 'coût compté à la période de la première facture',
-        basis: c.basis, km: c.km, days: c.days, tollsCents: c.tollsCents,
+        basis: c.basis, km: c.km, days: c.days, tollsCents: c.tollsCents, transport: transportOf(m),
         ...result(revenue, cost, alertPpm),
       };
     }).sort((a, b) => a.reference.localeCompare(b.reference));
@@ -340,19 +364,25 @@ export class ProfitabilityService {
       const c = costOf.get(m.id)!;
       return {
         id: m.id, reference: m.reference, client: m.client.name, route: `${m.pickupCity} → ${m.deliveryCity}`, deliveredAt: m.deliveredAt,
-        costCents: c.costCents, costStatus: c.status, costNote: c.reason,
+        costCents: c.costCents, costStatus: c.status, costNote: c.reason, transport: transportOf(m),
       };
     });
     const pendingCostCents = pending.reduce((s, m) => s + m.costCents, 0);
 
-    // ---------- 10. Encaissé et reste à encaisser (TTC, en base « caisse ») ----------
+    // ---------- 10. Encaissé et reste à encaisser (en HT, base « caisse ») ----------
+    // Un règlement ou un reste dû est TTC : on le ramène en HT au taux de sa facture (HT / TTC).
     const [payments, open] = await Promise.all([
-      this.prisma.payment.aggregate({ where: { paidOn: { gte: period.from, lte: period.to } }, _sum: { amount: true } }),
-      this.prisma.invoice.findMany({ where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { not: 'PAID' } }, select: { totalTtc: true, creditedTtc: true, paidAmount: true, issueDate: true } }),
+      this.prisma.payment.findMany({ where: { paidOn: { gte: period.from, lte: period.to } }, select: { amount: true, invoice: { select: { totalHt: true, totalTtc: true } } } }),
+      this.prisma.invoice.findMany({ where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { not: 'PAID' } }, select: { totalHt: true, totalTtc: true, creditedTtc: true, paidAmount: true, issueDate: true } }),
     ]);
-    const due = (i: { totalTtc: Prisma.Decimal; creditedTtc: Prisma.Decimal; paidAmount: Prisma.Decimal }) => Math.max(0, toCents(i.totalTtc.minus(i.creditedTtc).minus(i.paidAmount)));
+    const htShare = (i: { totalHt: Prisma.Decimal; totalTtc: Prisma.Decimal }) => (i.totalTtc.isZero() ? dec(1) : i.totalHt.div(i.totalTtc));
+    const collectedCents = payments.reduce((s, p) => s + toCents(p.amount.mul(htShare(p.invoice))), 0);
+    const due = (i: { totalHt: Prisma.Decimal; totalTtc: Prisma.Decimal; creditedTtc: Prisma.Decimal; paidAmount: Prisma.Decimal }) =>
+      Math.max(0, toCents(i.totalTtc.minus(i.creditedTtc).minus(i.paidAmount).mul(htShare(i))));
     const outstandingCents = open.reduce((s, i) => s + due(i), 0);
     const outstandingPeriodCents = open.filter((i) => i.issueDate && i.issueDate >= period.from && i.issueDate <= period.to).reduce((s, i) => s + due(i), 0);
+
+    if (estimatedHtExpenses) warnings.push(`${estimatedHtExpenses} note(s) de frais sans TVA saisie : montant HT estimé (TTC / 1,2)`);
 
     // ---------- 11. Total ----------
     const maintenanceCents = [...maintenanceAdjustment.values()].reduce((s, v) => s + v, 0);
@@ -363,6 +393,7 @@ export class ProfitabilityService {
     return {
       title: TITLE,
       disclaimer: DISCLAIMER,
+      estimateNote: ESTIMATE_NOTE,
       period: { kind: period.kind, from: period.from.toISOString().slice(0, 10), to: period.to.toISOString().slice(0, 10), label: periodLabel(period) },
       toVerify: !pack || pack.settings.toVerify || pack.contributions.some((c) => c.toVerify) || pack.travelRates.some((r) => r.toVerify),
       alertPpm,
@@ -371,8 +402,9 @@ export class ProfitabilityService {
       ...result(revenueCents, totalCostCents, alertPpm),
       missionCount: countedMissions.length,
       unpricedMissions: unpriced,
-      cash: { collectedCents: toCents(payments._sum.amount ?? 0), outstandingCents, outstandingPeriodCents },
+      cash: { collectedCents, outstandingCents, outstandingPeriodCents },
       includedExpensesCents,
+      estimatedHtExpenses,
       idle: { workingDays: workable.length, days: [...idle.values()].reduce((s, v) => s + v.days, 0), cents: idleCents },
       byTruck, byClient, byMission,
       notInvoiced: { count: notInvoicedTotal, shown: pending.length, costCents: pendingCostCents, missions: pending },

@@ -832,6 +832,7 @@ model Expense {
   driver          Driver          @relation(fields: [driverId], references: [id])
   category        ExpenseCategory
   amountTtc       Decimal         @db.Decimal(10, 2)
+  vatAmount       Decimal?        @db.Decimal(10, 2) // TVA de la note, si connue (le résultat de gestion en déduit le montant HT)
   spentAt         DateTime        @db.Date
   comment         String?
   receiptId       String?         @unique

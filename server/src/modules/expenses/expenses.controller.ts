@@ -4,7 +4,7 @@ import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
 import { SingleFile, UploadedFileData, requireFile } from '../files/upload';
-import { CreateExpenseDto, ListExpensesDto, ReimburseDto, RejectExpenseDto } from './expenses.dto';
+import { ApproveExpenseDto, CreateExpenseDto, ListExpensesDto, ReimburseDto, RejectExpenseDto } from './expenses.dto';
 import { ExpensesService } from './expenses.service';
 
 @ApiTags('expenses')
@@ -40,8 +40,8 @@ export class ExpensesController {
 
   @Post('expenses/:id/approve')
   @HttpCode(200)
-  approve(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser) {
-    return this.expenses.approve(id, actor);
+  approve(@Param('id', ParseUUIDPipe) id: string, @Body() { vatAmount }: ApproveExpenseDto, @CurrentUser() actor: AuthUser) {
+    return this.expenses.approve(id, actor, vatAmount);
   }
 
   @Post('expenses/:id/reject')

@@ -23,22 +23,25 @@ const TAG = 'Données de démonstration du résultat de gestion';
 const eur = (value: number) => Math.round(value * 100);
 const sid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-/** Convoi : conducteur, camion, remorque éventuelle, dernier jour travaillé (décalage en jours ; absent = jusqu'à hier). */
+/**
+ * Équipage : conducteur, camion, remorque éventuelle, dernier jour travaillé (décalage en jours ; absent = jusqu'à hier)
+ * et coefficient de prix (chaque camion a ses clients et sa marge : positive partout, sauf T-1198 immobilisé).
+ */
 const CREWS = [
-  { email: 'm.martin@convoi.example', truck: 'T-4521', trailer: 'R-1180' },
-  { email: 'k.diallo@convoi.example', truck: 'T-3310', trailer: 'R-1145' },
-  { email: 's.roche@convoi.example', truck: 'T-2207', trailer: null },
-  { email: 'l.petit@convoi.example', truck: 'T-5102', trailer: null },
-  { email: 'p.garcia@convoi.example', truck: 'T-1198', trailer: null, lastOffset: -3 }, // immobilisé depuis sa panne
+  { email: 'm.martin@convoi.example', truck: 'T-4521', trailer: 'R-1180', factor: 1.16 },
+  { email: 'k.diallo@convoi.example', truck: 'T-3310', trailer: 'R-1145', factor: 1.05 },
+  { email: 's.roche@convoi.example', truck: 'T-2207', trailer: null, factor: 1.04 },
+  { email: 'l.petit@convoi.example', truck: 'T-5102', trailer: null, factor: 1.03 },
+  { email: 'p.garcia@convoi.example', truck: 'T-1198', trailer: null, factor: 1.03, lastOffset: -8 }, // immobilisé depuis sa panne
 ];
 
-/** Trajets : km totaux (retour à vide compris), jours, péages (centimes) et prix HT par client (Brasserie Nord est sous le coût : ligne rouge). */
+/** Trajets : km totaux (retour à vide compris), jours, péages (centimes) et prix HT de base (multiplié par le coefficient de l'équipage). */
 const LANES = [
   { client: 101, from: ['Lyon', '80 avenue de la Carrière'], to: ['Dijon', '12 rue des Entrepôts'], km: 390, days: 1, tolls: eur(36), price: 790 },
   { client: 103, from: ['Lyon', '80 avenue de la Carrière'], to: ['Grenoble', '3 chemin des Silos'], km: 230, days: 1, tolls: eur(18), price: 660 },
   { client: 104, from: ['Grenoble', '3 chemin des Silos'], to: ['Lyon', '80 avenue de la Carrière'], km: 230, days: 1, tolls: eur(18), price: 675 },
   { client: 101, from: ['Dijon', '12 rue des Entrepôts'], to: ['Lyon', '80 avenue de la Carrière'], km: 390, days: 1, tolls: eur(36), price: 800 },
-  { client: 102, from: ['Lyon', '80 avenue de la Carrière'], to: ['Reims', '4 boulevard des Malteries'], km: 1040, days: 2, tolls: eur(112), price: 1480 },
+  { client: 102, from: ['Lyon', '80 avenue de la Carrière'], to: ['Reims', '4 boulevard des Malteries'], km: 1040, days: 2, tolls: eur(112), price: 1650 },
 ];
 
 const at = (day: Date, hour: number) => new Date(parisMidnight(day).getTime() + hour * 3_600_000);
@@ -119,7 +122,7 @@ async function main() {
         });
         return { row, waybillId: waybill.id };
       });
-      created.push({ id: mission.row.id, day: end, client: lane.client, price: lane.price, waybillId: mission.waybillId, driver: crew.email });
+      created.push({ id: mission.row.id, day: end, client: lane.client, price: Math.round(lane.price * crew.factor), waybillId: mission.waybillId, driver: crew.email });
     }
   }
 
@@ -192,7 +195,14 @@ async function main() {
   // Une note de frais de parking validée (sans justificatif en démonstration) : ajoutée aux frais réels
   if (!(await prisma.expense.count({ where: { id: sid(9301) } }))) {
     await prisma.expense.create({
-      data: { id: sid(9301), driverId: karim, category: 'PARKING', amountTtc: 28.5, spentAt: addDays(today(), -5), comment: 'Parking sécurisé, Reims', status: 'APPROVED', decidedById: compta.id, decidedAt: addDays(today(), -4) },
+      data: { id: sid(9301), driverId: karim, category: 'PARKING', amountTtc: 28.5, vatAmount: 4.75, spentAt: addDays(today(), -5), comment: 'Parking sécurisé, Reims', status: 'APPROVED', decidedById: compta.id, decidedAt: addDays(today(), -4) },
+    });
+  }
+
+  // Une seconde note sans TVA saisie : son HT est estimé (TTC / 1,2) et l'écran le signale
+  if (!(await prisma.expense.count({ where: { id: sid(9302) } }))) {
+    await prisma.expense.create({
+      data: { id: sid(9302), driverId: karim, category: 'AUTRE', amountTtc: 36, spentAt: addDays(today(), -6), comment: 'Lavage de la citerne', status: 'APPROVED', decidedById: compta.id, decidedAt: addDays(today(), -5) },
     });
   }
 

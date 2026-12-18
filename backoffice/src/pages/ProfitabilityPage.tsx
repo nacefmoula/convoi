@@ -1,16 +1,19 @@
 // Commerce › Résultat de gestion (estimé) : chiffre d'affaires, coûts estimés et résultat d'une période.
 // Outil de gestion : il ne remplace pas la comptabilité officielle (la mention reste affichée).
 import { Alert, Button, Flex, Tabs } from 'antd';
-import { Banknote, ChevronLeft, ChevronRight, Euro, Inbox, Receipt, TrendingDown, TrendingUp, Truck, Wrench } from 'lucide-react';
+import { Banknote, ChevronLeft, Pencil, ChevronRight, Euro, Inbox, Receipt, TrendingDown, TrendingUp, Truck, Wrench } from 'lucide-react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useApi } from '../api';
 import FigureTile from '../components/FigureTile';
+import { TransportModal } from '../components/Transport';
+import ProfitCharts from './ProfitCharts';
 import { Chips, DataTable, Loaded, ObjectCell, PageHeader, Section, StatusTag } from '../components/ui';
 import { eur, pct2 } from '../cost/format';
 import { day } from '../format';
 import type { LucideIcon } from 'lucide-react';
 import type { Tone } from '../tokens';
-import type { PendingMission, ProfitLevel, ProfitMissionRow, ProfitPeriod, Profitability } from '../types';
+import type { PendingMission, ProfitLevel, ProfitMissionRow, ProfitPeriod, ProfitTransport, Profitability } from '../types';
 
 const PERIODS: { value: ProfitPeriod; label: string }[] = [
   { value: 'day', label: 'Jour' },
@@ -62,7 +65,7 @@ export default function ProfitabilityPage() {
   return (
     <>
       <PageHeader title="Résultat de gestion (estimé)" subtitle={query.data ? `${query.data.period.label} · ${query.data.missionCount} mission${query.data.missionCount > 1 ? 's' : ''} facturée${query.data.missionCount > 1 ? 's' : ''}` : 'Ce que la période rapporte, une fois les coûts estimés retirés.'} />
-      <Alert type="info" showIcon style={{ marginBottom: 16 }} title="Outil de gestion, ne remplace pas la comptabilité officielle." />
+      <Alert type="info" showIcon style={{ marginBottom: 16 }} title="Outil de gestion, ne remplace pas la comptabilité officielle." description="Tous les montants sont hors taxes. Carburant et péages : estimés ; le relevé de carte carburant les remplacera." />
       <Flex gap="small" align="center" wrap style={{ marginBottom: 16 }}>
         <Chips label="Période" value={period} options={PERIODS} onChange={(value) => go({ periode: value, date: undefined })} />
         <Button icon={<ChevronLeft />} aria-label="Période précédente" disabled={!query.data} onClick={() => query.data && go({ date: neighbour(period, query.data.period.from, -1) })} />
@@ -70,12 +73,12 @@ export default function ProfitabilityPage() {
         <Button icon={<ChevronRight />} aria-label="Période suivante" disabled={!query.data} onClick={() => query.data && go({ date: neighbour(period, query.data.period.from, 1) })} />
         <Button type="link" onClick={() => go({ date: undefined })}>Aujourd’hui</Button>
       </Flex>
-      <Loaded query={query}>{(data) => <Content data={data} />}</Loaded>
+      <Loaded query={query}>{(data) => <Content data={data} period={period} />}</Loaded>
     </>
   );
 }
 
-function Content({ data }: { data: Profitability }) {
+function Content({ data, period }: { data: Profitability; period: ProfitPeriod }) {
   const { costs, cash } = data;
   const negative = data.resultCents < 0;
   return (
@@ -89,7 +92,7 @@ function Content({ data }: { data: Profitability }) {
         <FigureTile icon={<Euro />} tone="blue" title="Chiffre d’affaires HT" value={eur0(data.revenueCents)} note={`Facturé ${eur(data.invoicedCents)} − avoirs ${eur(data.creditedCents)}`} />
         <FigureTile icon={<Receipt />} tone="neutral" title="Coûts estimés" value={eur0(costs.totalCents)} note="Détail ci-dessous" />
         <FigureTile icon={negative ? <TrendingDown /> : <TrendingUp />} tone={negative ? 'red' : data.level === 'LOW' ? 'gold' : 'green'} title="Résultat" value={eur0(data.resultCents)} note={<Flex gap={8} align="center" wrap>{data.resultPercent !== null && <span>{pct2(data.resultPercent)} du chiffre d’affaires</span>}<LevelTag level={data.level} /></Flex>} />
-        <FigureTile icon={<Banknote />} tone="neutral" title="Encaissé (TTC)" value={eur0(cash.collectedCents)} note={`Reste à encaisser : ${eur(cash.outstandingCents)}`} />
+        <FigureTile icon={<Banknote />} tone="neutral" title="Encaissé HT" value={eur0(cash.collectedCents)} note={`Reste à encaisser : ${eur(cash.outstandingCents)}`} />
       </div>
 
       <Section title="D’où viennent les coûts">
@@ -97,7 +100,7 @@ function Content({ data }: { data: Profitability }) {
           items={[
             { id: 'missions', icon: Receipt, label: 'Missions facturées', detail: `${data.missionCount} mission${data.missionCount > 1 ? 's' : ''}, au prix de revient estimé (gazole du jour de la mission, km réels sinon prévus)`, cents: costs.missionsCents },
             { id: 'maintenance', icon: Wrench, label: 'Entretien réel', detail: 'Interventions clôturées dans la période : leur coût remplace l’entretien estimé, jamais en plus', cents: costs.maintenanceCents },
-            { id: 'expenses', icon: Banknote, label: 'Frais réels', detail: `Parking et autres notes de frais validées, TTC (carburant, péages, repas et hébergement, ${eur(data.includedExpensesCents)}, sont déjà dans l’estimation)`, cents: costs.expensesCents },
+            { id: 'expenses', icon: Banknote, label: 'Frais réels', detail: `Parking et autres notes de frais validées, en HT (carburant, péages, repas et hébergement, ${eur(data.includedExpensesCents)}, sont déjà dans l’estimation)`, cents: costs.expensesCents },
             { id: 'idle', icon: Truck, label: 'Coût des camions à l’arrêt', detail: `${data.idle.days} jour${data.idle.days > 1 ? 's' : ''} sans mission ni service sur ${data.idle.workingDays} jour${data.idle.workingDays > 1 ? 's' : ''} ouvré${data.idle.workingDays > 1 ? 's' : ''} (depuis le début de l’activité enregistrée) : un camion coûte même à l’arrêt`, cents: costs.idleCents },
           ]}
           columns={[
@@ -110,6 +113,8 @@ function Content({ data }: { data: Profitability }) {
           les jours ouvrés sans activité sont comptés à part. Le chiffre d’affaires est celui des factures émises dans la période ; l’encaissé suit les règlements reçus.
         </p>
       </Section>
+
+      <ProfitCharts data={data} period={period} />
 
       <Tabs
         style={{ marginTop: 24 }}
@@ -165,6 +170,17 @@ function ByClient({ data }: { data: Profitability }) {
 
 const COST_STATUS: Record<ProfitMissionRow['costStatus'], string | null> = { OK: null, MISSING: 'Non chiffrée', EARLIER: 'Coût déjà compté' };
 
+/** Bouton « Corriger le transport » : km, jours et péages prévus et réels d'une mission (la compta voit l'écart dans son résultat). */
+function FixTransport({ mission }: { mission: { id: string; reference: string; transport: ProfitTransport } }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="small" icon={<Pencil />} onClick={() => setOpen(true)}>Transport</Button>
+      {open && <TransportModal mission={{ id: mission.id, reference: mission.reference, ...mission.transport }} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 function ByMission({ rows }: { rows: ProfitMissionRow[] }) {
   return (
     <DataTable<ProfitMissionRow>
@@ -179,6 +195,7 @@ function ByMission({ rows }: { rows: ProfitMissionRow[] }) {
         { title: 'Coût estimé', align: 'right', sorter: (a, b) => a.costCents - b.costCents, render: (_, m) => eur(m.costCents) },
         { title: 'Résultat', align: 'right', sorter: (a, b) => a.resultCents - b.resultCents, render: (_, m) => (m.costStatus === 'OK' ? <Result cents={m.resultCents} percent={m.resultPercent} /> : '-') },
         { title: '', render: (_, m) => (m.costStatus === 'OK' ? <LevelTag level={m.level} /> : <StatusTag tone="neutral">{COST_STATUS[m.costStatus]}</StatusTag>) },
+        { title: '', align: 'right', render: (_, m) => <FixTransport mission={m} /> },
       ]}
     />
   );
@@ -199,6 +216,7 @@ function NotInvoiced({ data }: { data: Profitability }) {
           { title: 'Mission', render: (_, m) => <ObjectCell title={`${m.reference} · ${m.client}`} detail={`${m.route}${m.deliveredAt ? ` · livrée le ${day(m.deliveredAt)}` : ''}`} /> },
           { title: 'Coût estimé', align: 'right', render: (_, m) => (m.costStatus === 'OK' ? eur(m.costCents) : '-') },
           { title: '', render: (_, m) => (m.costStatus === 'MISSING' ? <StatusTag tone="neutral">Non chiffrée : {m.costNote}</StatusTag> : null) },
+          { title: '', align: 'right', render: (_, m) => <FixTransport mission={m} /> },
         ]}
       />
       {notInvoiced.count > notInvoiced.shown && <p className="muted" style={{ marginBottom: 0 }}>Les {notInvoiced.shown} plus récentes sont affichées.</p>}

@@ -162,6 +162,15 @@ export interface Mission {
   arrivedAt: string | null;
   loadedAt: string | null;
   deliveredAt: string | null;
+  /** Transport prévu (saisi au bureau ou repris d'un calcul de trajet) et réel (figé à la livraison, corrigeable) : sert au résultat de gestion. */
+  plannedKm?: number | null;
+  plannedDays?: number | null;
+  plannedTollsCents?: number | null;
+  costCalculationId?: string | null;
+  actualKm?: number | null;
+  actualDays?: number | null;
+  actualTollsCents?: number | null;
+  actualsFrozenAt?: string | null;
   client: NameRef;
   driver: DriverRef | null;
 }
@@ -235,6 +244,8 @@ interface Repair {
   resolution: string | null;
   createdAt: string;
   closedAt: string | null;
+  /** Coût de l'intervention HT (centimes) : renvoyé seulement au parc, à la compta et à l'administration. */
+  costHtCents?: number | null;
   truck: VehicleRef | null;
   trailer: VehicleRef | null;
   handledBy: { firstName: string; lastName: string } | null;
@@ -648,6 +659,21 @@ export interface ProfitMissionRow extends ProfitFigures {
   km: number;
   days: number;
   tollsCents: number;
+  transport: ProfitTransport;
+}
+/** Transport prévu et réel d'une mission, tel que la compta peut le corriger. */
+export interface ProfitTransport {
+  plannedKm: number | null;
+  plannedDays: number | null;
+  plannedTollsCents: number | null;
+  actualKm: number | null;
+  actualDays: number | null;
+  actualTollsCents: number | null;
+  costCalculationId: string | null;
+}
+export interface ProfitTrend {
+  kind: ProfitPeriod;
+  points: { from: string; label: string; revenueCents: number; costCents: number; resultCents: number; resultPercent: number | null }[];
 }
 export interface PendingMission {
   id: string;
@@ -658,10 +684,12 @@ export interface PendingMission {
   costCents: number;
   costStatus: 'OK' | 'MISSING';
   costNote: string | null;
+  transport: ProfitTransport;
 }
 export interface Profitability extends ProfitFigures {
   title: string;
   disclaimer: string;
+  estimateNote: string;
   period: { kind: ProfitPeriod; from: string; to: string; label: string };
   toVerify: boolean;
   revenueCents: number;
@@ -673,6 +701,7 @@ export interface Profitability extends ProfitFigures {
   unpricedMissions: number;
   cash: { collectedCents: number; outstandingCents: number; outstandingPeriodCents: number };
   includedExpensesCents: number;
+  estimatedHtExpenses: number;
   idle: { workingDays: number; days: number; cents: number };
   byTruck: ProfitTruckRow[];
   byClient: ProfitClientRow[];

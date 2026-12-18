@@ -397,3 +397,85 @@ describe('figement à la livraison', () => {
     assert.equal((await api('POST', '/missions', { token: tokens.exploitation, body: { clientId: client.id, pickupAddress: 'a', pickupCity: 'L', pickupAt: at, deliveryAddress: 'b', deliveryCity: 'D', deliveryAt: at, costCalculationId: '00000000-0000-4000-8000-0000000000ee' } })).status, 404);
   });
 });
+
+describe('montants en HT, mention et tendance', () => {
+  test('la mention sur le carburant et les péages accompagne chaque réponse', async () => {
+    const data = await get('period=month');
+    assert.equal(data.estimateNote, 'Carburant et péages : estimés ; le relevé de carte carburant les remplacera.');
+    assert.match(data.disclaimer, /ne remplace pas la comptabilité officielle/);
+  });
+
+  test('notes de frais parking et autre : HT = TTC - TVA de la note, sinon TTC / 1,2 signalé « estimé »', async () => {
+    const marc = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
+    // Un jour ancien, sans aucune autre activité : seules ces notes comptent
+    const spentAt = new Date('2020-03-10T00:00:00Z');
+    const base = { driverId: marc.id, spentAt, status: 'APPROVED' };
+    const withVat = await prisma.expense.create({ data: { ...base, category: 'PARKING', amountTtc: 120, vatAmount: 20 } });
+    const without = await prisma.expense.create({ data: { ...base, category: 'AUTRE', amountTtc: 36 } });
+    const fuel = await prisma.expense.create({ data: { ...base, category: 'CARBURANT', amountTtc: 240, vatAmount: 40 } });
+    try {
+      const data = await get('period=day&date=2020-03-10');
+      assert.equal(data.costs.expensesCents, 10_000 + 3_000, '100 € (120 - 20 de TVA) + 36 / 1,2 = 30 €');
+      assert.equal(data.estimatedHtExpenses, 1);
+      assert.ok(data.warnings.some((w) => /sans TVA saisie/.test(w)));
+      assert.equal(data.includedExpensesCents, 20_000, 'le carburant, déjà estimé, est lui aussi en HT et n’est pas ajouté');
+    } finally {
+      await prisma.expense.deleteMany({ where: { id: { in: [withVat.id, without.id, fuel.id] } } });
+    }
+  });
+
+  test('la compta complète la TVA en validant une note ; elle ne dépasse pas le TTC', async () => {
+    const marc = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
+    const note = await prisma.expense.create({ data: { driverId: marc.id, spentAt: new Date('2020-03-11T00:00:00Z'), category: 'PARKING', amountTtc: 60 } });
+    try {
+      assert.equal((await api('POST', `/expenses/${note.id}/approve`, { token: tokens.compta, body: { vatAmount: 61 } })).status, 400);
+      const approved = ok(await api('POST', `/expenses/${note.id}/approve`, { token: tokens.compta, body: { vatAmount: 10 } }));
+      assert.equal(approved.status, 'APPROVED');
+      assert.equal(Number(approved.vatAmount), 10);
+      const data = await get('period=day&date=2020-03-11');
+      assert.equal(data.costs.expensesCents, 5_000);
+      assert.equal(data.estimatedHtExpenses, 0);
+    } finally {
+      await prisma.expense.delete({ where: { id: note.id } });
+    }
+    // Sans corps, la validation reste possible (l'application et l'écran actuels n'envoient rien)
+    const plain = await prisma.expense.create({ data: { driverId: marc.id, spentAt: new Date('2020-03-12T00:00:00Z'), category: 'PARKING', amountTtc: 12 } });
+    try {
+      assert.equal((await api('POST', `/expenses/${plain.id}/approve`, { token: tokens.compta })).status, 200);
+    } finally {
+      await prisma.expense.delete({ where: { id: plain.id } });
+    }
+  });
+
+  test('encaissé et reste à encaisser en HT : le règlement TTC est ramené au taux de sa facture', async () => {
+    const period = periodOf('month', new Date());
+    const payments = await prisma.payment.findMany({ where: { paidOn: { gte: period.from, lte: period.to } }, include: { invoice: { select: { totalHt: true, totalTtc: true } } } });
+    assert.ok(payments.length > 0, 'la démonstration contient des règlements');
+    const expected = payments.reduce((sum, p) => sum + Math.round(Number(p.amount) * 100 * (Number(p.invoice.totalHt) / Number(p.invoice.totalTtc))), 0);
+    const data = await get('period=month');
+    assert.ok(Math.abs(data.cash.collectedCents - expected) <= payments.length, `${data.cash.collectedCents} ≈ ${expected}`);
+    const ttc = payments.reduce((sum, p) => sum + Math.round(Number(p.amount) * 100), 0);
+    assert.ok(data.cash.collectedCents < ttc, 'le HT est inférieur au TTC versé');
+  });
+
+  test('tendance : six périodes, la dernière est celle demandée ; réservée à la compta et à l’administration', async () => {
+    const trend = ok(await api('GET', '/profitability/trend?period=month', { token: tokens.compta }));
+    assert.equal(trend.points.length, 6);
+    const month = await get('period=month');
+    const last = trend.points.at(-1);
+    assert.equal(last.from, month.period.from);
+    assert.equal(last.resultCents, month.resultCents);
+    assert.equal(last.costCents, month.costs.totalCents);
+    assert.deepEqual(trend.points.map((p) => p.from), [...trend.points.map((p) => p.from)].sort(), 'dans l’ordre du temps');
+    assert.equal((await api('GET', '/profitability/trend', { token: tokens.admin })).status, 200);
+    for (const name of ['exploitation', 'rh', 'parc']) assert.equal((await api('GET', '/profitability/trend', { token: tokens[name] })).status, 403, name);
+    assert.equal((await api('GET', '/profitability/trend?period=trimestre', { token: tokens.compta })).status, 400);
+  });
+
+  test('chaque mission de l’écran porte son transport prévu et réel, pour la corriger', async () => {
+    const data = await get('period=month');
+    const row = data.byMission[0];
+    assert.ok(row.transport && 'plannedKm' in row.transport && 'actualKm' in row.transport && 'costCalculationId' in row.transport);
+    for (const m of data.notInvoiced.missions) assert.ok(m.transport);
+  });
+});
