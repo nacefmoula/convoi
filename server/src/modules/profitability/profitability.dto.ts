@@ -10,3 +10,12 @@ export class ProfitabilityQueryDto {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date : AAAA-MM-JJ attendu' })
   date?: string;
 }
+
+/** Tendance : les six dernières semaines par défaut, jusqu'à la semaine qui contient `date` (au plus aujourd'hui). */
+export class TrendQueryDto {
+  @IsOptional() @IsIn(['day', 'week', 'month', 'year'])
+  period?: PeriodKind;
+
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date : AAAA-MM-JJ attendu' })
+  date?: string;
+}

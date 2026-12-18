@@ -7,14 +7,13 @@ import { Section } from '../components/ui';
 import { Legend, LineChart, SegmentedBar, type BarPart } from '../cost/charts';
 import { eur } from '../cost/format';
 import { CHART, GREEN, INK, INK_2, RED } from '../tokens';
-import type { ProfitPeriod, ProfitTrend, Profitability } from '../types';
+import type { ProfitTrend, Profitability } from '../types';
 
 const compact = (euros: number) => (Math.abs(euros) >= 1000 ? `${(euros / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k€` : `${Math.round(euros)} €`);
 const signed = (cents: number) => `${cents > 0 ? '+' : cents < 0 ? '−' : ''}${eur(Math.abs(cents))}`;
 
 /** Libellé court d'une période sous la courbe. */
-const shortLabel = (kind: ProfitPeriod) => (iso: string) =>
-  kind === 'year' ? dayjs(iso).format('YYYY') : kind === 'month' ? dayjs(iso).format('MMM YY') : kind === 'week' ? `sem. ${dayjs(iso).format('DD/MM')}` : dayjs(iso).format('DD/MM');
+const weekLabel = (iso: string) => `sem. ${dayjs(iso).format('DD/MM')}`;
 
 // ---------- Où va le chiffre d'affaires : les quatre postes de coûts, en parts de leur total ----------
 function CostBar({ data }: { data: Profitability }) {
@@ -63,20 +62,21 @@ function TruckBars({ data }: { data: Profitability }) {
 }
 
 // ---------- Tendance : chiffre d'affaires, coûts et résultat des six dernières périodes ----------
-function Trend({ period, date }: { period: ProfitPeriod; date: string }) {
-  const query = useApi<ProfitTrend>('/profitability/trend', { params: { period, date } });
+/** Tendance : les six dernières semaines jusqu'à la période affichée (au plus aujourd'hui), sans semaine d'avant la première activité. */
+function Trend({ date }: { date: string }) {
+  const query = useApi<ProfitTrend>('/profitability/trend', { params: { date } });
   const [active, setActive] = useState<number | null>(null);
   const points = query.data?.points ?? [];
   const euros = (pick: (p: ProfitTrend['points'][number]) => number) => points.map((p) => pick(p) / 100);
   const labelOf = new Map(points.map((p) => [p.from, p.label]));
   return (
-    <Section title="Tendance sur six périodes">
+    <Section title="Tendance : les six dernières semaines">
       <Legend items={[{ color: CHART.fuel, label: 'Chiffre d’affaires HT' }, { color: CHART.vehicle, label: 'Coûts estimés' }, { color: CHART.structure, label: 'Résultat' }]} />
-      {query.isLoading ? <p className="muted">Calcul de la tendance…</p> : (
+      {query.isLoading ? <p className="muted">Calcul de la tendance…</p> : !points.length ? <p className="muted">Pas encore d’activité enregistrée.</p> : (
         <LineChart
           name="Chiffre d’affaires, coûts et résultat des six dernières périodes"
           days={points.map((p) => p.from)} active={active} onActive={setActive} yFormat={compact} dots height={240}
-          xLabel={shortLabel(period)} tipTitle={(iso) => labelOf.get(iso) ?? iso}
+          xLabel={weekLabel} tipTitle={(iso) => labelOf.get(iso) ?? iso}
           series={[
             { key: 'revenue', label: 'Chiffre d’affaires HT', color: CHART.fuel, values: euros((p) => p.revenueCents), format: compact },
             { key: 'cost', label: 'Coûts estimés', color: CHART.vehicle, values: euros((p) => p.costCents), format: compact },
@@ -85,17 +85,17 @@ function Trend({ period, date }: { period: ProfitPeriod; date: string }) {
           extra={(i) => (points[i].resultPercent === null ? null : <div className="muted">Marge : {points[i].resultPercent!.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %</div>)}
         />
       )}
-      <p className="muted" style={{ marginBottom: 0 }}>Une période sans facture émise montre ses coûts sans chiffre d’affaires : les coûts d’une mission comptent à la période de sa première facture.</p>
+      <p className="muted" style={{ marginBottom: 0 }}>Une semaine sans facture émise montre ses coûts sans chiffre d’affaires : les coûts d’une mission comptent à la période de sa première facture.</p>
     </Section>
   );
 }
 
-export default function ProfitCharts({ data, period }: { data: Profitability; period: ProfitPeriod }) {
+export default function ProfitCharts({ data }: { data: Profitability }) {
   return (
     <>
       <div style={{ marginTop: 24 }}><CostBar data={data} /></div>
       <div style={{ marginTop: 24 }}><TruckBars data={data} /></div>
-      <div style={{ marginTop: 24 }}><Trend period={period} date={data.period.from} /></div>
+      <div style={{ marginTop: 24 }}><Trend date={data.period.to} /></div>
     </>
   );
 }

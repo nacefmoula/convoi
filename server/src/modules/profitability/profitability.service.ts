@@ -59,13 +59,30 @@ export class ProfitabilityService {
     private readonly fuel: CostFuelService,
   ) {}
 
-  /** Les six dernières périodes, jusqu'à celle qui contient `date` : de quoi dessiner la tendance (chiffre d'affaires, coûts, résultat). */
+  /** Premier jour d'activité enregistrée (mission, service ou facture émise), en jour de Paris ; null si le logiciel n'a encore rien vu. */
+  private async firstActivityDay() {
+    const [mission, service, invoice] = await Promise.all([
+      this.prisma.mission.aggregate({ where: { status: { in: ['IN_PROGRESS', 'DELIVERED'] } }, _min: { pickupAt: true } }),
+      this.prisma.dutySession.aggregate({ _min: { startedAt: true } }),
+      this.prisma.invoice.aggregate({ where: { status: 'ISSUED' }, _min: { issueDate: true } }),
+    ]);
+    const firsts = [mission._min.pickupAt, service._min.startedAt, invoice._min.issueDate].flatMap((d) => (d ? [d.getTime()] : []));
+    return firsts.length ? new Date(`${parisDay(new Date(Math.min(...firsts)))}T00:00:00Z`) : null;
+  }
+
+  /**
+   * Les six dernières périodes, jusqu'à celle qui contient `date` (au plus aujourd'hui) : de quoi dessiner la tendance.
+   * Les périodes entièrement antérieures à la première activité ne sont pas renvoyées (il n'y a rien à y voir).
+   */
   async trend(kind: PeriodKind, date?: string) {
-    const last = periodOf(kind, date ? toDate(date)! : today());
+    const requested = date ? toDate(date)! : today();
+    const last = periodOf(kind, requested.getTime() > today().getTime() ? today() : requested);
+    const firstDay = await this.firstActivityDay();
     const points: { from: string; label: string; revenueCents: number; costCents: number; resultCents: number; resultPercent: number | null }[] = [];
-    for (let back = 5; back >= 0; back--) {
+    for (let back = 5; back >= 0 && firstDay; back--) {
       const f = last.from;
       const anchor = { day: addDays(f, -back), week: addDays(f, -7 * back), month: new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() - back, 1)), year: new Date(Date.UTC(f.getUTCFullYear() - back, 0, 1)) }[kind];
+      if (periodOf(kind, anchor).to.getTime() < firstDay.getTime()) continue;
       const one = await this.compute(kind, anchor.toISOString().slice(0, 10));
       points.push({ from: one.period.from, label: one.period.label, revenueCents: one.revenueCents, costCents: one.costs.totalCents, resultCents: one.resultCents, resultPercent: one.resultPercent });
     }

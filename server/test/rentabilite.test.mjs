@@ -458,15 +458,24 @@ describe('montants en HT, mention et tendance', () => {
     assert.ok(data.cash.collectedCents < ttc, 'le HT est inférieur au TTC versé');
   });
 
-  test('tendance : six périodes, la dernière est celle demandée ; réservée à la compta et à l’administration', async () => {
-    const trend = ok(await api('GET', '/profitability/trend?period=month', { token: tokens.compta }));
-    assert.equal(trend.points.length, 6);
-    const month = await get('period=month');
+  test('tendance : six semaines par défaut, jamais avant la première activité ; réservée à la compta et à l’administration', async () => {
+    const trend = ok(await api('GET', '/profitability/trend', { token: tokens.compta }));
+    assert.equal(trend.kind, 'week');
+    assert.ok(trend.points.length >= 1 && trend.points.length <= 6);
+    const week = await get('period=week');
     const last = trend.points.at(-1);
-    assert.equal(last.from, month.period.from);
-    assert.equal(last.resultCents, month.resultCents);
-    assert.equal(last.costCents, month.costs.totalCents);
+    assert.equal(last.from, week.period.from);
+    assert.equal(last.resultCents, week.resultCents);
+    assert.equal(last.costCents, week.costs.totalCents);
     assert.deepEqual(trend.points.map((p) => p.from), [...trend.points.map((p) => p.from)].sort(), 'dans l’ordre du temps');
+    // La démonstration commence il y a trois semaines : pas de semaine de zéros avant
+    const first = await prisma.mission.aggregate({ where: { status: { in: ['IN_PROGRESS', 'DELIVERED'] } }, _min: { pickupAt: true } });
+    const firstWeek = periodOf('week', new Date(`${first._min.pickupAt.toISOString().slice(0, 10)}T00:00:00Z`)).from.toISOString().slice(0, 10);
+    assert.ok(trend.points[0].from >= firstWeek, `${trend.points[0].from} >= ${firstWeek}`);
+    // Une date future est ramenée à aujourd'hui ; un autre pas est possible
+    assert.equal(ok(await api('GET', '/profitability/trend?date=2030-01-01', { token: tokens.compta })).points.at(-1).from, last.from);
+    const months = ok(await api('GET', '/profitability/trend?period=month', { token: tokens.compta }));
+    assert.equal(months.points.at(-1).resultCents, (await get('period=month')).resultCents);
     assert.equal((await api('GET', '/profitability/trend', { token: tokens.admin })).status, 200);
     for (const name of ['exploitation', 'rh', 'parc']) assert.equal((await api('GET', '/profitability/trend', { token: tokens[name] })).status, 403, name);
     assert.equal((await api('GET', '/profitability/trend?period=trimestre', { token: tokens.compta })).status, 400);

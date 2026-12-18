@@ -73,12 +73,12 @@ export default function ProfitabilityPage() {
         <Button icon={<ChevronRight />} aria-label="Période suivante" disabled={!query.data} onClick={() => query.data && go({ date: neighbour(period, query.data.period.from, 1) })} />
         <Button type="link" onClick={() => go({ date: undefined })}>Aujourd’hui</Button>
       </Flex>
-      <Loaded query={query}>{(data) => <Content data={data} period={period} />}</Loaded>
+      <Loaded query={query}>{(data) => <Content data={data} />}</Loaded>
     </>
   );
 }
 
-function Content({ data, period }: { data: Profitability; period: ProfitPeriod }) {
+function Content({ data }: { data: Profitability }) {
   const { costs, cash } = data;
   const negative = data.resultCents < 0;
   return (
@@ -114,7 +114,7 @@ function Content({ data, period }: { data: Profitability; period: ProfitPeriod }
         </p>
       </Section>
 
-      <ProfitCharts data={data} period={period} />
+      <ProfitCharts data={data} />
 
       <Tabs
         style={{ marginTop: 24 }}
