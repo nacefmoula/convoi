@@ -649,13 +649,16 @@ model Mission {
   arrivedAt            DateTime?
   loadedAt             DateTime?
   deliveredAt          DateTime?
-  // Transport PRÉVU (saisi au bureau ou repris d'un calcul de trajet) : km totaux (aller + retour à vide), jours mobilisés,
-  // péages et frais spécifiques. Sert au résultat de gestion tant que le réel n'existe pas.
+  // Transport PRÉVU (saisi au bureau ou repris d'un calcul de trajet) : km de l'ALLER (en charge), jours mobilisés,
+  // péages et frais spécifiques (pour tout le trajet). Sert au résultat de gestion tant que le réel n'existe pas.
+  // Le retour s'ajoute selon `returnMode`, toujours à partir des km d'aller (jamais des km GPS du retour : ils s'arrêtent à la livraison).
   plannedKm            Int?
   plannedDays          Int?
   plannedTollsCents    Int?
   costCalculationId    String?
   costCalculation      CostCalculation? @relation(fields: [costCalculationId], references: [id], onDelete: SetNull)
+  returnMode           CostReturnMode   @default(VIDE) // retour à vide (km d'aller), retour chargé (coût réparti) ou taux moyen de km à vide
+  returnLoadedKm       Int? // retour chargé : km du chargement ramené (clé de répartition) ; vide = autant que l'aller
   // Transport RÉEL, figé à la livraison (km depuis le GPS) et corrigeable au bureau. Le calcul prend le réel s'il existe.
   actualKm             Int?
   actualDays           Int?

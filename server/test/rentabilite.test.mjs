@@ -7,6 +7,7 @@ import { describe, test, before, after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
 import { pathKm } from '../dist/common/gps-distance.js';
+import { missionTrip } from '../dist/modules/profitability/mission-costing.js';
 import { periodOf } from '../dist/modules/profitability/period.js';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://convoi:convoi_dev_local@127.0.0.1:5432/convoi_test?schema=public';
@@ -118,7 +119,7 @@ describe('cohérence sur les données de démonstration', () => {
 describe('rattachement et réel prioritaire', () => {
   const state = {};
   const trip = async (km, days, tolls, when) => {
-    // Même calcul que le calcul de trajet : aller seul, retour à vide inclus dans les km
+    // Même calcul que le calcul de trajet : retour à vide (autant de km au retour qu'à l'aller)
     const settings = await prisma.costYearSettings.findFirstOrThrow({ orderBy: { year: 'desc' } });
     const near = (await prisma.fuelPrice.findFirst({ where: { zone: settings.fuelZone, day: { lte: day(when) } }, orderBy: [{ day: 'desc' }, { createdAt: 'desc' }] }))
       ?? (await prisma.fuelPrice.findFirstOrThrow({ where: { zone: settings.fuelZone, day: { gt: day(when) } }, orderBy: { day: 'asc' } }));
@@ -126,7 +127,7 @@ describe('rattachement et réel prioritaire', () => {
       token: tokens.compta,
       body: {
         year: 2026, origin: 'A', destination: 'B', truckId: state.truck.id, trailerId: state.trailer.id, driverId: state.driver.id,
-        returnMode: 'VIDE', outKm: km, returnKm: 0, outDays: days, returnDays: 0, tollsCents: tolls, returnTollsCents: 0, fuelPriceTtcMc: near.priceTtcMc,
+        returnMode: 'VIDE', outKm: km, returnKm: km, outDays: days, returnDays: 0, tollsCents: tolls, returnTollsCents: 0, fuelPriceTtcMc: near.priceTtcMc,
       },
     }));
     return result.trip.total.totalCents;
@@ -350,7 +351,7 @@ describe('figement à la livraison', () => {
     });
     try {
       const delivered = ok(await api('POST', `/me/missions/${mission.id}/deliver`, { token }));
-      assert.doesNotMatch(JSON.stringify(delivered), /plannedKm|actualKm|truckId|actualsFrozenAt/, 'rien de cela pour le conducteur');
+      assert.doesNotMatch(JSON.stringify(delivered), /plannedKm|actualKm|truckId|actualsFrozenAt|returnMode|returnLoadedKm/, 'rien de cela pour le conducteur');
       const row = await prisma.mission.findUniqueOrThrow({ where: { id: mission.id } });
       assert.ok(row.actualKm >= 26 && row.actualKm <= 29, `km GPS ${row.actualKm}`);
       assert.equal(row.actualDays, 1);
@@ -360,7 +361,7 @@ describe('figement à la livraison', () => {
       assert.equal(row.plannedKm, 300, 'le prévu reste intact');
       assert.equal(row.actualTollsCents, null, 'le GPS ne connaît pas les péages : on garde le prévu');
       const list = await api('GET', '/me/missions', { token });
-      assert.doesNotMatch(JSON.stringify(list.body), /plannedKm|actualKm|plannedDays|costCalculationId/);
+      assert.doesNotMatch(JSON.stringify(list.body), /plannedKm|actualKm|plannedDays|costCalculationId|returnMode|returnLoadedKm/);
       // Le bureau le voit, et peut le corriger
       const office = ok(await api('GET', `/missions/${mission.id}`, { token: tokens.exploitation }));
       assert.equal(office.actualKm, row.actualKm);
@@ -384,7 +385,8 @@ describe('figement à la livraison', () => {
       token: tokens.exploitation,
       body: { clientId: client.id, pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: at, deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: '2026-12-30T17:00:00+01:00', costCalculationId: saved.id },
     }), 201);
-    assert.equal(created.plannedKm, 380);
+    assert.equal(created.plannedKm, 190, 'les km de l’aller : le retour est ajouté par le mode, pas compté deux fois');
+    assert.equal(created.returnMode, 'VIDE');
     assert.equal(created.plannedDays, 1);
     assert.equal(created.plannedTollsCents, 1800 + 1800 + 500, 'péages aller-retour et frais spécifiques');
     // Une valeur saisie l'emporte sur celle du calcul
@@ -393,8 +395,101 @@ describe('figement à la livraison', () => {
       body: { clientId: client.id, pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: at, deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: '2026-12-30T17:00:00+01:00', costCalculationId: saved.id, plannedKm: 400 },
     }), 201);
     assert.equal(other.plannedKm, 400);
+    // Le mode de retour du calcul est repris ; retour chargé : les km de l'autre chargement aussi
+    const charged = ok(await api('POST', '/cost/calculations', {
+      token: tokens.compta,
+      body: { origin: 'Lyon', destination: 'Dijon', truckId: truck.id, driverId: driver.id, returnMode: 'CHARGE', outKm: 190, returnKm: 190, outDays: 1, returnDays: 0, otherKm: 120, year: 2026 },
+    }), 201);
+    const chargedMission = ok(await api('POST', '/missions', {
+      token: tokens.exploitation,
+      body: { clientId: client.id, pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: at, deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: '2026-12-30T17:00:00+01:00', costCalculationId: charged.id },
+    }), 201);
+    assert.deepEqual([chargedMission.plannedKm, chargedMission.returnMode, chargedMission.returnLoadedKm], [190, 'CHARGE', 120]);
     assert.equal(other.plannedDays, 1);
     assert.equal((await api('POST', '/missions', { token: tokens.exploitation, body: { clientId: client.id, pickupAddress: 'a', pickupCity: 'L', pickupAt: at, deliveryAddress: 'b', deliveryCity: 'D', deliveryAt: at, costCalculationId: '00000000-0000-4000-8000-0000000000ee' } })).status, 404);
+  });
+});
+
+describe('retour dans le coût réel', () => {
+  // CK 0,55 €/km (55 000 millièmes de centime), CC 190 €/j, CJ 140 €/j, péages 45 €, 1 jour : le cas de contrôle du client
+  const rates = { days: 1, tollsCents: 4500, returnLoadedKm: null, ckMc: 55_000, ccCentsPerDay: 19_000, cjCentsPerDay: 14_000, emptyKmRatePpm: 150_000 };
+
+  test('cas de contrôle : 68 km d’aller et retour à vide (136 km) = 449,80 €', () => {
+    const trip = missionTrip({ ...rates, km: 68, returnMode: 'VIDE' });
+    assert.equal(trip.total.totalCents, 44_980); // 136 x 0,55 = 74,80 + 190 + 140 + 45
+    assert.deepEqual([trip.total.km, trip.emptyKm, trip.total.ckCents], [136, 68, 7480]);
+  });
+
+  test('taux moyen : km totaux = km en charge / (1 - taux) ; retour chargé : coût réparti au prorata des km', () => {
+    const rate = missionTrip({ ...rates, km: 68, returnMode: 'TAUX_MOYEN' });
+    assert.deepEqual([rate.total.km, rate.emptyKm], [80, 12]); // 68 / 0,85 = 80
+    assert.equal(rate.total.totalCents, 41_900); // 80 x 0,55 = 44 + 190 + 140 + 45
+    const half = missionTrip({ ...rates, km: 68, returnMode: 'CHARGE' }); // autre chargement de même longueur : moitié-moitié
+    assert.equal(half.total.totalCents, 22_490);
+    assert.equal(half.emptyKm, 0, 'aucun km à vide en retour chargé');
+    const third = missionTrip({ ...rates, km: 68, returnMode: 'CHARGE', returnLoadedKm: 136 }); // 68 / (68 + 136) du coût de l'aller-retour
+    assert.equal(third.total.totalCents, 14_993);
+  });
+
+  test('cohérence avec le prix de revient : une mission créée depuis un calcul de trajet coûte le total du calcul, dans les trois modes', async () => {
+    const client = await prisma.client.findFirstOrThrow({ where: { isActive: true } });
+    const truck = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-4521' } });
+    const driver = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
+    const settings = await prisma.costYearSettings.findUniqueOrThrow({ where: { year: 2026 } });
+    const at = '2026-12-30T08:00:00+01:00';
+    for (const returnMode of ['VIDE', 'TAUX_MOYEN', 'CHARGE']) {
+      const calc = ok(await api('POST', '/cost/calculations', {
+        token: tokens.compta,
+        body: { origin: 'Lyon', destination: 'Dijon', truckId: truck.id, driverId: driver.id, returnMode, outKm: 190, returnKm: 190, outDays: 1, returnDays: 1, tollsCents: 1800, returnTollsCents: 1800, extraFeesCents: 500, otherKm: 120, year: 2026 },
+      }), 201);
+      const mission = ok(await api('POST', '/missions', {
+        token: tokens.exploitation,
+        body: { clientId: client.id, pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: at, deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: '2026-12-30T17:00:00+01:00', costCalculationId: calc.id },
+      }), 201);
+      assert.equal(mission.returnMode, returnMode);
+      const { rates } = calc.result ?? calc;
+      const again = missionTrip({
+        km: mission.plannedKm, days: mission.plannedDays, tollsCents: mission.plannedTollsCents, returnMode, returnLoadedKm: mission.returnLoadedKm,
+        ckMc: rates.ckMc, ccCentsPerDay: rates.ccCentsPerDay, cjCentsPerDay: rates.cjCentsPerDay, emptyKmRatePpm: settings.emptyKmRatePpm,
+      });
+      // Exact à vide et au taux moyen ; en retour chargé, la mission répartit péages et frais ensemble : un centime d'arrondi au plus
+      const gap = Math.abs(again.total.totalCents - (calc.result ?? calc).trip.total.totalCents);
+      assert.ok(gap <= (returnMode === 'CHARGE' ? 1 : 0), `${returnMode} : le résultat de gestion refait le total du prix de revient (écart ${gap} c)`);
+      await prisma.mission.delete({ where: { id: mission.id } });
+    }
+  });
+
+  test('sur une mission, le mode de retour change le coût et la ligne « retour » de l’écran ; le retour repose sur les km d’aller', async () => {
+    const month = await get('period=month');
+    const base = month.byMission.find((m) => m.costStatus === 'OK' && m.basis === 'REEL' && m.transport.returnMode === 'VIDE');
+    assert.ok(base, 'une mission chiffrée au réel');
+    // Les km GPS s'arrêtent à la livraison : le retour est ajouté par le mode, sans toucher aux km réels
+    assert.equal(base.km, base.transport.actualKm);
+    assert.deepEqual([base.returnMode, base.returnKm, base.totalKm], ['VIDE', base.km, 2 * base.km]);
+    const mode = async (body) => {
+      ok(await api('PATCH', `/missions/${base.id}/transport`, { token: tokens.compta, body }));
+      return (await get('period=month')).byMission.find((m) => m.id === base.id);
+    };
+    try {
+      const taux = await mode({ returnMode: 'TAUX_MOYEN' });
+      assert.equal(taux.returnRatePpm, 150_000);
+      assert.equal(taux.totalKm, taux.km + taux.returnKm);
+      assert.equal(taux.returnKm, Math.round((taux.km * 150_000) / 850_000));
+      const half = await mode({ returnMode: 'CHARGE', returnLoadedKm: null });
+      assert.equal(half.returnKm, 0);
+      assert.ok(Math.abs(half.costCents * 2 - base.costCents) <= 4, `moitié du coût à vide : ${half.costCents} x 2 ~ ${base.costCents}`);
+      const third = await mode({ returnMode: 'CHARGE', returnLoadedKm: 2 * base.km }); // km / (km + 2 km) = un tiers
+      assert.ok(Math.abs(third.costCents * 3 - base.costCents) <= 6, `tiers du coût à vide : ${third.costCents} x 3 ~ ${base.costCents}`);
+      assert.ok(base.costCents > taux.costCents && taux.costCents > half.costCents && half.costCents > third.costCents, 'à vide > taux moyen > chargé');
+      assert.equal(taux.transport.returnMode, 'TAUX_MOYEN', 'la compta voit le mode pour le corriger');
+      // Un mode inconnu est refusé ; un `null` n'efface pas le mode (toujours renseigné)
+      assert.equal((await api('PATCH', `/missions/${base.id}/transport`, { token: tokens.compta, body: { returnMode: 'AUTRE' } })).status, 400);
+      assert.equal((await mode({ returnMode: null })).transport.returnMode, 'CHARGE');
+    } finally {
+      await prisma.mission.update({ where: { id: base.id }, data: { returnMode: 'VIDE', returnLoadedKm: null } });
+    }
+    const back = (await get('period=month')).byMission.find((m) => m.id === base.id);
+    assert.equal(back.costCents, base.costCents, 'retour à vide rétabli : même coût');
   });
 });
 

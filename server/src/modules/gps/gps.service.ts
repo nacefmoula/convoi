@@ -15,6 +15,17 @@ import { AuditService } from '../audit/audit.service';
 import { PositionDto } from './gps.dto';
 import { purgeOldPositions } from './purge';
 
+/**
+ * Zone plausible pour un poids lourd Convoi : la France métropolitaine, avec une marge large sur l'Europe (de l'Islande à la Turquie, de la
+ * Méditerranée au cap Nord). Un point hors de ce cadre, dont le (0, 0) d'un GPS qui n'a pas encore de signal, est ignoré.
+ * Ni la précision ni les sauts ne sont filtrés ici : le calcul des km s'en charge (`common/gps-distance.ts`).
+ */
+const EUROPE = { minLat: 34, maxLat: 72, minLon: -25, maxLon: 45 };
+export function isPlausible({ latitude, longitude }: Pick<PositionDto, 'latitude' | 'longitude'>): boolean {
+  if (latitude === 0 && longitude === 0) return false;
+  return latitude >= EUROPE.minLat && latitude <= EUROPE.maxLat && longitude >= EUROPE.minLon && longitude <= EUROPE.maxLon;
+}
+
 const CLOCK_TOLERANCE_MS = 60_000; // décalage accepté entre l'horloge du téléphone et celle du serveur
 const SYSTEM = { id: null, ip: null };
 const POSITION = {
@@ -69,7 +80,8 @@ export class GpsService implements OnApplicationBootstrap, OnModuleDestroy {
 
     const kept = positions
       .map((p) => ({ ...p, recordedAt: new Date(p.recordedAt) }))
-      .filter((p) => duringService(session, p.recordedAt));
+      // Un point refusé est ignoré, le reste du lot est enregistré
+      .filter((p) => isPlausible(p) && duringService(session, p.recordedAt));
     const { count } = await this.prisma.gpsPosition.createMany({
       data: kept.map((p) => ({ ...p, dutySessionId: session.id, driverId: session.driverId })),
       skipDuplicates: true, // un lot renvoyé après une coupure réseau

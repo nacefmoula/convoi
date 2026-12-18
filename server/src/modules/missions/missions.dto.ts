@@ -1,5 +1,5 @@
 import { OmitType, PartialType } from '@nestjs/swagger';
-import { MissionStatus } from '@prisma/client';
+import { CostReturnMode, MissionStatus } from '@prisma/client';
 import {
   IsEnum,
   IsIn,
@@ -32,7 +32,7 @@ const Phone = () => applyDecorators(Matches(/^\+?[0-9 ().-]{6,20}$/, { message: 
 
 /** Transport prévu : valeurs du bureau, ou reprises d'un calcul de trajet (`costCalculationId`). */
 export class PlannedTransportDto {
-  /** Km totaux, aller et retour à vide compris. */
+  /** Km de l'aller (en charge) : le retour s'ajoute selon `returnMode`. */
   @IsOptional() @IsInt() @Min(0) @Max(20_000)
   plannedKm?: number;
 
@@ -40,9 +40,17 @@ export class PlannedTransportDto {
   @IsOptional() @IsInt() @Min(0) @Max(60)
   plannedDays?: number;
 
-  /** Péages et frais spécifiques, en centimes. */
+  /** Péages et frais spécifiques de tout le trajet, en centimes. */
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000)
   plannedTollsCents?: number;
+
+  /** Retour : à vide (par défaut, autant de km que l'aller), chargé (coût réparti) ou taux moyen de km à vide. */
+  @IsOptional() @IsEnum(CostReturnMode)
+  returnMode?: CostReturnMode;
+
+  /** Retour chargé : km du chargement ramené (clé de répartition) ; vide = autant que l'aller. */
+  @IsOptional() @IsInt() @Min(0) @Max(20_000)
+  returnLoadedKm?: number;
 
   /** Calcul de trajet dont on reprend km, jours et péages (sauf ceux saisis ici). */
   @IsOptional() @IsUUID()
@@ -54,6 +62,8 @@ export class MissionTransportDto {
   @IsOptional() @IsInt() @Min(0) @Max(20_000) plannedKm?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(60) plannedDays?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000) plannedTollsCents?: number | null;
+  @IsOptional() @IsEnum(CostReturnMode) returnMode?: CostReturnMode;
+  @IsOptional() @IsInt() @Min(0) @Max(20_000) returnLoadedKm?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(20_000) actualKm?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(60) actualDays?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000) actualTollsCents?: number | null;

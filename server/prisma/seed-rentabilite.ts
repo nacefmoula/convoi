@@ -30,18 +30,18 @@ const sid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0'
 const CREWS = [
   { email: 'm.martin@convoi.example', truck: 'T-4521', trailer: 'R-1180', factor: 1.16 },
   { email: 'k.diallo@convoi.example', truck: 'T-3310', trailer: 'R-1145', factor: 1.05 },
-  { email: 's.roche@convoi.example', truck: 'T-2207', trailer: null, factor: 1.04 },
+  { email: 's.roche@convoi.example', truck: 'T-2207', trailer: null, factor: 1.02 },
   { email: 'l.petit@convoi.example', truck: 'T-5102', trailer: null, factor: 1.03 },
   { email: 'p.garcia@convoi.example', truck: 'T-1198', trailer: null, factor: 1.03, lastOffset: -8 }, // immobilisé depuis sa panne
 ];
 
-/** Trajets : km totaux (retour à vide compris), jours, péages (centimes) et prix HT de base (multiplié par le coefficient de l'équipage). */
+/** Trajets : km de l'ALLER (le retour à vide s'ajoute au chiffrage), jours et péages de tout le trajet (centimes) et prix HT de base (multiplié par le coefficient de l'équipage). */
 const LANES = [
-  { client: 101, from: ['Lyon', '80 avenue de la Carrière'], to: ['Dijon', '12 rue des Entrepôts'], km: 390, days: 1, tolls: eur(36), price: 790 },
-  { client: 103, from: ['Lyon', '80 avenue de la Carrière'], to: ['Grenoble', '3 chemin des Silos'], km: 230, days: 1, tolls: eur(18), price: 660 },
-  { client: 104, from: ['Grenoble', '3 chemin des Silos'], to: ['Lyon', '80 avenue de la Carrière'], km: 230, days: 1, tolls: eur(18), price: 675 },
-  { client: 101, from: ['Dijon', '12 rue des Entrepôts'], to: ['Lyon', '80 avenue de la Carrière'], km: 390, days: 1, tolls: eur(36), price: 800 },
-  { client: 102, from: ['Lyon', '80 avenue de la Carrière'], to: ['Reims', '4 boulevard des Malteries'], km: 1040, days: 2, tolls: eur(112), price: 1650 },
+  { client: 101, from: ['Lyon', '80 avenue de la Carrière'], to: ['Dijon', '12 rue des Entrepôts'], km: 195, days: 1, tolls: eur(36), price: 790 },
+  { client: 103, from: ['Lyon', '80 avenue de la Carrière'], to: ['Grenoble', '3 chemin des Silos'], km: 115, days: 1, tolls: eur(18), price: 660 },
+  { client: 104, from: ['Grenoble', '3 chemin des Silos'], to: ['Lyon', '80 avenue de la Carrière'], km: 115, days: 1, tolls: eur(18), price: 675 },
+  { client: 101, from: ['Dijon', '12 rue des Entrepôts'], to: ['Lyon', '80 avenue de la Carrière'], km: 195, days: 1, tolls: eur(36), price: 800 },
+  { client: 102, from: ['Lyon', '80 avenue de la Carrière'], to: ['Reims', '4 boulevard des Malteries'], km: 520, days: 2, tolls: eur(112), price: 1650 },
 ];
 
 const at = (day: Date, hour: number) => new Date(parisMidnight(day).getTime() + hour * 3_600_000);
@@ -71,7 +71,7 @@ async function main() {
   const r1145 = await prisma.trailer.findUniqueOrThrow({ where: { code: 'R-1145' } });
   await prisma.mission.updateMany({
     where: { id: sid(3105), plannedKm: null, actualKm: null },
-    data: { plannedKm: 230, plannedDays: 1, plannedTollsCents: eur(18), truckId: t3310.id, trailerId: r1145.id },
+    data: { plannedKm: 115, plannedDays: 1, plannedTollsCents: eur(18), truckId: t3310.id, trailerId: r1145.id },
   });
 
   // ---------- Missions livrées : un trajet par jour ouvré et par camion, sur trois semaines ----------

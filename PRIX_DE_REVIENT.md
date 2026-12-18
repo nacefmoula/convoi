@@ -55,6 +55,13 @@ Le CNR compte **tous** les kilomètres, en charge et à vide. Trois modes par tr
 3. **Taux moyen** : on applique le taux de km à vide de l'entreprise (ex. 15 %) au lieu du retour réel — utile pour une grille tarifaire.
 L'écran affiche toujours les deux chiffres : « coût aller seul » et « coût aller + retour ».
 
+**Dans le résultat de gestion** (coût réel d'une mission, `server/src/modules/profitability/mission-costing.ts`, fonction `missionTrip`) : chaque mission porte son mode de retour (`returnMode`, à vide par défaut) et ses km sont ceux de l'**aller**. Le retour repose toujours sur ces km d'aller (les km GPS s'arrêtent à la livraison, ils ne disent rien du retour) :
+- **à vide** : autant de km au retour qu'à l'aller (km totaux = 2 x aller) ;
+- **taux moyen** : km totaux = km en charge / (1 - taux), le taux étant celui des paramètres de l'année (15 % par défaut) ;
+- **chargé** : le coût du trajet complet (aller + retour de même longueur) est réparti avec l'autre chargement au prorata des km (`returnLoadedKm`, vide = autant que l'aller, donc moitié-moitié).
+Jours et péages de la mission couvrent tout le trajet : rien n'est ajouté pour le retour. Le retour s'affiche sur une ligne à part (« Retour à vide : 68 km »). Une mission créée depuis un calcul de trajet reprend km d'aller, mode de retour, jours et péages : elle refait le total du calcul (au centime près en retour chargé).
+Exemple refaisable à la main (CK 0,55 €/km, CC 190 €/j, CJ 140 €/j, péages 45 €, 1 jour) : 68 km d'aller à vide = 136 km x 0,55 = 74,80 + 190 + 140 + 45 = **449,80 €**. Au taux moyen de 15 % : 68 / 0,85 = 80 km x 0,55 = 44,00 + 375 = **419,00 €**. En retour chargé avec un chargement de 68 km : la moitié de 449,80 = **224,90 €**.
+
 ## 6. Carburant en direct
 - Source officielle gratuite : jeu de données « Prix des carburants en France – flux instantané v2 » (data.economie.gouv.fr), mis à jour toutes les 10 minutes.
 - Tâche planifiée (1×/jour, ou bouton « actualiser ») : prix moyen du **gazole** sur une zone paramétrable (défaut : départements 38 et 69 autour de Villefranche-sur-Saône) + moyenne nationale ; stockage historisé (date, zone, prix TTC, nombre de stations).

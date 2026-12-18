@@ -10,7 +10,7 @@ import type { Mission } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import type { Filters } from './filters';
 import MissionForm from './MissionForm';
-import { TransportModal } from './Transport';
+import { RETURN_MODES, TransportModal } from './Transport';
 import { Loaded, ObjectCell, PagedTable, RowActions, rowLink, StatusTag, useConfirm } from './ui';
 
 const contact = (name: string | null, phone: string | null, label: string) =>
@@ -96,7 +96,7 @@ function Transport({ mission }: { mission: Mission }) {
   const [editing, setEditing] = useState(false);
   const can = useCan('EXPLOITATION', 'COMPTA');
   const rows: [string, string, string][] = [
-    ['Kilomètres', value(mission.plannedKm, 'km'), value(mission.actualKm, 'km')],
+    ['Kilomètres (aller)', value(mission.plannedKm, 'km'), value(mission.actualKm, 'km')],
     ['Jours', value(mission.plannedDays, 'j'), value(mission.actualDays, 'j')],
     ['Péages et frais', money(mission.plannedTollsCents), money(mission.actualTollsCents)],
   ];
@@ -106,6 +106,7 @@ function Transport({ mission }: { mission: Mission }) {
         <thead><tr><th /><th style={{ textAlign: 'right', padding: '0 12px', fontWeight: 500 }}>Prévu</th><th style={{ textAlign: 'right', padding: '0 12px', fontWeight: 500 }}>Réel</th></tr></thead>
         <tbody>{rows.map(([label, planned, actual]) => <tr key={label}><td className="muted">{label}</td><td style={{ textAlign: 'right', padding: '0 12px' }}>{planned}</td><td style={{ textAlign: 'right', padding: '0 12px' }}>{actual}</td></tr>)}</tbody>
       </table>
+      <div style={{ marginTop: 4 }}><span className="muted">Retour :</span> {RETURN_MODES[mission.returnMode ?? 'VIDE'].label}{mission.returnMode === 'CHARGE' && mission.returnLoadedKm != null ? ` (${mission.returnLoadedKm} km au retour)` : ''}</div>
       <div className="muted" style={{ marginTop: 4 }}>{mission.actualsFrozenAt ? `Réel relevé à la livraison (${dateTime(mission.actualsFrozenAt)}).` : 'Le réel est relevé au GPS à la livraison.'} Le résultat de gestion prend le réel, sinon le prévu.</div>
       {can && <Button size="small" style={{ marginTop: 8 }} onClick={() => setEditing(true)}>Corriger le transport</Button>}
       {editing && <TransportModal mission={mission} onClose={() => setEditing(false)} />}

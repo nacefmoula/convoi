@@ -1,3 +1,4 @@
+import type { ReturnMode } from './cost/types';
 /** Réponses de l'API, limitées aux champs utilisés par le back-office. Les montants arrivent en texte. */
 export type Role = 'SUPER_ADMIN' | 'EXPLOITATION' | 'RH' | 'PARC' | 'COMPTA' | 'CONDUCTEUR';
 
@@ -167,6 +168,8 @@ export interface Mission {
   plannedDays?: number | null;
   plannedTollsCents?: number | null;
   costCalculationId?: string | null;
+  returnMode?: ReturnMode;
+  returnLoadedKm?: number | null;
   actualKm?: number | null;
   actualDays?: number | null;
   actualTollsCents?: number | null;
@@ -656,7 +659,12 @@ export interface ProfitMissionRow extends ProfitFigures {
   costStatus: 'OK' | 'MISSING' | 'EARLIER';
   costNote: string | null;
   basis: 'REEL' | 'PREVU';
+  /** Km de l'aller ; le retour est compté à part (`returnKm` : km à vide, 0 en retour chargé où le coût est réparti). */
   km: number;
+  returnMode: ReturnMode;
+  returnKm: number;
+  returnRatePpm: number | null;
+  totalKm: number;
   days: number;
   tollsCents: number;
   transport: ProfitTransport;
@@ -670,6 +678,8 @@ export interface ProfitTransport {
   actualDays: number | null;
   actualTollsCents: number | null;
   costCalculationId: string | null;
+  returnMode: ReturnMode;
+  returnLoadedKm: number | null;
 }
 export interface ProfitTrend {
   kind: ProfitPeriod;

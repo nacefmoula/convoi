@@ -98,7 +98,7 @@ function Content({ data }: { data: Profitability }) {
       <Section title="D’où viennent les coûts">
         <DataTable<{ id: string; icon: LucideIcon; label: string; detail: string; cents: number }>
           items={[
-            { id: 'missions', icon: Receipt, label: 'Missions facturées', detail: `${data.missionCount} mission${data.missionCount > 1 ? 's' : ''}, au prix de revient estimé (gazole du jour de la mission, km réels sinon prévus)`, cents: costs.missionsCents },
+            { id: 'missions', icon: Receipt, label: 'Missions facturées', detail: `${data.missionCount} mission${data.missionCount > 1 ? 's' : ''}, au prix de revient estimé (gazole du jour de la mission, km réels sinon prévus, retour compté)`, cents: costs.missionsCents },
             { id: 'maintenance', icon: Wrench, label: 'Entretien réel', detail: 'Interventions clôturées dans la période : leur coût remplace l’entretien estimé, jamais en plus', cents: costs.maintenanceCents },
             { id: 'expenses', icon: Banknote, label: 'Frais réels', detail: `Parking et autres notes de frais validées, en HT (carburant, péages, repas et hébergement, ${eur(data.includedExpensesCents)}, sont déjà dans l’estimation)`, cents: costs.expensesCents },
             { id: 'idle', icon: Truck, label: 'Coût des camions à l’arrêt', detail: `${data.idle.days} jour${data.idle.days > 1 ? 's' : ''} sans mission ni service sur ${data.idle.workingDays} jour${data.idle.workingDays > 1 ? 's' : ''} ouvré${data.idle.workingDays > 1 ? 's' : ''} (depuis le début de l’activité enregistrée) : un camion coûte même à l’arrêt`, cents: costs.idleCents },
@@ -181,6 +181,22 @@ function FixTransport({ mission }: { mission: { id: string; reference: string; t
   );
 }
 
+/** Aller, puis le retour sur une ligne à part : le client comprend d'où vient le coût. */
+function returnLine(m: ProfitMissionRow) {
+  if (m.returnMode === 'CHARGE') return 'Retour chargé : coût réparti avec l’autre chargement';
+  if (m.returnMode === 'TAUX_MOYEN') return `Retour à vide (taux moyen ${Math.round((m.returnRatePpm ?? 0) / 10_000)} %) : ${m.returnKm} km`;
+  return `Retour à vide : ${m.returnKm} km`;
+}
+function TransportCell({ m }: { m: ProfitMissionRow }) {
+  return (
+    <div>
+      <div>{m.km} km aller · {m.days} j<span className="muted"> · {m.basis === 'REEL' ? 'réel' : 'prévu'}</span></div>
+      <div className="muted">{returnLine(m)}</div>
+      {m.returnMode !== 'CHARGE' && <div className="muted">Total compté : {m.totalKm} km</div>}
+    </div>
+  );
+}
+
 function ByMission({ rows }: { rows: ProfitMissionRow[] }) {
   return (
     <DataTable<ProfitMissionRow>
@@ -190,7 +206,7 @@ function ByMission({ rows }: { rows: ProfitMissionRow[] }) {
       columns={[
         { title: 'Mission', render: (_, m) => <ObjectCell title={`${m.reference} · ${m.client}`} detail={`${m.route}${m.deliveredAt ? ` · livrée le ${day(m.deliveredAt)}` : ''}`} /> },
         { title: 'Camion', render: (_, m) => m.truck ?? '-' },
-        { title: 'Transport', render: (_, m) => (m.costStatus === 'MISSING' ? '-' : <span>{m.km} km · {m.days} j<span className="muted"> · {m.basis === 'REEL' ? 'réel' : 'prévu'}</span></span>) },
+        { title: 'Transport', render: (_, m) => (m.costStatus === 'MISSING' ? '-' : <TransportCell m={m} />) },
         { title: 'Chiffre d’affaires HT', align: 'right', sorter: (a, b) => a.revenueCents - b.revenueCents, render: (_, m) => eur(m.revenueCents) },
         { title: 'Coût estimé', align: 'right', sorter: (a, b) => a.costCents - b.costCents, render: (_, m) => eur(m.costCents) },
         { title: 'Résultat', align: 'right', sorter: (a, b) => a.resultCents - b.resultCents, render: (_, m) => (m.costStatus === 'OK' ? <Result cents={m.resultCents} percent={m.resultPercent} /> : '-') },

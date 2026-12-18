@@ -1,7 +1,9 @@
 // Coût estimé d'une mission : le moteur « trinôme » du prix de revient (CK x km + (CC + CJ) x jours + péages),
 // avec les fiches coûts d'aujourd'hui, les paramètres de l'année de la mission et le gazole de SON jour.
 // Le réel prime sur le prévu, valeur par valeur : km, jours et péages.
-import { CostYearSettings, Mission } from '@prisma/client';
+// Le RETOUR s'ajoute selon le mode de la mission (à vide par défaut, chargé, taux moyen), toujours à partir des km d'ALLER :
+// les km GPS s'arrêtent à la livraison, ils ne disent rien du retour.
+import { CostReturnMode, CostYearSettings, Mission } from '@prisma/client';
 import { parisDay } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CostFuelService, FuelReference } from '../cost/cost-fuel.service';
@@ -12,7 +14,7 @@ import type { VehicleCost } from '../cost/engine';
 
 export type MissionTransport = Pick<
   Mission,
-  'plannedKm' | 'plannedDays' | 'plannedTollsCents' | 'actualKm' | 'actualDays' | 'actualTollsCents' | 'driverId' | 'pickupAt' | 'deliveryAt' | 'deliveredAt'
+  'plannedKm' | 'plannedDays' | 'plannedTollsCents' | 'actualKm' | 'actualDays' | 'actualTollsCents' | 'driverId' | 'pickupAt' | 'deliveryAt' | 'deliveredAt' | 'returnMode' | 'returnLoadedKm'
 >;
 
 export interface MissionCost {
@@ -22,7 +24,14 @@ export interface MissionCost {
   reason: string | null;
   /** `REEL` : km figés à la livraison ou corrigés ; `PREVU` : km prévus. */
   basis: 'REEL' | 'PREVU';
+  /** Km de l'aller (en charge) : réels sinon prévus. */
   km: number;
+  /** Retour : mode choisi sur la mission, km à vide comptés (0 en retour chargé : le coût est réparti) et km totaux comptés. */
+  returnMode: CostReturnMode;
+  returnKm: number;
+  /** Taux de km à vide appliqué (en ppm), seulement en mode « taux moyen ». */
+  returnRatePpm: number | null;
+  totalKm: number;
   days: number;
   tollsCents: number;
   costCents: number;
@@ -33,8 +42,28 @@ export interface MissionCost {
   trailerId: string | null;
 }
 
+/**
+ * Chiffrage d'une mission : le retour repose TOUJOURS sur les km d'aller (`km`), jamais sur le GPS du retour.
+ * Jours et péages de la mission couvrent tout le trajet (aller et retour) : rien n'est ajouté pour le retour.
+ * - retour à vide : autant de km que l'aller, entièrement dans cette mission ;
+ * - taux moyen : km totaux = km en charge / (1 - taux de km à vide de l'entreprise) ;
+ * - retour chargé : le trajet complet (aller + retour de même longueur) est réparti avec l'autre chargement, au prorata des km
+ *   (`returnLoadedKm`, sinon autant que l'aller : moitié-moitié).
+ */
+export function missionTrip(i: {
+  km: number; days: number; tollsCents: number; returnMode: CostReturnMode; returnLoadedKm: number | null;
+  ckMc: number; ccCentsPerDay: number; cjCentsPerDay: number; emptyKmRatePpm: number;
+}) {
+  return computeTrip({
+    mode: i.returnMode, outKm: i.km, returnKm: i.km, outDays: i.days, returnDays: 0, tollsCents: i.tollsCents, returnTollsCents: 0, extraFeesCents: 0,
+    ckMc: i.ckMc, ccCentsPerDay: i.ccCentsPerDay, cjCentsPerDay: i.cjCentsPerDay,
+    emptyKmRatePpm: i.emptyKmRatePpm,
+    share: i.returnMode === 'CHARGE' ? { basis: 'KM', otherKm: i.returnLoadedKm ?? i.km } : undefined,
+  });
+}
+
 const missing = (reason: string, truckId: string | null, trailerId: string | null): MissionCost => ({
-  status: 'MISSING', reason, basis: 'PREVU', km: 0, days: 0, tollsCents: 0, costCents: 0, maintenanceTruckCents: 0, maintenanceTrailerCents: 0, truckId, trailerId,
+  status: 'MISSING', reason, basis: 'PREVU', km: 0, returnMode: 'VIDE', returnKm: 0, returnRatePpm: null, totalKm: 0, days: 0, tollsCents: 0, costCents: 0, maintenanceTruckCents: 0, maintenanceTrailerCents: 0, truckId, trailerId,
 });
 
 /** Une exécution du calcul : garde en mémoire fiches, paramètres et prix du gazole pour ne pas les relire à chaque mission. */
@@ -151,18 +180,20 @@ export class CostingRun {
     const tolls = mission.actualTollsCents ?? mission.plannedTollsCents ?? 0;
     const ckMc = truck.cost.ck.totalMc + (trailer?.cost.ck.totalMc ?? 0);
     const cjCentsPerDay = truck.cost.cj.perDayCents + (trailer?.cost.cj.perDayCents ?? 0);
-    const trip = computeTrip({
-      mode: 'VIDE', outKm: km, returnKm: 0, outDays: days, returnDays: 0, tollsCents: tolls, returnTollsCents: 0, extraFeesCents: 0,
-      ckMc, ccCentsPerDay: employer.perDayCents, cjCentsPerDay,
+    const mode = mission.returnMode;
+    const ratePpm = (await this.pack(year))!.settings.emptyKmRatePpm;
+    const trip = missionTrip({
+      km, days, tollsCents: tolls, returnMode: mode, returnLoadedKm: mission.returnLoadedKm, ckMc, ccCentsPerDay: employer.perDayCents, cjCentsPerDay, emptyKmRatePpm: ratePpm,
     });
     return {
       status: 'OK',
       reason: daysKnown === null ? 'jours non renseignés : 1 jour compté' : null,
       basis: actual ? 'REEL' : 'PREVU',
-      km, days, tollsCents: tolls,
+      km, returnMode: mode, returnKm: trip.emptyKm, returnRatePpm: mode === 'TAUX_MOYEN' ? ratePpm : null, totalKm: trip.total.km, days, tollsCents: tolls,
       costCents: trip.total.totalCents,
-      maintenanceTruckCents: mulDiv(km * truck.cost.ck.maintenanceMc, 1, MC_PER_CENT),
-      maintenanceTrailerCents: trailer ? mulDiv(km * trailer.cost.ck.maintenanceMc, 1, MC_PER_CENT) : 0,
+      // L'entretien estimé suit les km réellement comptés (retour compris), comme le CK dont il fait partie
+      maintenanceTruckCents: mulDiv(trip.total.km * truck.cost.ck.maintenanceMc, 1, MC_PER_CENT),
+      maintenanceTrailerCents: trailer ? mulDiv(trip.total.km * trailer.cost.ck.maintenanceMc, 1, MC_PER_CENT) : 0,
       truckId, trailerId,
     };
   }

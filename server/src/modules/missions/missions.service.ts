@@ -24,7 +24,7 @@ const FOR_DRIVER = { client: { select: { name: true } } } satisfies Prisma.Missi
 
 /** Km, jours, péages, camion : données de gestion du bureau, jamais montrées au conducteur. */
 const DRIVER_HIDDEN = {
-  plannedKm: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true,
+  plannedKm: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true, returnMode: true, returnLoadedKm: true,
   actualKm: true, actualDays: true, actualTollsCents: true, actualsFrozenAt: true, truckId: true, trailerId: true,
 } as const;
 
@@ -103,7 +103,9 @@ export class MissionsService {
       }
     }
     const { client: _client, driver: _driver, ...mission } = before;
-    return this.change(mission, { ...dto }, actor);
+    // Le mode de retour est toujours renseigné (à vide par défaut) : un `null` envoyé est ignoré
+    const { returnMode, ...rest } = dto;
+    return this.change(mission, { ...rest, ...(returnMode ? { returnMode } : {}) }, actor);
   }
 
   async assign(id: string, driverId: string | null, actor: AuthUser) {
@@ -210,17 +212,26 @@ export class MissionsService {
     };
   }
 
-  /** Km, jours et péages prévus : ceux saisis, sinon ceux du calcul de trajet choisi (péages et frais ensemble). */
-  private async planned({ plannedKm, plannedDays, plannedTollsCents, costCalculationId }: PlannedTransportDto) {
+  /**
+   * Transport prévu : ce qui est saisi, sinon ce que donne le calcul de trajet choisi (péages et frais ensemble).
+   * Du calcul on reprend les km de l'ALLER (`outbound`), pas le total : le retour est ajouté au chiffrage selon le mode de la mission,
+   * qui reprend celui du calcul s'il n'est pas saisi. Jours, péages et frais viennent du trajet COMPLET avant répartition
+   * (`fullRoundTrip`) : en retour chargé, c'est la mission qui les répartit, pas question de le faire deux fois.
+   */
+  private async planned({ plannedKm, plannedDays, plannedTollsCents, costCalculationId, returnMode, returnLoadedKm }: PlannedTransportDto) {
     if (!costCalculationId) return {};
-    const found = await this.prisma.costCalculation.findUnique({ where: { id: costCalculationId }, select: { result: true } });
+    const found = await this.prisma.costCalculation.findUnique({ where: { id: costCalculationId }, select: { result: true, input: true, returnMode: true } });
     if (!found) throw new NotFoundException('Calcul de trajet introuvable');
-    const total = (found.result as { trip?: { total?: { km?: number; days?: number; tollsCents?: number; feesCents?: number } } }).trip?.total;
+    const trip = (found.result as { trip?: { outbound?: { km?: number }; fullRoundTrip?: { days?: number; tollsCents?: number; feesCents?: number } } }).trip;
+    const total = trip?.fullRoundTrip;
+    const otherKm = (found.input as { otherKm?: number } | null)?.otherKm;
     return {
       costCalculationId,
-      plannedKm: plannedKm ?? total?.km,
+      plannedKm: plannedKm ?? trip?.outbound?.km,
       plannedDays: plannedDays ?? total?.days,
       plannedTollsCents: plannedTollsCents ?? (total ? (total.tollsCents ?? 0) + (total.feesCents ?? 0) : undefined),
+      returnMode: returnMode ?? found.returnMode,
+      returnLoadedKm: returnLoadedKm ?? (found.returnMode === 'CHARGE' ? otherKm : undefined),
     };
   }
 

@@ -1,7 +1,7 @@
 // Résultat de gestion : chiffre d'affaires (factures émises HT - avoirs) moins les coûts estimés des missions facturées,
 // les interventions et frais réels, et les camions à l'arrêt. Estimation de gestion, pas de la comptabilité.
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { CostReturnMode, Prisma } from '@prisma/client';
 import { addDays, parisDay, parisMidnight, toDate, today } from '../../common/dates';
 import { daysOff } from '../../common/working-days';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -28,9 +28,10 @@ const result = (revenueCents: number, costCents: number, alertPpm: number) => {
 };
 
 /** Transport prévu et réel d'une mission, tel que la compta peut le corriger à l'écran. */
-const transportOf = (m: { plannedKm: number | null; plannedDays: number | null; plannedTollsCents: number | null; actualKm: number | null; actualDays: number | null; actualTollsCents: number | null; costCalculationId: string | null }) => ({
+const transportOf = (m: { plannedKm: number | null; plannedDays: number | null; plannedTollsCents: number | null; actualKm: number | null; actualDays: number | null; actualTollsCents: number | null; costCalculationId: string | null; returnMode: CostReturnMode; returnLoadedKm: number | null }) => ({
   plannedKm: m.plannedKm, plannedDays: m.plannedDays, plannedTollsCents: m.plannedTollsCents,
   actualKm: m.actualKm, actualDays: m.actualDays, actualTollsCents: m.actualTollsCents, costCalculationId: m.costCalculationId,
+  returnMode: m.returnMode, returnLoadedKm: m.returnLoadedKm,
 });
 
 /** Frais déjà dans l'estimation (carburant, péages, indemnités de déplacement du conducteur) : jamais ajoutés une seconde fois. */
@@ -177,7 +178,7 @@ export class ProfitabilityService {
       id: true, reference: true, clientId: true, client: { select: { name: true } }, driverId: true, status: true,
       pickupCity: true, deliveryCity: true, pickupAt: true, deliveryAt: true, startedAt: true, deliveredAt: true,
       plannedKm: true, plannedDays: true, plannedTollsCents: true, actualKm: true, actualDays: true, actualTollsCents: true,
-      costCalculationId: true, truckId: true, trailerId: true,
+      costCalculationId: true, returnMode: true, returnLoadedKm: true, truckId: true, trailerId: true,
     } satisfies Prisma.MissionSelect;
     const invoiced = { invoice: { type: 'INVOICE' as const, status: 'ISSUED' as const, creditedTtc: { lt: this.prisma.invoice.fields.totalTtc } } };
     const [revenueMissions, notInvoiced, notInvoicedTotal, activity, sessions] = await Promise.all([
@@ -345,7 +346,8 @@ export class ProfitabilityService {
         revenueCents: revenue, costCents: cost,
         // « OK » chiffrée, « MISSING » non chiffrée, « EARLIER » coût déjà compté dans une période précédente
         costStatus: !isCounted ? 'EARLIER' : c.status, costNote: isCounted ? c.reason : 'coût compté à la période de la première facture',
-        basis: c.basis, km: c.km, days: c.days, tollsCents: c.tollsCents, transport: transportOf(m),
+        basis: c.basis, km: c.km, returnMode: c.returnMode, returnKm: c.returnKm, returnRatePpm: c.returnRatePpm, totalKm: c.totalKm,
+        days: c.days, tollsCents: c.tollsCents, transport: transportOf(m),
         ...result(revenue, cost, alertPpm),
       };
     }).sort((a, b) => a.reference.localeCompare(b.reference));

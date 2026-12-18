@@ -2,6 +2,7 @@
 // Prévu = saisi au bureau ou repris d'un calcul de trajet ; réel = figé à la livraison depuis le GPS, corrigeable ici.
 // Le calcul prend le réel s'il existe, sinon le prévu (valeur par valeur).
 import { Col, Form, InputNumber, Row, Select } from 'antd';
+import type { ReturnMode } from '../cost/types';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import { dateTime } from '../format';
@@ -17,7 +18,17 @@ export interface TransportValues {
   actualDays?: number | null;
   actualTollsCents?: number | null;
   costCalculationId?: string | null;
+  returnMode?: ReturnMode;
+  returnLoadedKm?: number | null;
 }
+
+/** Mode de retour d'une mission : le retour s'ajoute toujours à partir des km d'aller (jamais des km GPS, qui s'arrêtent à la livraison). */
+export const RETURN_MODES: Record<ReturnMode, { label: string; help: string }> = {
+  VIDE: { label: 'Retour à vide', help: 'Autant de km au retour qu’à l’aller, entièrement dans le coût de cette mission.' },
+  CHARGE: { label: 'Retour chargé', help: 'Le retour ramène une autre marchandise : le coût de l’aller-retour est réparti avec elle, au prorata des km.' },
+  TAUX_MOYEN: { label: 'Taux moyen', help: 'On ajoute les km à vide moyens de l’entreprise (réglés dans le prix de revient) : km totaux = km en charge / (1 - taux).' },
+};
+const RETURN_OPTIONS = (Object.keys(RETURN_MODES) as ReturnMode[]).map((value) => ({ value, label: RETURN_MODES[value].label }));
 
 const toEuros = (cents?: number | null) => (cents == null ? undefined : cents / 100);
 const toCents = (euros?: number | null) => (euros == null ? null : Math.round(euros * 100));
@@ -27,6 +38,7 @@ export const transportForm = (m: TransportValues) => ({
   plannedKm: m.plannedKm ?? undefined, plannedDays: m.plannedDays ?? undefined, plannedTolls: toEuros(m.plannedTollsCents),
   actualKm: m.actualKm ?? undefined, actualDays: m.actualDays ?? undefined, actualTolls: toEuros(m.actualTollsCents),
   costCalculationId: m.costCalculationId ?? undefined,
+  returnMode: m.returnMode ?? 'VIDE', returnLoadedKm: m.returnLoadedKm ?? undefined,
 });
 
 type FormValues = ReturnType<typeof transportForm>;
@@ -37,6 +49,23 @@ export const plannedBody = ({ plannedTolls, ...values }: Partial<FormValues>) =>
 const KM = { min: 0, max: 20_000, precision: 0, suffix: 'km', style: { width: '100%' } } as const;
 const DAYS = { min: 0, max: 60, precision: 0, suffix: 'j', style: { width: '100%' } } as const;
 const TOLLS = { min: 0, max: 100_000, precision: 2, decimalSeparator: ',', suffix: '€', style: { width: '100%' } } as const;
+
+/** Retour : mode et, en retour chargé, km du chargement ramené (clé de répartition). */
+function ReturnFields({ span }: { span: number }) {
+  const mode = Form.useWatch('returnMode') as ReturnMode | undefined;
+  return (
+    <>
+      <Col span={span}>
+        <Form.Item name="returnMode" label="Retour" extra={RETURN_MODES[mode ?? 'VIDE'].help}><Select options={RETURN_OPTIONS} /></Form.Item>
+      </Col>
+      {mode === 'CHARGE' && (
+        <Col span={span}>
+          <Form.Item name="returnLoadedKm" label="Km du chargement au retour" extra="Vide : autant que l’aller (le coût est alors partagé en deux)."><InputNumber {...KM} /></Form.Item>
+        </Col>
+      )}
+    </>
+  );
+}
 
 /** Calcul de trajet à reprendre : seulement pour qui peut les lire (comptabilité, administration). */
 function CalculationSelect() {
@@ -54,14 +83,15 @@ export function PlannedFields() {
     <>
       <Col span={24}>
         <strong>Transport prévu</strong>
-        <div className="muted" style={{ marginBottom: 8 }}>Pour le résultat de gestion : kilomètres aller et retour à vide compris, jours mobilisés, péages et frais. Le réel, relevé au GPS à la livraison, prime sur ces valeurs.</div>
+        <div className="muted" style={{ marginBottom: 8 }}>Pour le résultat de gestion : kilomètres de l’aller, jours mobilisés et péages de tout le trajet. Le retour est ajouté selon le mode choisi. Le réel, relevé au GPS à la livraison, prime sur ces valeurs.</div>
       </Col>
-      <Col span={8}><Form.Item name="plannedKm" label="Kilomètres"><InputNumber {...KM} /></Form.Item></Col>
+      <Col span={8}><Form.Item name="plannedKm" label="Kilomètres de l’aller"><InputNumber {...KM} /></Form.Item></Col>
       <Col span={8}><Form.Item name="plannedDays" label="Jours"><InputNumber {...DAYS} /></Form.Item></Col>
       <Col span={8}><Form.Item name="plannedTolls" label="Péages et frais"><InputNumber {...TOLLS} /></Form.Item></Col>
+      <ReturnFields span={12} />
       {calculations && (
         <Col span={24}>
-          <Form.Item name="costCalculationId" label="Reprendre un calcul de trajet (facultatif)" extra="Les valeurs laissées vides ci-dessus sont reprises du calcul : kilomètres, jours, péages et frais.">
+          <Form.Item name="costCalculationId" label="Reprendre un calcul de trajet (facultatif)" extra="Les valeurs laissées vides ci-dessus sont reprises du calcul : kilomètres de l’aller, jours, péages et frais, et le mode de retour.">
             <CalculationSelect />
           </Form.Item>
         </Col>
@@ -76,6 +106,7 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
   const calculations = useCan('COMPTA');
   const save = ({ plannedTolls, actualTolls, costCalculationId: _calculation, ...values }: Partial<FormValues>) =>
     run(() => api.patch(`/missions/${mission.id}/transport`, {
+      returnMode: values.returnMode ?? 'VIDE', returnLoadedKm: values.returnMode === 'CHARGE' ? (values.returnLoadedKm ?? null) : null,
       plannedKm: values.plannedKm ?? null, plannedDays: values.plannedDays ?? null, plannedTollsCents: toCents(plannedTolls),
       actualKm: values.actualKm ?? null, actualDays: values.actualDays ?? null, actualTollsCents: toCents(actualTolls),
     }), 'Transport corrigé');
@@ -88,12 +119,13 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
       <Row gutter={16}>
         <Col span={12}><strong>Prévu</strong></Col>
         <Col span={12}><strong>Réel</strong> <span className="muted">(GPS à la livraison)</span></Col>
-        <Col span={12}><Form.Item name="plannedKm" label="Kilomètres"><InputNumber {...KM} /></Form.Item></Col>
-        <Col span={12}><Form.Item name="actualKm" label="Kilomètres"><InputNumber {...KM} /></Form.Item></Col>
+        <Col span={12}><Form.Item name="plannedKm" label="Kilomètres de l’aller"><InputNumber {...KM} /></Form.Item></Col>
+        <Col span={12}><Form.Item name="actualKm" label="Kilomètres de l’aller"><InputNumber {...KM} /></Form.Item></Col>
         <Col span={12}><Form.Item name="plannedDays" label="Jours"><InputNumber {...DAYS} /></Form.Item></Col>
         <Col span={12}><Form.Item name="actualDays" label="Jours"><InputNumber {...DAYS} /></Form.Item></Col>
         <Col span={12}><Form.Item name="plannedTolls" label="Péages et frais"><InputNumber {...TOLLS} /></Form.Item></Col>
         <Col span={12}><Form.Item name="actualTolls" label="Péages et frais"><InputNumber {...TOLLS} /></Form.Item></Col>
+        <ReturnFields span={24} />
       </Row>
     </FormModal>
   );
