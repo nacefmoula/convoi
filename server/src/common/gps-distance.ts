@@ -1,0 +1,42 @@
+// Distance parcourue d'après une suite de positions GPS (fonction pure : testée sans base).
+
+export interface GpsPoint {
+  latitude: number;
+  longitude: number;
+  recordedAt: Date;
+}
+
+const EARTH_RADIUS_KM = 6371;
+const rad = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** Distance à vol d'oiseau entre deux points (formule de haversine), en km. */
+export function haversineKm(a: Pick<GpsPoint, 'latitude' | 'longitude'>, b: Pick<GpsPoint, 'latitude' | 'longitude'>): number {
+  const dLat = rad(b.latitude - a.latitude);
+  const dLon = rad(b.longitude - a.longitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h));
+}
+
+/** Un trou plus long : pause, GPS coupé ou tunnel. On ne devine pas le trajet manquant. */
+const MAX_GAP_SECONDS = 10 * 60;
+/** Au-delà, la position est aberrante (saut de GPS). */
+const MAX_SPEED_KMH = 160;
+/** En dessous, c'est du bruit d'un véhicule à l'arrêt. */
+const MIN_STEP_KM = 0.015;
+
+/**
+ * Km parcourus : somme des segments entre positions consécutives, sans les trous, les sauts et le bruit à l'arrêt.
+ * Les positions sont triées ici ; le résultat est arrondi au km (0 si rien d'exploitable).
+ */
+export function pathKm(points: GpsPoint[]): number {
+  const sorted = [...points].sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
+  let km = 0;
+  for (let i = 1; i < sorted.length; i++) {
+    const seconds = (sorted[i].recordedAt.getTime() - sorted[i - 1].recordedAt.getTime()) / 1000;
+    if (seconds <= 0 || seconds > MAX_GAP_SECONDS) continue;
+    const step = haversineKm(sorted[i - 1], sorted[i]);
+    if (step < MIN_STEP_KM || (step / seconds) * 3600 > MAX_SPEED_KMH) continue;
+    km += step;
+  }
+  return Math.round(km);
+}

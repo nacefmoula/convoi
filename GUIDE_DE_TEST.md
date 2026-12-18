@@ -379,6 +379,21 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 **Faites** : menu **Commerce → Prix de revient** : trois onglets — **Calculateur de trajet** (saisissez un trajet et regardez le coût et le prix de vente conseillé), **Tableau de bord** et **Fiches coûts** (une par véhicule et par conducteur, aussi visibles dans l'onglet **Coûts** / **Coût employeur** de leur fiche). **Paramètres → Prix de revient** règle les taux généraux.
 **Vous devez voir** : un loyer modifié par le parc sur un contrat LLD remet la fiche coûts « **à vérifier** » par la compta.
 
+### F8. Résultat de gestion (estimé)
+**Pourquoi** : savoir, sur une période, ce que l'entreprise gagne : chiffre d'affaires moins coûts estimés. Outil de gestion, il ne remplace pas la comptabilité officielle (la mention reste à l'écran).
+**Faites** (comptes `compta@` ou `admin@`) : menu **Commerce → Résultat de gestion**. Choisissez **Jour / Semaine / Mois / Année**, puis les flèches pour changer de période. Regardez les quatre tuiles (chiffre d'affaires HT, coûts estimés, résultat, encaissé), le tableau « D'où viennent les coûts », puis les onglets **Par camion**, **Par client**, **Par mission**.
+**Vous devez voir** :
+- le chiffre d'affaires = factures émises HT − avoirs ; une facture qui couvre plusieurs missions se répartit ligne par ligne, et une ligne sans lettre de voiture va dans « Non rattaché » ;
+- le résultat avec son signe, son pourcentage et une étiquette (« En perte », « Marge faible », « Positif »), jamais la couleur seule ;
+- le coût de chaque mission au prix de revient estimé, avec le gazole du jour de la mission ; « réel » quand les km viennent du GPS (ou ont été corrigés au bureau), « prévu » sinon ;
+- « Coût des camions à l'arrêt » : les jours ouvrés où un camion n'a eu ni mission ni service coûtent quand même (loyer, assurance, conducteur) ;
+- sous les onglets, l'encart « Livré mais pas encore facturé » : des coûts déjà engagés, hors résultat tant que la facture n'est pas émise ;
+- l'encaissé est en TTC et suit les règlements reçus ; le reste à encaisser est celui des factures émises.
+**Pour tester le réel** : une mission livrée par un conducteur garde les km du GPS, ses jours, son camion et sa remorque. Le bureau peut les corriger (`PATCH /missions/:id/transport` par l'exploitation ou la compta) ; effacer la valeur réelle revient au prévu.
+**Pour tester le coût d'une intervention** : le parc clôture une demande de maintenance ou une panne en indiquant le coût HT (champ `costHtCents` de l'API) ; il remplace l'entretien estimé du véhicule dans la période, jamais en plus. Ce coût n'est visible ni de l'exploitation ni du conducteur.
+**Données de démonstration** : `./demarrer.sh` charge trois semaines de missions livrées, des factures groupées, une facture sans mission, un avoir, des règlements, deux interventions chiffrées, un camion à l'arrêt (T-1198, immobilisé) et des missions livrées pas encore facturées.
+**Droits** : COMPTA et SUPER_ADMIN seulement (le détail laisse deviner les coûts du personnel) ; 403 pour tous les autres rôles et pour le conducteur.
+
 ---
 
 ## 9. PARTIE G – Administration (compte `admin@`)
@@ -479,6 +494,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] F5 Paiements et avoirs
 - [ ] F6 Notes de frais
 - [ ] F7 Prix de revient
+- [ ] F8 Résultat de gestion (estimé)
 
 **Parties G et H – Administration et droits**
 - [ ] G1 Société

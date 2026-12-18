@@ -93,6 +93,21 @@ export class CostFuelService {
     });
   }
 
+  /**
+   * Prix du gazole d'un jour passé (résultat de gestion : le carburant d'une mission se chiffre au prix de SON jour) :
+   * le dernier relevé de la zone jusqu'à ce jour, sinon le premier relevé après, sinon le prix de référence actuel.
+   * `day` indique le jour du relevé réellement utilisé.
+   */
+  async referenceOn(settings: CostYearSettings, day: Date): Promise<FuelReference> {
+    if (settings.fuelMode === 'MANUAL' && settings.manualFuelPriceTtcMc) return this.reference(settings);
+    const near =
+      (await this.prisma.fuelPrice.findFirst({ where: { zone: settings.fuelZone, day: { lte: day } }, orderBy: [{ day: 'desc' }, { createdAt: 'desc' }] })) ??
+      (await this.prisma.fuelPrice.findFirst({ where: { zone: settings.fuelZone, day: { gt: day } }, orderBy: [{ day: 'asc' }, { createdAt: 'desc' }] }));
+    if (!near) return this.reference(settings);
+    const base = await this.reference(settings, near.priceTtcMc);
+    return { ...base, source: near.source, day: near.day.toISOString().slice(0, 10), ageDays: Math.abs(daysBetween(near.day, day)), zone: near.zone, stationCount: near.stationCount };
+  }
+
   /** Dernier prix enregistré pour une zone (le plus récent jour, puis le dernier ajouté). */
   latest(zone: string) {
     return this.prisma.fuelPrice.findFirst({ where: { zone }, orderBy: [{ day: 'desc' }, { createdAt: 'desc' }] });

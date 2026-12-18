@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BreakdownCategory, RequestStatus, VehicleStatus } from '@prisma/client';
-import { Allow, IsBoolean, IsEnum, IsIn, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { Allow, IsBoolean, IsEnum, IsInt, IsIn, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
 import { ToBoolean } from '../../common/validation';
 
@@ -65,6 +65,10 @@ export class CloseRepairDto {
   /** Ce qui a été fait ; le conducteur le verra. */
   @IsString() @IsNotEmpty({ message: 'Indiquez ce qui a été fait : le conducteur le verra' }) @MaxLength(1000)
   resolution: string;
+
+  /** Coût de l'intervention HT, en centimes (le conducteur ne le voit pas). Il remplace le budget d'entretien estimé. */
+  @IsOptional() @IsInt() @Min(0) @Max(100_000_000)
+  costHtCents?: number;
 }
 
 export class CloseBreakdownDto extends CloseRepairDto {

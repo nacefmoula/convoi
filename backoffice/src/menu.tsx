@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Building2, Calculator, CalendarClock, ClipboardCheck, Container, Euro, FileClock, FileText, GraduationCap, History, Inbox, KeyRound, LayoutDashboard, MapPin, MessageSquare, Navigation, Package, Palmtree, ReceiptEuro, Settings, Siren, Star, Truck, Users, Wrench } from 'lucide-react';
+import { ArrowLeftRight, Building2, Calculator, CalendarClock, ClipboardCheck, Container, Euro, FileClock, FileText, GraduationCap, History, Inbox, KeyRound, LayoutDashboard, MapPin, MessageSquare, Navigation, Package, Palmtree, ReceiptEuro, Settings, Siren, Star, TrendingUp, Truck, Users, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Role } from './types';
 
@@ -60,6 +60,7 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
       { label: 'Factures', icon: <Euro />, roles: ['COMPTA'], path: '/factures' },
       { label: 'Notes de frais', icon: <ReceiptEuro />, roles: ['COMPTA'], path: '/notes-de-frais', count: 'expenses' },
       { label: 'Prix de revient', icon: <Calculator />, roles: ['COMPTA'], path: '/prix-de-revient' },
+      { label: 'Résultat de gestion', icon: <TrendingUp />, roles: ['COMPTA'], path: '/resultat-de-gestion' },
     ],
   },
   {

@@ -39,10 +39,13 @@ const BREAKDOWN = {
 const MAINTENANCE = { ...OFFICE, breakdown: { select: { id: true, category: true } } } satisfies Prisma.MaintenanceRequestInclude;
 
 /** Le conducteur suit sa déclaration, sans savoir qui s'en occupe. */
-const HIDDEN = { handledById: true, requestId: true } as const;
+const HIDDEN = { handledById: true, requestId: true, costHtCents: true } as const;
 const CODES = { truck: { select: { code: true } }, trailer: { select: { code: true } } } as const;
 
 type Link = { breakdownId: string } | { maintenanceRequestId: string };
+
+/** Le coût d'une intervention est vu du parc, de la compta (résultat de gestion) et de l'administrateur ; pas de l'exploitation. */
+const costVisibility = (user: AuthUser) => (['PARC', 'COMPTA', 'SUPER_ADMIN'].includes(user.role) ? {} : { costHtCents: true as const });
 
 /** Pannes et demandes de maintenance : déclarées par le conducteur, traitées par le parc. L'alerte du parc suit leur état. */
 @Injectable()
@@ -101,11 +104,12 @@ export class RepairsService {
 
   // ---------- parc ----------
 
-  async breakdowns({ page, pageSize, ...where }: ListRepairsDto) {
+  async breakdowns({ page, pageSize, ...where }: ListRepairsDto, user: AuthUser) {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.breakdown.findMany({
         where,
         include: BREAKDOWN,
+        omit: costVisibility(user),
         // Les véhicules arrêtés d'abord, tant qu'on regarde ce qui reste à traiter
         orderBy: where.status && where.status !== 'CLOSED' ? [{ immobilized: 'desc' }, { createdAt: 'asc' }] : { createdAt: 'desc' },
         skip: (page - 1) * pageSize,
@@ -116,17 +120,18 @@ export class RepairsService {
     return { items, total, page, pageSize };
   }
 
-  async breakdown(id: string) {
-    const found = await this.prisma.breakdown.findUnique({ where: { id }, include: BREAKDOWN });
+  async breakdown(id: string, user: AuthUser) {
+    const found = await this.prisma.breakdown.findUnique({ where: { id }, include: BREAKDOWN, omit: costVisibility(user) });
     if (!found) throw new NotFoundException('Panne introuvable');
     return found;
   }
 
-  async requests({ page, pageSize, ...where }: ListRepairsDto) {
+  async requests({ page, pageSize, ...where }: ListRepairsDto, user: AuthUser) {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.maintenanceRequest.findMany({
         where,
         include: MAINTENANCE,
+        omit: costVisibility(user),
         orderBy: { createdAt: where.status && where.status !== 'CLOSED' ? 'asc' : 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -136,8 +141,8 @@ export class RepairsService {
     return { items, total, page, pageSize };
   }
 
-  async request(id: string) {
-    const found = await this.prisma.maintenanceRequest.findUnique({ where: { id }, include: MAINTENANCE });
+  async request(id: string, user: AuthUser) {
+    const found = await this.prisma.maintenanceRequest.findUnique({ where: { id }, include: MAINTENANCE, omit: costVisibility(user) });
     if (!found) throw new NotFoundException('Demande introuvable');
     return found;
   }
@@ -155,7 +160,7 @@ export class RepairsService {
       await this.audit.log({ actor, action: 'CREATE', entity: 'MaintenanceRequest', entityId: after.id, after }, tx);
       return after.id;
     });
-    return this.request(id);
+    return this.request(id, actor);
   }
 
   async takeBreakdown(id: string, actor: AuthUser) {
@@ -168,10 +173,10 @@ export class RepairsService {
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Breakdown', entityId: id, before, after }, tx);
       await this.followAlert(tx, { breakdownId: id }, data, actor);
     });
-    return this.breakdown(id);
+    return this.breakdown(id, actor);
   }
 
-  async closeBreakdown(id: string, { resolution, vehicleStatus }: CloseBreakdownDto, actor: AuthUser) {
+  async closeBreakdown(id: string, { resolution, vehicleStatus, costHtCents }: CloseBreakdownDto, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
       await lockRows(tx, 'Breakdown', [id]);
       const before = await tx.breakdown.findUnique({ where: { id }, include: { truck: true, trailer: true } });
@@ -190,15 +195,16 @@ export class RepairsService {
         throw new BadRequestException("Cette panne n'immobilise pas le véhicule : son statut ne change pas");
       }
       const data = { status: 'CLOSED', closedAt: new Date(), handledById: actor.id, resolution: resolution.trim() } as const;
-      const after = await tx.breakdown.update({ where: { id }, data });
+      if (costHtCents !== undefined) await this.requireNoDoubleCost(tx, { breakdownId: id });
+      const after = await tx.breakdown.update({ where: { id }, data: { ...data, costHtCents } });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Breakdown', entityId: id, before: breakdown, after }, tx);
       await this.followAlert(tx, { breakdownId: id }, data, actor);
     });
-    return this.breakdown(id);
+    return this.breakdown(id, actor);
   }
 
   /** Prise en charge (sans `resolution`) ou clôture d'une demande de maintenance. */
-  async handleRequest(id: string, resolution: string | undefined, actor: AuthUser) {
+  async handleRequest(id: string, resolution: string | undefined, actor: AuthUser, costHtCents?: number) {
     await this.prisma.$transaction(async (tx) => {
       await lockRows(tx, 'MaintenanceRequest', [id]);
       const before = await tx.maintenanceRequest.findUnique({ where: { id } });
@@ -206,14 +212,30 @@ export class RepairsService {
       const data = resolution === undefined
         ? ({ status: 'IN_PROGRESS', handledById: actor.id } as const)
         : ({ status: 'CLOSED', closedAt: new Date(), handledById: actor.id, resolution: resolution.trim() } as const);
-      const after = await tx.maintenanceRequest.update({ where: { id }, data });
+      if (costHtCents !== undefined) await this.requireNoDoubleCost(tx, { maintenanceRequestId: id });
+      const after = await tx.maintenanceRequest.update({ where: { id }, data: resolution === undefined ? data : { ...data, costHtCents } });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'MaintenanceRequest', entityId: id, before, after }, tx);
       await this.followAlert(tx, { maintenanceRequestId: id }, data, actor);
     });
-    return this.request(id);
+    return this.request(id, actor);
   }
 
   // ---------- règles ----------
+
+  /**
+   * Une panne et la demande de maintenance qui en découle sont souvent la même facture : le coût ne se saisit qu'une fois
+   * pour les deux, sinon il serait compté deux fois dans le résultat de gestion.
+   */
+  private async requireNoDoubleCost(tx: Prisma.TransactionClient, link: Link) {
+    const linked = 'breakdownId' in link
+      ? await tx.maintenanceRequest.count({ where: { breakdownId: link.breakdownId, costHtCents: { not: null } } })
+      : await tx.breakdown.count({ where: { maintenanceRequests: { some: { id: link.maintenanceRequestId } }, costHtCents: { not: null } } });
+    if (linked) {
+      throw new ConflictException(
+        'Le coût de cette intervention est déjà saisi sur ' + ('breakdownId' in link ? 'la demande de maintenance liée' : 'la panne liée') + ' : ne le comptez pas deux fois',
+      );
+    }
+  }
 
   /** Le conducteur ne signale que le camion ou la remorque qui lui sont affectés. */
   private async assigned(driverId: string, target: Target) {

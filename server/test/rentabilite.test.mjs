@@ -1,0 +1,399 @@
+// Résultat de gestion : droits, cohérence des totaux, rattachement facture ↔ mission, réel prioritaire sur le prévu,
+// interventions chiffrées (remplacent l'entretien estimé), camions à l'arrêt, figement à la livraison.
+// Chaque test fabrique ses propres données ; les montants attendus viennent du calcul de trajet existant (/cost/trip/compute).
+import assert from 'node:assert/strict';
+import { execSync } from 'node:child_process';
+import { describe, test, before, after } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
+import { pathKm } from '../dist/common/gps-distance.js';
+import { periodOf } from '../dist/modules/profitability/period.js';
+
+const DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://convoi:convoi_dev_local@127.0.0.1:5432/convoi_test?schema=public';
+const cwd = fileURLToPath(new URL('..', import.meta.url));
+const ok = (response, status = 200) => {
+  assert.equal(response.status, status, JSON.stringify(response.body));
+  return response.body;
+};
+const day = (iso) => new Date(`${iso}T00:00:00Z`);
+let tokens;
+
+before(async () => {
+  await startApi();
+  // Fiches coûts, paramètres 2026 et prix du gazole, puis les données de démonstration du résultat de gestion
+  for (const script of ['seed:cost', 'seed:rentabilite']) execSync(`npm run ${script}`, { cwd, env: { ...process.env, DATABASE_URL }, stdio: 'pipe' });
+  tokens = {};
+  for (const [name, email] of Object.entries({
+    compta: 'compta@convoi.example', admin: 'admin@convoi.example', exploitation: 'exploitation@convoi.example',
+    rh: 'rh@convoi.example', parc: 'parc@convoi.example',
+  })) tokens[name] = (await login(email)).accessToken;
+});
+after(async () => {
+  await prisma.mission.deleteMany({ where: { reference: `T-${run}-TOT` } }); // la mission ancienne posée pour borner les camions à l'arrêt
+  await stopApi();
+});
+
+const get = (query, token = tokens.compta) => api('GET', `/profitability?${query}`, { token }).then((r) => ok(r));
+
+describe('fonctions pures', () => {
+  test('la période : semaine du lundi au dimanche, mois et année complets', () => {
+    const week = periodOf('week', day('2026-12-19')); // un samedi
+    assert.equal(week.from.toISOString().slice(0, 10), '2026-12-14');
+    assert.equal(week.to.toISOString().slice(0, 10), '2026-12-20');
+    const month = periodOf('month', day('2026-02-11'));
+    assert.deepEqual([month.from, month.to].map((d) => d.toISOString().slice(0, 10)), ['2026-02-01', '2026-02-28']);
+    assert.equal(periodOf('year', day('2026-06-01')).to.toISOString().slice(0, 10), '2026-12-31');
+  });
+
+  test('distance GPS : trous, sauts et bruit à l’arrêt ne comptent pas', () => {
+    const t = (s) => new Date(Date.UTC(2026, 11, 1, 8, 0, s));
+    // 10 pas de ~278 m, toutes les 10 s : ~2,8 km
+    const road = Array.from({ length: 11 }, (_, i) => ({ latitude: 45 + i * 0.0025, longitude: 4, recordedAt: t(i * 10) }));
+    assert.equal(pathKm(road), 3);
+    // même trajet, avec une position à l'arrêt qui bouge de quelques mètres
+    const still = [{ latitude: 45, longitude: 4, recordedAt: t(0) }, { latitude: 45.00003, longitude: 4, recordedAt: t(10) }];
+    assert.equal(pathKm(still), 0);
+    // un saut de 100 km en 10 s est une erreur du GPS ; un trou d'une heure n'est pas comblé
+    assert.equal(pathKm([{ latitude: 45, longitude: 4, recordedAt: t(0) }, { latitude: 46, longitude: 4, recordedAt: t(10) }]), 0);
+    assert.equal(pathKm([{ latitude: 45, longitude: 4, recordedAt: t(0) }, { latitude: 45.5, longitude: 4, recordedAt: t(3600) }]), 0);
+    assert.equal(pathKm([]), 0);
+  });
+});
+
+describe('droits', () => {
+  test('COMPTA et SUPER_ADMIN lisent ; les autres rôles et le conducteur non', async () => {
+    assert.equal((await api('GET', '/profitability', { token: tokens.compta })).status, 200);
+    assert.equal((await api('GET', '/profitability', { token: tokens.admin })).status, 200);
+    for (const name of ['exploitation', 'rh', 'parc']) assert.equal((await api('GET', '/profitability', { token: tokens[name] })).status, 403, name);
+    const driver = (await login('m.martin@convoi.example', { device: device() })).accessToken;
+    assert.equal((await api('GET', '/profitability', { token: driver })).status, 403);
+    assert.equal((await api('GET', '/profitability')).status, 401);
+    assert.equal((await api('GET', '/profitability?period=decade', { token: tokens.compta })).status, 400);
+    assert.equal((await api('GET', '/profitability?date=hier', { token: tokens.compta })).status, 400);
+  });
+
+  test('corriger le transport d’une mission : exploitation et compta, pas la RH', async () => {
+    const mission = await prisma.mission.findFirstOrThrow({ where: { status: 'DELIVERED' } });
+    const path = `/missions/${mission.id}/transport`;
+    assert.equal((await api('PATCH', path, { token: tokens.rh, body: { actualKm: 10 } })).status, 403);
+    assert.equal((await api('PATCH', path, { token: tokens.compta, body: { actualKm: -5 } })).status, 400);
+    assert.equal((await api('PATCH', path, { token: tokens.compta, body: { actualKm: 'beaucoup' } })).status, 400);
+    assert.equal((await api('PATCH', path, { token: tokens.compta, body: { truckId: '00000000-0000-4000-8000-0000000000ff' } })).status, 404);
+  });
+});
+
+describe('cohérence sur les données de démonstration', () => {
+  for (const period of ['month', 'year']) {
+    test(`les tableaux retombent sur les totaux (${period})`, async () => {
+      const r = await get(`period=${period}`);
+      assert.equal(r.title, 'Résultat de gestion (estimé)');
+      assert.match(r.disclaimer, /ne remplace pas la comptabilité officielle/);
+      assert.equal(r.revenueCents, r.invoicedCents - r.creditedCents);
+      const sum = (rows, key) => rows.reduce((s, row) => s + row[key], 0);
+      assert.equal(sum(r.byTruck, 'revenueCents'), r.revenueCents, 'chiffre d’affaires par camion');
+      assert.equal(sum(r.byClient, 'revenueCents'), r.revenueCents, 'chiffre d’affaires par client');
+      assert.equal(sum(r.byMission, 'revenueCents') + r.unlinkedCents, r.revenueCents, 'par mission + non rattaché');
+      assert.equal(sum(r.byTruck, 'costCents'), r.costs.totalCents, 'coûts par camion');
+      assert.equal(r.costs.totalCents, r.costs.missionsCents + r.costs.maintenanceCents + r.costs.expensesCents + r.costs.idleCents);
+      assert.equal(sum(r.byMission, 'costCents'), r.costs.missionsCents);
+      assert.equal(r.resultCents, r.revenueCents - r.costs.totalCents);
+      assert.ok(r.revenueCents > 0 && r.costs.missionsCents > 0, 'la démonstration donne un écran parlant');
+    });
+  }
+
+  test('la démonstration contient de quoi illustrer chaque ligne', async () => {
+    const r = await get('period=year');
+    assert.ok(r.unlinkedCents > 0, 'une facture directe, sans mission');
+    assert.ok(r.creditedCents > 0, 'un avoir');
+    assert.ok(r.costs.maintenanceCents !== 0, 'des interventions chiffrées');
+    assert.ok(r.byMission.some((m) => m.basis === 'REEL') && r.byMission.some((m) => m.basis === 'PREVU'), 'km réels et km prévus');
+    assert.ok(r.byMission.some((m) => m.level === 'NEGATIVE'), 'une mission déficitaire');
+    assert.ok(r.notInvoiced.count > 0 && r.notInvoiced.costCents > 0, 'livré mais pas encore facturé');
+    assert.ok(r.cash.collectedCents > 0 && r.cash.outstandingCents > 0);
+    const intervention = await prisma.maintenanceRequest.count({ where: { costHtCents: { gt: 0 }, status: 'CLOSED' } });
+    assert.ok(intervention >= 1);
+  });
+});
+
+describe('rattachement et réel prioritaire', () => {
+  const state = {};
+  const trip = async (km, days, tolls, when) => {
+    // Même calcul que le calcul de trajet : aller seul, retour à vide inclus dans les km
+    const settings = await prisma.costYearSettings.findFirstOrThrow({ orderBy: { year: 'desc' } });
+    const near = (await prisma.fuelPrice.findFirst({ where: { zone: settings.fuelZone, day: { lte: day(when) } }, orderBy: [{ day: 'desc' }, { createdAt: 'desc' }] }))
+      ?? (await prisma.fuelPrice.findFirstOrThrow({ where: { zone: settings.fuelZone, day: { gt: day(when) } }, orderBy: { day: 'asc' } }));
+    const result = ok(await api('POST', '/cost/trip/compute', {
+      token: tokens.compta,
+      body: {
+        year: 2026, origin: 'A', destination: 'B', truckId: state.truck.id, trailerId: state.trailer.id, driverId: state.driver.id,
+        returnMode: 'VIDE', outKm: km, returnKm: 0, outDays: days, returnDays: 0, tollsCents: tolls, returnTollsCents: 0, fuelPriceTtcMc: near.priceTtcMc,
+      },
+    }));
+    return result.trip.total.totalCents;
+  };
+  const rowOf = (r, id) => r.byMission.find((m) => m.id === id);
+
+  before(async () => {
+    state.truck = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-4521' } });
+    state.trailer = await prisma.trailer.findUniqueOrThrow({ where: { code: 'R-1180' } });
+    state.driver = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
+    state.client = await prisma.client.create({ data: { name: `Client rentabilité ${run}`, address: '1 rue du Test', postalCode: '69000', city: 'Lyon' } });
+    const make = async (suffix, plannedKm, plannedTollsCents, deliveredAt) =>
+      prisma.mission.create({
+        data: {
+          reference: `T-${run}-${suffix}`, clientId: state.client.id, driverId: state.driver.id, status: 'DELIVERED',
+          pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: new Date(deliveredAt.getTime() - 6 * 3_600_000),
+          deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: deliveredAt, deliveredAt, startedAt: new Date(deliveredAt.getTime() - 6 * 3_600_000),
+          plannedKm, plannedDays: 1, plannedTollsCents, truckId: state.truck.id, trailerId: state.trailer.id,
+        },
+      });
+    state.a = await make('A', 300, 2000, new Date('2026-03-10T14:00:00Z'));
+    state.b = await make('B', 100, 0, new Date('2026-03-11T14:00:00Z'));
+    state.c = await make('C', 200, 500, new Date('2026-03-09T14:00:00Z')); // livrée, jamais facturée
+    const waybill = (mission, number) =>
+      prisma.waybill.create({ data: { number, driverId: state.driver.id, missionId: mission.id, clientId: state.client.id, status: 'ASSIGNED' } });
+    state.wa = await waybill(state.a, `RA${run}`);
+    state.wb = await waybill(state.b, `RB${run}`);
+
+    // Une facture : deux missions + une ligne sans lettre de voiture (500 + 200 + 100 HT)
+    const line = (designation, unitPriceHt, waybillId) => ({ designation, quantity: 1, unitPriceHt, vatRate: 20, ...(waybillId ? { waybillId } : {}) });
+    const invoice = ok(await api('POST', '/invoices', {
+      token: tokens.compta,
+      body: { clientId: state.client.id, lines: [line('Transport A', 500, state.wa.id), line('Transport B', 200, state.wb.id), line('Stockage', 100)] },
+    }), 201);
+    ok(await api('POST', `/invoices/${invoice.id}/issue`, { token: tokens.compta }));
+    state.invoice = await prisma.invoice.update({ where: { id: invoice.id }, data: { issueDate: day('2026-03-12') } });
+  });
+
+  test('une facture couvre plusieurs missions : chaque ligne va à sa mission, le reste est « non rattaché »', async () => {
+    const r = await get('period=day&date=2026-03-12');
+    const client = r.byClient.find((c) => c.clientId === state.client.id);
+    assert.equal(client.revenueCents, 80_000);
+    assert.equal(client.unlinkedCents, 10_000);
+    assert.equal(rowOf(r, state.a.id).revenueCents, 50_000);
+    assert.equal(rowOf(r, state.b.id).revenueCents, 20_000);
+    assert.equal(rowOf(r, state.c.id), undefined, 'une mission non facturée n’a pas de ligne de chiffre d’affaires');
+    assert.ok(r.byTruck.find((t) => t.truckId === null).revenueCents >= 10_000, 'ligne « Non rattaché »');
+  });
+
+  test('le coût d’une mission est celui du moteur, avec le gazole de son jour', async () => {
+    const r = await get('period=day&date=2026-03-12');
+    const a = rowOf(r, state.a.id);
+    assert.equal(a.costStatus, 'OK');
+    assert.equal(a.basis, 'PREVU');
+    assert.equal(a.costCents, await trip(300, 1, 2000, '2026-03-10'));
+    assert.equal(rowOf(r, state.b.id).costCents, await trip(100, 1, 0, '2026-03-11'));
+    assert.equal(a.truck, 'T-4521');
+  });
+
+  test('le réel remplace le prévu, et effacer le réel revient au prévu', async () => {
+    const path = `/missions/${state.a.id}/transport`;
+    ok(await api('PATCH', path, { token: tokens.compta, body: { actualKm: 340 } }));
+    let a = rowOf(await get('period=day&date=2026-03-12'), state.a.id);
+    assert.equal(a.basis, 'REEL');
+    assert.equal(a.km, 340);
+    assert.equal(a.costCents, await trip(340, 1, 2000, '2026-03-10'), 'jours et péages restent ceux du prévu');
+    ok(await api('PATCH', path, { token: tokens.exploitation, body: { actualKm: null } }));
+    a = rowOf(await get('period=day&date=2026-03-12'), state.a.id);
+    assert.equal(a.basis, 'PREVU');
+    assert.equal(a.costCents, await trip(300, 1, 2000, '2026-03-10'));
+    const audit = await prisma.auditLog.count({ where: { entity: 'Mission', entityId: state.a.id, action: 'UPDATE' } });
+    assert.ok(audit >= 2, 'chaque correction est écrite dans le journal');
+  });
+
+  test('un mission sans km n’est pas chiffrée, et l’écran le dit', async () => {
+    await prisma.mission.update({ where: { id: state.b.id }, data: { plannedKm: null } });
+    const r = await get('period=day&date=2026-03-12');
+    const b = rowOf(r, state.b.id);
+    assert.equal(b.costStatus, 'MISSING');
+    assert.equal(b.costCents, 0);
+    assert.ok(r.warnings.some((w) => w.includes(b.reference) && /km non renseignés/.test(w)));
+    assert.equal(r.unpricedMissions >= 1, true);
+    await prisma.mission.update({ where: { id: state.b.id }, data: { plannedKm: 100 } });
+  });
+
+  test('livré mais pas encore facturé : à part, avec son coût, hors résultat', async () => {
+    const r = await get('period=day&date=2026-03-12');
+    const c = r.notInvoiced.missions.find((m) => m.id === state.c.id);
+    assert.ok(c, 'la mission livrée le 9 apparaît');
+    assert.equal(c.costCents, await trip(200, 1, 500, '2026-03-09'));
+    assert.equal(r.costs.missionsCents, r.byMission.reduce((s, m) => s + m.costCents, 0), 'hors résultat');
+    // Pas de mission livrée après la fin de la période
+    const before = await get('period=day&date=2026-03-08');
+    assert.ok(!before.notInvoiced.missions.some((m) => m.id === state.c.id));
+  });
+
+  test('un avoir est réparti comme la facture, et le coût n’est pas recompté', async () => {
+    const credit = ok(await api('POST', `/invoices/${state.invoice.id}/credit-notes`, {
+      token: tokens.compta,
+      body: { reason: 'Remise', lines: [{ designation: 'Remise', quantity: 1, unitPriceHt: 100, vatRate: 20 }] },
+    }), 201);
+    ok(await api('POST', `/invoices/${credit.id}/issue`, { token: tokens.compta }));
+    await prisma.invoice.update({ where: { id: credit.id }, data: { issueDate: day('2026-03-13') } });
+    const r = await get('period=day&date=2026-03-13');
+    assert.equal(r.creditedCents, 10_000);
+    assert.equal(rowOf(r, state.a.id).revenueCents, -6250);
+    assert.equal(rowOf(r, state.b.id).revenueCents, -2500);
+    assert.equal(r.unlinkedCents, -1250);
+    assert.equal(r.revenueCents, -10_000);
+    assert.equal(rowOf(r, state.a.id).costCents, 0, 'son coût a déjà été compté le jour de la facture');
+    assert.equal(rowOf(r, state.a.id).costStatus, 'EARLIER');
+    // Et sur la période qui contient les deux jours, le coût de la mission n'est compté qu'une fois
+    const week = await get('period=week&date=2026-03-12');
+    assert.equal(rowOf(week, state.a.id).costCents, await trip(300, 1, 2000, '2026-03-10'));
+    assert.equal(rowOf(week, state.a.id).revenueCents, 50_000 - 6250);
+  });
+});
+
+describe('interventions chiffrées', () => {
+  test('le coût de clôture remplace l’entretien estimé, n’est vu ni de l’exploitation ni du conducteur, et ne se compte pas deux fois', async () => {
+    const truck = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-4521' } });
+    const marc = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
+    const today = new Date().toISOString().slice(0, 10);
+    const adjustment = async () => (await get(`period=day&date=${today}`)).byTruck.find((t) => t.truckId === truck.id)?.maintenanceCents ?? 0;
+    const before = await adjustment();
+
+    const breakdown = await prisma.breakdown.create({ data: { driverId: marc.id, truckId: truck.id, category: 'PNEU', description: `Crevaison ${run}` } });
+    const request = ok(await api('POST', '/maintenance-requests', {
+      token: tokens.parc, body: { truckId: truck.id, breakdownId: breakdown.id, description: `Remplacement du pneu ${run}` },
+    }), 201);
+    assert.equal((await api('POST', `/maintenance-requests/${request.id}/close`, { token: tokens.parc, body: { resolution: 'Fait', costHtCents: -1 } })).status, 400);
+    const closed = ok(await api('POST', `/maintenance-requests/${request.id}/close`, { token: tokens.parc, body: { resolution: 'Pneu remplacé', costHtCents: 54_000 } }));
+    assert.equal(closed.costHtCents, 54_000);
+    // La panne liée ne porte pas le même coût une seconde fois
+    assert.equal((await api('POST', `/breakdowns/${breakdown.id}/close`, { token: tokens.parc, body: { resolution: 'Fait', costHtCents: 54_000 } })).status, 409);
+    ok(await api('POST', `/breakdowns/${breakdown.id}/close`, { token: tokens.parc, body: { resolution: 'Réparée' } }));
+
+    assert.equal(await adjustment() - before, 54_000, 'écart = coût réel, sans entretien estimé ce jour-là');
+
+    // Visibilité
+    const seen = (token) => api('GET', `/maintenance-requests/${request.id}`, { token }).then((r) => r.body);
+    assert.equal((await seen(tokens.parc)).costHtCents, 54_000);
+    assert.ok(!('costHtCents' in (await seen(tokens.exploitation))), 'caché à l’exploitation');
+    const list = await api('GET', '/breakdowns', { token: tokens.exploitation });
+    assert.ok(list.body.items.every((b) => !('costHtCents' in b)));
+    const marcToken = (await login('m.martin@convoi.example', { device: device() })).accessToken;
+    assert.doesNotMatch(JSON.stringify((await api('GET', '/me/repairs', { token: marcToken })).body), /costHtCents/);
+  });
+});
+
+describe('camions à l’arrêt', () => {
+  before(async () => {
+    // Avant la toute première activité enregistrée, rien ne coûte : on en pose une, ancienne, pour que février compte
+    const marc = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
+    const client = await prisma.client.findFirstOrThrow({ where: { isActive: true } });
+    const early = new Date('2026-01-05T08:00:00Z');
+    await prisma.mission.create({
+      data: {
+        reference: `T-${run}-TOT`, clientId: client.id, driverId: marc.id, status: 'DELIVERED', pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: early,
+        deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: early, deliveredAt: early, startedAt: early,
+      },
+    });
+  });
+
+  test('avant la première activité enregistrée, les camions ne coûtent rien', async () => {
+    const r = await get('period=day&date=2025-11-12');
+    assert.equal(r.idle.workingDays, 0);
+    assert.equal(r.idle.cents, 0);
+  });
+
+  test('un jour ouvré sans activité coûte aux camions ; un week-end ou un férié, non', async () => {
+    const weekday = await get('period=day&date=2026-02-11');
+    assert.equal(weekday.idle.workingDays, 1);
+    assert.ok(weekday.idle.days >= 5, 'chaque camion a l’arrêt ce jour-là');
+    assert.ok(weekday.idle.cents > 0);
+    assert.equal(weekday.costs.idleCents, weekday.idle.cents);
+    assert.equal(weekday.byTruck.reduce((s, t) => s + t.idleCents, 0), weekday.idle.cents);
+    assert.equal(weekday.resultCents, weekday.revenueCents - weekday.costs.totalCents);
+    for (const date of ['2026-02-14', '2026-05-01']) {
+      const off = await get(`period=day&date=${date}`);
+      assert.equal(off.idle.workingDays, 0, date);
+      assert.equal(off.idle.cents, 0, date);
+    }
+    const future = await get('period=day&date=2031-03-03');
+    assert.equal(future.idle.workingDays, 0, 'les jours à venir ne coûtent rien');
+  });
+
+  test('un camion qui a une mission ce jour-là ne compte pas comme à l’arrêt', async () => {
+    const tuesday = await get('period=day&date=2026-03-10'); // la mission A du test précédent roule le 10 mars
+    const t4521 = tuesday.byTruck.find((t) => t.code === 'T-4521');
+    assert.equal(t4521.idleDays, 0);
+    assert.ok(tuesday.byTruck.some((t) => t.idleDays === 1));
+  });
+});
+
+describe('figement à la livraison', () => {
+  test('km d’après le GPS, jours, camion et remorque figés ; invisibles pour le conducteur', async () => {
+    const louis = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'l.petit@convoi.example' } } });
+    const truck = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-5102' } });
+    const client = await prisma.client.findFirstOrThrow({ where: { isActive: true } });
+    const token = (await login('l.petit@convoi.example', { device: device(`renta-${run}`) })).accessToken;
+    const phone = await prisma.device.findFirstOrThrow({ where: { driverId: louis.id, installationId: `renta-${run}` } });
+    const midnight = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+    const assignment = await prisma.assignment.create({
+      data: { driverId: louis.id, truckId: truck.id, startAt: new Date(midnight.getTime() - 86_400_000), endAt: new Date(midnight.getTime() + 2 * 86_400_000), status: 'ACTIVE' },
+    });
+    const session = await prisma.dutySession.create({ data: { driverId: louis.id, assignmentId: assignment.id, deviceId: phone.id } });
+    const now = Date.now();
+    const mission = await prisma.mission.create({
+      data: {
+        reference: `T-${run}-GPS`, clientId: client.id, driverId: louis.id, status: 'IN_PROGRESS', startedAt: new Date(now - 3_600_000),
+        pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: new Date(now - 3_600_000), deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: new Date(now + 3_600_000),
+        plannedKm: 300, plannedDays: 1, plannedTollsCents: 1500,
+      },
+    });
+    // 100 positions toutes les 10 s, de ~278 m : ~27,8 km
+    await prisma.gpsPosition.createMany({
+      data: Array.from({ length: 100 }, (_, i) => ({
+        dutySessionId: session.id, driverId: louis.id, latitude: 45 + i * 0.0025, longitude: 4.8, recordedAt: new Date(now - 1_800_000 + i * 10_000),
+      })),
+    });
+    try {
+      const delivered = ok(await api('POST', `/me/missions/${mission.id}/deliver`, { token }));
+      assert.doesNotMatch(JSON.stringify(delivered), /plannedKm|actualKm|truckId|actualsFrozenAt/, 'rien de cela pour le conducteur');
+      const row = await prisma.mission.findUniqueOrThrow({ where: { id: mission.id } });
+      assert.ok(row.actualKm >= 26 && row.actualKm <= 29, `km GPS ${row.actualKm}`);
+      assert.equal(row.actualDays, 1);
+      assert.equal(row.truckId, truck.id);
+      assert.equal(row.trailerId, null);
+      assert.ok(row.actualsFrozenAt);
+      assert.equal(row.plannedKm, 300, 'le prévu reste intact');
+      assert.equal(row.actualTollsCents, null, 'le GPS ne connaît pas les péages : on garde le prévu');
+      const list = await api('GET', '/me/missions', { token });
+      assert.doesNotMatch(JSON.stringify(list.body), /plannedKm|actualKm|plannedDays|costCalculationId/);
+      // Le bureau le voit, et peut le corriger
+      const office = ok(await api('GET', `/missions/${mission.id}`, { token: tokens.exploitation }));
+      assert.equal(office.actualKm, row.actualKm);
+    } finally {
+      await prisma.gpsPosition.deleteMany({ where: { dutySessionId: session.id } });
+      await prisma.dutySession.update({ where: { id: session.id }, data: { status: 'ENDED', endedAt: new Date() } });
+      await prisma.assignment.update({ where: { id: assignment.id }, data: { status: 'ENDED' } });
+    }
+  });
+
+  test('un calcul de trajet choisi pour la mission reprend ses km, jours et péages', async () => {
+    const client = await prisma.client.findFirstOrThrow({ where: { isActive: true } });
+    const truck = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-4521' } });
+    const driver = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
+    const saved = ok(await api('POST', '/cost/calculations', {
+      token: tokens.compta,
+      body: { origin: 'Lyon', destination: 'Dijon', truckId: truck.id, driverId: driver.id, returnMode: 'VIDE', outKm: 190, returnKm: 190, outDays: 1, returnDays: 0, tollsCents: 1800, returnTollsCents: 1800, extraFeesCents: 500, year: 2026 },
+    }), 201);
+    const at = '2026-12-30T08:00:00+01:00';
+    const created = ok(await api('POST', '/missions', {
+      token: tokens.exploitation,
+      body: { clientId: client.id, pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: at, deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: '2026-12-30T17:00:00+01:00', costCalculationId: saved.id },
+    }), 201);
+    assert.equal(created.plannedKm, 380);
+    assert.equal(created.plannedDays, 1);
+    assert.equal(created.plannedTollsCents, 1800 + 1800 + 500, 'péages aller-retour et frais spécifiques');
+    // Une valeur saisie l'emporte sur celle du calcul
+    const other = ok(await api('POST', '/missions', {
+      token: tokens.exploitation,
+      body: { clientId: client.id, pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: at, deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: '2026-12-30T17:00:00+01:00', costCalculationId: saved.id, plannedKm: 400 },
+    }), 201);
+    assert.equal(other.plannedKm, 400);
+    assert.equal(other.plannedDays, 1);
+    assert.equal((await api('POST', '/missions', { token: tokens.exploitation, body: { clientId: client.id, pickupAddress: 'a', pickupCity: 'L', pickupAt: at, deliveryAddress: 'b', deliveryCity: 'D', deliveryAt: at, costCalculationId: '00000000-0000-4000-8000-0000000000ee' } })).status, 404);
+  });
+});

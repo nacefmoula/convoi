@@ -44,14 +44,14 @@ export class RepairsController {
 
   @Get('breakdowns')
   @Roles(Role.PARC, Role.EXPLOITATION)
-  breakdowns(@Query() query: ListRepairsDto) {
-    return this.repairs.breakdowns(query);
+  breakdowns(@Query() query: ListRepairsDto, @CurrentUser() user: AuthUser) {
+    return this.repairs.breakdowns(query, user);
   }
 
   @Get('breakdowns/:id')
   @Roles(Role.PARC, Role.EXPLOITATION)
-  breakdown(@Param('id', ParseUUIDPipe) id: string) {
-    return this.repairs.breakdown(id);
+  breakdown(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.repairs.breakdown(id, user);
   }
 
   @Post('breakdowns/:id/take')
@@ -68,14 +68,14 @@ export class RepairsController {
 
   @Get('maintenance-requests')
   @Roles(Role.PARC, Role.EXPLOITATION)
-  requests(@Query() query: ListRepairsDto) {
-    return this.repairs.requests(query);
+  requests(@Query() query: ListRepairsDto, @CurrentUser() user: AuthUser) {
+    return this.repairs.requests(query, user);
   }
 
   @Get('maintenance-requests/:id')
   @Roles(Role.PARC, Role.EXPLOITATION)
-  request(@Param('id', ParseUUIDPipe) id: string) {
-    return this.repairs.request(id);
+  request(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.repairs.request(id, user);
   }
 
   @Post('maintenance-requests')
@@ -91,7 +91,7 @@ export class RepairsController {
 
   @Post('maintenance-requests/:id/close')
   @HttpCode(200)
-  closeRequest(@Param('id', ParseUUIDPipe) id: string, @Body() { resolution }: CloseRepairDto, @CurrentUser() actor: AuthUser) {
-    return this.repairs.handleRequest(id, resolution, actor);
+  closeRequest(@Param('id', ParseUUIDPipe) id: string, @Body() { resolution, costHtCents }: CloseRepairDto, @CurrentUser() actor: AuthUser) {
+    return this.repairs.handleRequest(id, resolution, actor, costHtCents);
   }
 }

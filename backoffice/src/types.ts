@@ -602,3 +602,81 @@ export interface EquipmentDetail extends Equipment {
 export interface EquipmentPage extends Page<Equipment> {
   summary: { total: number; overdue: number; dueSoon: number; unassigned: number };
 }
+
+// ---------- Résultat de gestion (estimé) ----------
+export type ProfitPeriod = 'day' | 'week' | 'month' | 'year';
+export type ProfitLevel = 'NEGATIVE' | 'LOW' | 'OK' | null;
+interface ProfitFigures {
+  resultCents: number;
+  resultPercent: number | null;
+  level: ProfitLevel;
+}
+export interface ProfitTruckRow extends ProfitFigures {
+  /** Absent : la ligne « Non rattaché » (chiffre d'affaires sans camion). */
+  truckId: string | null;
+  code: string;
+  plate: string | null;
+  missions: number;
+  revenueCents: number;
+  missionCostCents: number;
+  maintenanceCents: number;
+  expensesCents: number;
+  idleCents: number;
+  idleDays: number;
+  costCents: number;
+}
+export interface ProfitClientRow extends ProfitFigures {
+  clientId: string;
+  name: string;
+  revenueCents: number;
+  unlinkedCents: number;
+  costCents: number;
+}
+export interface ProfitMissionRow extends ProfitFigures {
+  id: string;
+  reference: string;
+  client: string;
+  route: string;
+  deliveredAt: string | null;
+  truck: string | null;
+  revenueCents: number;
+  costCents: number;
+  /** OK : chiffrée ; MISSING : non chiffrée ; EARLIER : coût déjà compté à la période de la première facture. */
+  costStatus: 'OK' | 'MISSING' | 'EARLIER';
+  costNote: string | null;
+  basis: 'REEL' | 'PREVU';
+  km: number;
+  days: number;
+  tollsCents: number;
+}
+export interface PendingMission {
+  id: string;
+  reference: string;
+  client: string;
+  route: string;
+  deliveredAt: string | null;
+  costCents: number;
+  costStatus: 'OK' | 'MISSING';
+  costNote: string | null;
+}
+export interface Profitability extends ProfitFigures {
+  title: string;
+  disclaimer: string;
+  period: { kind: ProfitPeriod; from: string; to: string; label: string };
+  toVerify: boolean;
+  revenueCents: number;
+  invoicedCents: number;
+  creditedCents: number;
+  unlinkedCents: number;
+  costs: { missionsCents: number; maintenanceCents: number; expensesCents: number; idleCents: number; totalCents: number };
+  missionCount: number;
+  unpricedMissions: number;
+  cash: { collectedCents: number; outstandingCents: number; outstandingPeriodCents: number };
+  includedExpensesCents: number;
+  idle: { workingDays: number; days: number; cents: number };
+  byTruck: ProfitTruckRow[];
+  byClient: ProfitClientRow[];
+  byMission: ProfitMissionRow[];
+  notInvoiced: { count: number; shown: number; costCents: number; missions: PendingMission[] };
+  warnings: string[];
+}

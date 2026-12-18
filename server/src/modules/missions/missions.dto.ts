@@ -30,7 +30,38 @@ const Text = () => applyDecorators(IsString(), IsNotEmpty(), MaxLength(200));
 /** Numéro à composer : chiffres, espaces, points, tirets, parenthèses, « + » en tête. */
 const Phone = () => applyDecorators(Matches(/^\+?[0-9 ().-]{6,20}$/, { message: '$property : numéro de téléphone invalide' }), IsString());
 
-export class CreateMissionDto {
+/** Transport prévu : valeurs du bureau, ou reprises d'un calcul de trajet (`costCalculationId`). */
+export class PlannedTransportDto {
+  /** Km totaux, aller et retour à vide compris. */
+  @IsOptional() @IsInt() @Min(0) @Max(20_000)
+  plannedKm?: number;
+
+  /** Jours mobilisés (camion et conducteur). */
+  @IsOptional() @IsInt() @Min(0) @Max(60)
+  plannedDays?: number;
+
+  /** Péages et frais spécifiques, en centimes. */
+  @IsOptional() @IsInt() @Min(0) @Max(10_000_000)
+  plannedTollsCents?: number;
+
+  /** Calcul de trajet dont on reprend km, jours et péages (sauf ceux saisis ici). */
+  @IsOptional() @IsUUID()
+  costCalculationId?: string;
+}
+
+/** Correction au bureau, à tout moment : prévu, réel (figé à la livraison), camion et remorque. `null` efface la valeur. */
+export class MissionTransportDto {
+  @IsOptional() @IsInt() @Min(0) @Max(20_000) plannedKm?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(60) plannedDays?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(10_000_000) plannedTollsCents?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(20_000) actualKm?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(60) actualDays?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(10_000_000) actualTollsCents?: number | null;
+  @IsOptional() @IsUUID() truckId?: string | null;
+  @IsOptional() @IsUUID() trailerId?: string | null;
+}
+
+export class CreateMissionDto extends PlannedTransportDto {
   @IsUUID()
   clientId: string;
 

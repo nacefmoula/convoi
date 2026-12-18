@@ -370,6 +370,7 @@ model Truck {
   alerts               Alert[]
   costSheet            VehicleCostSheet?
   equipmentAssignments EquipmentAssignment[]
+  missions             Mission[]
 }
 
 model Trailer {
@@ -394,6 +395,7 @@ model Trailer {
   maintenanceRequests  MaintenanceRequest[]
   costSheet            VehicleCostSheet?
   equipmentAssignments EquipmentAssignment[]
+  missions             Mission[]
 }
 
 // Exactement un des deux : truckId ou trailerId (contrainte CHECK en SQL)
@@ -537,6 +539,8 @@ model Breakdown {
   handledBy   User?             @relation("BreakdownHandler", fields: [handledById], references: [id])
   resolution  String? // ce qui a été fait, montré au conducteur
   requestId   String?           @unique // choisi par l'application : un renvoi ne crée pas une seconde panne
+  // Coût de l'intervention HT (centimes), saisi à la clôture : il remplace le budget d'entretien estimé, jamais en plus
+  costHtCents Int?
   createdAt   DateTime          @default(now())
   closedAt    DateTime?
 
@@ -565,6 +569,7 @@ model MaintenanceRequest {
   handledBy   User?         @relation("MaintenanceHandler", fields: [handledById], references: [id])
   resolution  String?
   requestId   String?       @unique
+  costHtCents Int? // coût de l'intervention HT (centimes), saisi à la clôture
   createdAt   DateTime      @default(now())
   closedAt    DateTime?
 
@@ -617,12 +622,12 @@ model Contract {
 }
 
 model Mission {
-  id                   String        @id @default(uuid())
-  reference            String        @unique // M-2026-0001
+  id                   String           @id @default(uuid())
+  reference            String           @unique // M-2026-0001
   clientId             String
-  client               Client        @relation(fields: [clientId], references: [id])
+  client               Client           @relation(fields: [clientId], references: [id])
   driverId             String?
-  driver               Driver?       @relation(fields: [driverId], references: [id])
+  driver               Driver?          @relation(fields: [driverId], references: [id])
   pickupAddress        String
   pickupCity           String
   pickupAt             DateTime
@@ -637,19 +642,37 @@ model Mission {
   goods                String?
   weightKg             Int?
   instructions         String?
-  status               MissionStatus @default(DRAFT)
+  status               MissionStatus    @default(DRAFT)
   startedAt            DateTime?
   // Étapes en un geste, dans l'ordre : en route, arrivé au chargement, chargé (puis livré)
   enRouteAt            DateTime?
   arrivedAt            DateTime?
   loadedAt             DateTime?
   deliveredAt          DateTime?
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
+  // Transport PRÉVU (saisi au bureau ou repris d'un calcul de trajet) : km totaux (aller + retour à vide), jours mobilisés,
+  // péages et frais spécifiques. Sert au résultat de gestion tant que le réel n'existe pas.
+  plannedKm            Int?
+  plannedDays          Int?
+  plannedTollsCents    Int?
+  costCalculationId    String?
+  costCalculation      CostCalculation? @relation(fields: [costCalculationId], references: [id], onDelete: SetNull)
+  // Transport RÉEL, figé à la livraison (km depuis le GPS) et corrigeable au bureau. Le calcul prend le réel s'il existe.
+  actualKm             Int?
+  actualDays           Int?
+  actualTollsCents     Int?
+  actualsFrozenAt      DateTime?
+  // Camion et remorque de la livraison, figés (sinon on les déduit de l'affectation du conducteur)
+  truckId              String?
+  truck                Truck?           @relation(fields: [truckId], references: [id])
+  trailerId            String?
+  trailer              Trailer?         @relation(fields: [trailerId], references: [id])
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
   waybills Waybill[]
 
   @@index([driverId, pickupAt])
+  @@index([truckId])
 }
 
 model Waybill {
@@ -1281,6 +1304,7 @@ model CostCalculation {
   createdById     String?
   createdAt       DateTime        @default(now())
   quoteLines      QuoteLine[]
+  missions        Mission[]
 
   @@index([createdAt])
 }

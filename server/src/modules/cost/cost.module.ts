@@ -13,5 +13,7 @@ import { FuelSourceService } from './fuel-source.service';
 @Module({
   controllers: [CostController],
   providers: [CostSettingsService, CostFuelService, CostSheetsService, CostTripsService, CostOverviewService, CostMarginsService, CostSimulatorService, FuelSourceService, FuelSchedulerService],
+  // Le résultat de gestion réutilise le moteur : prix du gazole, paramètres de l'année, fiches coûts
+  exports: [CostSettingsService, CostFuelService],
 })
 export class CostModule {}

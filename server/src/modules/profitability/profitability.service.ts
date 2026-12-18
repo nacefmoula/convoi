@@ -1,0 +1,382 @@
+// Résultat de gestion : chiffre d'affaires (factures émises HT - avoirs) moins les coûts estimés des missions facturées,
+// les interventions et frais réels, et les camions à l'arrêt. Estimation de gestion, pas de la comptabilité.
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { addDays, parisDay, parisMidnight, toDate, today } from '../../common/dates';
+import { daysOff } from '../../common/working-days';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CostFuelService } from '../cost/cost-fuel.service';
+import { CostSettingsService } from '../cost/cost-settings.service';
+import { profitOf } from '../quotes/quote-profit';
+import { CostingRun, MissionCost } from './mission-costing';
+import { PeriodKind, periodLabel, periodOf } from './period';
+
+export const TITLE = 'Résultat de gestion (estimé)';
+export const DISCLAIMER = 'Outil de gestion, ne remplace pas la comptabilité officielle.';
+
+const dec = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value);
+/** Euros (Decimal) vers centimes entiers. */
+const toCents = (euros: Prisma.Decimal.Value) => dec(euros).mul(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP).toNumber();
+const lineCents = (line: { quantity: Prisma.Decimal.Value; unitPriceHt: Prisma.Decimal.Value }) => toCents(dec(line.quantity).mul(line.unitPriceHt));
+const add = <K>(map: Map<K, number>, key: K, value: number) => map.set(key, (map.get(key) ?? 0) + value);
+/** Marge et pourcentage d'une ligne ; pas de niveau quand il n'y a ni chiffre d'affaires ni coût. */
+const result = (revenueCents: number, costCents: number, alertPpm: number) => {
+  const profit = profitOf(costCents, revenueCents, alertPpm);
+  return { resultCents: profit.marginCents, resultPercent: profit.marginPercent, level: revenueCents === 0 && costCents === 0 ? null : profit.level };
+};
+
+/** Frais déjà dans l'estimation (carburant, péages, indemnités de déplacement du conducteur) : jamais ajoutés une seconde fois. */
+const INCLUDED_EXPENSES = ['CARBURANT', 'PEAGE', 'REPAS', 'HEBERGEMENT'];
+const ADDED_EXPENSES = ['PARKING', 'AUTRE'];
+const NOT_INVOICED_LIMIT = 300;
+
+type Row = {
+  key: string | null;
+  code: string;
+  plate: string | null;
+  revenueCents: number;
+  missionCostCents: number;
+  maintenanceCents: number;
+  expensesCents: number;
+  idleCents: number;
+  idleDays: number;
+  missions: number;
+};
+
+@Injectable()
+export class ProfitabilityService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: CostSettingsService,
+    private readonly fuel: CostFuelService,
+  ) {}
+
+  async compute(kind: PeriodKind, date?: string) {
+    const day = date ? toDate(date)! : today();
+    const period = periodOf(kind, day);
+    const startAt = parisMidnight(period.from);
+    const endAt = parisMidnight(addDays(period.to, 1));
+    const run = new CostingRun(this.prisma, this.settings, this.fuel);
+    const alertPpm = (await this.settings.packOrNull(period.to.getUTCFullYear()))?.settings.marginAlertPpm ?? 0;
+    const warnings: string[] = [];
+
+    // ---------- 1. Chiffre d'affaires : factures et avoirs émis dans la période ----------
+    const invoices = await this.prisma.invoice.findMany({
+      where: { status: 'ISSUED', issueDate: { gte: period.from, lte: period.to } },
+      select: {
+        id: true, type: true, clientId: true, client: { select: { name: true } }, totalHt: true, creditedInvoiceId: true,
+        totalTtc: true, creditedTtc: true, paidAmount: true,
+        lines: { select: { quantity: true, unitPriceHt: true, waybill: { select: { missionId: true } } } },
+      },
+    });
+    const originals = await this.prisma.invoice.findMany({
+      where: { id: { in: invoices.flatMap((i) => i.creditedInvoiceId ?? []) } },
+      select: { id: true, lines: { select: { quantity: true, unitPriceHt: true, waybill: { select: { missionId: true } } } } },
+    });
+    const originalById = new Map(originals.map((o) => [o.id, o.lines]));
+
+    const missionRevenue = new Map<string, number>();
+    const missionClient = new Map<string, string>();
+    const clients = new Map<string, { name: string; revenueCents: number; unlinkedCents: number }>();
+    let invoicedCents = 0;
+    let creditedCents = 0;
+    let unlinkedCents = 0;
+    for (const invoice of invoices) {
+      const credit = invoice.type === 'CREDIT_NOTE';
+      const sign = credit ? -1 : 1;
+      const total = toCents(invoice.totalHt);
+      let allocated = 0;
+      if (!credit) {
+        for (const line of invoice.lines) {
+          const missionId = line.waybill?.missionId;
+          if (!missionId) continue;
+          const cents = lineCents(line);
+          add(missionRevenue, missionId, cents);
+          missionClient.set(missionId, invoice.clientId);
+          allocated += cents;
+        }
+        invoicedCents += total;
+      } else {
+        // Un avoir n'a pas de lettre de voiture : on le répartit comme la facture d'origine
+        const lines = originalById.get(invoice.creditedInvoiceId ?? '') ?? [];
+        const sum = lines.reduce((s, l) => s + lineCents(l), 0);
+        for (const line of lines) {
+          const missionId = line.waybill?.missionId;
+          if (!missionId || sum <= 0) continue;
+          const part = Math.round((total * lineCents(line)) / sum);
+          add(missionRevenue, missionId, -part);
+          allocated += part;
+        }
+        creditedCents += total;
+      }
+      const entry = clients.get(invoice.clientId) ?? { name: invoice.client.name, revenueCents: 0, unlinkedCents: 0 };
+      entry.revenueCents += sign * total;
+      entry.unlinkedCents += sign * (total - allocated);
+      clients.set(invoice.clientId, entry);
+      unlinkedCents += sign * (total - allocated);
+    }
+    const revenueCents = invoicedCents - creditedCents;
+
+    // ---------- 2. Missions concernées ----------
+    const missionIds = [...missionRevenue.keys()];
+    const firstLines = await this.prisma.invoiceLine.findMany({
+      where: { invoice: { type: 'INVOICE', status: 'ISSUED' }, waybill: { missionId: { in: missionIds } } },
+      select: { invoice: { select: { issueDate: true } }, waybill: { select: { missionId: true } } },
+    });
+    // Le coût d'une mission compte une seule fois : dans la période de sa PREMIÈRE facture émise
+    const firstIssue = new Map<string, number>();
+    for (const { invoice, waybill } of firstLines) {
+      const id = waybill!.missionId!;
+      const time = invoice.issueDate!.getTime();
+      if (!firstIssue.has(id) || time < firstIssue.get(id)!) firstIssue.set(id, time);
+    }
+    const counted = (id: string) => {
+      const first = firstIssue.get(id);
+      return first !== undefined && first >= period.from.getTime() && first <= period.to.getTime();
+    };
+
+    const missionSelect = {
+      id: true, reference: true, clientId: true, client: { select: { name: true } }, driverId: true, status: true,
+      pickupCity: true, deliveryCity: true, pickupAt: true, deliveryAt: true, startedAt: true, deliveredAt: true,
+      plannedKm: true, plannedDays: true, plannedTollsCents: true, actualKm: true, actualDays: true, actualTollsCents: true,
+      truckId: true, trailerId: true,
+    } satisfies Prisma.MissionSelect;
+    const invoiced = { invoice: { type: 'INVOICE' as const, status: 'ISSUED' as const, creditedTtc: { lt: this.prisma.invoice.fields.totalTtc } } };
+    const [revenueMissions, notInvoiced, notInvoicedTotal, activity, sessions] = await Promise.all([
+      this.prisma.mission.findMany({ where: { id: { in: missionIds } }, select: missionSelect }),
+      this.prisma.mission.findMany({
+        where: { status: 'DELIVERED', deliveredAt: { lt: endAt }, waybills: { none: { invoiceLines: { some: invoiced } } } },
+        select: missionSelect, orderBy: { deliveredAt: 'desc' }, take: NOT_INVOICED_LIMIT,
+      }),
+      this.prisma.mission.count({ where: { status: 'DELIVERED', deliveredAt: { lt: endAt }, waybills: { none: { invoiceLines: { some: invoiced } } } } }),
+      this.prisma.mission.findMany({
+        where: {
+          status: { in: ['IN_PROGRESS', 'DELIVERED'] },
+          AND: [
+            { OR: [{ startedAt: { lt: endAt } }, { startedAt: null, pickupAt: { lt: endAt } }] },
+            { OR: [{ deliveredAt: { gte: startAt } }, { deliveredAt: null }] },
+          ],
+        },
+        select: missionSelect,
+      }),
+      this.prisma.dutySession.findMany({
+        where: { startedAt: { lt: endAt }, OR: [{ endedAt: { gte: startAt } }, { endedAt: null }] },
+        select: { startedAt: true, endedAt: true, assignment: { select: { truckId: true } } },
+      }),
+    ]);
+
+    // ---------- 3. Camion et remorque de chaque mission : figés à la livraison, sinon l'affectation du conducteur ce jour-là ----------
+    const whenOf = (m: { deliveredAt: Date | null; deliveryAt: Date }) => m.deliveredAt ?? m.deliveryAt;
+    const all = [...revenueMissions, ...notInvoiced, ...activity];
+    const drivers = [...new Set(all.flatMap((m) => m.driverId ?? []))];
+    const expenses = await this.prisma.expense.findMany({
+      where: { status: { in: ['APPROVED', 'REIMBURSED'] }, spentAt: { gte: period.from, lte: period.to } },
+      select: { driverId: true, category: true, amountTtc: true, spentAt: true },
+    });
+    const assignments = await this.prisma.assignment.findMany({
+      where: { status: { not: 'CANCELLED' }, driverId: { in: [...new Set([...drivers, ...expenses.map((e) => e.driverId)])] } },
+      select: { driverId: true, truckId: true, trailerId: true, startAt: true, endAt: true },
+      orderBy: { startAt: 'desc' },
+    });
+    const assignmentAt = (driverId: string | null, at: Date) =>
+      driverId ? assignments.find((a) => a.driverId === driverId && a.startAt <= at && a.endAt >= at) : undefined;
+    const vehiclesOf = (m: (typeof all)[number]) => {
+      if (m.truckId) return { truckId: m.truckId, trailerId: m.trailerId };
+      const a = assignmentAt(m.driverId, whenOf(m));
+      return { truckId: a?.truckId ?? null, trailerId: a?.trailerId ?? null };
+    };
+
+    // ---------- 4. Coût estimé des missions ----------
+    const costOf = new Map<string, MissionCost>();
+    for (const m of [...revenueMissions, ...notInvoiced]) {
+      if (costOf.has(m.id)) continue;
+      const { truckId, trailerId } = vehiclesOf(m);
+      costOf.set(m.id, await run.cost(m, truckId, trailerId));
+    }
+    const countedMissions = revenueMissions.filter((m) => counted(m.id));
+    const missionsCostCents = countedMissions.reduce((s, m) => s + costOf.get(m.id)!.costCents, 0);
+
+    // ---------- 5. Interventions réelles : elles REMPLACENT l'entretien estimé du véhicule ----------
+    const closed = { status: 'CLOSED' as const, costHtCents: { not: null }, closedAt: { gte: startAt, lt: endAt } };
+    const [breakdowns, requests] = await Promise.all([
+      this.prisma.breakdown.findMany({ where: closed, select: { truckId: true, trailerId: true, costHtCents: true } }),
+      this.prisma.maintenanceRequest.findMany({ where: closed, select: { truckId: true, trailerId: true, costHtCents: true } }),
+    ]);
+    const realMaintenance = new Map<string, number>(); // clé « truck:id » ou « trailer:id »
+    for (const i of [...breakdowns, ...requests]) add(realMaintenance, i.truckId ? `truck:${i.truckId}` : `trailer:${i.trailerId}`, i.costHtCents!);
+    const estimatedMaintenance = new Map<string, number>();
+    for (const m of countedMissions) {
+      const c = costOf.get(m.id)!;
+      if (c.status !== 'OK') continue;
+      if (c.truckId) add(estimatedMaintenance, `truck:${c.truckId}`, c.maintenanceTruckCents);
+      if (c.trailerId) add(estimatedMaintenance, `trailer:${c.trailerId}`, c.maintenanceTrailerCents);
+    }
+    const maintenanceAdjustment = new Map<string, number>();
+    for (const [key, real] of realMaintenance) maintenanceAdjustment.set(key, real - (estimatedMaintenance.get(key) ?? 0));
+
+    // ---------- 6. Notes de frais validées ----------
+    const expenseByTruck = new Map<string | null, number>();
+    let addedExpensesCents = 0;
+    let includedExpensesCents = 0;
+    for (const e of expenses) {
+      const cents = toCents(e.amountTtc);
+      if (INCLUDED_EXPENSES.includes(e.category)) includedExpensesCents += cents;
+      else if (ADDED_EXPENSES.includes(e.category)) {
+        addedExpensesCents += cents;
+        add(expenseByTruck, assignmentAt(e.driverId, new Date(e.spentAt.getTime() + 12 * 3_600_000))?.truckId ?? null, cents);
+      }
+    }
+
+    // ---------- 7. Camions à l'arrêt : jours ouvrés sans mission ni service ----------
+    const trucks = await this.prisma.truck.findMany({ where: { status: { not: 'RETIRED' } }, select: { id: true, code: true, plate: true }, orderBy: { code: 'asc' } });
+    const allTrucks = await this.prisma.truck.findMany({ select: { id: true, code: true, plate: true } });
+    const trailers = await this.prisma.trailer.findMany({ select: { id: true, code: true } });
+    const truckById = new Map(allTrucks.map((t) => [t.id, t]));
+    const trailerById = new Map(trailers.map((t) => [t.id, t]));
+
+    // Avant la toute première activité enregistrée (mission, service ou facture), le logiciel n'était pas utilisé : ces jours-là ne coûtent rien ici
+    const [firstMission, firstService, firstInvoice] = await Promise.all([
+      this.prisma.mission.aggregate({ where: { status: { in: ['IN_PROGRESS', 'DELIVERED'] } }, _min: { pickupAt: true } }),
+      this.prisma.dutySession.aggregate({ _min: { startedAt: true } }),
+      this.prisma.invoice.aggregate({ where: { status: 'ISSUED' }, _min: { issueDate: true } }),
+    ]);
+    const firsts = [firstMission._min.pickupAt, firstService._min.startedAt, firstInvoice._min.issueDate].flatMap((d) => (d ? [d.getTime()] : []));
+    const firstDay = firsts.length ? new Date(`${parisDay(new Date(Math.min(...firsts)))}T00:00:00Z`) : null;
+    const last = new Date(Math.min(period.to.getTime(), today().getTime()));
+    const begin = new Date(Math.max(period.from.getTime(), firstDay?.getTime() ?? Infinity));
+    const workable: string[] = [];
+    if (firstDay && begin.getTime() <= last.getTime()) {
+      const off = new Set(daysOff(begin, last));
+      for (let d = begin; d.getTime() <= last.getTime(); d = addDays(d, 1)) if (!off.has(d.toISOString().slice(0, 10))) workable.push(d.toISOString().slice(0, 10));
+    }
+    const active = new Map<string, Set<string>>();
+    const mark = (truckId: string | null, from: Date, to: Date) => {
+      if (!truckId) return;
+      const set = active.get(truckId) ?? new Set<string>();
+      const end = new Date(`${parisDay(to)}T00:00:00Z`);
+      for (let d = new Date(`${parisDay(from)}T00:00:00Z`); d.getTime() <= end.getTime(); d = addDays(d, 1)) set.add(d.toISOString().slice(0, 10));
+      active.set(truckId, set);
+    };
+    for (const m of activity) mark(vehiclesOf(m).truckId, m.startedAt ?? m.pickupAt, m.deliveredAt ?? new Date());
+    for (const s of sessions) mark(s.assignment.truckId, s.startedAt, s.endedAt ?? new Date());
+
+    const idle = new Map<string, { days: number; cents: number }>();
+    const lastDay = last.toISOString().slice(0, 10);
+    for (const t of trucks) {
+      const idleDays = workable.filter((d) => !active.get(t.id)?.has(d)).length;
+      if (!idleDays) continue;
+      const one = await run.idleDayCents(t.id, last.getUTCFullYear(), lastDay);
+      if ('error' in one) {
+        warnings.push(`Camion ${t.code} à l'arrêt ${idleDays} j : non chiffré (${one.error})`);
+        continue;
+      }
+      idle.set(t.id, { days: idleDays, cents: idleDays * one.perDayCents });
+    }
+    const idleCents = [...idle.values()].reduce((s, v) => s + v.cents, 0);
+
+    // ---------- 8. Tableaux : par camion, par client, par mission ----------
+    const row = (key: string | null, code: string, plate: string | null): Row => ({ key, code, plate, revenueCents: 0, missionCostCents: 0, maintenanceCents: 0, expensesCents: 0, idleCents: 0, idleDays: 0, missions: 0 });
+    const rows = new Map<string | null, Row>();
+    for (const t of trucks) rows.set(t.id, row(t.id, t.code, t.plate));
+    const rowFor = (truckId: string | null) => {
+      if (!rows.has(truckId)) {
+        const t = truckId ? truckById.get(truckId) : null;
+        rows.set(truckId, truckId ? row(truckId, t?.code ?? 'Camion', t?.plate ?? null) : row(null, 'Non rattaché', null));
+      }
+      return rows.get(truckId)!;
+    };
+
+    const clientCost = new Map<string, number>();
+    const byMission = revenueMissions.map((m) => {
+      const c = costOf.get(m.id)!;
+      const isCounted = counted(m.id);
+      const truckRow = rowFor(c.truckId);
+      const revenue = missionRevenue.get(m.id) ?? 0;
+      truckRow.revenueCents += revenue;
+      truckRow.missions += 1;
+      const cost = isCounted ? c.costCents : 0;
+      truckRow.missionCostCents += cost;
+      add(clientCost, missionClient.get(m.id) ?? m.clientId, cost);
+      if (c.status === 'MISSING' && isCounted) warnings.push(`Mission ${m.reference} non chiffrée : ${c.reason}`);
+      return {
+        id: m.id, reference: m.reference, client: m.client.name, route: `${m.pickupCity} → ${m.deliveryCity}`, deliveredAt: m.deliveredAt,
+        truck: c.truckId ? (truckById.get(c.truckId)?.code ?? null) : null,
+        revenueCents: revenue, costCents: cost,
+        // « OK » chiffrée, « MISSING » non chiffrée, « EARLIER » coût déjà compté dans une période précédente
+        costStatus: !isCounted ? 'EARLIER' : c.status, costNote: isCounted ? c.reason : 'coût compté à la période de la première facture',
+        basis: c.basis, km: c.km, days: c.days, tollsCents: c.tollsCents,
+        ...result(revenue, cost, alertPpm),
+      };
+    }).sort((a, b) => a.reference.localeCompare(b.reference));
+    rowFor(null).revenueCents += unlinkedCents;
+    for (const [key, adjustment] of maintenanceAdjustment) {
+      const [kind, id] = key.split(':');
+      rowFor(kind === 'truck' ? id : null).maintenanceCents += adjustment;
+    }
+    for (const [truckId, cents] of expenseByTruck) rowFor(truckId).expensesCents += cents;
+    for (const [truckId, v] of idle) {
+      const r = rowFor(truckId);
+      r.idleCents += v.cents;
+      r.idleDays += v.days;
+    }
+    const byTruck = [...rows.values()]
+      .filter((r) => r.key !== null || r.revenueCents || r.maintenanceCents || r.expensesCents || r.missionCostCents)
+      .map((r) => {
+        const costCents = r.missionCostCents + r.maintenanceCents + r.expensesCents + r.idleCents;
+        // Ligne « Non rattaché » : du chiffre d'affaires sans camion ni coût, une marge n'aurait aucun sens
+        const figures = r.key === null ? { resultCents: r.revenueCents - costCents, resultPercent: null, level: null } : result(r.revenueCents, costCents, alertPpm);
+        return { truckId: r.key, code: r.code, plate: r.plate, missions: r.missions, revenueCents: r.revenueCents, missionCostCents: r.missionCostCents,
+          maintenanceCents: r.maintenanceCents, expensesCents: r.expensesCents, idleCents: r.idleCents, idleDays: r.idleDays, costCents, ...figures };
+      })
+      .sort((a, b) => (a.truckId === null ? 1 : b.truckId === null ? -1 : a.code.localeCompare(b.code, 'fr')));
+
+    const byClient = [...clients.entries()].map(([clientId, c]) => {
+      const costCents = clientCost.get(clientId) ?? 0;
+      return { clientId, name: c.name, revenueCents: c.revenueCents, unlinkedCents: c.unlinkedCents, costCents, ...result(c.revenueCents, costCents, alertPpm) };
+    }).sort((a, b) => b.revenueCents - a.revenueCents || a.name.localeCompare(b.name, 'fr'));
+
+    // ---------- 9. Livré, pas encore facturé : coût sans chiffre d'affaires, hors résultat ----------
+    const pending = notInvoiced.map((m) => {
+      const c = costOf.get(m.id)!;
+      return {
+        id: m.id, reference: m.reference, client: m.client.name, route: `${m.pickupCity} → ${m.deliveryCity}`, deliveredAt: m.deliveredAt,
+        costCents: c.costCents, costStatus: c.status, costNote: c.reason,
+      };
+    });
+    const pendingCostCents = pending.reduce((s, m) => s + m.costCents, 0);
+
+    // ---------- 10. Encaissé et reste à encaisser (TTC, en base « caisse ») ----------
+    const [payments, open] = await Promise.all([
+      this.prisma.payment.aggregate({ where: { paidOn: { gte: period.from, lte: period.to } }, _sum: { amount: true } }),
+      this.prisma.invoice.findMany({ where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { not: 'PAID' } }, select: { totalTtc: true, creditedTtc: true, paidAmount: true, issueDate: true } }),
+    ]);
+    const due = (i: { totalTtc: Prisma.Decimal; creditedTtc: Prisma.Decimal; paidAmount: Prisma.Decimal }) => Math.max(0, toCents(i.totalTtc.minus(i.creditedTtc).minus(i.paidAmount)));
+    const outstandingCents = open.reduce((s, i) => s + due(i), 0);
+    const outstandingPeriodCents = open.filter((i) => i.issueDate && i.issueDate >= period.from && i.issueDate <= period.to).reduce((s, i) => s + due(i), 0);
+
+    // ---------- 11. Total ----------
+    const maintenanceCents = [...maintenanceAdjustment.values()].reduce((s, v) => s + v, 0);
+    const totalCostCents = missionsCostCents + maintenanceCents + addedExpensesCents + idleCents;
+    const pack = await this.settings.packOrNull(last.getUTCFullYear());
+    const unpriced = countedMissions.filter((m) => costOf.get(m.id)!.status === 'MISSING').length;
+
+    return {
+      title: TITLE,
+      disclaimer: DISCLAIMER,
+      period: { kind: period.kind, from: period.from.toISOString().slice(0, 10), to: period.to.toISOString().slice(0, 10), label: periodLabel(period) },
+      toVerify: !pack || pack.settings.toVerify || pack.contributions.some((c) => c.toVerify) || pack.travelRates.some((r) => r.toVerify),
+      alertPpm,
+      revenueCents, invoicedCents, creditedCents, unlinkedCents,
+      costs: { missionsCents: missionsCostCents, maintenanceCents, expensesCents: addedExpensesCents, idleCents, totalCents: totalCostCents },
+      ...result(revenueCents, totalCostCents, alertPpm),
+      missionCount: countedMissions.length,
+      unpricedMissions: unpriced,
+      cash: { collectedCents: toCents(payments._sum.amount ?? 0), outstandingCents, outstandingPeriodCents },
+      includedExpensesCents,
+      idle: { workingDays: workable.length, days: [...idle.values()].reduce((s, v) => s + v.days, 0), cents: idleCents },
+      byTruck, byClient, byMission,
+      notInvoiced: { count: notInvoicedTotal, shown: pending.length, costCents: pendingCostCents, missions: pending },
+      warnings,
+    };
+  }
+}

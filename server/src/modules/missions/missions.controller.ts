@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
-import { AssignMissionDto, CreateMissionDto, ListMissionsDto, UpdateMissionDto } from './missions.dto';
+import { AssignMissionDto, CreateMissionDto, ListMissionsDto, MissionTransportDto, UpdateMissionDto } from './missions.dto';
 import { MissionsService } from './missions.service';
 
 @ApiTags('missions')
@@ -31,6 +31,13 @@ export class MissionsController {
   @Patch('missions/:id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMissionDto, @CurrentUser() actor: AuthUser) {
     return this.missions.update(id, dto, actor);
+  }
+
+  /** Km, jours, péages, camion : corrigés par l'exploitation, ou par la compta qui voit l'écart dans le résultat de gestion. */
+  @Patch('missions/:id/transport')
+  @Roles(Role.EXPLOITATION, Role.COMPTA)
+  setTransport(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MissionTransportDto, @CurrentUser() actor: AuthUser) {
+    return this.missions.setTransport(id, dto, actor);
   }
 
   @Delete('missions/:id')

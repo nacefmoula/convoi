@@ -23,6 +23,7 @@ import HrPage from './pages/HrPage';
 import RatingPage from './pages/RatingPage';
 import EquipmentPage from './pages/EquipmentPage';
 import LeasesPage from './pages/LeasesPage';
+import ProfitabilityPage from './pages/ProfitabilityPage';
 import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
 import MaintenancePage from './pages/MaintenancePage';
@@ -62,6 +63,7 @@ const PAGES: Record<string, ReactNode> = {
   '/factures/:id': <InvoicePage />,
   '/notes-de-frais': <ExpensesPage />,
   '/prix-de-revient': <CostPage />,
+  '/resultat-de-gestion': <ProfitabilityPage />,
   '/parametres': <SettingsPage />,
   '/journal-audit': <AuditPage />,
   '/lld-loa': <LeasesPage />,

@@ -32,6 +32,7 @@ import { CostModule } from './modules/cost/cost.module';
 import { LeaseModule } from './modules/lease/lease.module';
 import { HrModule } from './modules/hr/hr.module';
 import { EquipmentModule } from './modules/equipment/equipment.module';
+import { ProfitabilityModule } from './modules/profitability/profitability.module';
 import { RatingsModule } from './modules/ratings/ratings.module';
 
 @Module({
@@ -67,6 +68,7 @@ import { RatingsModule } from './modules/ratings/ratings.module';
     HrModule,
     RatingsModule,
     EquipmentModule,
+    ProfitabilityModule,
     DemoModule,
   ],
   controllers: [HealthController],
