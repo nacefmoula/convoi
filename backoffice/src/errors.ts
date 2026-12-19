@@ -42,7 +42,8 @@ const fallback = (status: number) =>
 const TECHNICAL = /\b(must|should|property|cannot|unauthorized|forbidden|not found|internal|unexpected|request|requests|exception|error|failed|undefined|null|json|uuid|resource|too large|token)\b|exception:/i;
 
 function translate(message: string, status: number): string {
-  if (/^property \S+ should not exist$/.test(message)) return 'Cette fonction n’est pas encore disponible sur le serveur. Prévenez votre administrateur.';
+  // Champ ou adresse que l'API ne connaît pas : elle est plus ancienne que ce back-office
+  if (/^property \S+ should not exist$|^Cannot (GET|POST|PUT|PATCH|DELETE) \//.test(message)) return 'Cette fonction n’est pas encore disponible sur le serveur. Prévenez votre administrateur.';
   const named = /^(?:each value in )?([A-Za-z][\w.]*) (must|should)\b(.*)$/.exec(message);
   if (named) {
     const label = fieldName(named[1]);
