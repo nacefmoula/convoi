@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api.dart';
+import 'biometrics.dart';
 
 class User {
   const User({required this.id, required this.firstName, required this.email});
@@ -15,9 +16,15 @@ class User {
 
 /// Où en est le conducteur : connecté ? formation vue ? autorisations expliquées ?
 class Session {
-  const Session({this.user, this.trained = false, this.accessDone = false});
+  const Session({this.user, this.trained = false, this.accessDone = false, this.biometric = false, this.locked = false});
   final User? user;
   final bool trained, accessDone;
+
+  /// L'option « Déverrouiller avec l'empreinte ou le visage » est active pour ce compte.
+  final bool biometric;
+
+  /// Session retrouvée sur le téléphone, mais pas encore déverrouillée : l'écran de verrouillage la recouvre.
+  final bool locked;
 }
 
 final sessionProvider = AsyncNotifierProvider<SessionController, Session>(SessionController.new);
@@ -28,16 +35,22 @@ class SessionController extends AsyncNotifier<Session> {
 
   @override
   Future<Session> build() async {
-    _api.onExpired = _forget;
+    _api.onExpired = () => _forget();
     final saved = await _store.read('user');
-    return saved == null ? const Session() : _load(User.fromJson(jsonDecode(saved) as Map<String, dynamic>));
+    if (saved == null) return const Session();
+    final user = User.fromJson(jsonDecode(saved) as Map<String, dynamic>);
+    // Ouverture de l'application : si l'option est active (et possible), la session attend l'empreinte ou le visage
+    final locked = await _store.read('biometric.${user.id}') != null && await ref.read(biometricServiceProvider).available();
+    return _load(user, locked: locked);
   }
 
   /// « Déjà vu » est gardé par compte, sur cet appareil, en attendant la route `/me/onboarding` de l'API.
-  Future<Session> _load(User user) async => Session(
+  Future<Session> _load(User user, {bool locked = false}) async => Session(
         user: user,
         trained: await _store.read('trained.${user.id}') != null,
         accessDone: await _store.read('access.${user.id}') != null,
+        biometric: await _store.read('biometric.${user.id}') != null,
+        locked: locked,
       );
 
   Future<void> login(String email, String password) async {
@@ -73,9 +86,46 @@ class SessionController extends AsyncNotifier<Session> {
   Future<void> _mark(String what, bool done) async {
     final user = state.requireValue.user!;
     done ? await _store.write('$what.${user.id}', 'oui') : await _store.delete('$what.${user.id}');
-    state = AsyncData(await _load(user));
+    state = AsyncData(await _load(user, locked: state.requireValue.locked));
   }
 
+  /// Active ou coupe l'option. L'activer demande d'abord une empreinte ou un visage : on vérifie que ça marche.
+  /// Retourne faux si la personne n'a pas été reconnue (l'option reste coupée).
+  Future<bool> setBiometric(bool on) async {
+    final current = state.requireValue, user = current.user;
+    if (user == null) return false;
+    if (on && !await ref.read(biometricServiceProvider).authenticate('Activer le déverrouillage par empreinte ou visage')) return false;
+    on ? await _store.write('biometric.${user.id}', 'oui') : await _store.delete('biometric.${user.id}');
+    state = AsyncData(await _load(user, locked: current.locked));
+    return true;
+  }
+
+  /// Reverrouille (retour d'arrière-plan, inactivité). Sans effet si l'option est coupée.
+  void lock() {
+    final current = state.value;
+    if (current == null || current.user == null || !current.biometric || current.locked) return;
+    state = AsyncData(Session(user: current.user, trained: current.trained, accessDone: current.accessDone, biometric: true, locked: true));
+  }
+
+  /// L'empreinte ou le visage a été reconnu : la session déjà enregistrée sur le téléphone s'ouvre.
+  void unlock() {
+    final current = state.value;
+    if (current == null || !current.locked) return;
+    state = AsyncData(Session(user: current.user, trained: current.trained, accessDone: current.accessDone, biometric: current.biometric));
+  }
+
+  /// Pas reconnu, refus ou annulation : retour à la connexion par mot de passe. L'option reste active
+  /// pour la prochaine ouverture ; la session du serveur est fermée pour cet appareil.
+  Future<void> passwordInstead() async {
+    try {
+      await _api.logout();
+    } on ApiException {
+      // Sans réseau, on oublie tout de même la session sur l'appareil
+    }
+    await _forget(keepBiometric: true);
+  }
+
+  /// Déconnexion voulue : l'option est coupée, il faudra la réactiver.
   Future<void> logout() async {
     try {
       await _api.logout();
@@ -85,7 +135,10 @@ class SessionController extends AsyncNotifier<Session> {
     await _forget();
   }
 
-  Future<void> _forget() async {
+  /// Appareil révoqué par le bureau (`api.onExpired`) ou déconnexion : l'option est coupée avec la session.
+  Future<void> _forget({bool keepBiometric = false}) async {
+    final user = state.value?.user;
+    if (user != null && !keepBiometric) await _store.delete('biometric.${user.id}');
     for (final key in ['accessToken', 'refreshToken', 'user']) {
       await _store.delete(key);
     }

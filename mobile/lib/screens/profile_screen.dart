@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../access.dart';
 import '../adaptive.dart';
+import '../biometrics.dart';
 import '../data.dart';
 import '../session.dart';
 import '../theme.dart';
@@ -106,6 +107,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
       ]),
+      // Proposé seulement si le téléphone a une empreinte ou un visage enregistré
+      if (ref.watch(biometricAvailableProvider).value ?? false) ...[
+        const SizedBox(height: 16),
+        AppCard(children: [
+          Text('Sécurité', style: text.titleLarge),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: Icon(LucideIcons.fingerprintPattern, color: c.ink2),
+            title: const Text("Déverrouiller avec l'empreinte ou le visage"),
+            subtitle: const Text("Demandé à l'ouverture et après 5 minutes sans toucher l'écran. Jamais pendant un service."),
+            value: ref.watch(sessionProvider).value?.biometric ?? false,
+            onChanged: (on) async {
+              final done = await session.setBiometric(on);
+              if (!done && context.mounted) say(context, "Empreinte ou visage non reconnu : l'option reste désactivée.", error: true);
+            },
+          ),
+        ]),
+      ],
       const SizedBox(height: 24),
       OutlinedButton.icon(onPressed: session.replayTraining, icon: const Icon(LucideIcons.graduationCap), label: const Text('Revoir la formation')),
       const SizedBox(height: 12),

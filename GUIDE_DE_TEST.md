@@ -196,6 +196,20 @@ Sans réseau, l'écran SOS réessaie seul toutes les 5 s et n'annonce « envoyé
 - **Au-delà de 10 km/h** : l'application passe en **écran réduit** (statut, mission en cours, SOS toujours accessible) pour la sécurité routière.
 - En service, le thème est **sombre**, avec de gros boutons.
 
+### B9 bis. Déverrouiller avec l'empreinte ou le visage
+**Pourquoi** : le téléphone du conducteur peut être prêté ou perdu ; l'empreinte ou le visage évite de retaper le mot de passe tout en protégeant la session. L'application **ne lit ni ne garde aucune donnée biométrique** : le système du téléphone répond seulement « reconnu » ou « non reconnu », et cela ne fait que déverrouiller la session déjà enregistrée (ce n'est pas une connexion).
+**Préparer l'émulateur (empreinte simulée)** : dans l'émulateur, ouvrez **Réglages Android → Sécurité → Empreinte digitale** (créez d'abord un code PIN d'écran si demandé), puis enregistrez une empreinte : à chaque « Touchez le capteur », dans la barre latérale de l'émulateur **⋯ → Fingerprint → Touch the sensor** (ou en terminal : `adb -e emu finger touch 1`). Pour simuler un **doigt inconnu** : `adb -e emu finger touch 2`.
+**Préparer un vrai téléphone** : avoir au moins une empreinte ou un visage enregistré dans les réglages du téléphone.
+**Faites** : Profil → carte **Sécurité** → activez **Déverrouiller avec l'empreinte ou le visage** (le système demande une première reconnaissance).
+**Vous devez voir** : l'option est **désactivée par défaut** et **n'apparaît pas** si le téléphone n'a aucune empreinte ni visage enregistré.
+**Essayez** :
+- Fermez complètement l'application et rouvrez-la → la fenêtre du système s'ouvre ; doigt reconnu → vous arrivez sur Ma journée sans retaper le mot de passe.
+- Refaites-le en **annulant** ou avec un **doigt inconnu** → retour à l'écran de connexion par mot de passe (rien n'est bloqué : le mot de passe fonctionne toujours, et l'option reste active pour la prochaine ouverture).
+- Mettez l'application en arrière-plan **plus de 5 minutes** (ou laissez l'écran sans le toucher 5 minutes) → l'écran « Application verrouillée » revient.
+- **En service** : aucun verrouillage, ni après une longue absence ni après 5 minutes sans toucher l'écran : le suivi GPS ne s'interrompt jamais.
+- Profil → **Me déconnecter** (ou appareil révoqué par le bureau) → l'option est coupée ; il faudra la réactiver.
+*(Limite connue : après une fermeture complète de l'application, le service en cours n'est pas encore connu au moment du verrouillage ; un refus renvoie alors à la connexion, comme n'importe quelle session expirée. Sur iPhone, Face ID demandera plus tard la clé `NSFaceIDUsageDescription`, à ajouter quand un Mac sera disponible.)*
+
 ### B10. Ce que le conducteur NE doit PAS voir
 Parcourez tous les écrans de l'application, y compris Profil : **aucune note de notation, aucun avertissement RH, aucune note RH, aucun prix de revient**. C'est volontaire.
 

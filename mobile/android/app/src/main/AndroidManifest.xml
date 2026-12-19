@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- Empreinte ou visage : le système affiche sa propre fenêtre, l'application ne reçoit que oui ou non -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
 
     <!-- usesCleartextTraffic : API locale en http pour la démonstration. À retirer avec l'hébergement en https. -->
     <application

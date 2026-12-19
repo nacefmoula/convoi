@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:convoi_conducteur/access.dart';
 import 'package:convoi_conducteur/api.dart';
+import 'package:convoi_conducteur/biometrics.dart';
 import 'package:convoi_conducteur/external.dart';
 import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/messages.dart';
@@ -121,8 +122,10 @@ class FakeApi implements Api {
 
   @override
   Future<void> activate(Map<String, dynamic> body) async {}
+  /// Nombre de déconnexions demandées au bureau.
+  int logouts = 0;
   @override
-  Future<void> logout() async {}
+  Future<void> logout() async => logouts++;
 
   @override
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
@@ -288,4 +291,20 @@ class FakeAwake implements Awake {
   bool on = false;
   @override
   Future<void> set(bool value) async => on = value;
+}
+
+/// Empreinte ou visage simulés : [enrolled] = enregistrée sur le téléphone, [recognized] = réponse du doigt ou du visage.
+/// [pending] garde la fenêtre du système ouverte (l'écran de verrouillage reste visible).
+class FakeBiometrics implements BiometricService {
+  FakeBiometrics({this.enrolled = true, this.recognized = true});
+  bool enrolled, recognized;
+  int asked = 0;
+  Completer<bool>? pending;
+  @override
+  Future<bool> available() async => enrolled;
+  @override
+  Future<bool> authenticate(String reason) async {
+    asked++;
+    return pending?.future ?? recognized;
+  }
 }

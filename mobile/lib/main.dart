@@ -14,6 +14,7 @@ import 'screens/expense_screens.dart';
 import 'screens/home_screen.dart';
 import 'screens/inspection_screen.dart';
 import 'screens/launch_screen.dart';
+import 'screens/lock_screen.dart';
 import 'screens/leave_screens.dart';
 import 'screens/login_screens.dart';
 import 'screens/message_screens.dart';
@@ -116,6 +117,7 @@ class ConvoiApp extends ConsumerWidget {
     // Écouté ici, à la racine : le suivi continue quel que soit l'écran affiché
     final driving = ref.watch(gpsProvider.select((g) => g.driving));
     final sosOpen = ref.watch(sosOpenProvider);
+    final locked = ref.watch(sessionProvider.select((s) => s.value?.locked ?? false));
     ref.watch(keepAwakeProvider);
     ref.watch(bellProvider);
     final message = ref.watch(messageToShowProvider);
@@ -132,11 +134,15 @@ class ConvoiApp extends ConsumerWidget {
       themeMode: onDuty ? ThemeMode.dark : ThemeMode.system,
       routerConfig: ref.watch(routerProvider),
       // L'écran en cours est gardé dessous : il revient tel quel à l'arrêt
-      builder: (context, child) => Stack(children: [
-        child!,
-        if (message != null) Positioned.fill(child: MessageAlert(message, key: ValueKey(message.id))),
-        if (driving && !sosOpen) const Positioned.fill(child: DrivingScreen()),
-      ]),
+      builder: (context, child) => LockWatcher(
+        child: Stack(children: [
+          child!,
+          if (message != null) Positioned.fill(child: MessageAlert(message, key: ValueKey(message.id))),
+          if (driving && !sosOpen) const Positioned.fill(child: DrivingScreen()),
+          // Tout en haut : rien de l'application n'est lisible ni touchable avant l'empreinte ou le visage
+          if (locked) const Positioned.fill(child: LockScreen()),
+        ]),
+      ),
     );
   }
 }

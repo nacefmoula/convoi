@@ -1,5 +1,6 @@
 package app.convoi.convoi_conducteur
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FlutterFragmentActivity : la fenêtre d'empreinte / visage du système (BiometricPrompt) l'exige
+class MainActivity : FlutterFragmentActivity()
