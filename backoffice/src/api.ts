@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
+import { humanMessage } from './errors';
 import type { SessionUser } from './types';
 
 /** Jetons conservés dans le navigateur : la session survit à un rechargement et vaut pour tous les onglets. */
@@ -38,11 +39,12 @@ export class ApiError extends Error {
 
 export type Params = Record<string, string | number | boolean | null | undefined>;
 
+/** Erreur à afficher : toujours une phrase en clair (`errors.ts`) ; la réponse d'origine reste dans `body` et dans la console, pour le dépannage. */
 async function toError(response: Response): Promise<ApiError> {
   const body = (await response.json().catch(() => null)) as { message?: string | string[] } | null;
-  if (response.status >= 500 && !body?.message) return new ApiError(response.status, "L'API ne répond pas. Est-elle démarrée ?");
-  const message = body?.message ?? `Erreur ${response.status}`;
-  return new ApiError(response.status, Array.isArray(message) ? message.join(' · ') : message, body);
+  const text = humanMessage(response.status, body?.message);
+  if (text !== body?.message) console.warn(`API ${response.status} ${new URL(response.url).pathname}`, body?.message);
+  return new ApiError(response.status, text, body);
 }
 
 // Un seul renouvellement à la fois, même si plusieurs requêtes échouent ensemble
@@ -85,7 +87,7 @@ async function send(method: string, path: string, body?: unknown, retry = true):
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, 'Connexion impossible avec le serveur');
+    throw new ApiError(0, 'Connexion impossible. Vérifiez votre accès à Internet, puis réessayez.');
   }
   if (response.status === 401 && token && retry) {
     refreshing ??= renew().finally(() => (refreshing = null));
