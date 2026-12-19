@@ -2,7 +2,9 @@ import { TERMS } from './terms';
 import { Alert, Button, Col, Descriptions, Flex, Form, Row, Select } from 'antd';
 import { api, useAction, useApi } from '../api';
 import { DayPicker, Loaded, Section, StatusTag } from '../components/ui';
+import { toDay } from '../format';
 import { EuroInput, IntInput, LitresInput, McInput } from './fields';
+import { atMost } from '../limits';
 import { Disclaimer, NoSettings } from './Disclaimer';
 import { eur, perKm, perLitre } from './format';
 import { ToVerifyBadge } from './ToVerify';
@@ -57,37 +59,37 @@ function Content({ kind, id, view }: { kind: 'trucks' | 'trailers'; id: string; 
             )}
           >
             <Form<VehicleSheet> form={form} layout="vertical" validateTrigger="onBlur" onFinish={(values) => void save(values)}
-              initialValues={{ holding: 'ACHAT', monthlyRentCents: 0, insuranceAnnualCents: 0, taxesAnnualCents: 0, parkingAnnualCents: 0, ...sheet }}>
+              initialValues={{ holding: 'ACHAT', monthlyRentCents: 0, insuranceAnnualCents: 0, taxesAnnualCents: 0, parkingAnnualCents: 0, ...sheet, rentEndDate: toDay(sheet?.rentEndDate) }}>
               <Form.Item name="holding" label="Mode de détention"><Select options={HOLDINGS} /></Form.Item>
               {holding === 'ACHAT' ? (
                 <Row gutter={12}>
-                  <Col span={8}><Form.Item name="purchasePriceCents" label="Prix d’achat"><EuroInput /></Form.Item></Col>
+                  <Col span={8}><Form.Item name="purchasePriceCents" label="Prix d’achat" rules={atMost('purchasePriceCents')}><EuroInput /></Form.Item></Col>
                   <Col span={8}><Form.Item name="amortizationYears" label="Amortissement"><IntInput suffix="ans" min={1} max={40} /></Form.Item></Col>
-                  <Col span={8}><Form.Item name="residualValueCents" label="Valeur résiduelle"><EuroInput /></Form.Item></Col>
+                  <Col span={8}><Form.Item name="residualValueCents" label="Valeur résiduelle" rules={atMost('residualValueCents')}><EuroInput /></Form.Item></Col>
                 </Row>
               ) : (
                 <Row gutter={12}>
-                  <Col span={8}><Form.Item name="monthlyRentCents" label="Loyer mensuel"><EuroInput /></Form.Item></Col>
+                  <Col span={8}><Form.Item name="monthlyRentCents" label="Loyer mensuel" rules={atMost('monthlyRentCents')}><EuroInput /></Form.Item></Col>
                   <Col span={8}><Form.Item name="rentMonths" label="Durée"><IntInput suffix="mois" min={1} max={240} /></Form.Item></Col>
                   <Col span={8}><Form.Item name="rentEndDate" label="Fin du contrat"><DayPicker /></Form.Item></Col>
                 </Row>
               )}
               <Row gutter={12}>
-                <Col span={8}><Form.Item name="insuranceAnnualCents" label="Assurance par an"><EuroInput /></Form.Item></Col>
-                <Col span={8}><Form.Item name="taxesAnnualCents" label="Taxes par an"><EuroInput /></Form.Item></Col>
-                <Col span={8}><Form.Item name="parkingAnnualCents" label="Stationnement par an"><EuroInput /></Form.Item></Col>
+                <Col span={8}><Form.Item name="insuranceAnnualCents" label="Assurance par an" rules={atMost('insuranceAnnualCents')}><EuroInput /></Form.Item></Col>
+                <Col span={8}><Form.Item name="taxesAnnualCents" label="Taxes par an" rules={atMost('taxesAnnualCents')}><EuroInput /></Form.Item></Col>
+                <Col span={8}><Form.Item name="parkingAnnualCents" label="Stationnement par an" rules={atMost('parkingAnnualCents')}><EuroInput /></Form.Item></Col>
               </Row>
               <Row gutter={12}>
-                {truck && <Col span={8}><Form.Item name="consumptionDeciL" label="Consommation"><LitresInput min={1} /></Form.Item></Col>}
-                <Col span={truck ? 8 : 12}><Form.Item name="annualKm" label="Km annuels prévus"><IntInput suffix="km" min={1} /></Form.Item></Col>
+                {truck && <Col span={8}><Form.Item name="consumptionDeciL" label="Consommation" rules={atMost('consumptionDeciL')}><LitresInput min={1} /></Form.Item></Col>}
+                <Col span={truck ? 8 : 12}><Form.Item name="annualKm" label="Km annuels prévus" rules={atMost('annualKm')}><IntInput suffix="km" min={1} /></Form.Item></Col>
               </Row>
               <Row gutter={12}>
-                <Col span={12}><Form.Item name="tyreSetCents" label="Pneus : un train complet"><EuroInput /></Form.Item></Col>
-                <Col span={12}><Form.Item name="tyreLifeKm" label="Pneus : durée de vie"><IntInput suffix="km" min={1} /></Form.Item></Col>
+                <Col span={12}><Form.Item name="tyreSetCents" label="Pneus : un train complet" rules={atMost('tyreSetCents')}><EuroInput /></Form.Item></Col>
+                <Col span={12}><Form.Item name="tyreLifeKm" label="Pneus : durée de vie" rules={atMost('tyreLifeKm')}><IntInput suffix="km" min={1} /></Form.Item></Col>
               </Row>
               <Row gutter={12}>
-                <Col span={12}><Form.Item name="maintenanceAnnualCents" label="Entretien : budget annuel"><EuroInput /></Form.Item></Col>
-                <Col span={12}><Form.Item name="maintenancePerKmMc" label="Ou entretien au km" extra="Prioritaire s’il est renseigné"><McInput suffix="€/km" /></Form.Item></Col>
+                <Col span={12}><Form.Item name="maintenanceAnnualCents" label="Entretien : budget annuel" rules={atMost('maintenanceAnnualCents')}><EuroInput /></Form.Item></Col>
+                <Col span={12}><Form.Item name="maintenancePerKmMc" label="Ou entretien au km" rules={atMost('maintenancePerKmMc')} extra="Prioritaire s’il est renseigné"><McInput suffix="€/km" /></Form.Item></Col>
               </Row>
               <Flex justify="end"><Button type="primary" htmlType="submit" loading={pending}>Enregistrer</Button></Flex>
             </Form>

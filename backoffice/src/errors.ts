@@ -17,7 +17,50 @@ const FIELDS: Record<string, string> = {
   amount: 'Le montant', vatAmount: 'La TVA', quantity: 'La quantité', unitPrice: 'Le prix unitaire', unitPriceHt: 'Le prix unitaire', designation: 'La désignation', vatRate: 'Le taux de TVA', lines: 'Les lignes',
   reason: 'Le motif', comment: 'Le commentaire', body: 'Le message', subject: 'L’objet', label: 'Le nom', description: 'La description', status: 'Le statut', type: 'Le type',
   plannedKm: 'Les km prévus', plannedDays: 'Les jours prévus', plannedTollsCents: 'Les péages prévus', actualKm: 'Les km réels', actualDays: 'Les jours réels', actualTollsCents: 'Les péages réels',
+  // Coûts d'un véhicule et contrat de location
+  holding: 'Le mode de détention', monthlyRentCents: 'Le loyer mensuel', rentMonths: 'La durée du contrat', rentStartDate: 'Le début du contrat', rentEndDate: 'La fin du contrat',
+  purchasePriceCents: 'Le prix d’achat', amortizationYears: 'La durée d’amortissement', residualValueCents: 'La valeur résiduelle',
+  insuranceAnnualCents: 'L’assurance par an', taxesAnnualCents: 'Les taxes par an', parkingAnnualCents: 'Le stationnement par an',
+  consumptionDeciL: 'La consommation', annualKm: 'Les km annuels prévus', tyreSetCents: 'Le prix d’un train de pneus', tyreLifeKm: 'La durée de vie des pneus',
+  maintenanceAnnualCents: 'Le budget annuel d’entretien', maintenancePerKmMc: 'L’entretien au km',
+  lessor: 'L’organisme', contractNumber: 'Le n° de contrat', contractKm: 'Les km du contrat', contractKmPerYear: 'Les km par an', contractStartKm: 'Le compteur au début', extraKmMc: 'Le coût du km supplémentaire', outcome: 'L’issue du contrat',
+  // Coût employeur
+  baseMonthlyCents: 'Le salaire brut mensuel', overtimeMonthlyCents: 'Le montant des heures supplémentaires', seniorityBonusAnnualCents: 'La prime d’ancienneté',
+  thirteenthMonthAnnualCents: 'Le 13e mois', otherBonusesAnnualCents: 'Le montant des autres primes', benefitsAnnualCents: 'Le montant des avantages', reductionsAnnualCents: 'Le montant des réductions de cotisations',
+  travelMeals: 'Le nombre de repas', travelSnacks: 'Le nombre de casse-croûte', travelNights: 'Le nombre de découchers', travelGrandDeplacement: 'Le nombre de grands déplacements',
+  travelDirectAnnualCents: 'Le montant des frais de déplacement', atmpRatePpm: 'Le taux AT/MP',
+  // Paramètres du prix de revient
+  workedDays: 'Le nombre de jours travaillés', annualHours: 'Le nombre d’heures par an', pmssMonthlyCents: 'Le plafond de la Sécurité sociale', structureCostCents: 'Le montant des frais de structure',
+  emptyKmRatePpm: 'La part de km à vide', marginAlertPpm: 'Le seuil d’alerte de marge', fuelZone: 'Le champ Départements', manualFuelPriceTtcMc: 'Le prix de la carte carburant', fuelVatRatePpm: 'Le taux de TVA du carburant',
+  ticpeRefundCentsPerHl: 'Le remboursement TICPE', fuelCardDiscountPpm: 'La remise de la carte', priceTtcMc: 'Le prix du litre', zone: 'La zone', day: 'Le jour', year: 'L’année', targetYear: 'L’année',
+  ratePpm: 'Le taux', base: 'L’assiette', ceilingPmssMilli: 'Le plafond', amountCents: 'Le montant', source: 'La source',
+  // Clients, missions, factures
+  country: 'Le pays', contactName: 'Le nom du contact', contactPhone: 'Le téléphone du contact', contactEmail: 'L’e-mail du contact', paymentTermsDays: 'Le délai de paiement',
+  pickupAddress: 'L’adresse d’enlèvement', pickupContactName: 'Le contact à l’enlèvement', pickupContactPhone: 'Le téléphone à l’enlèvement',
+  deliveryAddress: 'L’adresse de livraison', deliveryContactName: 'Le contact à la livraison', deliveryContactPhone: 'Le téléphone à la livraison',
+  goods: 'La marchandise', weightKg: 'Le poids', instructions: 'Le champ Consignes', returnMode: 'Le mode de retour', returnLoadedKm: 'Le nombre de km du chargement au retour',
+  contractId: 'Le contrat', vatExemptionNote: 'La mention d’exonération', paidOn: 'La date du règlement', method: 'Le mode de règlement', reference: 'La référence', unit: 'L’unité', reserveReason: 'Le motif de la réserve',
+  // Parc, personnel, divers
+  number: 'Le numéro', startDate: 'La date de début', endDate: 'La date de fin', issuedAt: 'La date de délivrance', hiredAt: 'La date d’embauche', contractType: 'Le type de contrat',
+  brand: 'La marque', model: 'Le modèle', nextMaintenanceKm: 'Le kilométrage du prochain entretien', kind: 'Le type', category: 'La catégorie',
+  purchasedAt: 'La date d’achat', valueCents: 'La valeur', condition: 'L’état', controlEveryMonths: 'La périodicité du contrôle', nextControlAt: 'La date du prochain contrôle', performedAt: 'La date du contrôle',
+  resolution: 'Le travail effectué', costHtCents: 'Le coût HT', amountTtc: 'Le montant TTC', spentAt: 'La date de la dépense', balance: 'Le solde de congés',
+  scheduledAt: 'La date du rendez-vous', location: 'Le lieu', occurredAt: 'La date des faits', documentHandedOn: 'La date de remise du document',
+  score: 'La note', role: 'Le rôle', note: 'Le commentaire', notes: 'Les notes', message: 'Le message', thresholds: 'Le champ Délais d’alerte',
+  invoiceFooter: 'Le pied de page des factures', quoteFooter: 'Le pied de page des devis', invoiceEmail: 'Le texte de l’e-mail',
 };
+
+/** Unité d'un champ, d'après la fin de son nom dans l'API : diviseur et symbole. */
+const UNITS: [RegExp, number, string][] = [
+  [/CentsPerHl$/, 100, '€/hl'], [/Cents$/, 100, '€'], [/^(maintenancePerKm|extraKm)Mc$/, 100_000, '€/km'], [/Mc$/, 100_000, '€/L'],
+  [/Ppm$/, 10_000, '%'], [/DeciL$/, 10, 'L/100 km'], [/Milli$/, 1000, '× PMSS'], [/Km$|KmPerYear$/, 1, 'km'], [/Kg$/, 1, 'kg'],
+  [/Months$/, 1, 'mois'], [/^amortizationYears$/, 1, 'ans'], [/Days$/, 1, 'jours'], [/Hours$/, 1, 'heures'],
+];
+/** Valeur de l'API en clair : (tyreLifeKm, 2000000) -> « 2 000 000 km ». */
+export function readable(field: string, value: number): string {
+  const [, divisor, unit] = UNITS.find(([end]) => end.test(field)) ?? [null, 1, ''];
+  return `${(value / divisor).toLocaleString('fr-FR')}${unit && `\u00a0${unit}`}`;
+}
 /** « lines.0.quantity » -> « Ligne 1 : la quantité ». */
 function fieldName(path: string): string | undefined {
   const parts = path.split('.');
@@ -49,12 +92,16 @@ function translate(message: string, status: number): string {
     const label = fieldName(named[1]);
     if (!label) return fallback(status);
     const rule = named[3];
-    if (/not be greater than/.test(rule)) return `${label} : valeur trop élevée. Vérifiez la saisie.`;
+    const field = named[1].split('.').pop()!;
+    const bound = /not be (greater|less) than (-?[\d.]+)$/.exec(rule);
+    if (bound) return `${label} : ${readable(field, Number(bound[2]))} au ${bound[1] === 'greater' ? 'maximum' : 'minimum'}. Vérifiez la saisie.`;
     if (/shorter than or equal/.test(rule)) return `${label} : texte trop long. Raccourcissez-le.`;
-    if (/not be less than/.test(rule)) return `${label} : valeur trop petite. Vérifiez la saisie.`;
     if (/not be empty|longer than or equal/.test(rule)) return `${label} : à compléter.`;
     return `${label} : à vérifier, la valeur n’est pas reconnue.`;
   }
+  // « rentEndDate doit être une date au format AAAA-MM-JJ »
+  const french = /^([a-z][\w.]*) doit /.exec(message);
+  if (french) return `${fieldName(french[1]) ?? 'Une date'} : date à vérifier.`;
   // « fuelZone : numéros de département... » : la règle est en français, pas le nom du champ
   const prefixed = /^([a-z][\w.]*) : (.+)$/.exec(message);
   if (prefixed) {

@@ -7,6 +7,7 @@ import { api, emptyToNull, useAction, useApi } from '../api';
 import { DataTable, EmptyState, FormModal, Loaded, RowActions, Section, StatusTag, required, useConfirm } from '../components/ui';
 import { Disclaimer } from './Disclaimer';
 import { EuroInput, IntInput, McInput, PercentInput, PmssInput } from './fields';
+import { atMost } from '../limits';
 import { dayFr, eur, pct, perLitre, zoneLabel } from './format';
 import { ToVerifyBadge, VerifyYearBadge } from './ToVerify';
 import type { Base, Contribution, CostSettings, FuelOverview, FuelRefreshResult, TravelRate, YearPack } from './types';
@@ -71,7 +72,7 @@ function Year({ years, year, choose }: { years: number[]; year?: number; choose:
           return ok;
         }}>
         <Form.Item name="year" label="Année" rules={required}><InputNumber min={2000} max={2100} precision={0} style={{ width: '100%' }} /></Form.Item>
-        <Form.Item name="pmssMonthlyCents" label="Plafond mensuel de la Sécurité sociale (PMSS)" rules={required}><EuroInput /></Form.Item>
+        <Form.Item name="pmssMonthlyCents" label="Plafond mensuel de la Sécurité sociale (PMSS)" rules={[...required, ...atMost('pmssMonthlyCents')]}><EuroInput /></Form.Item>
       </FormModal>
     </>
   );
@@ -110,11 +111,11 @@ function Company({ settings }: { settings: CostSettings }) {
       <Form layout="vertical" validateTrigger="onBlur" initialValues={settings} onFinish={(values) => void save(values)}>
         <Row gutter={12}>
           <Col span={12}><Form.Item name="workedDays" label="Jours travaillés par an" rules={required}><IntInput min={1} max={366} suffix="jours" /></Form.Item></Col>
-          <Col span={12}><Form.Item name="annualHours" label="Heures par an" rules={required}><IntInput min={1} suffix="h" /></Form.Item></Col>
+          <Col span={12}><Form.Item name="annualHours" label="Heures par an" rules={[...required, ...atMost('annualHours')]}><IntInput min={1} suffix="h" /></Form.Item></Col>
         </Row>
         <Row gutter={12}>
-          <Col span={12}><Form.Item name="pmssMonthlyCents" label="Plafond mensuel Sécurité sociale (PMSS)" rules={required}><EuroInput /></Form.Item></Col>
-          <Col span={12}><Form.Item name="structureCostCents" label="Frais de structure par an" extra="Répartis sur les camions actifs"><EuroInput /></Form.Item></Col>
+          <Col span={12}><Form.Item name="pmssMonthlyCents" label="Plafond mensuel Sécurité sociale (PMSS)" rules={[...required, ...atMost('pmssMonthlyCents')]}><EuroInput /></Form.Item></Col>
+          <Col span={12}><Form.Item name="structureCostCents" label="Frais de structure par an" rules={atMost('structureCostCents')} extra="Répartis sur les camions actifs"><EuroInput /></Form.Item></Col>
         </Row>
         <Row gutter={12}>
           <Col span={12}><Form.Item name="emptyKmRatePpm" label="Km à vide moyens" extra="Part des km totaux (mode « taux moyen »)"><PercentInput max={999_999} /></Form.Item></Col>
@@ -178,11 +179,11 @@ function Fuel({ settings }: { settings: CostSettings }) {
       <Form layout="vertical" validateTrigger="onBlur" initialValues={settings} onFinish={(values) => void save(values)}>
         <Row gutter={12}>
           <Col span={12}><Form.Item name="fuelMode" label="Prix de référence"><Segmented block options={[{ value: 'LIVE', label: 'Dernier prix relevé' }, { value: 'MANUAL', label: 'Prix de ma carte' }]} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="manualFuelPriceTtcMc" label="Prix de la carte (TTC par litre)" extra="Prix de repli si aucun prix n’est relevé"><McInput suffix="€/L" /></Form.Item></Col>
+          <Col span={12}><Form.Item name="manualFuelPriceTtcMc" label="Prix de la carte (TTC par litre)" rules={atMost('manualFuelPriceTtcMc')} extra="Prix de repli si aucun prix n’est relevé"><McInput suffix="€/L" /></Form.Item></Col>
         </Row>
         <Row gutter={12}>
           <Col span={8}><Form.Item name="fuelZone" label="Départements" extra="Séparés par des virgules"><Input /></Form.Item></Col>
-          <Col span={8}><Form.Item name="ticpeRefundCentsPerHl" label="Remboursement TICPE" extra="À vérifier"><EuroInput suffix="€/hl" /></Form.Item></Col>
+          <Col span={8}><Form.Item name="ticpeRefundCentsPerHl" label="Remboursement TICPE" rules={atMost('ticpeRefundCentsPerHl')} extra="À vérifier"><EuroInput suffix="€/hl" /></Form.Item></Col>
           <Col span={8}><Form.Item name="fuelCardDiscountPpm" label="Remise carte"><PercentInput max={1_000_000} /></Form.Item></Col>
         </Row>
         <Form.Item name="fuelVatRecoverable" label="TVA sur le carburant récupérable" valuePropName="checked"><Switch /></Form.Item>
@@ -190,7 +191,7 @@ function Fuel({ settings }: { settings: CostSettings }) {
       </Form>
       <FormModal title="Saisir un prix du gazole" open={adding} onClose={() => setAdding(false)} pending={pending} okText="Enregistrer" initialValues={{ zone: settings.fuelZone }}
         onSubmit={(values: { priceTtcMc: number; zone: string }) => run(() => api.post('/cost/fuel', { priceTtcMc: values.priceTtcMc, zone: values.zone || undefined }), 'Prix enregistré')}>
-        <Form.Item name="priceTtcMc" label="Prix TTC par litre (carte carburant)" rules={required}><McInput min={0.01} suffix="€/L" /></Form.Item>
+        <Form.Item name="priceTtcMc" label="Prix TTC par litre (carte carburant)" rules={[...required, ...atMost('priceTtcMc')]}><McInput min={0.01} suffix="€/L" /></Form.Item>
         <Form.Item name="zone" label="Zone" extra="Départements séparés par des virgules, ou FR pour la moyenne nationale"><Input /></Form.Item>
       </FormModal>
     </Section>
@@ -276,7 +277,7 @@ function TravelRates({ items }: { year: number; items: TravelRate[] }) {
       />
       <FormModal title={editing ? `Modifier « ${editing.label} »` : ''} open={editing !== null} onClose={() => setEditing(null)} pending={pending} initialValues={editing ?? undefined}
         onSubmit={(values: TravelRate) => run(() => api.put(`/cost/travel-rates/${editing?.id}`, { amountCents: values.amountCents, source: values.source || null, toVerify: values.toVerify }), 'Tarif enregistré')}>
-        <Form.Item name="amountCents" label="Montant" rules={required}><EuroInput /></Form.Item>
+        <Form.Item name="amountCents" label="Montant" rules={[...required, ...atMost('amountCents')]}><EuroInput /></Form.Item>
         <Form.Item name="source" label="Source"><Input /></Form.Item>
         <Form.Item name="toVerify" label="À vérifier" valuePropName="checked"><Switch /></Form.Item>
       </FormModal>

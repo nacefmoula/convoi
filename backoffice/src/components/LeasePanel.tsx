@@ -4,6 +4,7 @@ import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { api, emptyToNull, useAction, useApi } from '../api';
 import { EuroInput, IntInput, McInput } from '../cost/fields';
+import { atMost } from '../limits';
 import { eur, km, perKm } from '../cost/format';
 import { day, toDay } from '../format';
 import { LEASE_DOCUMENTS, LEASE_OUTCOME, LEASE_STATUS } from '../labels';
@@ -114,7 +115,7 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
               <Flex gap="middle">
                 <Form.Item name="rentStartDate" label="Début" rules={required} style={{ flex: 1 }}><DayPicker /></Form.Item>
                 <Form.Item name="rentMonths" label="Durée" rules={required} style={{ flex: 1 }}><IntInput suffix="mois" min={1} max={240} /></Form.Item>
-                <Form.Item name="monthlyRentCents" label="Loyer mensuel HT" rules={required} style={{ flex: 1 }}
+                <Form.Item name="monthlyRentCents" label="Loyer mensuel HT" rules={[...required, ...atMost('monthlyRentCents')]} style={{ flex: 1 }}
                   extra="Le même que sur la fiche coûts."><EuroInput /></Form.Item>
               </Flex>
               <Form.Item noStyle shouldUpdate={(a, b) => a.rentStartDate !== b.rentStartDate || a.rentMonths !== b.rentMonths}>
@@ -135,19 +136,19 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
                         const months = getFieldValue('rentMonths') as number | undefined;
                         const entered = getFieldValue('contractKm') as number | undefined;
                         return (
-                          <Form.Item name="contractKm" label={perYear ? 'Km par an' : 'Km sur la durée totale'} style={{ flex: 1 }}
+                          <Form.Item name="contractKm" label={perYear ? 'Km par an' : 'Km sur la durée totale'} rules={atMost(perYear ? 'contractKmPerYear' : 'contractKm')} style={{ flex: 1 }}
                             extra={perYear && entered && months ? `Soit ${km(Math.round((entered * months) / 12))} sur le contrat (c'est le total qui est enregistré).` : undefined}>
                             <IntInput suffix={perYear ? 'km/an' : 'km'} min={1} />
                           </Form.Item>
                         );
                       }}
                     </Form.Item>
-                    <Form.Item name="contractStartKm" label="Compteur au début" style={{ flex: 1 }}><IntInput suffix="km" /></Form.Item>
-                    <Form.Item name="extraKmMc" label="Coût du km supplémentaire" style={{ flex: 1 }}><McInput suffix="€/km" /></Form.Item>
+                    <Form.Item name="contractStartKm" label="Compteur au début" rules={atMost('contractStartKm')} style={{ flex: 1 }}><IntInput suffix="km" /></Form.Item>
+                    <Form.Item name="extraKmMc" label="Coût du km supplémentaire" rules={atMost('extraKmMc')} style={{ flex: 1 }}><McInput suffix="€/km" /></Form.Item>
                   </Flex>
                 </>
               )}
-              {!truck && <Form.Item name="extraKmMc" label="Coût du km supplémentaire" style={{ maxWidth: 240 }}><McInput suffix="€/km" /></Form.Item>}
+              {!truck && <Form.Item name="extraKmMc" label="Coût du km supplémentaire" rules={atMost('extraKmMc')} style={{ maxWidth: 240 }}><McInput suffix="€/km" /></Form.Item>}
               <Flex gap="middle">
                 <Form.Item name="contactName" label="Contact" style={{ flex: 1 }}><Input maxLength={120} /></Form.Item>
                 <Form.Item name="contactPhone" label="Téléphone" style={{ flex: 1 }}><Input maxLength={30} /></Form.Item>
@@ -185,7 +186,7 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
                         <Flex gap="middle">
                           <Form.Item name="endDate" label="Nouvelle fin" rules={required} style={{ flex: 1 }}
                             extra={`Fin actuelle : ${day(open.endDate)}. Une durée en mois entiers (la veille d'un anniversaire du début).`}><DayPicker /></Form.Item>
-                          <Form.Item name="monthlyRentCents" label="Nouveau loyer mensuel HT" rules={required} style={{ flex: 1 }}
+                          <Form.Item name="monthlyRentCents" label="Nouveau loyer mensuel HT" rules={[...required, ...atMost('monthlyRentCents')]} style={{ flex: 1 }}
                             extra="Il remplace le loyer de la fiche coûts."><EuroInput /></Form.Item>
                         </Flex>
                       );
@@ -200,9 +201,9 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
                         )}
                         {outcome === 'PURCHASED' && (
                           <Flex gap="middle">
-                            <Form.Item name="purchasePriceCents" label="Prix de rachat HT" rules={required} style={{ flex: 1 }}><EuroInput /></Form.Item>
+                            <Form.Item name="purchasePriceCents" label="Prix de rachat HT" rules={[...required, ...atMost('purchasePriceCents')]} style={{ flex: 1 }}><EuroInput /></Form.Item>
                             <Form.Item name="amortizationYears" label="Amorti sur" rules={required} style={{ flex: 1 }}><IntInput suffix="ans" min={1} max={30} /></Form.Item>
-                            <Form.Item name="residualValueCents" label="Valeur de revente" style={{ flex: 1 }}><EuroInput /></Form.Item>
+                            <Form.Item name="residualValueCents" label="Valeur de revente" rules={atMost('residualValueCents')} style={{ flex: 1 }}><EuroInput /></Form.Item>
                           </Flex>
                         )}
                       </>
