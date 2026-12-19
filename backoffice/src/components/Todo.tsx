@@ -189,7 +189,7 @@ export default function Todo() {
       icon: <ReceiptEuro />,
       tone: 'gold',
       title: `Note de frais à valider, ${euros(e.amountTtc)}`,
-      detail: `${driverName(e.driver)}, ${EXPENSE_CATEGORY[e.category]} du ${day(e.spentAt)}`,
+      detail: `${driverName(e.driver)}, ${e.categoryLabel ?? EXPENSE_CATEGORY[e.category]} du ${day(e.spentAt)}`,
       action: go(`/notes-de-frais?note=${e.id}`, 'Vérifier'),
     })),
     ...(approved.data?.total ? [{

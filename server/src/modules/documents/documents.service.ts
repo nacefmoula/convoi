@@ -98,8 +98,8 @@ export class DocumentsService {
   }
 
   private async withStatus<T extends DriverDocument>(documents: T[]) {
-    const thresholds = await this.settings.alertThresholds();
-    return documents.map((doc) => ({ ...doc, ...expiryStatus(doc.expiresAt, thresholds) }));
+    const thresholds = await this.settings.documentThresholds();
+    return documents.map((doc) => ({ ...doc, ...expiryStatus(doc.expiresAt, thresholds, undefined, doc.type) }));
   }
 
   private async find(id: string) {

@@ -39,7 +39,7 @@ export class DutyService {
       this.assignments.current(driverId),
       this.prisma.driverDocument.findMany({ where: { driverId, archivedAt: null } }),
       this.settings.blockingDocuments(),
-      this.settings.alertThresholds(),
+      this.settings.documentThresholds(),
       this.settings.checklists(),
     ]);
     const documentChecks = checkDriverDocuments(documents, blocking, thresholds);
@@ -63,7 +63,7 @@ export class DutyService {
       assignment: assignment && presentAssignment(assignment),
       documents: documentChecks,
       inspections,
-      checklists,
+      checklists: { truck: checklists.truck, trailer: checklists.trailer },
       canStart: blockers.length === 0,
       blockers,
     };

@@ -4,6 +4,7 @@ import { formatDay } from '../../common/dates';
 import { BilledClient, renderDocument } from '../billing/document-pdf';
 import { appendPdf, scanToPdf } from '../billing/scans';
 import { Company } from '../settings/company';
+import { TEMPLATE_DEFAULTS, fillTemplate } from '../settings/templates';
 
 /** Tout ce qu'il faut pour produire le PDF, annexes comprises. */
 export const FOR_PDF = {
@@ -24,6 +25,19 @@ export const FOR_PDF = {
 /** IBAN par groupes de 4 caractères (« À COMPLÉTER » reste tel quel). */
 const readableIban = (iban: string) => (/^[A-Z0-9]+$/.test(iban) ? iban.replace(/(.{4})(?=.)/g, '$1 ') : iban);
 
+/** Pied de page d'une facture : le modèle (Paramètres › Modèles de documents), variables remplacées ; une ligne = un paragraphe. */
+export function footerLines(footer: string, company: Company, dueDate: Date | null): string[] {
+  const filled = fillTemplate(footer, {
+    echeance: dueDate ? ` au plus tard le ${formatDay(dueDate)}` : '',
+    iban: readableIban(company.iban),
+    bic: company.bic,
+    penalites: company.latePenalty,
+    recouvrement: company.recoveryFee,
+    escompte: company.discountTerms,
+  });
+  return filled.split('\n').filter((line) => line.trim());
+}
+
 type InvoiceForPdf = Prisma.InvoiceGetPayload<{ include: typeof FOR_PDF }>;
 
 /** Facture ou avoir, suivi des scans des lettres de voiture facturées (pas des photos du chargement). */
@@ -31,6 +45,7 @@ export async function renderInvoice(
   invoice: InvoiceForPdf,
   company: Company,
   readFile: (storageKey: string) => Promise<Buffer>,
+  footer: string = TEMPLATE_DEFAULTS.invoiceFooter,
 ): Promise<Buffer> {
   const isCredit = invoice.type === 'CREDIT_NOTE';
   const waybills = [...new Map(invoice.lines.flatMap(({ waybill }) => (waybill ? [[waybill.id, waybill] as const] : []))).values()];
@@ -48,12 +63,7 @@ export async function renderInvoice(
   }
   if (invoice.vatExemptionNote) mentions.push(invoice.vatExemptionNote);
   if (!isCredit) {
-    mentions.push(
-      `Règlement par virement${invoice.dueDate ? ` au plus tard le ${formatDay(invoice.dueDate)}` : ''} - IBAN : ${readableIban(company.iban)} - BIC : ${company.bic}`,
-      `Pénalités de retard : ${company.latePenalty}`,
-      `Indemnité forfaitaire pour frais de recouvrement : ${company.recoveryFee}`,
-      `Escompte pour paiement anticipé : ${company.discountTerms}`,
-    );
+    mentions.push(...footerLines(footer, company, invoice.dueDate));
   }
   const label = (number: string | null) => (number ? `CMR ${number}` : 'sans numéro');
   if (waybills.length) mentions.push(`En annexe, lettres de voiture : ${waybills.map((w) => label(w.number)).join(', ')}`);

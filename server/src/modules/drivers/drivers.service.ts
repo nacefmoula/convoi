@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { toDate } from '../../common/dates';
-import { expiryStatus, worstStatus } from '../../common/expiry';
+import { Thresholds, expiryStatus, worstStatus } from '../../common/expiry';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { AuditService } from '../audit/audit.service';
@@ -45,13 +45,13 @@ export class DriversService {
         take: query.pageSize,
       }),
       this.prisma.driver.count({ where }),
-      this.settings.alertThresholds(),
+      this.settings.documentThresholds(),
     ]);
     return { items: rows.map((row) => present(row, thresholds)), total, page: query.page, pageSize: query.pageSize };
   }
 
   async get(id: string) {
-    return present(await this.find(id), await this.settings.alertThresholds());
+    return present(await this.find(id), await this.settings.documentThresholds());
   }
 
   async create(dto: CreateDriverDto, actor: AuthUser) {
@@ -121,7 +121,7 @@ export class DriversService {
 }
 
 /** Met le compte à plat et ajoute le statut de chaque document. */
-function present({ user, documents, ...driver }: DriverRow, thresholds: number[]) {
-  const withStatus = documents.map((doc) => ({ ...doc, ...expiryStatus(doc.expiresAt, thresholds) }));
+function present({ user, documents, ...driver }: DriverRow, thresholds: Thresholds) {
+  const withStatus = documents.map((doc) => ({ ...doc, ...expiryStatus(doc.expiresAt, thresholds, undefined, doc.type) }));
   return { ...driver, ...user, documentStatus: worstStatus(withStatus.map((d) => d.status)), documents: withStatus };
 }

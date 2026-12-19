@@ -7,7 +7,6 @@ import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
-import { AuditService } from '../audit/audit.service';
 import { CRITERIA } from '../../common/rating';
 import { COMPANY_DEFAULTS, Company, UpdateCompanyDto } from './company';
 import { SettingsService } from './settings.service';
@@ -46,7 +45,6 @@ export class RatingCoefficientsDto {
 export class SettingsController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditService,
     private readonly alerts: AlertsService,
     private readonly settings: SettingsService,
   ) {}
@@ -93,11 +91,6 @@ export class SettingsController {
   }
 
   private save(key: string, value: Prisma.InputJsonValue, actor: AuthUser) {
-    return this.prisma.$transaction(async (tx) => {
-      const before = await tx.appSetting.findUnique({ where: { key } });
-      const after = await tx.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
-      await this.audit.log({ actor, action: 'UPDATE', entity: 'AppSetting', entityId: key, before, after }, tx);
-      return after;
-    });
+    return this.settings.save(key, value, actor);
   }
 }

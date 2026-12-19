@@ -57,9 +57,24 @@ class Assignment {
 }
 
 class CheckItem {
+  const CheckItem(this.code, this.label);
   CheckItem.fromJson(Json json) : code = json['code'] as String, label = json['label'] as String;
   final String code, label;
 }
+
+/// Points de contrôle d'origine : gardés en secours quand l'API est injoignable ou ne renvoie aucune liste.
+const fallbackTruckChecklist = [
+  CheckItem('C1', 'Pneus et feux OK'),
+  CheckItem('C2', 'Cabine propre'),
+  CheckItem('C3', 'Niveaux vérifiés'),
+  CheckItem('C4', 'Extincteur et gilet présents'),
+];
+const fallbackTrailerChecklist = [
+  CheckItem('C1', 'Pneus et feux OK'),
+  CheckItem('C2', 'Bâche et portes en bon état'),
+  CheckItem('C3', 'Béquilles et attelage OK'),
+  CheckItem('C4', 'Sangles présentes'),
+];
 
 class DocumentCheck {
   DocumentCheck.fromJson(Json json) : label = json['label'] as String, status = json['status'] as String;
@@ -248,11 +263,21 @@ enum ExpenseCategory {
   final String code, label;
 }
 
+/// Catégorie proposée pour une nouvelle note (liste du bureau, ou celle d'origine en secours).
+class ExpenseChoice {
+  const ExpenseChoice(this.code, this.label);
+  ExpenseChoice.fromJson(Json json) : code = json['code'] as String, label = json['label'] as String;
+  final String code, label;
+
+  static final fallback = [for (final c in ExpenseCategory.values) ExpenseChoice(c.code, c.label)];
+}
+
 enum ExpenseStatus { pending, approved, rejected, reimbursed }
 
 class Expense {
   Expense.fromJson(Json json)
       : category = ExpenseCategory.values.firstWhere((c) => c.code == json['category'], orElse: () => ExpenseCategory.other),
+        label = json['categoryLabel'] as String? ?? ExpenseCategory.values.firstWhere((c) => c.code == json['category'], orElse: () => ExpenseCategory.other).label,
         status = switch (json['status']) {
           'APPROVED' => ExpenseStatus.approved,
           'REJECTED' => ExpenseStatus.rejected,
@@ -263,6 +288,9 @@ class Expense {
         day = Leave._day(json['spentAt']),
         reason = json['rejectionReason'] as String?;
   final ExpenseCategory category;
+
+  /// Libellé de la catégorie : celui du bureau (renommée, ajoutée dans les Paramètres), sinon celui d'origine.
+  final String label;
   final ExpenseStatus status;
   final double amount;
   final DateTime day;

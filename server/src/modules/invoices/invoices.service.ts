@@ -13,6 +13,7 @@ import { computeTotals } from '../billing/totals';
 import { FilesService } from '../files/files.service';
 import { SettingsService } from '../settings/settings.service';
 import { activeInvoiceLine } from '../waybills/invoiced';
+import { fillTemplate } from '../settings/templates';
 import { FOR_PDF, renderInvoice } from './invoice-pdf';
 import {
   CreateInvoiceDto, CreatePaymentDto, CreditNoteDto, InvoiceLineDto, ListInvoicesDto, UpdateInvoiceDto,
@@ -204,7 +205,7 @@ export class InvoicesService {
         },
         include: FOR_PDF,
       });
-      const pdf = await renderInvoice(invoice, await this.settings.company(), (key) => this.files.content(key));
+      const pdf = await renderInvoice(invoice, await this.settings.company(), (key) => this.files.content(key), (await this.settings.templates()).invoiceFooter);
       const pdfId = await files.add({ buffer: pdf, originalname: `${number}.pdf`, size: pdf.length });
       const after = await tx.invoice.update({ where: { id }, data: { pdfId }, include: { lines: true } });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Invoice', entityId: id, before, after }, tx);
@@ -219,7 +220,7 @@ export class InvoicesService {
     if (invoice.pdf) {
       return { filename: invoice.pdf.originalName, content: await this.files.content(invoice.pdf.storageKey) };
     }
-    const content = await renderInvoice(invoice, await this.settings.company(), (key) => this.files.content(key));
+    const content = await renderInvoice(invoice, await this.settings.company(), (key) => this.files.content(key), (await this.settings.templates()).invoiceFooter);
     return { filename: 'brouillon.pdf', content };
   }
 
@@ -230,7 +231,9 @@ export class InvoicesService {
     if (!to) throw new BadRequestException('Ce client n’a pas d’adresse e-mail : indiquez un destinataire');
     const label = invoice.type === 'CREDIT_NOTE' ? "l'avoir" : 'la facture';
     const subject = `${invoice.type === 'CREDIT_NOTE' ? 'Avoir' : 'Facture'} ${invoice.number} - Convoi`;
-    const text = dto.message ?? `Bonjour,\n\nVeuillez trouver ci-joint ${label} ${invoice.number}.\n\nCordialement,\nConvoi`;
+    const text =
+      dto.message ??
+      fillTemplate((await this.settings.templates()).invoiceEmail, { document: label, numero: invoice.number ?? '', client: invoice.client.name });
     await this.mail.send({ to, subject, text, attachment: await this.pdf(id) });
     await this.audit.log({ actor, action: 'SEND', entity: 'Invoice', entityId: id, after: { to, subject } });
     return { sent: true, to };

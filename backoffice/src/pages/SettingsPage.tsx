@@ -6,6 +6,11 @@ import { Loaded, PageHeader, Section } from '../components/ui';
 import { RATING_CRITERIA, RATING_CRITERION } from '../labels';
 import type { RatingCoefficients } from '../types';
 import SettingsPanel from '../cost/SettingsPanel';
+import ChecklistsTab from '../settings/ChecklistsTab';
+import DocumentsTab from '../settings/DocumentsTab';
+import ExpenseCategoriesTab from '../settings/ExpenseCategoriesTab';
+import TemplatesTab from '../settings/TemplatesTab';
+import UsersTab from '../settings/UsersTab';
 
 const TO_COMPLETE = 'À COMPLÉTER';
 
@@ -43,7 +48,15 @@ export default function SettingsPage() {
         activeKey={admin ? (search.get('onglet') ?? 'societe') : 'prix-de-revient'}
         onChange={(onglet) => setSearch({ onglet }, { replace: true })}
         items={[
-          ...(admin ? [{ key: 'societe', label: 'Société', children: <CompanyTab /> }, { key: 'notation', label: 'Notation', children: <RatingTab /> }] : []),
+          ...(admin ? [
+            { key: 'societe', label: 'Société', children: <CompanyTab /> },
+            { key: 'utilisateurs', label: 'Utilisateurs et rôles', children: <UsersTab /> },
+            { key: 'documents', label: 'Documents', children: <DocumentsTab /> },
+            { key: 'frais', label: 'Frais', children: <ExpenseCategoriesTab /> },
+            { key: 'etats-des-lieux', label: 'États des lieux', children: <ChecklistsTab /> },
+            { key: 'modeles', label: 'Modèles de documents', children: <TemplatesTab /> },
+            { key: 'notation', label: 'Notation', children: <RatingTab /> },
+          ] : []),
           { key: 'prix-de-revient', label: 'Prix de revient', children: <SettingsPanel /> },
         ]}
       />

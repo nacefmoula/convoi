@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { randomInt } from 'node:crypto';
 import { AuthUser } from '../../common/auth/auth-user';
@@ -87,6 +87,12 @@ export class UsersService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      // Il doit toujours rester un SUPER_ADMIN actif : vérifié sous verrou, car deux administrateurs
+      // qui se retirent leurs droits en même temps passeraient chacun la vérification.
+      if (before.role === Role.SUPER_ADMIN && before.isActive && (roleChanges || dto.isActive === false)) {
+        const admins = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE "role" = 'SUPER_ADMIN' AND "isActive" = true ORDER BY "id" FOR UPDATE`;
+        if (!admins.some((admin) => admin.id !== id)) throw new ConflictException('Il doit rester au moins un super administrateur actif');
+      }
       if (dto.isActive === false) await this.closeSessions(tx, id);
       const after = await tx.user.update({ where: { id }, data: dto, select: PUBLIC_FIELDS });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'User', entityId: id, before, after }, tx);

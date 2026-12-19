@@ -409,6 +409,27 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 ### G2. Paramètres de notation
 **Faites** : **Paramètres → Notation** (voir D9).
 
+### G2 bis. Utilisateurs et rôles
+**Faites** : **Paramètres → Utilisateurs et rôles**. Créez un utilisateur « Exploitation » (prénom, nom, e-mail, rôle) : un **code d'activation** s'affiche une seule fois. Changez son rôle (Modifier), désactivez-le, puis réactivez-le. Cliquez sur **Réinitialiser le mot de passe** : un nouveau code s'affiche.
+**Vous devez voir** : un compte désactivé ne peut plus se connecter (ses sessions sont fermées) ; après une réinitialisation, l'ancien mot de passe ne marche plus. Sur **votre propre ligne**, aucune action n'est proposée (on ne se retire pas ses droits). Un compte conducteur renvoie vers sa fiche (« Voir la fiche »). Il reste **toujours au moins un administrateur actif**, même si deux administrateurs se retirent leurs droits en même temps.
+**Journal d'audit** : chaque création, changement de rôle, désactivation y figure.
+
+### G2 ter. Documents : seuils d'alerte et blocage
+**Faites** : **Paramètres → Documents**. Pour le permis C+E, décochez « Seuils par défaut » et choisissez J-20, J-5, jour J ; enregistrez. Activez « Bloque » pour la FCO.
+**Vous devez voir** : un permis qui expire dans 45 jours n'alerte plus (les autres types gardent J-90, J-60, J-30, J-7, jour J) ; les alertes déjà ouvertes sont recalculées tout de suite. Un conducteur sans FCO valide ne peut plus **démarrer son service** (« FIMO / FCO : document manquant » ou « document expiré »). Recochez « Seuils par défaut » et désactivez le blocage pour revenir à la situation de départ.
+
+### G2 quater. Catégories de frais
+**Faites** : **Paramètres → Frais** : ajoutez « Lavage du camion », renommez « Péage » en « Péage autoroute », désactivez « Parking ».
+**Vous devez voir** : sur l'application du conducteur (note de frais), la liste reflète ces choix ; une note déjà saisie suit le nouveau nom. Une catégorie déjà utilisée **ne se supprime pas** (on la désactive) ; une catégorie jamais utilisée peut l'être. Dans le résultat de gestion, une catégorie ajoutée compte comme « Autre ». Si le serveur est injoignable, l'application garde la liste d'origine.
+
+### G2 quinquies. Check-lists d'état des lieux
+**Faites** : **Paramètres → États des lieux** : ajoutez « Triangle et lampe présents » au camion, renommez un point de la remorque, changez l'ordre, retirez un point ; enregistrez.
+**Vous devez voir** : à l'état des lieux suivant (application), la nouvelle liste s'affiche, dans cet ordre. Les états des lieux déjà faits gardent leurs libellés. Une liste ne peut pas être vide ni contenir deux fois le même point.
+
+### G2 sexies. Modèles de documents
+**Faites** : **Paramètres → Modèles de documents** : changez le message d'envoi de la facture (variables `{document}`, `{numero}`, `{client}`), puis envoyez une facture émise (compta). Ajoutez un texte au pied de page des devis. Essayez d'enlever la ligne des **pénalités de retard** du pied de page des factures.
+**Vous devez voir** : l'e-mail (Mailpit, http://localhost:8025) reprend votre message ; le PDF d'un devis porte votre texte ; l'enregistrement est **refusé** si une mention légale obligatoire (pénalités, indemnité de recouvrement, escompte) disparaît ou si une variable est inconnue. « Remettre le texte d'origine » restitue les textes d'avant.
+
 ### G3. Journal d'audit
 **Pourquoi** : savoir **qui a fait quoi et quand**, en cas de litige.
 **Faites** : **Journal d'audit** (visible de l'administrateur seul) : filtrez par date, utilisateur, type d'objet, opération ; exportez en **CSV** (refusé au-delà de 20 000 lignes ; l'export est lui-même journalisé).
@@ -423,7 +444,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 | Test | Compte | À faire | Résultat attendu |
 |---|---|---|---|
 | H1 | `exploitation@` | Ouvrez `http://localhost:5173/notation`, puis `/journal-audit`, `/factures` | Page refusée ou absente du menu |
-| H2 | `rh@` | Ouvrez `/factures`, `/camions`, `/parametres?onglet=societe` | Refusé (l'onglet Société n'apparaît pas) |
+| H2 | `rh@` | Ouvrez `/factures`, `/camions`, `/parametres?onglet=societe` ou `?onglet=utilisateurs` | Refusé (les onglets d'administration n'apparaissent pas ; l'API répond 403) |
 | H3 | `parc@` | Cherchez les **notes RH**, la **notation**, les **factures** | Introuvable |
 | H4 | `compta@` | Ouvrez un contrat LLD / LOA | Lecture seule, aucun bouton de modification |
 | H5 | `exploitation@` | Ouvrez **Matériels** | Liste lisible, **aucun** bouton « Nouveau », « Affecter », « Contrôle » |
@@ -502,6 +523,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 **Parties G et H – Administration et droits**
 - [ ] G1 Société
 - [ ] G2 Notation (paramètres)
+- [ ] G2 bis à sexies Utilisateurs, documents, frais, états des lieux, modèles (paramètres)
 - [ ] G3 Journal d'audit
 - [ ] H1 à H8 Droits par rôle
 

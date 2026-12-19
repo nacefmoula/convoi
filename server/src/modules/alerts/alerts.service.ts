@@ -113,7 +113,7 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async applyExpiry() {
-    const wanted = await wantedExpiryAlerts(this.prisma, await this.settings.alertThresholds());
+    const wanted = await wantedExpiryAlerts(this.prisma, await this.settings.documentThresholds());
     const wantedKeys = new Set(wanted.map((a) => a.dedupeKey));
     const existing = await this.prisma.alert.findMany({
       where: { type: { in: ['DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT', 'LEASE_END', 'EQUIPMENT_CONTROL'] } },

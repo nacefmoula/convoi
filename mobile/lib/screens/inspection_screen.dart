@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../data.dart';
 import '../format.dart';
+import '../models.dart';
 import '../photos.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -144,7 +145,9 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   Widget build(BuildContext context) {
     // Gardé actif pendant toute la saisie : il donne la liste des contrôles et l'affectation
     final checks = ref.watch(checksProvider).value;
-    final items = (widget.truck ? checks?.truckList : checks?.trailerList) ?? const [];
+    // Liste du bureau ; celle d'origine si l'API n'a pas répondu ou n'en renvoie aucune
+    final listed = (widget.truck ? checks?.truckList : checks?.trailerList) ?? const <CheckItem>[];
+    final items = listed.isNotEmpty ? listed : (widget.truck ? fallbackTruckChecklist : fallbackTrailerChecklist);
     final text = Theme.of(context).textTheme;
     final c = Convoi.of(context);
 

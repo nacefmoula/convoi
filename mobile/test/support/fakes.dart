@@ -85,6 +85,12 @@ class FakeApi implements Api {
 
   final expenses = <Map<String, dynamic>>[];
 
+  /// Catégories de frais du bureau (null : la route répond 404 et l'application garde la liste d'origine).
+  List<Map<String, dynamic>>? expenseCategories;
+
+  /// Le bureau n'a envoyé aucun point de contrôle : l'application garde ceux d'origine.
+  bool emptyChecklists = false;
+
   /// Pannes et demandes de maintenance.
   final breakdowns = <Map<String, dynamic>>[], requests = <Map<String, dynamic>>[];
   Map<String, dynamic> _repair(Map<dynamic, dynamic> sent) => {
@@ -129,7 +135,7 @@ class FakeApi implements Api {
           'assignment': {'id': 'a1', 'from': '2026-12-16', 'to': '2026-12-20', 'byOffice': byOffice, 'truck': {..._truck, 'mileageKm': mileage}, 'trailer': _trailer},
           'documents': [{'label': 'FIMO / FCO', 'status': 'EXPIRED'}],
           'inspections': {for (final target in ['truck', 'trailer']) target: {'required': true, 'done': inspected.contains(target)}},
-          'checklists': {'truck': items, 'trailer': items},
+          'checklists': emptyChecklists ? {'truck': [], 'trailer': []} : {'truck': items, 'trailer': items},
           'canStart': todo.isEmpty && !onDuty,
           'blockers': [for (final target in todo) 'État des lieux obligatoire : $target'],
         },
@@ -147,6 +153,7 @@ class FakeApi implements Api {
       '/me/leaves' => _leaves,
       '/me/leaves/days' => {'days': 4},
       '/me/expenses' => expenses,
+      '/me/expense-categories' => expenseCategories ?? (throw ApiException('Route inconnue : $path', status: 404)),
       '/me/repairs' => {'breakdowns': breakdowns, 'requests': requests},
       '/me/messages' => {'items': messages},
       '/me/sos/current' => {'sos': sos},
@@ -212,7 +219,8 @@ class FakeApi implements Api {
     if (path == '/me/sos/s1/photos') return sos = {...sos!, 'photos': [...sos!['photos'] as List, {'id': 'p'}]};
     if (path == '/me/expenses') {
       if (offline) throw ApiException('Pas de connexion avec le bureau.');
-      expenses.insert(0, {...fields, 'status': 'PENDING', 'rejectionReason': null});
+      final label = expenseCategories?.where((c) => c['code'] == fields['category']).map((c) => c['label']).firstOrNull;
+      expenses.insert(0, {...fields, if (label != null) 'categoryLabel': label, 'status': 'PENDING', 'rejectionReason': null});
     }
     if (path == '/me/breakdowns') breakdowns.insert(0, _repair(fields));
     if (path == '/me/inspections') inspected.add(fields['target']! as String);

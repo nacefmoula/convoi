@@ -7,6 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { FilesService } from '../files/files.service';
 import { UploadedFileData } from '../files/upload';
+import { ExpenseCategoriesService } from './expense-categories.service';
 import { CreateExpenseDto, ListExpensesDto } from './expenses.dto';
 
 const ENTITY = 'Expense';
@@ -26,15 +27,18 @@ export class ExpensesService {
     private readonly prisma: PrismaService,
     private readonly files: FilesService,
     private readonly audit: AuditService,
+    private readonly categories: ExpenseCategoriesService,
   ) {}
 
   // ---------- conducteur ----------
 
-  mine(driverId: string) {
-    return this.prisma.expense.findMany({ where: { driverId }, omit: FOR_DRIVER, orderBy: [{ spentAt: 'desc' }, { createdAt: 'desc' }], take: 200 });
+  async mine(driverId: string) {
+    return this.categories.decorate(
+      await this.prisma.expense.findMany({ where: { driverId }, omit: FOR_DRIVER, orderBy: [{ spentAt: 'desc' }, { createdAt: 'desc' }], take: 200 }),
+    );
   }
 
-  async create({ file: _file, spentAt, requestId, comment, ...dto }: CreateExpenseDto, receipt: UploadedFileData, user: AuthUser) {
+  async create({ file: _file, spentAt, requestId, comment, category: categoryCode, ...dto }: CreateExpenseDto, receipt: UploadedFileData, user: AuthUser) {
     const driverId = user.driverId!;
     const day = toDate(spentAt)!;
     if (day > today()) throw new BadRequestException('La date de la dépense est dans le futur');
@@ -43,17 +47,21 @@ export class ExpensesService {
     if (dto.vatAmount != null && dto.vatAmount > dto.amountTtc) throw new BadRequestException('La TVA dépasse le montant TTC de la note');
 
     const key = requestId && `${driverId}:${requestId}`;
-    const known = () => this.prisma.expense.findUnique({ where: { requestId: key }, omit: FOR_DRIVER });
+    const known = async () => {
+      const expense = await this.prisma.expense.findUnique({ where: { requestId: key }, omit: FOR_DRIVER });
+      return expense && (await this.categories.decorate([expense]))[0];
+    };
     const sent = key && (await known());
     if (sent) return sent;
+    const category = await this.categories.resolve(categoryCode);
     try {
       return await this.files.transaction(user, async (tx, files) => {
         const receiptId = await files.add(receipt, { ownerDriverId: driverId, imageOnly: true });
         const { decidedById: _decidedById, requestId: _requestId, ...created } = await tx.expense.create({
-          data: { ...dto, comment: comment?.trim() || null, driverId, spentAt: day, receiptId, requestId: key },
+          data: { ...dto, ...category, comment: comment?.trim() || null, driverId, spentAt: day, receiptId, requestId: key },
         });
         await this.audit.log({ actor: user, action: 'CREATE', entity: ENTITY, entityId: created.id, after: created }, tx);
-        return created;
+        return (await this.categories.decorate([created]))[0];
       });
     } catch (error) {
       // Deux envois de la même note en même temps
@@ -82,13 +90,13 @@ export class ExpensesService {
       this.prisma.expense.count({ where }),
       this.prisma.expense.aggregate({ where, _sum: { amountTtc: true } }),
     ]);
-    return { items, total, totalTtc: sum._sum.amountTtc ?? '0', page, pageSize };
+    return { items: await this.categories.decorate(items), total, totalTtc: sum._sum.amountTtc ?? '0', page, pageSize };
   }
 
   async get(id: string) {
     const expense = await this.prisma.expense.findUnique({ where: { id }, include: INCLUDE });
     if (!expense) throw new NotFoundException('Note de frais introuvable');
-    return expense;
+    return (await this.categories.decorate([expense]))[0];
   }
 
   async approve(id: string, actor: AuthUser, vatAmount?: number) {

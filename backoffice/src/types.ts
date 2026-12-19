@@ -269,6 +269,8 @@ export interface MaintenanceRequest extends Repair {
 export interface Expense {
   id: string;
   category: string;
+  /** Libellé à jour (catégorie renommée ou ajoutée dans les Paramètres). */
+  categoryLabel?: string;
   amountTtc: string;
   spentAt: string;
   comment: string | null;
@@ -718,4 +720,55 @@ export interface Profitability extends ProfitFigures {
   byMission: ProfitMissionRow[];
   notInvoiced: { count: number; shown: number; costCents: number; missions: PendingMission[] };
   warnings: string[];
+}
+
+
+// ---------- Paramètres (administrateur) ----------
+export interface AppUser {
+  id: string;
+  email: string;
+  role: Role;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  isActive: boolean;
+  activationExpiresAt: string | null;
+  driver: { id: string } | null;
+}
+
+export interface DocumentTypeSetting {
+  type: string;
+  label: string;
+  thresholds: number[];
+  custom: boolean;
+  blocking: boolean;
+}
+export interface DocumentSettings {
+  defaults: number[];
+  types: DocumentTypeSetting[];
+}
+
+export interface ExpenseCategoryOption {
+  id: string;
+  code: string;
+  label: string;
+  active: boolean;
+  system: boolean;
+  used: number;
+}
+
+export interface ChecklistItem {
+  code?: string;
+  label: string;
+}
+export interface Checklists {
+  truck: ChecklistItem[];
+  trailer: ChecklistItem[];
+}
+
+export type TemplateKey = 'invoiceFooter' | 'quoteFooter' | 'invoiceEmail';
+export interface TemplateSettings {
+  values: Record<TemplateKey, string>;
+  defaults: Record<TemplateKey, string>;
+  variables: Record<TemplateKey, Record<string, string>>;
 }

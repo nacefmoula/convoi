@@ -35,7 +35,7 @@ class ExpensesScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: AppCard(children: [
-                  Row(children: [Expanded(child: Text(expense.category.label, style: text.titleLarge)), Text(euros(expense.amount), style: text.titleLarge)]),
+                  Row(children: [Expanded(child: Text(expense.label, style: text.titleLarge)), Text(euros(expense.amount), style: text.titleLarge)]),
                   Text(fullDay(expense.day)),
                   const SizedBox(height: 12),
                   Align(
@@ -69,7 +69,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   final _requestId = newRequestId();
   final _amount = TextEditingController(), _comment = TextEditingController();
   Uint8List? _receipt;
-  ExpenseCategory? _category;
+  String? _category;
   DateTime _day = DateUtils.dateOnly(DateTime.now());
   bool _pending = false;
 
@@ -91,7 +91,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _pending = true);
     final ok = await attempt(context, () => ref.read(apiProvider).upload('/me/expenses', {
-          'category': _category!.code,
+          'category': _category!,
           'amountTtc': _value.toStringAsFixed(2),
           'spentAt': isoDay(_day),
           'comment': _comment.text.trim(),
@@ -126,7 +126,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
           const SizedBox(height: 24),
           Text('Catégorie', style: text.titleLarge),
           const SizedBox(height: 12),
-          Options(options: {for (final category in ExpenseCategory.values) category: category.label}, value: _category, onChanged: (category) => setState(() => _category = category)),
+          Options(options: {for (final choice in ref.watch(expenseChoicesProvider).value ?? ExpenseChoice.fallback) choice.code: choice.label}, value: _category, onChanged: (category) => setState(() => _category = category)),
           const SizedBox(height: 24),
           TextField(
             controller: _amount, onChanged: (_) => setState(() {}), keyboardType: const TextInputType.numberWithOptions(decimal: true),

@@ -19,7 +19,7 @@ export class FcoPlanningService {
   ) {}
 
   async list({ view: scope = 'all' }: ListFcoDto) {
-    const thresholds = await this.settings.alertThresholds();
+    const thresholds = await this.settings.documentThresholds();
     const drivers = await this.prisma.driver.findMany({
       where: { status: 'ACTIVE' },
       select: {
@@ -38,7 +38,7 @@ export class FcoPlanningService {
 
     const rows = drivers.map(({ documents, appointments, ...driver }) => {
       const docs = documents
-        .map((d) => ({ id: d.id, type: d.type, expiresAt: d.expiresAt, createdAt: d.createdAt, ...expiryStatus(d.expiresAt, thresholds) }))
+        .map((d) => ({ id: d.id, type: d.type, expiresAt: d.expiresAt, createdAt: d.createdAt, ...expiryStatus(d.expiresAt, thresholds, undefined, d.type) }))
         .sort((a, b) => (a.expiresAt?.getTime() ?? Infinity) - (b.expiresAt?.getTime() ?? Infinity));
       const due = docs.find((d) => d.expiresAt) ?? null;
       const session = appointments[0] ? view(appointments[0]) : null;

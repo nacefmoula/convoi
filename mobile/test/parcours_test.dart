@@ -378,6 +378,42 @@ void main() {
     expect(find.text('38,40\u00A0€'), findsNWidgets(2), reason: 'la note et le total à rembourser');
   });
 
+  testWidgets('note de frais : les catégories du bureau remplacent la liste d\'origine', (tester) async {
+    api.expenseCategories = [
+      {'code': 'PEAGE', 'label': 'Péage autoroute'},
+      {'code': 'X_LAVAGE', 'label': 'Lavage du camion'},
+    ];
+    await start(tester);
+    await tap(tester, 'Profil');
+    await tap(tester, 'Mes notes de frais');
+    await tap(tester, 'Ajouter une note');
+    await tap(tester, 'Photographier le justificatif');
+    await tap(tester, "Autoriser l'appareil photo");
+    expect(find.text('Parking'), findsNothing, reason: 'catégorie désactivée par le bureau');
+    expect(find.text('Péage'), findsNothing, reason: 'renommée');
+    await tap(tester, 'Lavage du camion');
+    await tester.enterText(find.byType(TextField).first, '12,50');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Envoyer la note');
+    expect(api.uploads.single.$2['category'], 'X_LAVAGE');
+    expect(find.text('Lavage du camion'), findsOneWidget, reason: 'libellé du bureau dans la liste');
+  });
+
+  testWidgets('état des lieux : sans liste du bureau, les points d\'origine restent proposés', (tester) async {
+    api.emptyChecklists = true;
+    await start(tester);
+    await tap(tester, 'Démarrer mon service');
+    await tap(tester, "Faire l'état des lieux du camion");
+    for (var i = 0; i < 4; i++) {
+      await tap(tester, 'Prendre la photo');
+      if (i == 0) await tap(tester, "Autoriser l'appareil photo");
+    }
+    await tap(tester, 'Continuer');
+    for (final label in ['Pneus et feux OK', 'Cabine propre', 'Niveaux vérifiés', 'Extincteur et gilet présents']) {
+      expect(find.text(label), findsOneWidget);
+    }
+  });
+
   testWidgets('panne : véhicule immobilisé confirmé, photos ; puis demande de maintenance', (tester) async {
     api
       ..onDuty = true

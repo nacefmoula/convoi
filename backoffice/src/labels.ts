@@ -17,6 +17,12 @@ export const ROLES: Record<Role, string> = {
   CONDUCTEUR: 'Conducteur',
 };
 
+/** Compte du bureau : actif ou désactivé (le conducteur désactivé ne peut plus se connecter). */
+export const USER_STATE: Labels = {
+  ACTIVE: { text: 'Actif', tone: 'green', icon: CircleCheck },
+  INACTIVE: { text: 'Désactivé', tone: 'neutral', icon: Pause },
+};
+
 export const DRIVER_STATUS: Labels = {
   ACTIVE: { text: 'Actif', tone: 'green', icon: CircleCheck },
   SUSPENDED: { text: 'Suspendu', tone: 'gold', icon: Pause },

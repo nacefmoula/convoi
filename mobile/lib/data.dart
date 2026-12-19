@@ -80,6 +80,17 @@ final expensesProvider = FutureProvider.autoDispose<List<Expense>>((ref) async {
   return listOf(await ref.watch(apiProvider).get('/me/expenses'), Expense.fromJson);
 });
 
+/// Catégories de note de frais proposées par le bureau ; la liste d'origine sert de secours si l'API ne répond pas.
+final expenseChoicesProvider = FutureProvider.autoDispose<List<ExpenseChoice>>((ref) async {
+  _user(ref);
+  try {
+    final choices = listOf(await ref.watch(apiProvider).get('/me/expense-categories'), ExpenseChoice.fromJson);
+    return choices.isEmpty ? ExpenseChoice.fallback : choices;
+  } catch (_) {
+    return ExpenseChoice.fallback;
+  }
+});
+
 /// Pannes et demandes de maintenance, de la plus récente à la plus ancienne.
 final repairsProvider = FutureProvider.autoDispose<List<Repair>>((ref) async {
   _user(ref);

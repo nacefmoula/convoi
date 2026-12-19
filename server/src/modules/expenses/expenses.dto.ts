@@ -1,14 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ExpenseCategory, ExpenseStatus } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { Allow, ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { Allow, ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
 import { EmptyAsNull, IsDay } from '../../common/validation';
 
 /** Formulaire multipart envoyé par le conducteur, avec la photo du justificatif dans « file ». */
 export class CreateExpenseDto {
-  @IsEnum(ExpenseCategory)
-  category: ExpenseCategory;
+  /** Code d'une catégorie proposée (PEAGE, CARBURANT... ou une catégorie ajoutée dans les Paramètres) : `GET /me/expense-categories`. */
+  @IsString() @Matches(/^[A-Z0-9_]{2,45}$/, { message: 'Catégorie invalide' })
+  category: string;
 
   /** Montant TTC en euros ; la virgule est acceptée. */
   @Transform(({ obj, key }) => Number(String(obj[key]).trim().replace(',', '.')))

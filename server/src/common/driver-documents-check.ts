@@ -1,5 +1,5 @@
 import { DriverDocumentType } from '@prisma/client';
-import { DocumentStatus, expiryStatus } from './expiry';
+import { DocumentStatus, Thresholds, expiryStatus } from './expiry';
 
 /** Contrôle au démarrage du service. La FIMO et la FCO prouvent la même qualification. */
 const REQUIRED: { code: string; label: string; types: DriverDocumentType[] }[] = [
@@ -18,13 +18,13 @@ const BEST_FIRST: DocumentStatus[] = ['VALID', 'EXPIRING', 'NO_EXPIRY', 'EXPIRED
 export function checkDriverDocuments(
   documents: { type: DriverDocumentType; expiresAt: Date | null }[],
   blockingTypes: DriverDocumentType[],
-  thresholds?: number[],
+  thresholds?: Thresholds,
   ref?: Date,
 ) {
   return REQUIRED.map(({ code, label, types }) => {
     const statuses = documents
       .filter((d) => types.includes(d.type))
-      .map((d) => expiryStatus(d.expiresAt, thresholds, ref).status);
+      .map((d) => expiryStatus(d.expiresAt, thresholds, ref, d.type).status);
     const status = BEST_FIRST.find((s) => statuses.includes(s)) ?? ('MISSING' as const);
     const blocked = (status === 'EXPIRED' || status === 'MISSING') && types.some((t) => blockingTypes.includes(t));
     return { code, label, status, blocked };

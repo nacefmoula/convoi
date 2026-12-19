@@ -1,6 +1,6 @@
 import { AlertType, DriverDocumentType, Prisma, VehicleDocumentType } from '@prisma/client';
 import { daysBetween, formatDay, today } from '../../common/dates';
-import { alertThreshold } from '../../common/expiry';
+import { Thresholds, alertThreshold } from '../../common/expiry';
 import { EQUIPMENT_THRESHOLDS } from '../../common/equipment';
 import { LEASE_THRESHOLDS, leaseEnd } from '../../common/lease';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -31,11 +31,11 @@ export type WantedAlert = Prisma.AlertUncheckedCreateInput & { dedupeKey: string
  * Alertes qui devraient être ouvertes aujourd'hui : une par document, au palier atteint.
  * La clé contient la date d'échéance, pour alerter de nouveau si elle est corrigée.
  */
-export async function wantedExpiryAlerts(prisma: PrismaService, thresholds: number[]): Promise<WantedAlert[]> {
+export async function wantedExpiryAlerts(prisma: PrismaService, thresholds: Thresholds): Promise<WantedAlert[]> {
   const now = today();
   const wanted: WantedAlert[] = [];
-  const add = (prefix: string, expiresAt: Date, data: Omit<WantedAlert, 'dedupeKey' | 'thresholdDays'>) => {
-    const thresholdDays = alertThreshold(daysBetween(now, expiresAt), thresholds);
+  const add = (prefix: string, expiresAt: Date, data: Omit<WantedAlert, 'dedupeKey' | 'thresholdDays'>, type?: string) => {
+    const thresholdDays = alertThreshold(daysBetween(now, expiresAt), thresholds, type);
     if (thresholdDays === null) return;
     const dedupeKey = `${prefix}:${expiresAt.toISOString().slice(0, 10)}:${thresholdDays}`;
     wanted.push({ ...data, thresholdDays, dedupeKey });
@@ -53,7 +53,7 @@ export async function wantedExpiryAlerts(prisma: PrismaService, thresholds: numb
       description: doc.type === 'FIMO_CQC' || doc.type === 'FCO' ? 'Formation FCO à planifier' : null,
       driverId: doc.driverId,
       driverDocumentId: doc.id,
-    });
+    }, doc.type);
   }
 
   const vehicleDocuments = await prisma.vehicleDocument.findMany({

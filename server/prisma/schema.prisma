@@ -830,28 +830,45 @@ model NumberSequence {
 
 // ---------- RH ----------
 model Expense {
-  id              String          @id @default(uuid())
-  driverId        String
-  driver          Driver          @relation(fields: [driverId], references: [id])
-  category        ExpenseCategory
-  amountTtc       Decimal         @db.Decimal(10, 2)
-  vatAmount       Decimal?        @db.Decimal(10, 2) // TVA de la note, si connue (le résultat de gestion en déduit le montant HT)
-  spentAt         DateTime        @db.Date
-  comment         String?
-  receiptId       String?         @unique
-  receipt         FileAsset?      @relation(fields: [receiptId], references: [id])
-  status          ExpenseStatus   @default(PENDING)
-  rejectionReason String?
-  decidedById     String?
-  decidedBy       User?           @relation(fields: [decidedById], references: [id])
-  decidedAt       DateTime?
-  reimbursedAt    DateTime?
-  requestId       String?         @unique // choisi par l'application : un renvoi ne crée pas une seconde note
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id               String                 @id @default(uuid())
+  driverId         String
+  driver           Driver                 @relation(fields: [driverId], references: [id])
+  category         ExpenseCategory
+  customCategoryId String? // catégorie ajoutée dans les Paramètres ; `category` vaut alors AUTRE pour le résultat de gestion
+  customCategory   ExpenseCategoryOption? @relation(fields: [customCategoryId], references: [id])
+  amountTtc        Decimal                @db.Decimal(10, 2)
+  vatAmount        Decimal?               @db.Decimal(10, 2) // TVA de la note, si connue (le résultat de gestion en déduit le montant HT)
+  spentAt          DateTime               @db.Date
+  comment          String?
+  receiptId        String?                @unique
+  receipt          FileAsset?             @relation(fields: [receiptId], references: [id])
+  status           ExpenseStatus          @default(PENDING)
+  rejectionReason  String?
+  decidedById      String?
+  decidedBy        User?                  @relation(fields: [decidedById], references: [id])
+  decidedAt        DateTime?
+  reimbursedAt     DateTime?
+  requestId        String?                @unique // choisi par l'application : un renvoi ne crée pas une seconde note
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
 
   @@index([driverId, spentAt])
   @@index([status, createdAt])
+  @@index([customCategoryId])
+}
+
+/// Catégories de frais proposées au conducteur. Les six d'origine (`system`) correspondent à l'énumération
+/// ExpenseCategory : on peut les renommer ou les désactiver, pas les supprimer. Les autres sont ajoutées dans les Paramètres.
+model ExpenseCategoryOption {
+  id        String    @id @default(uuid())
+  code      String    @unique
+  label     String
+  active    Boolean   @default(true)
+  system    Boolean   @default(false)
+  position  Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  expenses  Expense[]
 }
 
 model Leave {

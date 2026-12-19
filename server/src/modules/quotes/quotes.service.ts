@@ -11,6 +11,7 @@ import { MailService } from '../billing/mail.service';
 import { SendDocumentDto } from '../billing/send.dto';
 import { computeTotals } from '../billing/totals';
 import { SettingsService } from '../settings/settings.service';
+import { fillTemplate } from '../settings/templates';
 import { CreateQuoteDto, ListQuotesDto, QuoteLineDto, UpdateQuoteDto } from './quotes.dto';
 import { lineProfit, profitOf } from './quote-profit';
 
@@ -194,6 +195,13 @@ export class QuotesService {
     });
   }
 
+  /** Pied de page des devis (Paramètres › Modèles de documents) ; vide par défaut. */
+  private async footer(): Promise<string[]> {
+    const [{ quoteFooter }, company] = await Promise.all([this.settings.templates(), this.settings.company()]);
+    const filled = fillTemplate(quoteFooter, { iban: company.iban, bic: company.bic, penalites: company.latePenalty, recouvrement: company.recoveryFee, escompte: company.discountTerms });
+    return filled.split('\n').filter((line) => line.trim());
+  }
+
   async pdf(id: string) {
     const quote = await this.load(id);
     const content = await renderDocument({
@@ -205,7 +213,7 @@ export class QuotesService {
       // Champs listés un à un : rien du prix de revient ne doit pouvoir passer dans le PDF du client
       lines: quote.lines.map(({ designation, quantity, unit, unitPriceHt, vatRate }) => ({ designation, quantity, unit, unitPriceHt, vatRate })),
       totals: quote,
-      mentions: [...(quote.notes ? [quote.notes] : []), 'Bon pour accord (date, signature et cachet) :'],
+      mentions: [...(quote.notes ? [quote.notes] : []), ...(await this.footer()), 'Bon pour accord (date, signature et cachet) :'],
     });
     return { filename: `${quote.number}.pdf`, content };
   }

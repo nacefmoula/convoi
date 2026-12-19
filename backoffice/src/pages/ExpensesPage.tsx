@@ -80,7 +80,7 @@ export default function ExpensesPage() {
         rowSelection={view === 'APPROVED' ? { selectedRowKeys: selected.map((e) => e.id), preserveSelectedRowKeys: true, onChange: (_, rows) => setSelected(rows) } : undefined}
         columns={[
           { title: 'Conducteur', render: (_, e) => <PersonCell person={e.driver.user} detail={`Envoyée le ${dateTime(e.createdAt)}`} /> },
-          { title: 'Dépense', render: (_, e) => <>{EXPENSE_CATEGORY[e.category]}<div className="muted">{day(e.spentAt)}</div></> },
+          { title: 'Dépense', render: (_, e) => <>{e.categoryLabel ?? EXPENSE_CATEGORY[e.category]}<div className="muted">{day(e.spentAt)}</div></> },
           { title: 'Commentaire', render: (_, e) => e.comment || '-' },
           { title: 'Montant TTC', align: 'right', render: (_, e) => <strong>{euros(e.amountTtc)}</strong> },
           { title: 'Statut', render: (_, e) => <><StatusTag labels={EXPENSE_STATUS} value={e.status} />{e.reimbursedAt && <span className="muted">le {day(e.reimbursedAt)}</span>}</> },
@@ -120,7 +120,7 @@ function Detail({ id, onReject }: { id: string; onReject: (id: string) => void }
           </Flex>
           <Descriptions column={1} size="small" items={[
             { label: 'Conducteur', children: driverName(expense.driver) },
-            { label: 'Catégorie', children: EXPENSE_CATEGORY[expense.category] },
+            { label: 'Catégorie', children: expense.categoryLabel ?? EXPENSE_CATEGORY[expense.category] },
             { label: 'Date de la dépense', children: day(expense.spentAt) },
             { label: 'Commentaire', children: expense.comment || '-' },
             ...(expense.decidedBy ? [{ label: 'Traitée par', children: `${fullName(expense.decidedBy)}, le ${dateTime(expense.decidedAt)}` }] : []),

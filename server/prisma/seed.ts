@@ -248,7 +248,7 @@ async function seedBilling() {
   const config = new ConfigService();
   const audit = new AuditService(prisma);
   const files = new FilesService(prisma, new LocalStorageService(config));
-  const invoices = new InvoicesService(prisma, audit, files, new SettingsService(prisma), new MailService(config));
+  const invoices = new InvoicesService(prisma, audit, files, new SettingsService(prisma, audit), new MailService(config));
   const compta = await prisma.user.findUniqueOrThrow({ where: { email: 'compta@convoi.example' } });
   const actor = { id: compta.id, role: compta.role, driverId: null, deviceId: null, ip: null };
 
