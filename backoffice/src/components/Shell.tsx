@@ -1,5 +1,5 @@
 import { Avatar, Badge, Breadcrumb, Button, Drawer, Dropdown, Layout, Menu, type MenuProps } from 'antd';
-import { Bell, Check, ChevronDown, ChevronRight, CircleHelp, Clock, LogOut, Monitor, Moon, PanelLeft, Sun } from 'lucide-react';
+import { Bell, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp, Clock, LogOut, Monitor, Moon, PanelLeft, Sun } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { logout, useAction } from '../api';
@@ -12,6 +12,7 @@ import { TONES } from '../tokens';
 import AlertList from './AlertList';
 import AlertSound, { SoundButton } from './AlertSound';
 import GlobalSearch from './GlobalSearch';
+import { ToolsGuide } from './PageGuide';
 import SosBanner from './SosBanner';
 import { useAlertCenter } from './useAlertCenter';
 import { useCounts } from './useCounts';
@@ -118,6 +119,7 @@ export default function Shell() {
             menu={{
               items: [
                 { key: 'email', label: user.email, disabled: true },
+                { key: 'tools', label: 'Guide de mes outils', icon: <BookOpen />, onClick: () => void navigate({ hash: 'outils' }) },
                 { key: 'welcome', label: "Revoir l'accueil", icon: <CircleHelp />, onClick: () => save({ welcomed: false, folded: false }) },
                 { type: 'divider' },
                 {
@@ -145,6 +147,7 @@ export default function Shell() {
         <SosBanner />
         <AlertSound />
         <Welcome />
+        <ToolsGuide />
         <Layout.Content style={{ overflow: 'auto', padding: '16px 24px 24px' }}>
           <Outlet />
         </Layout.Content>

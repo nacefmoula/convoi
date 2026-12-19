@@ -9,9 +9,11 @@ interface Progress {
   folded: boolean;
   /** Pages déjà ouvertes. */
   visited: string[];
+  /** Aides de page déjà lues (clés de `guide.ts`) ; « * » : ne plus en ouvrir toute seule. */
+  guides: string[];
 }
 
-const EMPTY: Progress = { welcomed: false, folded: false, visited: [] };
+const EMPTY: Progress = { welcomed: false, folded: false, visited: [], guides: [] };
 const EVENT = 'convoi:accueil';
 const keyOf = (userId: string) => `convoi.accueil.${userId}`;
 

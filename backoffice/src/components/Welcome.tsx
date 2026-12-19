@@ -10,12 +10,12 @@ import { useOnboarding } from '../onboarding';
 import type { Role } from '../types';
 import { IconBadge } from './ui';
 
-/** Trois points par rôle. Les fonctions pas encore faites sont annoncées comme telles. */
+/** Trois points par rôle. */
 const POINTS: Partial<Record<Role, [LucideIcon, string][]>> = {
   SUPER_ADMIN: [[Users, 'Les conducteurs et leurs accès'], [Building2, 'Les informations de la société pour les factures'], [Settings, "Une vue d'ensemble de tous les services"]],
   EXPLOITATION: [[MapPin, 'Suivre les conducteurs sur la carte'], [Navigation, 'Créer et affecter les missions'], [Inbox, 'Rattacher les lettres de voiture']],
-  RH: [[Users, 'Créer les conducteurs et leurs accès'], [IdCard, 'Suivre les documents et leurs échéances'], [CalendarClock, 'Bientôt : congés, rendez-vous et avertissements']],
-  PARC: [[Container, 'Gérer camions et remorques'], [ClipboardCheck, 'Suivre les documents et les états des lieux'], [Wrench, 'Bientôt : pannes et maintenance']],
+  RH: [[Users, 'Créer les conducteurs et leurs accès'], [IdCard, 'Suivre les documents et leurs échéances'], [CalendarClock, 'Gérer les congés, les rendez-vous et les avertissements']],
+  PARC: [[Container, 'Gérer camions et remorques'], [ClipboardCheck, 'Suivre les documents et les états des lieux'], [Wrench, 'Traiter les pannes et la maintenance']],
   COMPTA: [[Building2, 'Clients et contrats'], [FileText, 'Devis et factures'], [Paperclip, 'Factures avec lettres de voiture jointes']],
 };
 

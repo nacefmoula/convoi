@@ -3,6 +3,7 @@ import { MapPinOff, MessageSquare, Phone, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApi } from '../api';
+import { GuideButton } from '../components/PageGuide';
 import SosDetail from '../components/SosDetail';
 import LiveMap, { dutyState } from '../components/LiveMap';
 import { Chips, EmptyState, Loaded, StatusTag } from '../components/ui';
@@ -60,7 +61,7 @@ export default function MapPage() {
     <div className="map-page">
       <aside className="map-list">
         <div className="map-tools">
-          <h1>Carte live</h1>
+          <h1>Carte live <GuideButton popover /></h1>
           <Updated at={live.dataUpdatedAt} />
           <Input prefix={<Search />} placeholder="Conducteur, camion, plaque" aria-label="Filtrer la liste" allowClear value={q} onChange={(e) => setQ(e.target.value)} />
           <Chips<View>

@@ -10,11 +10,12 @@ import { useApi, type Params } from '../api';
 import type { Labels } from '../labels';
 import { TONES, type Tone } from '../tokens';
 import { ClearFilters, type Filters } from './filters';
+import { GuideButton, PageGuide } from './PageGuide';
 import type { DocumentState, Page } from '../types';
 
 /**
  * Titre de page, sous-titre d'une ligne, actions à droite : d'abord « … » (`menu` : actions secondaires, supprimer, terminer),
- * puis les actions courantes, l'action principale toujours en dernier, tout à droite.
+ * puis les actions courantes, l'action principale toujours en dernier, tout à droite. L'aide de la page (`guide.ts`) s'ajoute toute seule.
  */
 export const PageHeader = ({ title, subtitle, tags, menu, children }: { title: ReactNode; subtitle?: ReactNode; tags?: ReactNode; menu?: MenuProps['items']; children?: ReactNode }) => (
   <header className="page-header">
@@ -22,6 +23,7 @@ export const PageHeader = ({ title, subtitle, tags, menu, children }: { title: R
       <div className="page-heading">
         <h1>{title}</h1>
         {tags && <div>{tags}</div>}
+        <GuideButton />
       </div>
       {subtitle && <div className="page-subtitle">{subtitle}</div>}
     </div>
@@ -33,6 +35,7 @@ export const PageHeader = ({ title, subtitle, tags, menu, children }: { title: R
       )}
       {children}
     </div>
+    <PageGuide />
   </header>
 );
 
