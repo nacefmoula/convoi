@@ -136,7 +136,7 @@ function Trail() {
 
 /** Cloche d'alertes. Son volet suit l'adresse (#alertes) : le tableau de bord l'ouvre par un simple lien. */
 function AlertBell() {
-  const visible = useCan('EXPLOITATION', 'RH', 'PARC');
+  const visible = useCan('EXPLOITATION', 'RH', 'PARC', 'COMPTA');
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
   // Le compteur compte mes alertes non lues et non supprimées, comme le filtre « Non lues » du volet

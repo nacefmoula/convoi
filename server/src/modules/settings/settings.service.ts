@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DriverDocumentType } from '@prisma/client';
 import { DEFAULT_THRESHOLDS } from '../../common/expiry';
+import { CRITERIA, Coefficients, DEFAULT_COEFFICIENTS } from '../../common/rating';
 import { PrismaService } from '../../prisma/prisma.service';
 import { COMPANY_DEFAULTS, Company } from './company';
 
@@ -25,6 +26,12 @@ export class SettingsService {
   async checklists(): Promise<Record<'truck' | 'trailer', { code: string; label: string }[]>> {
     const value = (await this.prisma.appSetting.findUnique({ where: { key: 'checklists' } }))?.value;
     return { truck: [], trailer: [], ...(value as object | undefined) };
+  }
+
+  /** Coefficients de la notation mensuelle, par critère (1 partout tant que l'administrateur n'a rien réglé). */
+  async ratingCoefficients(): Promise<Coefficients> {
+    const value = (await this.prisma.appSetting.findUnique({ where: { key: 'ratingCoefficients' } }))?.value as Partial<Coefficients> | undefined;
+    return Object.fromEntries(CRITERIA.map((c) => [c, typeof value?.[c] === 'number' ? value[c] : DEFAULT_COEFFICIENTS[c]])) as Coefficients;
   }
 
   /** Identité et mentions légales de l'entreprise (« À COMPLÉTER » si inconnues). */

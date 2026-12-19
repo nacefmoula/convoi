@@ -1,3 +1,4 @@
+import type { ReturnMode } from './cost/types';
 /** Réponses de l'API, limitées aux champs utilisés par le back-office. Les montants arrivent en texte. */
 export type Role = 'SUPER_ADMIN' | 'EXPLOITATION' | 'RH' | 'PARC' | 'COMPTA' | 'CONDUCTEUR';
 
@@ -116,6 +117,8 @@ export interface Assignment {
   driver: DriverRef;
   truck: Ref;
   trailer: Ref | null;
+  /** Matériels au contrôle échu sur le camion ou la remorque (avertissement, jamais bloquant). */
+  equipmentWarnings?: { id: string; name: string; category: EquipmentCategory; vehicleCode: string; daysOverdue: number }[];
 }
 
 export interface Inspection {
@@ -160,6 +163,17 @@ export interface Mission {
   arrivedAt: string | null;
   loadedAt: string | null;
   deliveredAt: string | null;
+  /** Transport prévu (saisi au bureau ou repris d'un calcul de trajet) et réel (figé à la livraison, corrigeable) : sert au résultat de gestion. */
+  plannedKm?: number | null;
+  plannedDays?: number | null;
+  plannedTollsCents?: number | null;
+  costCalculationId?: string | null;
+  returnMode?: ReturnMode;
+  returnLoadedKm?: number | null;
+  actualKm?: number | null;
+  actualDays?: number | null;
+  actualTollsCents?: number | null;
+  actualsFrozenAt?: string | null;
   client: NameRef;
   driver: DriverRef | null;
 }
@@ -193,6 +207,11 @@ export interface Alert {
   maintenanceRequestId?: string | null;
   /** Camion d'un relevé kilométrique inhabituel ou d'une panne. */
   truck: Ref | null;
+  /** Fin de contrat LLD / LOA : la fiche coûts, donc le véhicule. */
+  costSheet?: { holding: string; lessor: string | null; truck: Ref | null; trailer: Ref | null } | null;
+  /** Contrôle périodique d'un matériel. */
+  equipmentId?: string | null;
+  equipment?: { id: string; name: string; category: EquipmentCategory } | null;
   /** Photos d'un SOS. */
   photos: { id: string }[];
   handledBy?: { firstName: string; lastName: string } | null;
@@ -228,6 +247,8 @@ interface Repair {
   resolution: string | null;
   createdAt: string;
   closedAt: string | null;
+  /** Coût de l'intervention HT (centimes) : renvoyé seulement au parc, à la compta et à l'administration. */
+  costHtCents?: number | null;
   truck: VehicleRef | null;
   trailer: VehicleRef | null;
   handledBy: { firstName: string; lastName: string } | null;
@@ -326,6 +347,20 @@ export interface Line {
   vatRate: string | number;
   waybillId?: string | null;
   waybill?: { id: string; number: string | null } | null;
+  /** Devis seulement : calcul de trajet relié (prix de revient interne, jamais sur le PDF du client). */
+  costCalculationId?: string | null;
+  costCalculation?: { id: string; label: string | null; origin: string; destination: string; totalCostCents: number; createdAt: string } | null;
+  profit?: QuoteProfit | null;
+}
+
+export type MarginLevel = 'NEGATIVE' | 'LOW' | 'OK';
+/** Montants en centimes. */
+export interface QuoteProfit {
+  costCents: number;
+  priceCents: number;
+  marginCents: number;
+  marginPercent: number | null;
+  level: MarginLevel;
 }
 
 interface Totals {
@@ -345,6 +380,8 @@ export interface Quote extends Totals {
   client: NameRef & { email?: string | null };
   lines: Line[];
   invoice: { id: string; number: string | null; status: string } | null;
+  /** Sur les seules lignes reliées à un calcul ; `null` si aucune. */
+  profitability?: (QuoteProfit & { linkedLines: number; totalLines: number; alertPpm: number }) | null;
 }
 
 export interface Invoice extends Totals {
@@ -370,4 +407,315 @@ export interface Invoice extends Totals {
   creditNotes: { id: string; number: string | null; status: string; totalTtc: string }[];
   payments: { id: string; amount: string; paidOn: string; method: string | null; reference: string | null }[];
   lines: Line[];
+}
+
+/** Ligne du journal d'audit (SUPER_ADMIN). Les positions GPS n'y figurent jamais. */
+export interface AuditEntry {
+  id: string;
+  createdAt: string;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  ip: string | null;
+  before: unknown;
+  after: unknown;
+  user: { email: string; firstName: string; lastName: string } | null;
+}
+
+export interface AuditFilterValues {
+  entities: string[];
+  actions: string[];
+  users: { id: string; email: string; firstName: string; lastName: string }[];
+}
+
+/** Note interne RH sur un conducteur (SUPER_ADMIN et RH seulement). */
+export interface DriverNote {
+  id: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  author: { id: string; firstName: string; lastName: string };
+}
+
+/** Contrat LLD / LOA d'un véhicule (écran du parc). Argent en centimes, coût du km supplémentaire en Mc. */
+export interface Lease {
+  id: string;
+  kind: 'truck' | 'trailer';
+  vehicleId: string;
+  code: string;
+  plate: string;
+  holding: 'LLD' | 'LOA';
+  lessor: string | null;
+  contractNumber: string | null;
+  monthlyRentCents: number;
+  startDate: string | null;
+  endDate: string | null;
+  daysLeft: number | null;
+  status: 'ACTIVE' | 'ENDING' | 'ENDED' | 'INCOMPLETE' | 'CLOSED';
+  durationMonths: number | null;
+  monthsElapsed: number | null;
+  contractKm: number | null;
+  contractKmPerYear: number | null;
+  startKm: number | null;
+  currentKm: number | null;
+  drivenKm: number | null;
+  extraKmMc: number | null;
+  projectedKm: number | null;
+  projectedOverrunCents: number | null;
+  contact: { name: string | null; phone: string | null; email: string | null };
+  /** Issue d'un contrat terminé : restitué ou acheté (une prolongation ne ferme rien). */
+  outcome: 'RETURNED' | 'PURCHASED' | null;
+  closedOn: string | null;
+  closeNote: string | null;
+  purchase: { priceCents: number | null; amortizationYears: number | null; residualValueCents: number | null } | null;
+  /** false : fiche coûts inactive (véhicule restitué), elle ne compte plus dans le prix de revient. */
+  active: boolean;
+  toVerify: boolean;
+}
+
+export interface LeaseSummary {
+  count: number;
+  endingSoon: number;
+  monthlyRentCents: number;
+  next: { kind: 'truck' | 'trailer'; vehicleId: string; code: string; endDate: string; daysLeft: number } | null;
+}
+
+/** Accusé de réception d'un rendez-vous ou d'un avertissement : il se lit sur le message envoyé au conducteur. */
+export interface Ack {
+  state: 'NOT_SENT' | 'SENT' | 'DELIVERED' | 'READ';
+  deliveredAt: string | null;
+  readAt: string | null;
+}
+
+export interface Appointment {
+  id: string;
+  driverId: string;
+  driver: DriverRef;
+  kind: 'EVALUATION' | 'FCO' | 'MEDICAL' | 'OTHER';
+  status: 'PLANNED' | 'DONE' | 'CANCELLED' | 'ABSENT' | 'POSTPONED';
+  /** « À clôturer » : encore à venir, mais la date est passée. */
+  overdue: boolean;
+  /** « Marquer effectué » possible : à partir du jour du rendez-vous. */
+  canComplete: boolean;
+  subject: string;
+  scheduledAt: string;
+  location: string | null;
+  notes: string | null;
+  sentAt: string | null;
+  doneAt: string | null;
+  cancelReason: string | null;
+  closedAt: string | null;
+  /** Motif d'un report ou note d'une absence. */
+  closeNote: string | null;
+  postponedFrom: { id: string; scheduledAt: string } | null;
+  postponedTo: { id: string; scheduledAt: string } | null;
+  documentId: string | null;
+  document: { id: string; type: string; expiresAt: string | null } | null;
+  createdBy: { firstName: string; lastName: string } | null;
+  ack: Ack;
+  /** Modifié depuis l'envoi : le conducteur a encore l'ancienne version. */
+  changedSinceSent: boolean;
+}
+
+export interface Warning {
+  id: string;
+  driverId: string;
+  driver: DriverRef;
+  reason: string;
+  description: string | null;
+  occurredAt: string;
+  documentHandedOn: string | null;
+  sentAt: string | null;
+  archivedAt: string | null;
+  createdBy: { firstName: string; lastName: string } | null;
+  archivedBy: { firstName: string; lastName: string } | null;
+  /** Envoyé : plus modifiable, seulement archivable. */
+  locked: boolean;
+  ack: Ack;
+}
+
+export interface FcoRow {
+  driver: DriverRef & { status: string };
+  documents: { id: string; type: 'FCO' | 'FIMO_CQC'; expiresAt: string | null; status: 'VALID' | 'EXPIRING' | 'EXPIRED' | 'NO_EXPIRY'; daysLeft: number | null }[];
+  due: { type: 'FCO' | 'FIMO_CQC'; expiresAt: string | null; status: 'VALID' | 'EXPIRING' | 'EXPIRED' | 'NO_EXPIRY'; daysLeft: number | null } | null;
+  session: Appointment | null;
+  renewedDocument: { id: string; type: string; expiresAt: string | null } | null;
+}
+
+export interface FcoSummary {
+  total: number;
+  expired: number;
+  expiring: number;
+  planned: number;
+  toPlan: number;
+}
+
+// ---------- Notation mensuelle (RH et administrateur seulement) ----------
+export type RatingCriterion = 'PONCTUALITE' | 'CONDUITE_ECO' | 'TEMPS_TRAVAIL' | 'TEMPS_CONDUITE' | 'COMMUNICATION_CLIENT' | 'RELATION_ENTREPRISE';
+
+export interface Rating {
+  id: string;
+  driverId: string;
+  /** AAAA-MM. */
+  month: string;
+  globalScore: number;
+  scores: { criterion: RatingCriterion; score: number; coefficient: number; comment: string | null }[];
+  ratedBy: { firstName: string; lastName: string } | null;
+  updatedAt: string;
+}
+
+export type RatingCoefficients = Record<RatingCriterion, number>;
+
+export interface RatingMonth {
+  month: string;
+  coefficients: RatingCoefficients;
+  summary: { drivers: number; rated: number; average: number | null };
+  items: { driver: DriverRef & { status: string }; rating: Rating | null; previous: number | null }[];
+}
+
+export interface RatingHistory {
+  driver: DriverRef & { status: string };
+  coefficients: RatingCoefficients;
+  series: { month: string; rating: Rating | null }[];
+  average: number | null;
+}
+
+// ---------- Matériels ----------
+export type EquipmentCategory = 'STRAPS' | 'CHAINS' | 'EXTINGUISHER' | 'PALLET_JACK' | 'VEST' | 'OTHER';
+export type EquipmentCondition = 'NEW' | 'GOOD' | 'WORN' | 'OUT_OF_SERVICE';
+
+export interface EquipmentVehicle {
+  kind: 'truck' | 'trailer';
+  id: string;
+  code: string;
+  plate: string;
+}
+
+export interface Equipment {
+  id: string;
+  category: EquipmentCategory;
+  name: string;
+  serialNumber: string | null;
+  purchasedAt: string | null;
+  valueCents: number | null;
+  condition: EquipmentCondition;
+  notes: string | null;
+  controlEveryMonths: number | null;
+  nextControlAt: string | null;
+  /** Où il est affecté en ce moment. */
+  current: { id: string; since: string; vehicle: EquipmentVehicle | null } | null;
+  /** Contrôle : NONE sans date, OK, SOON à 30 jours ou moins, OVERDUE échu. */
+  control: { status: 'NONE' | 'OK' | 'SOON' | 'OVERDUE'; daysLeft: number | null };
+}
+
+export interface EquipmentDetail extends Equipment {
+  history: { id: string; startedAt: string; endedAt: string | null; note: string | null; vehicle: EquipmentVehicle | null; assignedBy: { firstName: string; lastName: string } | null }[];
+  controls: { id: string; performedAt: string; nextControlAt: string | null; note: string | null; file: { id: string; originalName: string; mimeType: string } | null; createdBy: { firstName: string; lastName: string } | null }[];
+}
+
+export interface EquipmentPage extends Page<Equipment> {
+  summary: { total: number; overdue: number; dueSoon: number; unassigned: number };
+}
+
+// ---------- Résultat de gestion (estimé) ----------
+export type ProfitPeriod = 'day' | 'week' | 'month' | 'year';
+export type ProfitLevel = 'NEGATIVE' | 'LOW' | 'OK' | null;
+interface ProfitFigures {
+  resultCents: number;
+  resultPercent: number | null;
+  level: ProfitLevel;
+}
+export interface ProfitTruckRow extends ProfitFigures {
+  /** Absent : la ligne « Non rattaché » (chiffre d'affaires sans camion). */
+  truckId: string | null;
+  code: string;
+  plate: string | null;
+  missions: number;
+  revenueCents: number;
+  missionCostCents: number;
+  maintenanceCents: number;
+  expensesCents: number;
+  idleCents: number;
+  idleDays: number;
+  costCents: number;
+}
+export interface ProfitClientRow extends ProfitFigures {
+  clientId: string;
+  name: string;
+  revenueCents: number;
+  unlinkedCents: number;
+  costCents: number;
+}
+export interface ProfitMissionRow extends ProfitFigures {
+  id: string;
+  reference: string;
+  client: string;
+  route: string;
+  deliveredAt: string | null;
+  truck: string | null;
+  revenueCents: number;
+  costCents: number;
+  /** OK : chiffrée ; MISSING : non chiffrée ; EARLIER : coût déjà compté à la période de la première facture. */
+  costStatus: 'OK' | 'MISSING' | 'EARLIER';
+  costNote: string | null;
+  basis: 'REEL' | 'PREVU';
+  /** Km de l'aller ; le retour est compté à part (`returnKm` : km à vide, 0 en retour chargé où le coût est réparti). */
+  km: number;
+  returnMode: ReturnMode;
+  returnKm: number;
+  returnRatePpm: number | null;
+  totalKm: number;
+  days: number;
+  tollsCents: number;
+  transport: ProfitTransport;
+}
+/** Transport prévu et réel d'une mission, tel que la compta peut le corriger. */
+export interface ProfitTransport {
+  plannedKm: number | null;
+  plannedDays: number | null;
+  plannedTollsCents: number | null;
+  actualKm: number | null;
+  actualDays: number | null;
+  actualTollsCents: number | null;
+  costCalculationId: string | null;
+  returnMode: ReturnMode;
+  returnLoadedKm: number | null;
+}
+export interface ProfitTrend {
+  kind: ProfitPeriod;
+  points: { from: string; label: string; revenueCents: number; costCents: number; resultCents: number; resultPercent: number | null }[];
+}
+export interface PendingMission {
+  id: string;
+  reference: string;
+  client: string;
+  route: string;
+  deliveredAt: string | null;
+  costCents: number;
+  costStatus: 'OK' | 'MISSING';
+  costNote: string | null;
+  transport: ProfitTransport;
+}
+export interface Profitability extends ProfitFigures {
+  title: string;
+  disclaimer: string;
+  estimateNote: string;
+  period: { kind: ProfitPeriod; from: string; to: string; label: string };
+  toVerify: boolean;
+  revenueCents: number;
+  invoicedCents: number;
+  creditedCents: number;
+  unlinkedCents: number;
+  costs: { missionsCents: number; maintenanceCents: number; expensesCents: number; idleCents: number; totalCents: number };
+  missionCount: number;
+  unpricedMissions: number;
+  cash: { collectedCents: number; outstandingCents: number; outstandingPeriodCents: number };
+  includedExpensesCents: number;
+  estimatedHtExpenses: number;
+  idle: { workingDays: number; days: number; cents: number };
+  byTruck: ProfitTruckRow[];
+  byClient: ProfitClientRow[];
+  byMission: ProfitMissionRow[];
+  notInvoiced: { count: number; shown: number; costCents: number; missions: PendingMission[] };
+  warnings: string[];
 }

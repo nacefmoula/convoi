@@ -40,6 +40,8 @@ export class ExpensesService {
     if (day > today()) throw new BadRequestException('La date de la dépense est dans le futur');
     if (day < addDays(today(), -MAX_AGE_DAYS)) throw new BadRequestException('Cette dépense a plus d’un an : contactez le bureau');
 
+    if (dto.vatAmount != null && dto.vatAmount > dto.amountTtc) throw new BadRequestException('La TVA dépasse le montant TTC de la note');
+
     const key = requestId && `${driverId}:${requestId}`;
     const known = () => this.prisma.expense.findUnique({ where: { requestId: key }, omit: FOR_DRIVER });
     const sent = key && (await known());
@@ -89,8 +91,12 @@ export class ExpensesService {
     return expense;
   }
 
-  async approve(id: string, actor: AuthUser) {
-    await this.move([id], 'PENDING', { status: 'APPROVED', ...decidedBy(actor) }, actor);
+  async approve(id: string, actor: AuthUser, vatAmount?: number) {
+    if (vatAmount !== undefined) {
+      const { amountTtc } = await this.get(id);
+      if (new Prisma.Decimal(vatAmount).gt(amountTtc)) throw new BadRequestException('La TVA dépasse le montant TTC de la note');
+    }
+    await this.move([id], 'PENDING', { status: 'APPROVED', ...decidedBy(actor), ...(vatAmount !== undefined && { vatAmount }) }, actor);
     return this.get(id);
   }
 

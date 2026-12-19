@@ -27,3 +27,16 @@ export const TONES: Record<Tone, { background: string; color: string }> = {
   neutral: { background: NEUTRAL_SOFT, color: INK_2 },
   sos: { background: RED, color: '#FFFFFF' },
 };
+
+/**
+ * Couleurs des graphiques du prix de revient : cinq teintes à part du rouge et du vert (réservés aux alertes et aux statuts
+ * positifs). Validées pour les daltoniens (écart CVD >= 12 entre voisines, normal >= 19) ; l'or sous 3:1 sur blanc est
+ * compensé par les valeurs écrites à côté de chaque barre (jamais la couleur seule).
+ */
+export const CHART = {
+  fuel: '#2B6CD9',
+  driver: '#C99724',
+  vehicle: '#00A3A3',
+  structure: '#7A4FC4',
+  tolls: '#D6508F',
+} as const;

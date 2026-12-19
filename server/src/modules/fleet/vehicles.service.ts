@@ -1,3 +1,4 @@
+import { detachEquipment } from '../equipment/equipment.helpers';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, VehicleStatus } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
@@ -98,6 +99,8 @@ export class VehiclesService {
       }
       const after = await this.model(kind, tx).update({ where: { id }, data: toData(dto) });
       await this.audit.log({ actor, action: 'UPDATE', entity: VEHICLE[kind].entity, entityId: id, before, after }, tx);
+      // Véhicule retiré : ses matériels sont détachés (affectations closes, écrites dans le journal)
+      if (after.status === 'RETIRED' && before.status !== 'RETIRED') await detachEquipment(tx, this.audit, { [VEHICLE[kind].key]: id } as { truckId: string } | { trailerId: string }, actor);
       if (kind === 'truck' && after.mileageKm !== before.mileageKm) {
         await this.alerts.closeMileage(tx, id, `Kilométrage corrigé : ${before.mileageKm} → ${after.mileageKm} km`, actor);
       }

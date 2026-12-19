@@ -10,7 +10,7 @@ const EXCLUDED = new Set([...SECRET_KEYS, ...POSITION_KEYS]);
 
 export interface AuditEntry {
   actor: { id: string | null; ip: string | null };
-  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'ACTIVATE' | 'REVOKE' | 'SEND';
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'ACTIVATE' | 'REVOKE' | 'SEND' | 'EXPORT';
   entity: string; // nom du modèle Prisma
   entityId?: string;
   before?: unknown;
@@ -39,6 +39,12 @@ export class AuditService {
     });
   }
 }
+
+/**
+ * Valeur à afficher ou exporter : mêmes retraits qu'à l'écriture (secrets, positions GPS). Protège aussi d'une ancienne ligne
+ * qui en contiendrait encore.
+ */
+export const forDisplay = (value: unknown): Prisma.JsonValue | null => (toJson(value) as Prisma.JsonValue | undefined) ?? null;
 
 function toJson(value: unknown): Prisma.InputJsonValue | undefined {
   if (value === undefined || value === null) return undefined;

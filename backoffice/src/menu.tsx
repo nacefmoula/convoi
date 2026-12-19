@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Building2, CalendarClock, ClipboardCheck, Container, Euro, FileClock, FileText, GraduationCap, History, Inbox, KeyRound, LayoutDashboard, MapPin, MessageSquare, Navigation, Package, Palmtree, ReceiptEuro, Settings, Siren, Star, Truck, Users, Wrench } from 'lucide-react';
+import { ArrowLeftRight, Building2, Calculator, CalendarClock, ClipboardCheck, Container, Euro, FileClock, FileText, GraduationCap, History, Inbox, KeyRound, LayoutDashboard, MapPin, MessageSquare, Navigation, Package, Palmtree, ReceiptEuro, Settings, Siren, Star, TrendingUp, Truck, Users, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Role } from './types';
 
@@ -35,10 +35,10 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
     entries: [
       { label: 'Conducteurs', icon: <Users />, roles: ['EXPLOITATION', 'RH'], path: '/conducteurs' },
       { label: 'Alertes documents', icon: <FileClock />, roles: ['EXPLOITATION', 'RH'], path: '/alertes-documents', count: 'documents' },
-      { label: 'Planification FCO', icon: <GraduationCap />, roles: ['RH'] },
+      { label: 'Planification FCO', icon: <GraduationCap />, roles: ['RH'], path: '/planification-fco' },
       { label: 'Congés', icon: <Palmtree />, roles: ['RH'], path: '/conges', count: 'leaves' },
-      { label: 'Notation', icon: <Star />, roles: ['RH'] },
-      { label: 'RDV et avertissements', icon: <CalendarClock />, roles: ['RH'] },
+      { label: 'Notation', icon: <Star />, roles: ['RH'], path: '/notation' },
+      { label: 'RDV et avertissements', icon: <CalendarClock />, roles: ['RH'], path: '/rdv-avertissements' },
     ],
   },
   {
@@ -46,9 +46,9 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
     entries: [
       { label: 'Camions', icon: <Truck />, roles: ['PARC', 'EXPLOITATION'], path: '/camions' },
       { label: 'Remorques', icon: <Container />, roles: ['PARC', 'EXPLOITATION'], path: '/remorques' },
-      { label: 'Matériels', icon: <Package />, roles: ['PARC'] },
+      { label: 'Matériels', icon: <Package />, roles: ['PARC', 'EXPLOITATION'], path: '/materiels' },
       { label: 'Maintenance', icon: <Wrench />, roles: ['PARC', 'EXPLOITATION'], path: '/maintenance', count: 'repairs' },
-      { label: 'LLD / LOA', icon: <KeyRound />, roles: ['PARC'] },
+      { label: 'LLD / LOA', icon: <KeyRound />, roles: ['PARC', 'COMPTA'], path: '/lld-loa' },
     ],
   },
   {
@@ -59,13 +59,15 @@ export const MENU: { title: string | null; entries: MenuEntry[] }[] = [
       { label: 'Devis', icon: <FileText />, roles: ['COMPTA'], path: '/devis' },
       { label: 'Factures', icon: <Euro />, roles: ['COMPTA'], path: '/factures' },
       { label: 'Notes de frais', icon: <ReceiptEuro />, roles: ['COMPTA'], path: '/notes-de-frais', count: 'expenses' },
+      { label: 'Prix de revient', icon: <Calculator />, roles: ['COMPTA'], path: '/prix-de-revient' },
+      { label: 'Résultat de gestion', icon: <TrendingUp />, roles: ['COMPTA'], path: '/resultat-de-gestion' },
     ],
   },
   {
     title: 'Administration',
     entries: [
-      { label: 'Paramètres', icon: <Settings />, roles: [], path: '/parametres' },
-      { label: "Journal d'audit", icon: <History />, roles: [] },
+      { label: 'Paramètres', icon: <Settings />, roles: ['COMPTA'], path: '/parametres' },
+      { label: "Journal d'audit", icon: <History />, roles: [], path: '/journal-audit' },
     ],
   },
 ];

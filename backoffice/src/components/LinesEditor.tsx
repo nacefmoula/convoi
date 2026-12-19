@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button, Flex, Form, Input, InputNumber, Select, Table, Typography } from 'antd';
 import { euros } from '../format';
 import type { Line } from '../types';
@@ -11,9 +12,11 @@ export const NEW_LINE = { designation: '', quantity: 1, unit: null, unitPriceHt:
 
 /** Valeurs de formulaire à partir des lignes de l'API (nombres en texte). */
 export const toFormLines = (lines: Line[]) =>
-  lines.map(({ designation, quantity, unit, unitPriceHt, vatRate, waybillId }) => ({
+  lines.map(({ designation, quantity, unit, unitPriceHt, vatRate, waybillId, costCalculationId }) => ({
     designation, unit, waybillId: waybillId ?? null,
     quantity: Number(quantity), unitPriceHt: Number(unitPriceHt), vatRate: Number(vatRate),
+    // Seules les lignes de devis ont ce champ : une facture ne doit pas l'envoyer à l'API
+    ...(costCalculationId !== undefined ? { costCalculationId } : {}),
   }));
 
 /** Lignes attendues par l'API ; `waybillId` n'existe que sur les factures. */
@@ -23,7 +26,12 @@ export const toApiLines = (lines: Line[], withWaybill: boolean) =>
 const COLUMNS = '1fr 90px 90px 130px 90px 110px 32px';
 
 /** Saisie des lignes d'un devis, d'une facture ou d'un avoir (champ `lines` du formulaire). */
-export function LinesEditor() {
+export function LinesEditor({ renderLine, footer }: {
+  /** Sous chaque ligne (devis : lien vers un calcul de trajet). */
+  renderLine?: (name: number) => ReactNode;
+  /** Sous les totaux (devis : rentabilité). */
+  footer?: ReactNode;
+} = {}) {
   const lines = (Form.useWatch('lines') ?? []) as Partial<Line>[];
   // Aperçu : les montants enregistrés sont toujours ceux calculés par l'API
   const bases = new Map<number, number>();
@@ -61,6 +69,7 @@ export function LinesEditor() {
                   <div style={{ textAlign: 'right', lineHeight: '32px' }}>{euros(lineTotal(lines[name]))}</div>
                   <Button type="text" danger icon={<Trash2 />} aria-label="Supprimer la ligne" onClick={() => remove(name)} />
                   <Form.Item name={[name, 'waybillId']} hidden><Input /></Form.Item>
+                  {renderLine && <div style={{ gridColumn: '1 / -1', marginBottom: 12 }}>{renderLine(name)}</div>}
                 </div>
               ))}
               <Form.ErrorList errors={errors} />
@@ -69,6 +78,7 @@ export function LinesEditor() {
           )}
         </Form.List>
         <TotalsBlock rows={[['Total HT', ht], ['TVA', vat], ['Total TTC', ht + vat]]} />
+        {footer}
       </div>
     </div>
   );

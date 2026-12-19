@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, Check, CircleCheck, Clock, File, Inbox, LocateOff, LogOut, Moon, Navigation, Pause, Send, TriangleAlert, Truck, UserCheck, UserPlus, Wrench, X,
+  ArrowLeftRight, Calendar, CalendarClock, Check, CircleCheck, Clock, Download, File, Inbox, LocateOff, LogIn, LogOut, Moon, Navigation, Pause, Pencil, Plus, Send, Trash2, TriangleAlert, Truck, UserCheck, UserPlus, UserX, Wrench, X,
   type LucideIcon,
 } from 'lucide-react';
 import type { Tone } from './tokens';
@@ -101,6 +101,8 @@ export const ALERT_TYPE: Record<string, string> = {
   BREAKDOWN: 'Panne',
   MAINTENANCE_REQUEST: 'Maintenance',
   MILEAGE: 'Kilométrage inhabituel',
+  LEASE_END: 'Fin de contrat LLD / LOA',
+  EQUIPMENT_CONTROL: 'Contrôle de matériel',
 };
 
 export const ALERT_STATUS: Labels = {
@@ -162,3 +164,108 @@ export const SOS_NATURE: Record<string, string> = {
 /** Options d'une liste déroulante à partir d'un dictionnaire de libellés. */
 export const options = (labels: Labels | Record<string, string>) =>
   Object.entries(labels).map(([value, label]) => ({ value, label: typeof label === 'string' ? label : label.text }));
+
+/** Journal d'audit : type d'opération. La suppression est en rouge (DESIGN.md § 2), le reste reste discret. */
+export const AUDIT_ACTION: Labels = {
+  CREATE: { text: 'Création', tone: 'blue', icon: Plus },
+  UPDATE: { text: 'Modification', tone: 'neutral', icon: Pencil },
+  DELETE: { text: 'Suppression', tone: 'red', icon: Trash2 },
+  LOGIN: { text: 'Connexion', tone: 'neutral', icon: LogIn },
+  ACTIVATE: { text: 'Activation', tone: 'green', icon: UserCheck },
+  REVOKE: { text: 'Révocation', tone: 'gold', icon: X },
+  SEND: { text: 'Envoi', tone: 'blueLight', icon: Send },
+  EXPORT: { text: 'Export', tone: 'gold', icon: Download },
+};
+/** Journal d'audit : nom du modèle de l'API vers un libellé lisible (les autres s'affichent tels quels). */
+export const AUDIT_ENTITY: Record<string, string> = {
+  User: 'Utilisateur', Driver: 'Conducteur', DriverDocument: 'Document conducteur', DriverNote: 'Note RH', DriverCostSheet: 'Coût employeur',
+  Truck: 'Camion', Trailer: 'Remorque', VehicleDocument: 'Document véhicule', VehicleCostSheet: 'Fiche coûts véhicule',
+  Assignment: 'Affectation', Inspection: 'État des lieux', Breakdown: 'Panne', MaintenanceRequest: 'Demande de maintenance',
+  Mission: 'Mission', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement',
+  Expense: 'Note de frais', Leave: 'Congé', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
+  AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', AuditLog: "Journal d'audit",
+};
+
+/** LLD / LOA : état d'un contrat. « Échu » = date de fin dépassée alors que le contrat n'est pas clos : à régler. */
+export const LEASE_STATUS: Labels = {
+  ACTIVE: { text: 'En cours', tone: 'green', icon: Check },
+  ENDING: { text: 'Fin proche', tone: 'gold', icon: Clock },
+  ENDED: { text: 'Échu', tone: 'red', icon: TriangleAlert },
+  INCOMPLETE: { text: 'À compléter', tone: 'gold', icon: File },
+  CLOSED: { text: 'Terminé', tone: 'neutral', icon: Check },
+};
+export const LEASE_OUTCOME: Record<string, string> = { RETURNED: 'Véhicule restitué', PURCHASED: "Option d'achat levée" };
+/** Rendez-vous RH : nature, état, et accusé de réception du conducteur (« lu et compris » dans sa messagerie). */
+export const APPOINTMENT_KIND: Record<string, string> = { EVALUATION: 'Évaluation', FCO: 'Session FCO', MEDICAL: 'Visite médicale', OTHER: 'Autre' };
+export const APPOINTMENT_STATUS: Labels = {
+  PLANNED: { text: 'À venir', tone: 'blue', icon: Calendar },
+  DONE: { text: 'Effectué', tone: 'green', icon: Check },
+  CANCELLED: { text: 'Annulé', tone: 'neutral', icon: X },
+  ABSENT: { text: 'Absent', tone: 'red', icon: UserX },
+  POSTPONED: { text: 'Reporté', tone: 'neutral', icon: CalendarClock },
+  /** Pas un statut de la base : un rendez-vous « à venir » dont la date est passée. */
+  OVERDUE: { text: 'À clôturer', tone: 'gold', icon: Clock },
+};
+export const ACK: Labels = {
+  NOT_SENT: { text: 'Pas envoyé', tone: 'neutral', icon: Clock },
+  SENT: { text: 'Envoyé', tone: 'gold', icon: Send },
+  DELIVERED: { text: 'Reçu', tone: 'gold', icon: Send },
+  READ: { text: 'Lu et compris', tone: 'green', icon: Check },
+};
+export const WARNING_STATE: Labels = {
+  DRAFT: { text: 'Non envoyé', tone: 'gold', icon: Pencil },
+  SENT: { text: 'Envoyé', tone: 'blue', icon: Send },
+  ARCHIVED: { text: 'Archivé', tone: 'neutral', icon: File },
+};
+export const LEASE_DOCUMENTS: Record<string, string> = {
+  CONTRAT_LOCATION: 'Contrat de location',
+  ECHEANCIER_LOCATION: 'Échéancier',
+  AVENANT_LOCATION: 'Avenant',
+};
+
+/** Notation mensuelle : les six critères, notés sur 10. */
+export const RATING_CRITERION: Record<string, string> = {
+  PONCTUALITE: 'Ponctualité',
+  CONDUITE_ECO: 'Conduite économique',
+  TEMPS_TRAVAIL: 'Respect du temps de travail',
+  TEMPS_CONDUITE: 'Temps de conduite',
+  COMMUNICATION_CLIENT: 'Communication client',
+  RELATION_ENTREPRISE: "Relation avec l'entreprise",
+};
+export const RATING_CRITERIA = Object.keys(RATING_CRITERION) as (keyof typeof RATING_CRITERION)[];
+/** Titres courts des colonnes. */
+export const RATING_SHORT: Record<string, string> = {
+  PONCTUALITE: 'Ponctualité',
+  CONDUITE_ECO: 'Conduite éco',
+  TEMPS_TRAVAIL: 'Temps travail',
+  TEMPS_CONDUITE: 'Temps conduite',
+  COMMUNICATION_CLIENT: 'Client',
+  RELATION_ENTREPRISE: 'Entreprise',
+};
+
+/** Matériels (sangles, chaînes, extincteurs...). */
+export const EQUIPMENT_CATEGORY: Record<string, string> = {
+  STRAPS: 'Sangles',
+  CHAINS: 'Chaînes',
+  EXTINGUISHER: 'Extincteur',
+  PALLET_JACK: 'Transpalette',
+  VEST: 'Gilet',
+  OTHER: 'Autre',
+};
+export const EQUIPMENT_CONDITION: Labels = {
+  NEW: { text: 'Neuf', tone: 'green', icon: CircleCheck },
+  GOOD: { text: 'Bon état', tone: 'green', icon: Check },
+  WORN: { text: 'Usé', tone: 'gold', icon: TriangleAlert },
+  OUT_OF_SERVICE: { text: 'Hors service', tone: 'neutral', icon: X },
+};
+/** État du contrôle périodique ; le délai (J-n) est ajouté à l'affichage. */
+export const EQUIPMENT_CONTROL: Labels = {
+  OK: { text: 'À jour', tone: 'green', icon: Check },
+  SOON: { text: 'Contrôle proche', tone: 'gold', icon: Clock },
+  OVERDUE: { text: 'Contrôle échu', tone: 'red', icon: TriangleAlert },
+  NONE: { text: 'Sans contrôle', tone: 'neutral', icon: File },
+};
+
+/** « Contrôle échu : extincteur, sangles » pour l'avertissement d'une affectation. */
+export const equipmentWarningText = (warnings: { category: string }[]) =>
+  `Contrôle échu : ${[...new Set(warnings.map((w) => EQUIPMENT_CATEGORY[w.category].toLowerCase()))].join(', ')}`;

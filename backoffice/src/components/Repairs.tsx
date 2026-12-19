@@ -1,10 +1,10 @@
-import { Alert, Button, Descriptions, Drawer, Flex, Form, Image, Input, Radio } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Flex, Form, Image, Input, InputNumber, Radio } from 'antd';
 import { Container, Phone, TriangleAlert, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api, useAction, useApi, type Params } from '../api';
 import { useCan } from '../auth';
-import { dateTime, driverName, fullName } from '../format';
+import { dateTime, driverName, euros, fullName } from '../format';
 import { BREAKDOWN_CATEGORY, REPAIR_STATUS, VEHICLE_STATUS } from '../labels';
 import type { Breakdown, MaintenanceRequest } from '../types';
 import { FileView } from './files';
@@ -107,9 +107,21 @@ function Summary({ item, children }: { item: Breakdown | MaintenanceRequest; chi
       { label: 'Reçue le', children: dateTime(item.createdAt) },
       ...(item.handledBy ? [{ label: 'Suivie par', children: fullName(item.handledBy) }] : []),
       ...(item.closedAt ? [{ label: 'Clôturée le', children: dateTime(item.closedAt) }, { label: 'Ce qui a été fait', children: item.resolution ?? '-' }] : []),
+      ...(item.costHtCents != null ? [{ label: 'Coût de l’intervention', children: `${euros(item.costHtCents / 100)} HT` }] : []),
     ]} />
   );
 }
+
+/** Coût de l'intervention HT, saisi à la clôture (parc seulement) : il remplace l'entretien estimé du résultat de gestion. */
+const InterventionCost = () => (
+  <Form.Item name="costHt" label="Coût de l’intervention HT (facultatif)"
+    extra="Il remplace l’entretien estimé du véhicule dans le résultat de gestion, jamais en plus. Visible du parc, de la comptabilité et de l’administration seulement.">
+    <InputNumber min={0} max={1_000_000} precision={2} decimalSeparator="," suffix="€ HT" style={{ width: 200 }} />
+  </Form.Item>
+);
+
+/** Formulaire → API : euros saisis, centimes envoyés ; rien de saisi = rien d'envoyé. */
+const withCost = <T extends { costHt?: number | null }>({ costHt, ...values }: T) => ({ ...values, ...(costHt != null && { costHtCents: Math.round(costHt * 100) }) });
 
 const Resolution = () => (
   <Form.Item name="resolution" label="Ce qui a été fait" extra="Le conducteur le verra dans l'application." rules={[...required, { whitespace: true, message: 'Champ obligatoire' }]}>
@@ -152,11 +164,12 @@ function BreakdownDetail({ id, onRequest }: { id: string; onRequest: (id: string
                 {breakdown.status === 'OPEN' && <Button type="primary" loading={pending} onClick={() => void run(() => api.post(`/breakdowns/${id}/take`), 'Panne prise en charge')}>Prendre en charge</Button>}
               </Flex>
             )}
-            <FormModal<{ resolution: string; vehicleStatus?: string }>
+            <FormModal<{ resolution: string; vehicleStatus?: string; costHt?: number | null }>
               title="Clôturer la panne" open={form === 'close'} onClose={() => setForm(null)} pending={pending} okText="Clôturer"
-              onSubmit={(values) => run(() => api.post(`/breakdowns/${id}/close`, values), 'Panne clôturée')}
+              onSubmit={(values) => run(() => api.post(`/breakdowns/${id}/close`, withCost(values)), 'Panne clôturée')}
             >
               <Resolution />
+              <InterventionCost />
               {stopped && (
                 <Form.Item name="vehicleStatus" label={`${vehicleOf(breakdown).code} peut-il repartir ?`} rules={required}>
                   <Radio.Group style={{ display: 'grid', gap: 8 }} options={[
@@ -200,11 +213,12 @@ function RequestDetail({ id, onBreakdown }: { id: string; onBreakdown: (id: stri
               {request.status === 'OPEN' && <Button type="primary" loading={pending} onClick={() => void run(() => api.post(`/maintenance-requests/${id}/take`), 'Demande prise en charge')}>Prendre en charge</Button>}
             </Flex>
           )}
-          <FormModal<{ resolution: string }>
+          <FormModal<{ resolution: string; costHt?: number | null }>
             title="Clôturer la demande" open={closing} onClose={() => setClosing(false)} pending={pending} okText="Clôturer"
-            onSubmit={(values) => run(() => api.post(`/maintenance-requests/${id}/close`, values), 'Demande clôturée')}
+            onSubmit={(values) => run(() => api.post(`/maintenance-requests/${id}/close`, withCost(values)), 'Demande clôturée')}
           >
             <Resolution />
+            <InterventionCost />
           </FormModal>
         </Flex>
       )}

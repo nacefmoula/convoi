@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Mission, MissionStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { addDays } from '../../common/dates';
+import { addDays, daysBetween, parisDay } from '../../common/dates';
+import { pathKm } from '../../common/gps-distance';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { CreateMissionDto, ListMissionsDto, UpdateMissionDto } from './missions.dto';
+import { CreateMissionDto, ListMissionsDto, MissionTransportDto, PlannedTransportDto, UpdateMissionDto } from './missions.dto';
 import { nextMissionReference } from './reference';
 
 const ENTITY = 'Mission';
@@ -20,6 +21,12 @@ const INCLUDE = {
 
 /** Ce que voit le conducteur : du client, seulement le nom. */
 const FOR_DRIVER = { client: { select: { name: true } } } satisfies Prisma.MissionInclude;
+
+/** Km, jours, péages, camion : données de gestion du bureau, jamais montrées au conducteur. */
+const DRIVER_HIDDEN = {
+  plannedKm: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true, returnMode: true, returnLoadedKm: true,
+  actualKm: true, actualDays: true, actualTollsCents: true, actualsFrozenAt: true, truckId: true, trailerId: true,
+} as const;
 
 @Injectable()
 export class MissionsService {
@@ -54,11 +61,13 @@ export class MissionsService {
     this.checkDates(pickupAt, deliveryAt);
     await this.checkClient(dto.clientId);
     if (dto.driverId) await this.checkDriver(dto.driverId);
+    const planned = await this.planned(dto);
 
     const id = await this.prisma.$transaction(async (tx) => {
       const created = await tx.mission.create({
         data: {
           ...dto,
+          ...planned,
           pickupAt,
           deliveryAt,
           reference: await nextMissionReference(tx),
@@ -77,7 +86,26 @@ export class MissionsService {
     const deliveryAt = dto.deliveryAt ? new Date(dto.deliveryAt) : undefined;
     this.checkDates(pickupAt ?? before.pickupAt, deliveryAt ?? before.deliveryAt);
     if (dto.clientId) await this.checkClient(dto.clientId);
-    return this.change(before, { ...dto, pickupAt, deliveryAt }, actor);
+    return this.change(before, { ...dto, ...(await this.planned(dto)), pickupAt, deliveryAt }, actor);
+  }
+
+  /**
+   * Correction du transport au bureau (prévu, réel, camion, remorque), même après la livraison : c'est là qu'on corrige
+   * un km GPS douteux. `null` efface une valeur : le calcul retombe alors sur le prévu.
+   */
+  async setTransport(id: string, dto: MissionTransportDto, actor: AuthUser) {
+    const before = await this.get(id);
+    if (before.status === 'CANCELLED') throw new ConflictException('Mission annulée : non modifiable');
+    for (const [key, vehicle] of [['truckId', 'truck'], ['trailerId', 'trailer']] as const) {
+      const value = dto[key];
+      if (value && !(await (this.prisma[vehicle] as typeof this.prisma.truck).count({ where: { id: value } }))) {
+        throw new NotFoundException(vehicle === 'truck' ? 'Camion introuvable' : 'Remorque introuvable');
+      }
+    }
+    const { client: _client, driver: _driver, ...mission } = before;
+    // Le mode de retour est toujours renseigné (à vide par défaut) : un `null` envoyé est ignoré
+    const { returnMode, ...rest } = dto;
+    return this.change(mission, { ...rest, ...(returnMode ? { returnMode } : {}) }, actor);
   }
 
   async assign(id: string, driverId: string | null, actor: AuthUser) {
@@ -112,12 +140,13 @@ export class MissionsService {
         ],
       },
       include: FOR_DRIVER,
+      omit: DRIVER_HIDDEN,
       orderBy: { pickupAt: 'asc' },
     });
   }
 
   async getMine(id: string, driverId: string) {
-    const mission = await this.prisma.mission.findFirst({ where: { id, driverId }, include: FOR_DRIVER });
+    const mission = await this.prisma.mission.findFirst({ where: { id, driverId }, include: FOR_DRIVER, omit: DRIVER_HIDDEN });
     if (!mission) throw new NotFoundException('Mission introuvable');
     return mission;
   }
@@ -143,17 +172,68 @@ export class MissionsService {
     if (!(await this.prisma.dutySession.count({ where: { driverId, status: 'ACTIVE' } }))) {
       throw new ConflictException('Démarrez (ou reprenez) votre service avant');
     }
-    const { client: _client, ...mission } = before;
     const now = new Date();
+    // `before` n'a pas les champs de gestion (masqués au conducteur) : on relit la ligne complète pour le journal
+    const mission = await this.prisma.mission.findUniqueOrThrow({ where: { id } });
     const data: Prisma.MissionUncheckedUpdateInput =
       step === 'start' ? { status: 'IN_PROGRESS', startedAt: now }
-      : step === 'deliver' ? { status: 'DELIVERED', deliveredAt: now }
+      : step === 'deliver' ? { status: 'DELIVERED', deliveredAt: now, ...(await this.freezeActuals(mission, driverId, now)) }
       : { [field!]: now };
     await this.change(mission, data, user);
     return this.getMine(id, driverId);
   }
 
   // ---------- règles ----------
+
+  /**
+   * Fige à la livraison ce qui a vraiment été fait : km d'après le GPS du conducteur pendant la mission, jours de Paris
+   * entre le départ et l'arrivée, camion et remorque du service en cours. Rien de ce qui manque n'est inventé :
+   * sans position GPS, `actualKm` reste vide et le calcul garde le prévu. Le bureau peut corriger ensuite.
+   */
+  private async freezeActuals(mission: Mission, driverId: string, now: Date): Promise<Prisma.MissionUncheckedUpdateInput> {
+    const from = mission.startedAt ?? now;
+    const [positions, duty] = await Promise.all([
+      this.prisma.gpsPosition.findMany({
+        where: { driverId, recordedAt: { gte: from, lte: now } },
+        select: { latitude: true, longitude: true, recordedAt: true },
+      }),
+      this.prisma.dutySession.findFirst({
+        where: { driverId, status: 'ACTIVE' },
+        select: { assignment: { select: { truckId: true, trailerId: true } } },
+      }),
+    ]);
+    const km = pathKm(positions);
+    return {
+      actualKm: km > 0 ? km : null,
+      actualDays: Math.max(1, daysBetween(new Date(`${parisDay(from)}T00:00:00Z`), new Date(`${parisDay(now)}T00:00:00Z`)) + 1),
+      actualsFrozenAt: now,
+      truckId: duty?.assignment.truckId ?? null,
+      trailerId: duty?.assignment.trailerId ?? null,
+    };
+  }
+
+  /**
+   * Transport prévu : ce qui est saisi, sinon ce que donne le calcul de trajet choisi (péages et frais ensemble).
+   * Du calcul on reprend les km de l'ALLER (`outbound`), pas le total : le retour est ajouté au chiffrage selon le mode de la mission,
+   * qui reprend celui du calcul s'il n'est pas saisi. Jours, péages et frais viennent du trajet COMPLET avant répartition
+   * (`fullRoundTrip`) : en retour chargé, c'est la mission qui les répartit, pas question de le faire deux fois.
+   */
+  private async planned({ plannedKm, plannedDays, plannedTollsCents, costCalculationId, returnMode, returnLoadedKm }: PlannedTransportDto) {
+    if (!costCalculationId) return {};
+    const found = await this.prisma.costCalculation.findUnique({ where: { id: costCalculationId }, select: { result: true, input: true, returnMode: true } });
+    if (!found) throw new NotFoundException('Calcul de trajet introuvable');
+    const trip = (found.result as { trip?: { outbound?: { km?: number }; fullRoundTrip?: { days?: number; tollsCents?: number; feesCents?: number } } }).trip;
+    const total = trip?.fullRoundTrip;
+    const otherKm = (found.input as { otherKm?: number } | null)?.otherKm;
+    return {
+      costCalculationId,
+      plannedKm: plannedKm ?? trip?.outbound?.km,
+      plannedDays: plannedDays ?? total?.days,
+      plannedTollsCents: plannedTollsCents ?? (total ? (total.tollsCents ?? 0) + (total.feesCents ?? 0) : undefined),
+      returnMode: returnMode ?? found.returnMode,
+      returnLoadedKm: returnLoadedKm ?? (found.returnMode === 'CHARGE' ? otherKm : undefined),
+    };
+  }
 
   private async change(before: { id: string }, data: Prisma.MissionUncheckedUpdateInput, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {

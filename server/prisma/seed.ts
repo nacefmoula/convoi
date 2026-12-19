@@ -6,9 +6,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
-import { DriverDocumentType, Prisma, PrismaClient, Role, VehicleDocumentType, VehicleStatus, WaybillPageKind } from '@prisma/client';
+import { DriverDocumentType, EquipmentCategory, EquipmentCondition, Prisma, PrismaClient, Role, VehicleDocumentType, VehicleStatus, WaybillPageKind } from '@prisma/client';
 import { addDays, parisMidnight, today } from '../src/common/dates';
 import { nextNumber } from '../src/common/numbering';
+import { CRITERIA, addMonthsTo, globalScore, monthOf } from '../src/common/rating';
 import { hashPassword } from '../src/common/password';
 import { workingDays } from '../src/common/working-days';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -435,6 +436,282 @@ async function seedRepairs() {
   }
 }
 
+/** Date passée, relative à maintenant (jours et heure de la journée), pour un journal toujours récent le jour de la démo. */
+const ago = (days: number, hour: number, minute = 0) => {
+  const date = new Date(addDays(today(), -days));
+  date.setUTCHours(hour - 1, minute, 0, 0); // heure de Paris approximative (UTC+1 en hiver)
+  return date;
+};
+
+/** Notes RH fictives sur deux conducteurs (visibles de la RH et du SUPER_ADMIN seulement). */
+async function seedNotes() {
+  const rh = await prisma.user.findUniqueOrThrow({ where: { email: 'rh@convoi.example' } });
+  const notes: [number, string, number, string][] = [
+    [7001, 'm.martin@convoi.example', 12, "Entretien du mois : souhaite faire plus de longues distances à partir de mars. À revoir lors du bilan annuel."],
+    [7002, 'm.martin@convoi.example', 3, "FIMO à renouveler avant la fin de l'année : formation à planifier avec l'organisme habituel."],
+    [7003, 'k.diallo@convoi.example', 6, "Retour de congés : point d'accueil fait, aucun sujet particulier."],
+  ];
+  for (const [n, email, days, body] of notes) {
+    const driver = await prisma.driver.findFirstOrThrow({ where: { user: { email } }, select: { id: true } });
+    const createdAt = ago(days, 10);
+    await prisma.driverNote.upsert({
+      where: { id: sid(n) },
+      update: {},
+      create: { id: sid(n), driverId: driver.id, authorId: rh.id, body, createdAt, updatedAt: createdAt },
+    });
+  }
+}
+
+/**
+ * Rendez-vous RH, avertissements et planification FCO de démonstration (fictifs, rejouables sans doublon).
+ * Les envois passent par la messagerie : message confidentiel, lu ou non par le conducteur.
+ */
+async function seedHr() {
+  const rh = await prisma.user.findUniqueOrThrow({ where: { email: 'rh@convoi.example' } });
+  const driverId = async (email: string) => (await prisma.driver.findFirstOrThrow({ where: { user: { email } }, select: { id: true } })).id;
+  const at = (days: number, hour: number) => new Date(inDays(days).getTime() + hour * 3_600_000); // heure UTC, proche de l'heure de Paris
+
+  /** Message confidentiel du bureau RH, avec son accusé (null = pas encore lu). */
+  const message = async (n: number, to: string, subject: string, body: string, sentDaysAgo: number, readDaysAgo: number | null) => {
+    const driver = await driverId(to);
+    const sent = ago(sentDaysAgo, 9);
+    await prisma.message.upsert({
+      where: { id: sid(n) },
+      update: {},
+      create: {
+        id: sid(n), senderId: rh.id, subject, body, confidential: true, createdAt: sent,
+        receipts: { create: [{ driverId: driver, deliveredAt: sent, readAt: readDaysAgo === null ? null : ago(readDaysAgo, 18) }] },
+      },
+    });
+    return sid(n);
+  };
+
+  const appointments: [number, string, 'FCO' | 'MEDICAL' | 'EVALUATION' | 'OTHER', string, Date, string | null, string | null, 'PLANNED' | 'DONE' | 'ABSENT' | 'POSTPONED', number | null, number | null, Partial<Prisma.AppointmentUncheckedCreateInput>?][] = [
+    // id, conducteur, nature, objet, date, lieu, notes, statut, envoyé il y a N jours, lu il y a N jours
+    [7101, 'm.martin@convoi.example', 'FCO', 'Formation continue FCO', at(14, 7), 'Centre de formation de Bourgoin-Jallieu', 'Durée : 5 jours. Repas du midi pris en charge.', 'PLANNED', 2, null],
+    [7102, 'p.garcia@convoi.example', 'MEDICAL', 'Visite médicale', at(20, 9), 'Médecine du travail, Villefranche-sur-Saône', null, 'PLANNED', 4, 3],
+    [7103, 'k.diallo@convoi.example', 'EVALUATION', 'Entretien annuel', at(5, 13), 'Bureau RH', 'Prévoir 45 minutes.', 'PLANNED', null, null],
+    [7104, 'l.petit@convoi.example', 'OTHER', "Point d'accueil", at(-10, 8), 'Bureau RH', null, 'DONE', 12, 12],
+    // Échus : un « à clôturer » (date passée, toujours à venir), un absent, un reporté (remplacé par le 7108)
+    [7105, 's.roche@convoi.example', 'EVALUATION', 'Entretien de suivi', at(-2, 13), 'Bureau RH', 'Bilan de fin de période d\'essai.', 'PLANNED', 6, 5],
+    [7106, 'l.petit@convoi.example', 'EVALUATION', 'Entretien après avertissement', at(-6, 14), 'Bureau RH', null, 'ABSENT', 9, 8, { closedAt: at(-6, 16), closeNote: 'Ne s\'est pas présenté, injoignable ce jour-là.' }],
+    [7107, 'k.diallo@convoi.example', 'MEDICAL', 'Visite médicale périodique', at(-8, 9), 'Médecine du travail, Villefranche-sur-Saône', null, 'POSTPONED', 14, 13, { closedAt: at(-9, 10), closeNote: 'Camion immobilisé ce jour-là.' }],
+    [7108, 'k.diallo@convoi.example', 'MEDICAL', 'Visite médicale périodique', at(9, 9), 'Médecine du travail, Villefranche-sur-Saône', null, 'PLANNED', null, null, { postponedFromId: sid(7107) }],
+  ];
+  for (const [n, email, kind, subject, scheduledAt, location, notes, status, sentAgo, readAgo, extra] of appointments) {
+    const driver = await driverId(email);
+    const messageId = sentAgo === null ? null : await message(7300 + (n - 7100), email, `Rendez-vous : ${subject}`, `Rendez-vous : ${subject}.\n${location ?? ''}`, sentAgo, readAgo);
+    await prisma.appointment.upsert({
+      where: { id: sid(n) },
+      update: {},
+      create: {
+        id: sid(n), driverId: driver, kind, status, subject, scheduledAt, location, notes, createdById: rh.id,
+        messageId, sentAt: sentAgo === null ? null : ago(sentAgo, 9), doneAt: status === 'DONE' ? scheduledAt : null,
+        createdAt: ago((sentAgo ?? 3) + 1, 9), updatedAt: ago(sentAgo ?? 3, 9), ...extra,
+      },
+    });
+  }
+
+  const warnings: [number, string, string, string | null, number, number | null, number | null, boolean][] = [
+    // id, conducteur, motif, détail, faits il y a N jours, remis il y a N jours, envoyé il y a N jours (lu le lendemain), archivé
+    [7201, 'l.petit@convoi.example', 'Retards répétés', 'Trois retards au chargement en novembre.', 30, 29, 29, false],
+    [7202, 'k.diallo@convoi.example', 'Carte conducteur non insérée', "Contrôle routier : carte absente du lecteur pendant 40 minutes. Enregistré, pas encore envoyé.", 4, null, null, false],
+    [7203, 'm.martin@convoi.example', 'Non-respect des consignes de sécurité', 'Gilet non porté sur un site client. Archivé après entretien.', 210, 209, 209, true],
+  ];
+  for (const [n, email, reason, description, daysAgo, handedAgo, sentAgo, archived] of warnings) {
+    const driver = await driverId(email);
+    const occurredAt = addDays(today(), -daysAgo);
+    const messageId = sentAgo === null ? null : await message(7310 + (n - 7200), email, 'Avertissement', `Avertissement concernant les faits du ${occurredAt.toLocaleDateString('fr-FR', { timeZone: 'UTC' })} : ${reason}.`, sentAgo, sentAgo - 1);
+    await prisma.warning.upsert({
+      where: { id: sid(n) },
+      update: {},
+      create: {
+        id: sid(n), driverId: driver, reason, description, occurredAt, documentHandedOn: handedAgo === null ? null : addDays(today(), -handedAgo), createdById: rh.id,
+        messageId, sentAt: sentAgo === null ? null : ago(sentAgo, 9), archivedAt: archived ? ago(150, 10) : null, archivedById: archived ? rh.id : null,
+        createdAt: ago(daysAgo - 1, 9), updatedAt: ago(sentAgo ?? daysAgo - 1, 9),
+      },
+    });
+  }
+}
+
+/**
+ * Notation mensuelle de démonstration : coefficients réglés, puis douze mois de notes fictives pour chaque conducteur (valeurs calculées,
+ * sans hasard : le seed rejoué donne les mêmes notes). Ce mois-ci, trois conducteurs sont déjà notés, deux restent « à noter ».
+ */
+async function seedRatings() {
+  const rh = await prisma.user.findUniqueOrThrow({ where: { email: 'rh@convoi.example' } });
+  const coefficients = { PONCTUALITE: 2, CONDUITE_ECO: 1.5, TEMPS_TRAVAIL: 2, TEMPS_CONDUITE: 2, COMMUNICATION_CLIENT: 1, RELATION_ENTREPRISE: 1 };
+  await prisma.appSetting.upsert({ where: { key: 'ratingCoefficients' }, update: {}, create: { key: 'ratingCoefficients', value: coefficients } });
+
+  // Profil de chaque conducteur : notes de départ par critère (ordre de CRITERIA) et pente mensuelle
+  const profiles: [string, number[], number, boolean][] = [
+    ['s.roche@convoi.example', [9, 8.5, 9, 9, 9.5, 9], 0, true],
+    ['m.martin@convoi.example', [8, 7.5, 8.5, 8, 7.5, 8], 0.05, true],
+    ['p.garcia@convoi.example', [7, 7, 7.5, 7.5, 7, 7.5], 0.08, true],
+    ['k.diallo@convoi.example', [7.5, 6, 7.5, 7, 8, 7], -0.03, false],
+    ['l.petit@convoi.example', [4.5, 6, 6.5, 6, 6, 5], 0.2, false], // en progrès depuis son avertissement
+  ];
+  const comments: Record<string, string> = {
+    's.roche@convoi.example': 'Toujours à l\'heure, très apprécié des clients.',
+    'l.petit@convoi.example': 'Retards au chargement : point fait avec lui.',
+  };
+  const thisMonth = monthOf(today());
+  for (const [driverIndex, [email, base, slope, ratedNow]] of profiles.entries()) {
+    const driverId = (await prisma.driver.findFirstOrThrow({ where: { user: { email } }, select: { id: true } })).id;
+    for (let delta = ratedNow ? 0 : -1; delta >= -12; delta--) {
+      const month = addMonthsTo(thisMonth, delta);
+      const step = 12 + delta; // 0 = il y a un an
+      const scores = CRITERIA.map((criterion, i) => {
+        const wobble = (((step * 7 + i * 3 + driverIndex * 5) % 5) - 2) * 0.5; // -1 à +1, par pas de 0,5
+        const value = Math.min(10, Math.max(0, base[i] + slope * step + wobble * 0.5));
+        return { criterion, score: Math.round(value * 2) / 2, coefficient: (coefficients as Record<string, number>)[criterion], comment: i === 0 && step === 11 ? comments[email] ?? null : null };
+      });
+      await prisma.monthlyRating.upsert({
+        where: { driverId_month: { driverId, month } },
+        update: {},
+        create: {
+          id: sid(7400 + driverIndex * 20 + step), driverId, month, globalScore: globalScore(scores), ratedById: rh.id,
+          createdAt: addDays(month, 27), updatedAt: addDays(month, 27),
+          scores: { create: scores },
+        },
+      });
+    }
+  }
+}
+
+/**
+ * Matériels de démonstration : dix fiches, dont un extincteur au contrôle échu (alerte), deux contrôles à moins de 30 jours,
+ * un matériel hors service et un transpalette non affecté. Dates relatives à aujourd'hui, identifiants fixes : le seed se rejoue sans doublon.
+ */
+async function seedEquipment() {
+  const parc = await prisma.user.findUniqueOrThrow({ where: { email: 'parc@convoi.example' } });
+  const files = new FilesService(prisma, new LocalStorageService(new ConfigService()));
+  const actor = { id: parc.id, role: Role.PARC, driverId: null, deviceId: null, ip: null };
+  type Item = {
+    category: EquipmentCategory; name: string; serial?: string; boughtDays?: number; euros?: number; condition?: EquipmentCondition;
+    every?: number; next?: number; notes?: string;
+    on?: string; // code du camion (T-) ou de la remorque (R-)
+    controlDays?: number; // dernier contrôle réalisé (jours par rapport à aujourd'hui)
+    withFile?: boolean;
+  };
+  const items: Item[] = [
+    { category: 'EXTINGUISHER', name: 'Extincteur à poudre ABC 6 kg', serial: 'EXT-4521-A', boughtDays: -700, euros: 89, every: 12, next: -12, on: 'T-4521', controlDays: -377, withFile: true, notes: 'Contrôle annuel à faire passer par le prestataire habituel' },
+    { category: 'EXTINGUISHER', name: 'Extincteur à poudre ABC 6 kg', serial: 'EXT-3310-A', boughtDays: -500, euros: 89, every: 12, next: 18, on: 'T-3310', controlDays: -347 },
+    { category: 'EXTINGUISHER', name: 'Extincteur à poudre ABC 2 kg', serial: 'EXT-1180-B', boughtDays: -200, euros: 45, condition: 'NEW', every: 12, next: 165, on: 'R-1180', controlDays: -200 },
+    { category: 'STRAPS', name: 'Sangles à cliquet 5 t (lot de 10)', boughtDays: -90, euros: 240, condition: 'NEW', on: 'R-1180' },
+    { category: 'STRAPS', name: 'Sangles à cliquet 5 t (lot de 8)', boughtDays: -900, euros: 190, condition: 'WORN', notes: 'Plusieurs sangles effilochées : à remplacer', on: 'R-2042' },
+    { category: 'CHAINS', name: "Chaînes d'arrimage 8 mm (jeu de 4)", serial: 'CH-2207', boughtDays: -400, euros: 320, every: 12, next: 120, on: 'T-2207', controlDays: -245 },
+    { category: 'PALLET_JACK', name: 'Transpalette manuel 2,5 t', serial: 'TP-1145', boughtDays: -600, euros: 280, every: 12, next: 45, on: 'R-1145', controlDays: -320 },
+    { category: 'VEST', name: 'Gilets haute visibilité (lot de 6)', boughtDays: -60, euros: 36, condition: 'NEW', on: 'T-5102' },
+    { category: 'PALLET_JACK', name: 'Transpalette électrique 1,5 t', serial: 'TPE-0007', boughtDays: -300, euros: 1450, every: 12, next: 25, controlDays: -340, notes: 'À l\'atelier, pas encore affecté' },
+    { category: 'EXTINGUISHER', name: 'Extincteur à eau 6 l', serial: 'EXT-OLD-1', boughtDays: -2500, euros: 60, condition: 'OUT_OF_SERVICE', every: 12, next: -100, notes: 'Percuteur défectueux, retiré du service', on: '-T-1198' },
+  ];
+  for (const [i, item] of items.entries()) {
+    const id = sid(7600 + i);
+    if (await prisma.equipment.count({ where: { id } })) continue;
+    // « -T-1198 » : affectation passée, déjà terminée (historique)
+    const past = item.on?.startsWith('-') ? item.on.slice(1) : null;
+    const code = past ?? item.on;
+    const truck = code?.startsWith('T-') ? await prisma.truck.findUnique({ where: { code } }) : null;
+    const trailer = code?.startsWith('R-') ? await prisma.trailer.findUnique({ where: { code } }) : null;
+    await files.transaction(actor, async (tx, ops) => {
+      await tx.equipment.create({
+        data: {
+          id, category: item.category, name: item.name, serialNumber: item.serial ?? null,
+          purchasedAt: item.boughtDays === undefined ? null : inDays(item.boughtDays), valueCents: item.euros === undefined ? null : item.euros * 100,
+          condition: item.condition ?? 'GOOD', notes: item.notes ?? null, controlEveryMonths: item.every ?? null,
+          nextControlAt: item.next === undefined ? null : inDays(item.next),
+        },
+      });
+      if (truck || trailer) {
+        await tx.equipmentAssignment.create({
+          data: {
+            id: sid(7650 + i), equipmentId: id, truckId: truck?.id, trailerId: trailer?.id, assignedById: parc.id,
+            startedAt: inDays(item.boughtDays !== undefined ? Math.max(item.boughtDays, -300) : -30),
+            endedAt: past ? inDays(-100) : null, note: past ? 'Passé hors service' : null,
+          },
+        });
+      }
+      // L'extincteur échu a changé de camion : un historique à montrer
+      if (i === 0) {
+        const other = await tx.truck.findUnique({ where: { code: 'T-3310' } });
+        await tx.equipmentAssignment.create({
+          data: { id: sid(7690), equipmentId: id, truckId: other?.id, assignedById: parc.id, startedAt: inDays(-690), endedAt: inDays(-300), note: 'Remplacé sur T-3310 par un extincteur neuf' },
+        });
+      }
+      if (item.controlDays !== undefined) {
+        let fileId: string | undefined;
+        if (item.withFile) {
+          const buffer = readFileSync(join(__dirname, 'demo', 'controle-extincteur.pdf'));
+          fileId = await ops.add({ buffer, originalname: 'controle-extincteur.pdf', size: buffer.length });
+        }
+        await tx.equipmentControl.create({
+          data: {
+            id: sid(7700 + i), equipmentId: id, performedAt: inDays(item.controlDays), nextControlAt: item.next === undefined ? null : inDays(item.next),
+            note: item.withFile ? 'Conforme' : null, fileId, createdById: parc.id,
+          },
+        });
+      }
+    });
+  }
+}
+
+/** Journal d'audit de démonstration : quelques semaines d'activité fictive pour que l'écran soit rempli (aucune position GPS). */
+async function seedAuditLog() {
+  const users = new Map((await prisma.user.findMany({ select: { id: true, email: true } })).map((u) => [u.email.split('@')[0], u.id]));
+  type Row = [daysAgo: number, hour: number, who: string, action: string, entity: string, entityId: string | undefined, before: object | undefined, after: object | undefined];
+  const rows: Row[] = [
+    [20, 8, 'admin', 'LOGIN', 'User', undefined, undefined, undefined],
+    [20, 9, 'admin', 'UPDATE', 'AppSetting', undefined, { rateLimit: 5 }, { rateLimit: 10 }],
+    [19, 14, 'rh', 'UPDATE', 'Driver', undefined, { phone: '06 00 00 00 01' }, { phone: '06 00 00 00 11' }],
+    [18, 10, 'parc', 'CREATE', 'Truck', undefined, undefined, { code: 'T-5102', plate: 'GH-512-JK', status: 'AVAILABLE' }],
+    [18, 11, 'parc', 'CREATE', 'VehicleDocument', undefined, undefined, { type: 'ASSURANCE', expiresAt: '2027-06-30' }],
+    [17, 9, 'compta', 'CREATE', 'Quote', undefined, undefined, { number: 'D-2026-0004', status: 'DRAFT' }],
+    [17, 15, 'compta', 'UPDATE', 'Quote', undefined, { status: 'DRAFT' }, { status: 'SENT' }],
+    [15, 8, 'exploitation', 'CREATE', 'Mission', undefined, undefined, { title: 'Lyon → Dijon', status: 'PLANNED' }],
+    [15, 9, 'exploitation', 'UPDATE', 'Mission', undefined, { status: 'DRAFT' }, { status: 'PLANNED' }],
+    [14, 16, 'exploitation', 'SEND', 'Message', undefined, undefined, { subject: 'Consignes de la semaine', recipients: 5 }],
+    [13, 10, 'rh', 'UPDATE', 'Leave', undefined, { status: 'PENDING' }, { status: 'APPROVED' }],
+    [12, 10, 'rh', 'CREATE', 'DriverNote', sid(7001), undefined, { body: '(note RH)' }],
+    [11, 14, 'compta', 'UPDATE', 'Expense', undefined, { status: 'PENDING' }, { status: 'APPROVED' }],
+    [10, 9, 'compta', 'CREATE', 'Invoice', undefined, undefined, { status: 'DRAFT' }],
+    [10, 11, 'compta', 'UPDATE', 'Invoice', undefined, { status: 'DRAFT' }, { status: 'ISSUED', number: 'F-2026-0003' }],
+    [9, 8, 'admin', 'LOGIN', 'User', undefined, undefined, undefined],
+    [9, 9, 'admin', 'CREATE', 'User', undefined, undefined, { email: 'stagiaire@convoi.example', role: 'EXPLOITATION' }],
+    [9, 9, 'admin', 'UPDATE', 'User', undefined, { isActive: true }, { isActive: false }],
+    [8, 13, 'parc', 'UPDATE', 'MaintenanceRequest', undefined, { status: 'OPEN' }, { status: 'IN_PROGRESS' }],
+    [7, 10, 'parc', 'UPDATE', 'Truck', undefined, { mileage: 411200 }, { mileage: 412380 }],
+    [6, 10, 'rh', 'CREATE', 'DriverNote', sid(7003), undefined, { body: '(note RH)' }],
+    [6, 15, 'exploitation', 'UPDATE', 'Waybill', undefined, { status: 'TO_ASSIGN' }, { status: 'ASSIGNED' }],
+    [5, 9, 'compta', 'CREATE', 'Payment', undefined, undefined, { amount: '1800' }],
+    [4, 11, 'compta', 'UPDATE', 'VehicleCostSheet', undefined, { monthlyRentCents: 185000 }, { monthlyRentCents: 189000 }],
+    [3, 10, 'rh', 'CREATE', 'DriverNote', sid(7002), undefined, { body: '(note RH)' }],
+    [3, 14, 'rh', 'CREATE', 'DriverDocument', undefined, undefined, { type: 'VISITE_MEDICALE', expiresAt: '2027-09-14' }],
+    [2, 8, 'exploitation', 'UPDATE', 'Alert', undefined, { status: 'OPEN' }, { status: 'CLOSED' }],
+    [2, 16, 'compta', 'DELETE', 'Invoice', undefined, { status: 'DRAFT' }, undefined],
+    [1, 9, 'parc', 'DELETE', 'VehicleDocument', undefined, { type: 'AUTRE' }, undefined],
+    [1, 10, 'admin', 'EXPORT', 'AuditLog', undefined, undefined, { lignes: 42 }],
+    [0, 8, 'admin', 'LOGIN', 'User', undefined, undefined, undefined],
+  ];
+  for (const [i, [daysAgo, hour, who, action, entity, entityId, before, after]] of rows.entries()) {
+    await prisma.auditLog.upsert({
+      where: { id: sid(8000 + i) },
+      update: {},
+      create: {
+        id: sid(8000 + i),
+        userId: users.get(who) ?? null,
+        action,
+        entity,
+        entityId,
+        before,
+        after,
+        ip: `192.168.1.${20 + (i % 6)}`,
+        createdAt: ago(daysAgo, hour, (i * 7) % 60),
+      },
+    });
+  }
+}
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -521,6 +798,11 @@ async function main() {
   await seedLeaves();
   await seedExpenses();
   await seedRepairs();
+  await seedNotes();
+  await seedHr();
+  await seedRatings();
+  await seedEquipment();
+  await seedAuditLog();
 
   console.log(`Données de démonstration prêtes (mot de passe des comptes : ${CUSTOM_PASSWORD ? 'celui de DEMO_PASSWORD' : DEMO_PASSWORD}).`);
 }

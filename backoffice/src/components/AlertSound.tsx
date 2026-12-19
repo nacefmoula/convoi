@@ -29,7 +29,7 @@ function useBeat(onBeat: () => void) {
 
 /** Son à chaque nouvelle alerte, répété tant qu'un SOS attend. Affiche la demande d'activation à la connexion. */
 export default function AlertSound() {
-  const visible = useCan('EXPLOITATION', 'RH', 'PARC');
+  const visible = useCan('EXPLOITATION', 'RH', 'PARC', 'COMPTA');
   return visible ? <Watch /> : null;
 }
 
@@ -72,7 +72,7 @@ function Watch() {
 
 /** Dans l'en-tête : couper ou rétablir le son. */
 export function SoundButton() {
-  const visible = useCan('EXPLOITATION', 'RH', 'PARC');
+  const visible = useCan('EXPLOITATION', 'RH', 'PARC', 'COMPTA');
   const on = useSound() === 'on';
   if (!visible) return null;
   const label = on ? 'Couper le son des alertes' : 'Activer le son des alertes';

@@ -8,12 +8,15 @@ import { CopyLink } from './files';
 import { DataTable, DayPicker, DocumentTag, FileInput, FormModal, required, Section, useConfirm, StatusTag } from './ui';
 
 /** Documents d'un conducteur ou d'un véhicule : échéances, copies, ajout et renouvellement. */
-export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIssueDate }: {
+export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIssueDate, required: requiredTypes, title }: {
   path: string;
   itemPath: string;
   labels: Record<string, string>;
   canEdit: boolean;
   withIssueDate?: boolean;
+  /** Types dont l'absence est signalée (par défaut tous, sauf « Autre »). */
+  required?: string[];
+  title?: string;
 }) {
   const [archived, setArchived] = useState(false);
   const [editing, setEditing] = useState<DocumentItem | 'new' | null>(null);
@@ -27,11 +30,14 @@ export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIs
     setEditing('new');
   };
 
-  const present = new Set(query.data?.filter((d) => !d.archivedAt).map((d) => d.type));
-  const missing = query.data ? Object.keys(labels).filter((key) => key !== 'AUTRE' && !present.has(key)) : [];
+  // Seuls les types de ce panneau s'affichent : les documents du contrat se gèrent dans l'onglet LLD / LOA
+  const documents = query.data?.filter((d) => d.type in labels);
+  const present = new Set(documents?.filter((d) => !d.archivedAt).map((d) => d.type));
+  const missing = documents ? (requiredTypes ?? Object.keys(labels).filter((key) => key !== 'AUTRE')).filter((key) => !present.has(key)) : [];
 
   return (
     <Section
+      title={title}
       extra={
         <Space>
           {withIssueDate && <Space><Switch size="small" checked={archived} onChange={setArchived} />Documents archivés</Space>}
@@ -41,7 +47,7 @@ export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIs
     >
       <DataTable<DocumentItem>
         query={query}
-        items={query.data}
+        items={documents}
         empty="Aucun document enregistré"
         columns={[
           { title: 'Document', dataIndex: 'type', render: (value: string) => labels[value] ?? value },

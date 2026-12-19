@@ -4,9 +4,14 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
 import { useCan } from '../auth';
+import DriverCostPanel from '../cost/DriverCostPanel';
 import ActivationCode from '../components/ActivationCode';
 import { AssignmentTable } from '../components/AssignmentTable';
 import DocumentsPanel from '../components/DocumentsPanel';
+import RatingHistory from '../components/RatingHistory';
+import AppointmentsPanel from '../components/AppointmentsPanel';
+import DriverNotes from '../components/DriverNotes';
+import WarningsPanel from '../components/WarningsPanel';
 import DriverFields from '../components/DriverFields';
 import { MissionTable } from '../components/MissionTable';
 import LeaveTable, { LeaveDrawer } from '../components/LeaveTable';
@@ -27,6 +32,7 @@ export default function DriverPage() {
 function DriverDetail({ driver }: { driver: Driver }) {
   const exploitation = useCan('EXPLOITATION');
   const rh = useCan('RH');
+  const canSeeCosts = useCan('COMPTA'); // salaires : administrateur et comptabilité seulement
   const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
   const { modal } = App.useApp();
@@ -43,7 +49,6 @@ function DriverDetail({ driver }: { driver: Driver }) {
       modal.info({ title: "Code d'activation", width: 480, content: <ActivationCode {...activation} /> });
     }),
   );
-  const soon = (key: string, label: string) => ({ key, label, disabled: true, children: null });
 
   return (
     <>
@@ -98,9 +103,10 @@ function DriverDetail({ driver }: { driver: Driver }) {
               ]
             : []),
           { key: 'appareils', label: 'Appareils', children: <Devices driverId={driver.id} /> },
-          ...(rh ? [soon('notes', 'Notes')] : []),
-          soon('avertissements', 'Avertissements'),
-          soon('rdv', 'RDV'),
+          ...(canSeeCosts ? [{ key: 'cout', label: 'Coût employeur', children: <DriverCostPanel id={driver.id} /> }] : []),
+          ...(rh ? [{ key: 'notes', label: 'Notes', children: <DriverNotes driverId={driver.id} /> }] : []),
+          ...(rh ? [{ key: 'avertissements', label: 'Avertissements', children: <WarningsPanel driverId={driver.id} /> }, { key: 'rdv', label: 'RDV', children: <AppointmentsPanel driverId={driver.id} /> }] : []),
+          ...(rh ? [{ key: 'notation', label: 'Notation', children: <RatingHistory driverId={driver.id} /> }] : []),
           ...(rh ? [{ key: 'conges', label: 'Congés', children: <><LeaveTable params={{ driverId: driver.id }} /><LeaveDrawer /></> }] : []),
         ]}
       />

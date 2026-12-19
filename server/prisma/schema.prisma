@@ -42,6 +42,9 @@ enum VehicleDocumentType {
   ASSURANCE
   CONTROLE_TECHNIQUE
   TACHYGRAPHE
+  CONTRAT_LOCATION // dossier LLD / LOA
+  ECHEANCIER_LOCATION
+  AVENANT_LOCATION
   AUTRE
 }
 
@@ -177,6 +180,8 @@ enum AlertType {
   BREAKDOWN
   MAINTENANCE_REQUEST
   MILEAGE // relevé kilométrique inhabituel, confirmé par le conducteur
+  LEASE_END // fin de contrat LLD / LOA proche (J-90, J-30)
+  EQUIPMENT_CONTROL // contrôle périodique d'un matériel (extincteur...) : J-30, puis échu
 }
 
 enum SosNature {
@@ -220,9 +225,16 @@ model User {
   alertStates         AlertUserState[]
   leavesDecided       Leave[]
   expensesDecided     Expense[]
-  breakdownsHandled   Breakdown[]          @relation("BreakdownHandler")
-  maintenancesHandled MaintenanceRequest[] @relation("MaintenanceHandler")
+  breakdownsHandled   Breakdown[]           @relation("BreakdownHandler")
+  maintenancesHandled MaintenanceRequest[]  @relation("MaintenanceHandler")
   filesUploaded       FileAsset[]
+  driverNotes         DriverNote[]
+  appointmentsCreated Appointment[]
+  ratingsGiven        MonthlyRating[]
+  equipmentAssigned   EquipmentAssignment[]
+  equipmentControls   EquipmentControl[]
+  warningsCreated     Warning[]             @relation("WarningCreator")
+  warningsArchived    Warning[]             @relation("WarningArchiver")
 }
 
 model Driver {
@@ -256,9 +268,11 @@ model Driver {
   alerts              Alert[]
   appointments        Appointment[]
   warnings            Warning[]
+  notes               DriverNote[]
   ratings             MonthlyRating[]
   positions           GpsPosition[]
   files               FileAsset[]          @relation("DriverFiles")
+  costSheet           DriverCostSheet?
 }
 
 model Device {
@@ -292,7 +306,8 @@ model DriverDocument {
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
 
-  alerts Alert[]
+  alerts       Alert[]
+  appointments Appointment[]
 
   @@index([driverId, type])
   @@index([expiresAt])
@@ -315,7 +330,7 @@ model FileAsset {
   alert         Alert?     @relation(fields: [alertId], references: [id])
   createdAt     DateTime   @default(now())
 
-  driverPhoto         Driver?          @relation("DriverPhoto")
+  driverPhoto         Driver?           @relation("DriverPhoto")
   driverDocument      DriverDocument?
   vehicleDocument     VehicleDocument?
   truckPhoto          Truck?
@@ -326,6 +341,7 @@ model FileAsset {
   invoicePdf          Invoice?
   expenseReceipt      Expense?
   contractFile        Contract?
+  equipmentControl    EquipmentControl?
 }
 
 // ---------- Parc ----------
@@ -346,12 +362,15 @@ model Truck {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  documents           VehicleDocument[]
-  assignments         Assignment[]
-  inspections         Inspection[]
-  breakdowns          Breakdown[]
-  maintenanceRequests MaintenanceRequest[]
-  alerts              Alert[]
+  documents            VehicleDocument[]
+  assignments          Assignment[]
+  inspections          Inspection[]
+  breakdowns           Breakdown[]
+  maintenanceRequests  MaintenanceRequest[]
+  alerts               Alert[]
+  costSheet            VehicleCostSheet?
+  equipmentAssignments EquipmentAssignment[]
+  missions             Mission[]
 }
 
 model Trailer {
@@ -369,11 +388,14 @@ model Trailer {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  documents           VehicleDocument[]
-  assignments         Assignment[]
-  inspections         Inspection[]
-  breakdowns          Breakdown[]
-  maintenanceRequests MaintenanceRequest[]
+  documents            VehicleDocument[]
+  assignments          Assignment[]
+  inspections          Inspection[]
+  breakdowns           Breakdown[]
+  maintenanceRequests  MaintenanceRequest[]
+  costSheet            VehicleCostSheet?
+  equipmentAssignments EquipmentAssignment[]
+  missions             Mission[]
 }
 
 // Exactement un des deux : truckId ou trailerId (contrainte CHECK en SQL)
@@ -517,6 +539,8 @@ model Breakdown {
   handledBy   User?             @relation("BreakdownHandler", fields: [handledById], references: [id])
   resolution  String? // ce qui a été fait, montré au conducteur
   requestId   String?           @unique // choisi par l'application : un renvoi ne crée pas une seconde panne
+  // Coût de l'intervention HT (centimes), saisi à la clôture : il remplace le budget d'entretien estimé, jamais en plus
+  costHtCents Int?
   createdAt   DateTime          @default(now())
   closedAt    DateTime?
 
@@ -545,6 +569,7 @@ model MaintenanceRequest {
   handledBy   User?         @relation("MaintenanceHandler", fields: [handledById], references: [id])
   resolution  String?
   requestId   String?       @unique
+  costHtCents Int? // coût de l'intervention HT (centimes), saisi à la clôture
   createdAt   DateTime      @default(now())
   closedAt    DateTime?
 
@@ -597,12 +622,12 @@ model Contract {
 }
 
 model Mission {
-  id                   String        @id @default(uuid())
-  reference            String        @unique // M-2026-0001
+  id                   String           @id @default(uuid())
+  reference            String           @unique // M-2026-0001
   clientId             String
-  client               Client        @relation(fields: [clientId], references: [id])
+  client               Client           @relation(fields: [clientId], references: [id])
   driverId             String?
-  driver               Driver?       @relation(fields: [driverId], references: [id])
+  driver               Driver?          @relation(fields: [driverId], references: [id])
   pickupAddress        String
   pickupCity           String
   pickupAt             DateTime
@@ -617,19 +642,40 @@ model Mission {
   goods                String?
   weightKg             Int?
   instructions         String?
-  status               MissionStatus @default(DRAFT)
+  status               MissionStatus    @default(DRAFT)
   startedAt            DateTime?
   // Étapes en un geste, dans l'ordre : en route, arrivé au chargement, chargé (puis livré)
   enRouteAt            DateTime?
   arrivedAt            DateTime?
   loadedAt             DateTime?
   deliveredAt          DateTime?
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
+  // Transport PRÉVU (saisi au bureau ou repris d'un calcul de trajet) : km de l'ALLER (en charge), jours mobilisés,
+  // péages et frais spécifiques (pour tout le trajet). Sert au résultat de gestion tant que le réel n'existe pas.
+  // Le retour s'ajoute selon `returnMode`, toujours à partir des km d'aller (jamais des km GPS du retour : ils s'arrêtent à la livraison).
+  plannedKm            Int?
+  plannedDays          Int?
+  plannedTollsCents    Int?
+  costCalculationId    String?
+  costCalculation      CostCalculation? @relation(fields: [costCalculationId], references: [id], onDelete: SetNull)
+  returnMode           CostReturnMode   @default(VIDE) // retour à vide (km d'aller), retour chargé (coût réparti) ou taux moyen de km à vide
+  returnLoadedKm       Int? // retour chargé : km du chargement ramené (clé de répartition) ; vide = autant que l'aller
+  // Transport RÉEL, figé à la livraison (km depuis le GPS) et corrigeable au bureau. Le calcul prend le réel s'il existe.
+  actualKm             Int?
+  actualDays           Int?
+  actualTollsCents     Int?
+  actualsFrozenAt      DateTime?
+  // Camion et remorque de la livraison, figés (sinon on les déduit de l'affectation du conducteur)
+  truckId              String?
+  truck                Truck?           @relation(fields: [truckId], references: [id])
+  trailerId            String?
+  trailer              Trailer?         @relation(fields: [trailerId], references: [id])
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
   waybills Waybill[]
 
   @@index([driverId, pickupAt])
+  @@index([truckId])
 }
 
 model Waybill {
@@ -700,6 +746,12 @@ model QuoteLine {
   unit        String? // h, km, palette...
   unitPriceHt Decimal @db.Decimal(12, 2)
   vatRate     Decimal @db.Decimal(5, 2)
+
+  // Calcul de trajet relié à cette ligne (prix de revient interne : jamais dans le PDF du client ni sur la facture)
+  costCalculationId String?
+  costCalculation   CostCalculation? @relation(fields: [costCalculationId], references: [id], onDelete: Restrict)
+
+  @@index([costCalculationId])
 }
 
 model Invoice {
@@ -783,6 +835,7 @@ model Expense {
   driver          Driver          @relation(fields: [driverId], references: [id])
   category        ExpenseCategory
   amountTtc       Decimal         @db.Decimal(10, 2)
+  vatAmount       Decimal?        @db.Decimal(10, 2) // TVA de la note, si connue (le résultat de gestion en déduit le montant HT)
   spentAt         DateTime        @db.Date
   comment         String?
   receiptId       String?         @unique
@@ -821,27 +874,92 @@ model Leave {
   @@index([status, startDate])
 }
 
-model Appointment {
-  id             String    @id @default(uuid())
-  driverId       String
-  driver         Driver    @relation(fields: [driverId], references: [id])
-  subject        String // évaluation, formation FCO, visite médicale...
-  scheduledAt    DateTime
-  location       String?
-  notes          String?
-  acknowledgedAt DateTime?
-  createdAt      DateTime  @default(now())
+/// Nature d'un rendez-vous RH. FCO = session de formation continue (planification FCO).
+enum AppointmentKind {
+  EVALUATION
+  FCO
+  MEDICAL
+  OTHER
 }
 
+enum AppointmentStatus {
+  PLANNED
+  DONE
+  CANCELLED
+  ABSENT // le conducteur ne s'est pas présenté
+  POSTPONED // reporté : un nouveau rendez-vous est lié (postponedTo)
+}
+
+// Rendez-vous RH avec un conducteur. Envoyé au conducteur comme message (messagerie existante) : « lu et compris » = accusé de réception.
+model Appointment {
+  id              String            @id @default(uuid())
+  driverId        String
+  driver          Driver            @relation(fields: [driverId], references: [id])
+  kind            AppointmentKind   @default(OTHER)
+  status          AppointmentStatus @default(PLANNED)
+  subject         String // évaluation, formation FCO, visite médicale...
+  scheduledAt     DateTime
+  location        String?
+  notes           String?
+  acknowledgedAt  DateTime? // inutilisé : l'accusé se lit sur le message envoyé (MessageReceipt)
+  createdById     String?
+  createdBy       User?             @relation(fields: [createdById], references: [id])
+  messageId       String?           @unique
+  message         Message?          @relation(fields: [messageId], references: [id])
+  sentAt          DateTime?
+  doneAt          DateTime?
+  cancelReason    String?
+  documentId      String? // FCO : document renouvelé à l'issue de la session
+  document        DriverDocument?   @relation(fields: [documentId], references: [id])
+  closedAt        DateTime? // clôture « absent » ou « reporté » (l'effectué a doneAt)
+  closeNote       String?
+  postponedFromId String?           @unique // ce rendez-vous remplace un rendez-vous reporté
+  postponedFrom   Appointment?      @relation("Postponed", fields: [postponedFromId], references: [id])
+  postponedTo     Appointment?      @relation("Postponed")
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @default(now()) @updatedAt
+
+  @@index([driverId, scheduledAt])
+  @@index([kind, status])
+}
+
+// Avertissement : simple enregistrement (date, motif, document remis). Envoyé au conducteur comme message ; jamais modifiable après l'envoi,
+// seulement archivable. SUPER_ADMIN et RH seulement.
 model Warning {
-  id             String    @id @default(uuid())
-  driverId       String
-  driver         Driver    @relation(fields: [driverId], references: [id])
-  reason         String
-  description    String?
-  occurredAt     DateTime  @db.Date
-  acknowledgedAt DateTime?
-  createdAt      DateTime  @default(now())
+  id               String    @id @default(uuid())
+  driverId         String
+  driver           Driver    @relation(fields: [driverId], references: [id])
+  reason           String
+  description      String?
+  occurredAt       DateTime  @db.Date
+  documentHandedOn DateTime? @db.Date // date de remise du document au conducteur
+  acknowledgedAt   DateTime? // inutilisé : l'accusé se lit sur le message envoyé (MessageReceipt)
+  createdById      String?
+  createdBy        User?     @relation("WarningCreator", fields: [createdById], references: [id])
+  messageId        String?   @unique
+  message          Message?  @relation(fields: [messageId], references: [id])
+  sentAt           DateTime?
+  archivedAt       DateTime?
+  archivedById     String?
+  archivedBy       User?     @relation("WarningArchiver", fields: [archivedById], references: [id])
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
+
+  @@index([driverId, occurredAt])
+}
+
+// Note interne RH sur un conducteur. Réservée à SUPER_ADMIN et RH : jamais renvoyée au conducteur ni aux autres rôles.
+model DriverNote {
+  id        String   @id @default(uuid())
+  driverId  String
+  driver    Driver   @relation(fields: [driverId], references: [id])
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([driverId, createdAt])
 }
 
 // Jamais exposé au rôle CONDUCTEUR
@@ -851,12 +969,15 @@ model MonthlyRating {
   driver      Driver   @relation(fields: [driverId], references: [id])
   month       DateTime @db.Date // premier jour du mois
   globalScore Decimal  @db.Decimal(3, 1)
+  ratedById   String? // qui a saisi ou corrigé la note en dernier
+  ratedBy     User?    @relation(fields: [ratedById], references: [id])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   scores MonthlyRatingScore[]
 
   @@unique([driverId, month])
+  @@index([month])
 }
 
 model MonthlyRatingScore {
@@ -873,14 +994,18 @@ model MonthlyRatingScore {
 
 // ---------- Messages et alertes ----------
 model Message {
-  id        String   @id @default(uuid())
-  senderId  String
-  sender    User     @relation(fields: [senderId], references: [id])
-  subject   String?
-  body      String
-  createdAt DateTime @default(now())
+  id           String   @id @default(uuid())
+  senderId     String
+  sender       User     @relation(fields: [senderId], references: [id])
+  subject      String?
+  body         String
+  // Message du bureau RH (rendez-vous, avertissement) : absent de la messagerie de l'exploitation, lu par le conducteur seulement
+  confidential Boolean  @default(false)
+  createdAt    DateTime @default(now())
 
-  receipts MessageReceipt[] // une ligne par destinataire
+  receipts    MessageReceipt[] // une ligne par destinataire
+  appointment Appointment?
+  warning     Warning?
 }
 
 model MessageReceipt {
@@ -914,6 +1039,10 @@ model Alert {
   breakdown            Breakdown?          @relation(fields: [breakdownId], references: [id])
   maintenanceRequestId String?             @unique
   maintenanceRequest   MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id])
+  costSheetId          String? // fin de contrat LLD / LOA : la fiche coûts du véhicule
+  costSheet            VehicleCostSheet?   @relation(fields: [costSheetId], references: [id], onDelete: Cascade)
+  equipmentId          String? // contrôle périodique d'un matériel
+  equipment            Equipment?          @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
   thresholdDays        Int? // 90, 60, 30, 7, 0
   sosNature            SosNature?
   latitude             Float? // position ponctuelle du SOS
@@ -967,4 +1096,297 @@ model AuditLog {
 
   @@index([entity, entityId])
   @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+// ---------- Prix de revient (SUPER_ADMIN et COMPTA) ----------
+// Argent en centimes entiers. Taux en millionièmes (13 % = 130000). Taux au km et prix au litre en « Mc » :
+// millièmes de centime (1 € = 100 000 Mc), pour ne rien perdre sur un coût au km.
+enum CostBase {
+  TOTAL // tout le brut (éventuellement plafonné)
+  PLAFONNEE_PMSS // brut jusqu'au plafond (1 PMSS par défaut)
+  TRANCHE_1 // de 0 à 1 PMSS
+  TRANCHE_2 // de 1 PMSS à 8 PMSS
+  TRANCHES_1_2 // de 0 à 8 PMSS
+}
+
+enum CostTravelCode {
+  REPAS
+  CASSE_CROUTE
+  DECOUCHER
+  GRAND_DEPLACEMENT
+}
+
+enum CostHolding {
+  LOA
+  LLD
+  ACHAT
+}
+
+enum CostFuelMode {
+  LIVE
+  MANUAL
+}
+
+enum CostFuelSource {
+  LIVE
+  MANUAL
+  DEMO // historique de démonstration (seed) : affiché comme tel sur la courbe
+}
+
+enum CostReturnMode {
+  VIDE // retour à vide, entièrement dans le prix de l'aller
+  CHARGE // retour chargé : coût réparti avec l'autre mission
+  TAUX_MOYEN // taux de km à vide moyen de l'entreprise
+}
+
+// Une fiche par année : paramètres de l'entreprise
+model CostYearSettings {
+  year                  Int          @id
+  workedDays            Int          @default(220)
+  annualHours           Int          @default(1607)
+  pmssMonthlyCents      Int // plafond mensuel de la Sécurité sociale
+  structureCostCents    Int          @default(0) // frais de structure annuels, répartis sur les camions actifs
+  emptyKmRatePpm        Int          @default(150000) // part des km à vide
+  marginAlertPpm        Int          @default(50000) // marge sous laquelle l'alerte passe à l'orange
+  fuelMode              CostFuelMode @default(LIVE)
+  fuelZone              String       @default("38,69") // départements du prix de référence
+  manualFuelPriceTtcMc  Int? // prix de la carte carburant (TTC, par litre)
+  fuelVatRecoverable    Boolean      @default(true)
+  fuelVatRatePpm        Int          @default(200000)
+  ticpeRefundCentsPerHl Int          @default(0) // remboursement partiel TICPE gazole, centimes par hectolitre
+  fuelCardDiscountPpm   Int          @default(0)
+  source                String?
+  toVerify              Boolean      @default(true)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+}
+
+// Cotisations patronales d'une année
+model CostContribution {
+  id                String   @id @default(uuid())
+  year              Int
+  code              String // MALADIE, VIEILLESSE_PLAFONNEE...
+  label             String
+  ratePpm           Int
+  base              CostBase @default(TOTAL)
+  ceilingPmssMilli  Int? // plafond en millièmes de PMSS (4 PMSS = 4000) ; vide = celui de l'assiette
+  onlyAbovePmss     Boolean  @default(false) // seulement si le brut dépasse le PMSS (CET)
+  useDriverAtmpRate Boolean  @default(false) // le taux est celui de la fiche du conducteur (AT/MP)
+  sortOrder         Int      @default(0)
+  source            String?
+  toVerify          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([year, code])
+}
+
+// Barème des frais de route (convention collective du transport routier)
+model CostTravelRate {
+  id          String         @id @default(uuid())
+  year        Int
+  code        CostTravelCode
+  label       String
+  amountCents Int
+  source      String?
+  toVerify    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([year, code])
+}
+
+// Fiche coûts d'un tracteur ou d'une remorque : exactement un des deux (contrainte CHECK en SQL)
+/// Issue d'un contrat LLD / LOA terminé.
+enum LeaseOutcome {
+  RETURNED // véhicule restitué à l'organisme
+  PURCHASED // option d'achat levée (LOA)
+}
+
+model VehicleCostSheet {
+  id                     String        @id @default(uuid())
+  truckId                String?       @unique
+  truck                  Truck?        @relation(fields: [truckId], references: [id], onDelete: Cascade)
+  trailerId              String?       @unique
+  trailer                Trailer?      @relation(fields: [trailerId], references: [id], onDelete: Cascade)
+  holding                CostHolding   @default(ACHAT)
+  monthlyRentCents       Int           @default(0) // LOA / LLD
+  rentMonths             Int?
+  rentEndDate            DateTime?     @db.Date
+  purchasePriceCents     Int? // achat
+  amortizationYears      Int?
+  residualValueCents     Int?
+  insuranceAnnualCents   Int           @default(0)
+  taxesAnnualCents       Int           @default(0)
+  parkingAnnualCents     Int           @default(0)
+  consumptionDeciL       Int? // L/100 km x 10 (33,0 L = 330)
+  annualKm               Int? // km annuels prévus
+  tyreSetCents           Int? // un train complet
+  tyreLifeKm             Int?
+  maintenanceAnnualCents Int? // budget annuel...
+  maintenancePerKmMc     Int? // ...ou coût au km (prioritaire s'il est renseigné)
+  // Contrat LLD / LOA (écran « LLD / LOA » du parc). Le loyer, la durée et la fin ci-dessus restent saisis une seule fois.
+  lessor                 String? // organisme
+  contractNumber         String?
+  rentStartDate          DateTime?     @db.Date
+  contractKm             Int? // km contractuels sur toute la durée
+  contractStartKm        Int? // compteur du camion au début du contrat
+  extraKmMc              Int? // coût du km supplémentaire, en Mc
+  contactName            String?
+  contactPhone           String?
+  contactEmail           String?
+  // Fin de contrat : restitué ou acheté (une prolongation ne ferme rien). `active` = false : la fiche ne compte plus dans le prix de revient.
+  leaseOutcome           LeaseOutcome?
+  leaseEndedOn           DateTime?     @db.Date
+  leaseEndNote           String?
+  active                 Boolean       @default(true)
+  note                   String?
+  toVerify               Boolean       @default(true)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  alerts Alert[]
+}
+
+// Fiche coût employeur d'un conducteur. Données sensibles : salaires.
+model DriverCostSheet {
+  id                         String   @id @default(uuid())
+  driverId                   String   @unique
+  driver                     Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  baseMonthlyCents           Int      @default(0) // brut mensuel de base
+  overtimeMonthlyCents       Int      @default(0) // heures supplémentaires structurelles
+  seniorityBonusAnnualCents  Int      @default(0)
+  thirteenthMonthAnnualCents Int      @default(0)
+  otherBonusesAnnualCents    Int      @default(0)
+  benefitsAnnualCents        Int      @default(0) // mutuelle part employeur, tickets...
+  travelMeals                Int      @default(0) // nombre annuel
+  travelSnacks               Int      @default(0)
+  travelNights               Int      @default(0)
+  travelGrandDeplacement     Int      @default(0)
+  travelDirectAnnualCents    Int? // si renseigné, remplace le calcul au barème
+  atmpRatePpm                Int      @default(0)
+  reductionsAnnualCents      Int      @default(0) // réduction générale, saisie d'après le bulletin
+  note                       String?
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+}
+
+// Prix du gazole, historisé (jamais modifié : on ajoute une ligne)
+model FuelPrice {
+  id           String         @id @default(uuid())
+  day          DateTime       @db.Date
+  zone         String // « 38,69 » ou « FR »
+  priceTtcMc   Int // par litre
+  stationCount Int            @default(0)
+  source       CostFuelSource
+  createdAt    DateTime       @default(now())
+
+  @@index([zone, day])
+}
+
+// Calcul de trajet enregistré : figé (entrées, taux et prix de ce jour-là), il ne change plus
+model CostCalculation {
+  id              String          @id @default(uuid())
+  label           String?
+  origin          String
+  destination     String
+  returnMode      CostReturnMode
+  truckId         String?
+  trailerId       String?
+  driverId        String?
+  settingsYear    Int
+  fuelPriceTtcMc  Int
+  fuelPriceNetMc  Int
+  fuelPriceDay    DateTime?       @db.Date
+  fuelPriceSource CostFuelSource?
+  totalCostCents  Int
+  priceCents      Int?
+  marginCents     Int?
+  input           Json
+  result          Json
+  createdById     String?
+  createdAt       DateTime        @default(now())
+  quoteLines      QuoteLine[]
+  missions        Mission[]
+
+  @@index([createdAt])
+}
+
+// ---------- Matériels (sangles, chaînes, extincteurs...) ----------
+enum EquipmentCategory {
+  STRAPS // sangles
+  CHAINS // chaînes
+  EXTINGUISHER // extincteur
+  PALLET_JACK // transpalette
+  VEST // gilet
+  OTHER
+}
+
+enum EquipmentCondition {
+  NEW
+  GOOD
+  WORN
+  OUT_OF_SERVICE // hors service : plus d'alerte de contrôle, plus d'affectation
+}
+
+/// Un matériel suivi : il ne se supprime pas une fois affecté ou contrôlé (historique conservé).
+model Equipment {
+  id                 String             @id @default(uuid())
+  category           EquipmentCategory
+  name               String // désignation, ex. « Extincteur 6 kg ABC »
+  serialNumber       String?
+  purchasedAt        DateTime?          @db.Date
+  valueCents         Int? // valeur d'achat, en centimes
+  condition          EquipmentCondition @default(GOOD)
+  notes              String?
+  controlEveryMonths Int? // périodicité du contrôle (extincteur : 12)
+  nextControlAt      DateTime?          @db.Date // prochain contrôle : source des alertes J-30 et échu
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  assignments EquipmentAssignment[]
+  controls    EquipmentControl[]
+  alerts      Alert[]
+
+  @@index([category])
+  @@index([nextControlAt])
+}
+
+/// Historique des affectations à un camion ou une remorque (exactement l'un des deux). Une seule affectation ouverte par matériel.
+model EquipmentAssignment {
+  id           String    @id @default(uuid())
+  equipmentId  String
+  equipment    Equipment @relation(fields: [equipmentId], references: [id])
+  truckId      String?
+  truck        Truck?    @relation(fields: [truckId], references: [id])
+  trailerId    String?
+  trailer      Trailer?  @relation(fields: [trailerId], references: [id])
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime? // vide : affecté en ce moment
+  note         String?
+  assignedById String?
+  assignedBy   User?     @relation(fields: [assignedById], references: [id])
+
+  @@index([equipmentId, startedAt])
+  @@index([truckId])
+  @@index([trailerId])
+}
+
+/// Un contrôle périodique réalisé, avec son document joint (certificat, rapport).
+model EquipmentControl {
+  id                    String     @id @default(uuid())
+  equipmentId           String
+  equipment             Equipment  @relation(fields: [equipmentId], references: [id])
+  performedAt           DateTime   @db.Date
+  nextControlAt         DateTime?  @db.Date // prochain contrôle fixé à ce moment-là
+  previousNextControlAt DateTime?  @db.Date // celui d'avant ce contrôle : sert à le rétablir si on supprime ce contrôle
+  note                  String?
+  fileId                String?    @unique
+  file                  FileAsset? @relation(fields: [fileId], references: [id])
+  createdById           String?
+  createdBy             User?      @relation(fields: [createdById], references: [id])
+  createdAt             DateTime   @default(now())
+
+  @@index([equipmentId, performedAt])
 }

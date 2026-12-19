@@ -1,6 +1,8 @@
 import { AlertType, DriverDocumentType, Prisma, VehicleDocumentType } from '@prisma/client';
 import { daysBetween, formatDay, today } from '../../common/dates';
 import { alertThreshold } from '../../common/expiry';
+import { EQUIPMENT_THRESHOLDS } from '../../common/equipment';
+import { LEASE_THRESHOLDS, leaseEnd } from '../../common/lease';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export const DRIVER_DOCUMENT_LABELS: Record<DriverDocumentType, string> = {
@@ -17,6 +19,9 @@ export const VEHICLE_DOCUMENT_LABELS: Record<VehicleDocumentType, string> = {
   ASSURANCE: 'Assurance',
   CONTROLE_TECHNIQUE: 'Contrôle technique',
   TACHYGRAPHE: 'Tachygraphe',
+  CONTRAT_LOCATION: 'Contrat de location',
+  ECHEANCIER_LOCATION: 'Échéancier de location',
+  AVENANT_LOCATION: 'Avenant au contrat',
   AUTRE: 'Document',
 };
 
@@ -65,6 +70,46 @@ export async function wantedExpiryAlerts(prisma: PrismaService, thresholds: numb
       type: AlertType.VEHICLE_DOCUMENT,
       title: `${VEHICLE_DOCUMENT_LABELS[doc.type]} — ${code} : échéance le ${formatDay(doc.expiresAt!)}`,
       vehicleDocumentId: doc.id,
+    });
+  }
+
+  // Fins de contrat LLD / LOA : J-90 et J-30, puis à l'échéance et au-delà tant que le contrat n'est pas clos ou le véhicule retiré
+  const sheets = await prisma.vehicleCostSheet.findMany({
+    where: {
+      holding: { in: ['LLD', 'LOA'] },
+      leaseOutcome: null,
+      OR: [{ truck: { status: { not: 'RETIRED' } } }, { trailer: { status: { not: 'RETIRED' } } }],
+    },
+    include: { truck: { select: { code: true } }, trailer: { select: { code: true } } },
+  });
+  for (const sheet of sheets) {
+    const end = leaseEnd(sheet);
+    if (!end) continue;
+    const alertAt = alertThreshold(daysBetween(now, end), LEASE_THRESHOLDS);
+    if (alertAt === null) continue;
+    const code = sheet.truck?.code ?? sheet.trailer?.code;
+    wanted.push({
+      type: AlertType.LEASE_END,
+      title: `Fin de contrat ${sheet.holding} — ${code} : échéance le ${formatDay(end)}`,
+      description: sheet.lessor ? `Organisme : ${sheet.lessor}` : null,
+      costSheetId: sheet.id,
+      thresholdDays: alertAt,
+      dedupeKey: `lease:${sheet.id}:${end.toISOString().slice(0, 10)}:${alertAt}`,
+    });
+  }
+
+  // Contrôles périodiques des matériels : J-30, puis échus tant que le contrôle n'est pas enregistré (hors service : plus d'alerte)
+  const equipment = await prisma.equipment.findMany({ where: { nextControlAt: { not: null }, condition: { not: 'OUT_OF_SERVICE' } } });
+  for (const item of equipment) {
+    const due = item.nextControlAt!;
+    const alertAt = alertThreshold(daysBetween(now, due), EQUIPMENT_THRESHOLDS);
+    if (alertAt === null) continue;
+    wanted.push({
+      type: AlertType.EQUIPMENT_CONTROL,
+      title: `Contrôle périodique — ${item.name}${item.serialNumber ? ` n° ${item.serialNumber}` : ''} : échéance le ${formatDay(due)}`,
+      equipmentId: item.id,
+      thresholdDays: alertAt,
+      dedupeKey: `equipment:${item.id}:${due.toISOString().slice(0, 10)}:${alertAt}`,
     });
   }
   return wanted;

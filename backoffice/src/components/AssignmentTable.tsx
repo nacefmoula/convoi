@@ -1,13 +1,14 @@
 import { Button, Tooltip } from 'antd';
-import { ArrowLeftRight, Ban } from 'lucide-react';
+import { ArrowLeftRight, Ban, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { api, useAction, type Params } from '../api';
 import { useCan } from '../auth';
 import { day } from '../format';
-import { ASSIGNMENT_STATUS } from '../labels';
+import { ASSIGNMENT_STATUS, equipmentWarningText } from '../labels';
 import type { Assignment } from '../types';
 import { PersonCell } from './DriverCells';
 import type { Filters } from './filters';
+import { Link } from 'react-router';
 import { PagedTable, RowActions, StatusTag, useConfirm } from './ui';
 
 export function AssignmentTable({ params, filters, toolbar, emptyAction, onEdit }: { params?: Params; filters?: Filters<object>; toolbar?: ReactNode; emptyAction?: ReactNode; onEdit?: (assignment: Assignment) => void }) {
@@ -33,6 +34,11 @@ export function AssignmentTable({ params, filters, toolbar, emptyAction, onEdit 
             <>
               <StatusTag labels={ASSIGNMENT_STATUS} value={a.status} />
               {a.byOffice && live(a) && <Tooltip title="Le conducteur ne peut pas la remplacer : seule l'exploitation la change"><StatusTag tone="blue">Fixée par le bureau</StatusTag></Tooltip>}
+              {live(a) && !!a.equipmentWarnings?.length && (
+                <Tooltip title={<>{a.equipmentWarnings.map((w) => <div key={w.id}>{w.name} ({w.vehicleCode}) : contrôle échu depuis {w.daysOverdue} j</div>)}<div>Non bloquant : l'affectation reste valable.</div></>}>
+                  <Link to={`/materiels?materiel=${a.equipmentWarnings[0].id}`}><StatusTag tone="gold" icon={TriangleAlert}>{equipmentWarningText(a.equipmentWarnings)}</StatusTag></Link>
+                </Tooltip>
+              )}
               {a.forced && <Tooltip title={`Motif : ${a.forceReason}`}><StatusTag tone="gold">Forcée</StatusTag></Tooltip>}
             </>
           ),

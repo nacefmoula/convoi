@@ -41,7 +41,7 @@ describe('centre de notifications', () => {
   });
   after(stopApi);
 
-  test('droits : chacun ne touche qu’aux alertes de son rôle, le conducteur et la compta à aucune', async () => {
+  test('droits : chacun ne touche qu’aux alertes de son rôle, le conducteur à aucune, la compta aux seules fins de contrat', async () => {
     // RH ne voit pas les alertes du parc : ni lecture, ni suppression
     assert.equal((await api('POST', `/alerts/${made.parc.id}/read`, { token: rh })).status, 403);
     assert.equal((await api('DELETE', `/alerts/${made.parc.id}`, { token: rh })).status, 403);
@@ -49,10 +49,13 @@ describe('centre de notifications', () => {
     assert.equal((await api('POST', '/alerts/00000000-0000-4000-8000-000000000000/read', { token: rh })).status, 404);
     for (const token of [driver, compta]) {
       assert.equal((await api('POST', `/alerts/${made['doc A'].id}/read`, { token })).status, 403);
-      assert.equal((await api('POST', '/alerts/read-all', { token })).status, 403);
       assert.equal((await api('DELETE', `/alerts/${made['doc A'].id}`, { token })).status, 403);
-      assert.equal((await api('DELETE', '/alerts?read=true', { token })).status, 403);
     }
+    assert.equal((await api('POST', '/alerts/read-all', { token: driver })).status, 403);
+    assert.equal((await api('DELETE', '/alerts?read=true', { token: driver })).status, 403);
+    // La compta ne voit que les fins de contrat LLD / LOA : « tout lire » ne touche qu'à celles-ci
+    assert.equal((await api('POST', '/alerts/read-all', { token: compta })).status, 200);
+    assert.equal(await prisma.alertUserState.count({ where: { user: { role: 'COMPTA' }, alert: { type: { not: 'LEASE_END' } } } }), 0);
     assert.equal((await api('POST', `/alerts/${made['doc A'].id}/read`, {})).status, 401, 'sans connexion');
     assert.equal(await prisma.alertUserState.count({ where: { alertId: { in: [made.parc.id, made.sos.id] }, user: { role: { in: ['RH', 'COMPTA', 'CONDUCTEUR'] } } } }), 0);
   });

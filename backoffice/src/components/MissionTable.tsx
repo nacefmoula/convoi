@@ -3,12 +3,14 @@ import { Ban, Navigation, Pencil } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { api, useAction, useApi, type Params } from '../api';
-import { dateTime, driverName, period, tons } from '../format';
+import { useCan } from '../auth';
+import { dateTime, driverName, euros, period, tons } from '../format';
 import { MISSION_STATUS } from '../labels';
 import type { Mission } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import type { Filters } from './filters';
 import MissionForm from './MissionForm';
+import { RETURN_MODES, TransportModal } from './Transport';
 import { Loaded, ObjectCell, PagedTable, RowActions, rowLink, StatusTag, useConfirm } from './ui';
 
 const contact = (name: string | null, phone: string | null, label: string) =>
@@ -85,6 +87,33 @@ export function MissionTable({ params, filters, toolbar, emptyAction }: { params
   );
 }
 
+/** « 390 km » ou « - » : une valeur du transport, avec son unité. */
+const value = (n: number | null | undefined, unit: string) => (n == null ? '-' : `${n} ${unit}`);
+const money = (cents: number | null | undefined) => (cents == null ? '-' : euros(cents / 100));
+
+/** Transport prévu et réel (résultat de gestion) ; le réel est relevé au GPS à la livraison et se corrige ici. */
+function Transport({ mission }: { mission: Mission }) {
+  const [editing, setEditing] = useState(false);
+  const can = useCan('EXPLOITATION', 'COMPTA');
+  const rows: [string, string, string][] = [
+    ['Kilomètres (aller)', value(mission.plannedKm, 'km'), value(mission.actualKm, 'km')],
+    ['Jours', value(mission.plannedDays, 'j'), value(mission.actualDays, 'j')],
+    ['Péages et frais', money(mission.plannedTollsCents), money(mission.actualTollsCents)],
+  ];
+  return (
+    <div>
+      <table style={{ borderCollapse: 'collapse' }}>
+        <thead><tr><th /><th style={{ textAlign: 'right', padding: '0 12px', fontWeight: 500 }}>Prévu</th><th style={{ textAlign: 'right', padding: '0 12px', fontWeight: 500 }}>Réel</th></tr></thead>
+        <tbody>{rows.map(([label, planned, actual]) => <tr key={label}><td className="muted">{label}</td><td style={{ textAlign: 'right', padding: '0 12px' }}>{planned}</td><td style={{ textAlign: 'right', padding: '0 12px' }}>{actual}</td></tr>)}</tbody>
+      </table>
+      <div style={{ marginTop: 4 }}><span className="muted">Retour :</span> {RETURN_MODES[mission.returnMode ?? 'VIDE'].label}{mission.returnMode === 'CHARGE' && mission.returnLoadedKm != null ? ` (${mission.returnLoadedKm} km au retour)` : ''}</div>
+      <div className="muted" style={{ marginTop: 4 }}>{mission.actualsFrozenAt ? `Réel relevé à la livraison (${dateTime(mission.actualsFrozenAt)}).` : 'Le réel est relevé au GPS à la livraison.'} Le résultat de gestion prend le réel, sinon le prévu.</div>
+      {can && <Button size="small" style={{ marginTop: 8 }} onClick={() => setEditing(true)}>Corriger le transport</Button>}
+      {editing && <TransportModal mission={mission} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
 function MissionDetail({ id, actions }: { id: string; actions: (mission: Mission) => ReactNode }) {
   const query = useApi<Mission>(`/missions/${id}`);
   return (
@@ -103,6 +132,7 @@ function MissionDetail({ id, actions }: { id: string; actions: (mission: Mission
               { label: 'Avancement', children: <>{steps(m).map(([label, at]) => <div key={label}>{label} : {at ? dateTime(at) : '-'}</div>)}</> },
               { label: 'Marchandise', children: goods(m) },
               { label: 'Consignes', children: m.instructions || '-' },
+              { label: 'Transport', children: <Transport mission={m} /> },
             ]}
           />
           {actions(m)}

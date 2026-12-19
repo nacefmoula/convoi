@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { PdfButton } from '../components/files';
 import { LinesEditor, LinesTable, NEW_LINE, toApiLines, toFormLines, TotalsBlock } from '../components/LinesEditor';
+import { CostSummary, LineCost, QuoteProfitability } from '../cost/QuoteCost';
 import { ClientSelect } from '../components/selects';
 import SendButton from '../components/SendButton';
 import { DayPicker, Loaded, PageHeader, required, Section, StatusTag, useConfirm } from '../components/ui';
@@ -76,7 +77,7 @@ function Editor({ quote }: { quote?: Quote }) {
             <Col xs={24} md={12}><Form.Item name="clientId" label="Client" rules={required}><ClientSelect /></Form.Item></Col>
             <Col xs={24} md={12}><Form.Item name="validUntil" label="Valable jusqu'au (30 jours par défaut)" rules={quote ? required : []}><DayPicker min={todayIso()} /></Form.Item></Col>
           </Row>
-          <LinesEditor />
+          <LinesEditor renderLine={(name) => <LineCost name={name} />} footer={<CostSummary />} />
           <Form.Item name="notes" label="Remarques imprimées sur le devis" style={{ marginTop: 16 }}><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
         </Form>
       </Section>
@@ -119,6 +120,7 @@ function Sent({ quote }: { quote: Quote }) {
         <LinesTable lines={quote.lines} />
         <TotalsBlock rows={[['Total HT', quote.totalHt], ['TVA', quote.totalVat], ['Total TTC', quote.totalTtc]]} />
       </Section>
+      <QuoteProfitability quote={quote} />
     </>
   );
 }

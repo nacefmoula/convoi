@@ -23,7 +23,8 @@ let server;
 let uploads;
 let log = '';
 
-export async function startApi() {
+/** `extraEnv` : variables d'environnement propres à un test (par exemple l'adresse d'un service simulé). */
+export async function startApi(extraEnv = {}) {
   uploads = mkdtempSync(join(tmpdir(), 'convoi-test-'));
   const env = {
     ...process.env,
@@ -33,6 +34,8 @@ export async function startApi() {
     JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
     JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
     AUTH_RATE_LIMIT: '1000',
+    FUEL_AUTO_REFRESH: 'false', // jamais de relevé en ligne pendant les tests, sauf source simulée
+    ...extraEnv,
   };
   execSync('npx prisma migrate deploy', { cwd, env, stdio: 'pipe' });
   execSync('npm run seed', { cwd, env, stdio: 'pipe' });

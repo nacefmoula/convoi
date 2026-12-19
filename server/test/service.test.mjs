@@ -238,6 +238,37 @@ describe('affectations, service et GPS', () => {
     assert.equal(found.truck.code, t1.code);
   });
 
+  test('positions : un point impossible (0, 0, hors d’Europe) est ignoré sans faire échouer le reste du lot', async () => {
+    const t = Date.now();
+    const lot = [
+      here(new Date(t - 3000)),
+      { ...here(new Date(t - 2000)), latitude: 0, longitude: 0 }, // GPS sans signal
+      { ...here(new Date(t - 1500)), latitude: -33.9, longitude: 151.2 }, // Sydney
+      { ...here(new Date(t - 1000)), latitude: 40.4, longitude: -3.7 }, // Madrid : dans la marge européenne
+      { ...here(new Date(t - 500)), latitude: 66.5, longitude: 25.7 }, // Laponie : aussi
+    ];
+    const body = ok(await send(bruno.token, ...lot), 200);
+    assert.deepEqual([body.received, body.saved, body.ignored], [5, 3, 2]);
+    const kept = await prisma.gpsPosition.count({ where: { driverId: bruno.id, OR: [{ latitude: 0 }, { latitude: -33.9 }] } });
+    assert.equal(kept, 0, 'rien du point refusé en base');
+    // Des valeurs hors du globe restent refusées en bloc (validation du format)
+    assert.equal((await send(bruno.token, here(), { ...here(), latitude: 91 })).status, 400);
+  });
+
+  test('la carte et les traces : exploitation et administrateur seulement', async () => {
+    const roles = {};
+    for (const name of ['rh', 'parc', 'compta']) roles[name] = (await login(`${name}@convoi.example`)).accessToken;
+    for (const [name, token] of Object.entries({ ...roles, conducteur: bruno.token })) {
+      assert.equal((await api('GET', '/gps/live', { token })).status, 403, `/gps/live : ${name}`);
+      assert.equal((await api('GET', `/duty-sessions/${DEMO_SESSION_ID}/track`, { token })).status, 403, `trace : ${name}`);
+    }
+    for (const token of [exploitation, admin]) {
+      assert.equal((await api('GET', '/gps/live', { token })).status, 200);
+      assert.equal((await api('GET', `/duty-sessions/${DEMO_SESSION_ID}/track`, { token })).status, 200);
+    }
+    assert.equal((await api('GET', '/gps/live')).status, 401);
+  });
+
   test('la carte montre le conducteur de démonstration, avec son trajet', async () => {
     const live = ok(await api('GET', '/gps/live', { token: exploitation }), 200);
     const demo = live.find((d) => d.sessionId === DEMO_SESSION_ID);

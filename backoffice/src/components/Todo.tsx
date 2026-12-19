@@ -1,14 +1,17 @@
 import { Button, Skeleton } from 'antd';
-import { Euro, Gauge, IdCard, Inbox, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+
+import { CalendarClock, Euro, Gauge, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { useCan, useUser } from '../auth';
-import { count, day, driverName, euros, fromNow, period } from '../format';
-import { EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../labels';
+import { leaseLink } from '../alerts';
+import { count, day, dateTime, driverName, euros, fromNow, period } from '../format';
+import { APPOINTMENT_KIND, EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../labels';
 import { lateDays } from '../invoices';
+import { currentMonth, monthName, shiftMonth } from '../rating';
 import type { Tone } from '../tokens';
-import type { Alert, ExpensePage, ExpiringDocument, Leave, Mission, Page, Waybill } from '../types';
+import type { Alert, Appointment, ExpensePage, ExpiringDocument, Leave, Mission, Page, RatingMonth, Waybill } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import { dueLabel } from './DriverCells';
 import { EmptyState, IconBadge, Section } from './ui';
@@ -41,11 +44,16 @@ export default function Todo() {
   const [assigning, setAssigning] = useState<Mission | null>(null);
   const [all, setAll] = useState(false);
 
-  const alerts = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, enabled: exploitation || parc, every: 20 });
+  const alerts = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, enabled: exploitation || parc || compta, every: 20 });
   const waybills = useApi<Page<Waybill>>('/waybills', { params: { status: 'TO_ASSIGN', pageSize: 200 }, enabled: exploitation, every: 30 });
   const documents = useApi<ExpiringDocument[]>('/driver-documents/expiring', { enabled: exploitation || rh, every: 60 });
   const missions = useApi<Page<Mission>>('/missions', { params: { status: 'DRAFT', pageSize: 200 }, enabled: exploitation, every: 30 });
   const leaves = useApi<Page<Leave>>('/leaves', { params: { status: 'PENDING', pageSize: 200 }, enabled: rh, every: 30 });
+  // Rendez-vous dont la date est passée : la RH les clôture (effectué, absent, reporté)
+  const overdue = useApi<Page<Appointment>>('/appointments', { params: { when: 'overdue', pageSize: 200 }, enabled: rh, every: 60 });
+  // Notation du mois précédent : disponible dès le 1er du mois (jamais montrée à un autre rôle, l'API refuse)
+  const previousMonth = shiftMonth(currentMonth(), -1);
+  const toRate = useApi<RatingMonth>(`/ratings/month/${previousMonth}`, { enabled: rh, every: 120 });
   const expenses = useApi<ExpensePage>('/expenses', { params: { status: 'PENDING', pageSize: 200 }, enabled: compta, every: 30 });
   const approved = useApi<ExpensePage>('/expenses', { params: { status: 'APPROVED', pageSize: 1 }, enabled: compta, every: 30 });
   const unpaid = useUnpaid(compta);
@@ -103,6 +111,28 @@ export default function Todo() {
     })),
     ...(documents.data?.filter((d) => d.status === 'EXPIRED').map(documentTask) ?? []),
     ...vehicles.filter((a) => a.daysLeft! < 0).map(vehicleTask),
+    // Fins de contrat LLD / LOA : J-90 et J-30, puis échus tant que le contrat n'est pas réglé
+    ...ofType('LEASE_END').map((a): Task => {
+      const sheet = a.costSheet;
+      const vehicle = sheet?.truck ?? sheet?.trailer;
+      return {
+        key: a.id,
+        icon: <KeyRound />,
+        tone: a.daysLeft! <= 30 ? 'red' : 'gold',
+        title: `Contrat ${sheet?.holding} ${vehicle?.code} : ${a.daysLeft! < 0 ? 'échu' : a.daysLeft === 0 ? "se termine aujourd'hui" : `fin J-${a.daysLeft}`}`,
+        detail: [sheet?.lessor, a.title.split(' : ')[1]].filter(Boolean).join(', '),
+        action: go(leaseLink(sheet?.truck ? 'truck' : 'trailer', vehicle?.id ?? '', role), 'Voir le contrat'),
+      };
+    }),
+    // Contrôles périodiques des matériels (extincteurs...) : J-30, puis échus
+    ...ofType('EQUIPMENT_CONTROL').map((a): Task => ({
+      key: a.id,
+      icon: <Package />,
+      tone: a.daysLeft! < 0 ? 'red' : 'gold',
+      title: `${a.title.split(' — ')[1]?.split(' : ')[0] ?? 'Matériel'} : ${a.daysLeft! < 0 ? `contrôle échu depuis ${-a.daysLeft!} j` : a.daysLeft === 0 ? "contrôle aujourd'hui" : `contrôle dans ${a.daysLeft} j`}`,
+      detail: 'Contrôle périodique à faire passer',
+      action: go(`/materiels?materiel=${a.equipmentId}`, parc ? 'Enregistrer le contrôle' : 'Voir', true),
+    })),
     ...ofType('MILEAGE').map((a): Task => ({
       key: a.id, icon: <Gauge />, tone: 'gold', title: a.title.replace(' — ', ', '), detail: a.description ?? '', action: go(`/camions/${a.truck?.id}`, 'Vérifier'),
     })),
@@ -122,6 +152,22 @@ export default function Todo() {
       detail: `${LEAVE_TYPE[l.type]}, du ${day(l.startDate)} au ${day(l.endDate)}`,
       action: go(`/conges?demande=${l.id}`, 'Traiter'),
     })),
+    ...(overdue.data?.items ?? []).map((a): Task => ({
+      key: a.id,
+      icon: <CalendarClock />,
+      tone: 'gold',
+      title: `Rendez-vous à clôturer : ${a.subject}`,
+      detail: [driverName(a.driver), APPOINTMENT_KIND[a.kind], dateTime(a.scheduledAt)].join(', '),
+      action: go('/rdv-avertissements?onglet=rdv&vue=OVERDUE', 'Clôturer', true),
+    })),
+    ...(toRate.data && toRate.data.items.some((i) => !i.rating) ? [{
+      key: 'notation',
+      icon: <Star />,
+      tone: 'gold' as const,
+      title: `Notation de ${monthName(previousMonth)} : ${count(toRate.data.items.filter((i) => !i.rating).length, 'conducteur')} à noter`,
+      detail: 'Six critères sur 10 par conducteur, jamais visibles par les conducteurs',
+      action: go(`/notation?mois=${previousMonth}`, 'Noter', true),
+    }] : []),
     ...(missions.data?.items ?? []).map((m): Task => ({
       key: m.id,
       icon: <Navigation />,
@@ -157,7 +203,7 @@ export default function Todo() {
     ...(documents.data?.filter((d) => d.status === 'EXPIRING' && d.daysLeft! <= SOON).map(documentTask) ?? []),
     ...vehicles.filter((a) => a.daysLeft! >= 0).map(vehicleTask),
   ];
-  const loading = [alerts, waybills, documents, missions, leaves, expenses].some((q) => q.isLoading) || (compta && !unpaid);
+  const loading = [alerts, waybills, documents, missions, leaves, expenses, overdue, toRate].some((q) => q.isLoading) || (compta && !unpaid);
 
   return (
     <Section title={loading ? 'À traiter' : `À traiter (${tasks.length})`}>

@@ -3,8 +3,11 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
 import { useCan } from '../auth';
+import VehicleCostPanel from '../cost/VehicleCostPanel';
 import { AssignmentTable } from '../components/AssignmentTable';
 import DocumentsPanel from '../components/DocumentsPanel';
+import EquipmentOnVehicle from '../components/EquipmentOnVehicle';
+import LeasePanel from '../components/LeasePanel';
 import { InspectionTable } from '../components/InspectionTable';
 import PhotoCard from '../components/PhotoCard';
 import { BreakdownTable, RepairDrawers, RequestTable } from '../components/Repairs';
@@ -27,6 +30,8 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
   const navigate = useNavigate();
   const canEdit = useCan('PARC');
   const canSeeDrivers = useCan('EXPLOITATION');
+  const canSeeCosts = useCan('COMPTA'); // prix de revient : administrateur et comptabilité
+  const canSeeLease = useCan('PARC'); // contrats LLD / LOA : parc et administrateur
   const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
   const { run, pending } = useAction();
@@ -36,7 +41,6 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
   const current = vehicle.assignments.find((a) => a.startAt <= now);
   const other = truck ? current?.trailer : current?.truck;
   const params = { [truck ? 'truckId' : 'trailerId']: vehicle.id };
-  const soon = (key: string, label: string) => ({ key, label, disabled: true, children: null });
 
   return (
     <>
@@ -95,11 +99,13 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
             label: 'Documents',
             children: <DocumentsPanel path={`/${kind}/${vehicle.id}/documents`} itemPath="/vehicle-documents" labels={VEHICLE_DOCUMENTS} canEdit={canEdit} />,
           },
+          { key: 'materiels', label: 'Matériels', children: <EquipmentOnVehicle kind={kind} id={vehicle.id} canEdit={canEdit} /> },
           { key: 'affectations', label: 'Affectations', children: <AssignmentTable params={params} /> },
           { key: 'inspections', label: 'États des lieux', children: <InspectionTable params={params} /> },
           { key: 'pannes', label: 'Pannes', children: <BreakdownTable params={params} /> },
           { key: 'maintenance', label: 'Maintenance', children: <RequestTable params={params} /> },
-          soon('lld', 'LLD / LOA'),
+          ...(canSeeCosts ? [{ key: 'couts', label: 'Coûts', children: <VehicleCostPanel kind={kind} id={vehicle.id} /> }] : []),
+          ...(canSeeLease ? [{ key: 'lld', label: 'LLD / LOA', children: <LeasePanel kind={kind} id={vehicle.id} canEdit /> }] : []),
         ]}
       />
       <RepairDrawers />

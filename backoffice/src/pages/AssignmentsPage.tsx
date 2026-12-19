@@ -1,4 +1,4 @@
-import { Alert, Button, Col, Form, Input, Modal, Row } from 'antd';
+import { Alert, App, Button, Col, Form, Input, Modal, Row } from 'antd';
 import { useState } from 'react';
 import { api, ApiError, useAction } from '../api';
 import { useCan } from '../auth';
@@ -7,7 +7,7 @@ import { statusChips, useFilters } from '../components/filters';
 import { DriverSelect, VehicleSelect } from '../components/selects';
 import { Chips, DayPicker, PageHeader, required } from '../components/ui';
 import { day, driverName, todayIso } from '../format';
-import { ASSIGNMENT_STATUS } from '../labels';
+import { ASSIGNMENT_STATUS, equipmentWarningText } from '../labels';
 import type { Assignment } from '../types';
 
 export default function AssignmentsPage() {
@@ -51,10 +51,11 @@ function AssignmentModal({ assignment, onClose }: { assignment?: Assignment; onC
   const [form] = Form.useForm<Values>();
   const [conflicts, setConflicts] = useState<Assignment[]>();
   const { run, pending } = useAction();
+  const { message } = App.useApp();
 
   const submit = async ({ reason, ...values }: Values) => {
     const body = { ...values, trailerId: values.trailerId ?? null };
-    const ok = await run(async () => {
+    const send = async (): Promise<Assignment> => {
       if (assignment) return api.patch(`/assignments/${assignment.id}`, body);
       if (conflicts) return api.post('/assignments/force', { ...body, reason });
       try {
@@ -64,7 +65,14 @@ function AssignmentModal({ assignment, onClose }: { assignment?: Assignment; onC
         if (taken?.length) setConflicts(taken);
         throw error;
       }
+    };
+    let saved: Assignment | undefined;
+    const ok = await run(async () => {
+      saved = await send();
     }, assignment ? 'Affectation modifiée' : 'Affectation enregistrée');
+    // Avertissement non bloquant : l'affectation est enregistrée, mais un matériel du véhicule a un contrôle échu
+    const warnings = saved?.equipmentWarnings;
+    if (ok && warnings?.length) void message.warning(`${equipmentWarningText(warnings)} (${[...new Set(warnings.map((w) => w.vehicleCode))].join(', ')}). L'affectation est enregistrée.`, 8);
     if (ok) onClose();
   };
 

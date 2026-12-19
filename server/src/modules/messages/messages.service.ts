@@ -62,8 +62,23 @@ export class MessagesService {
     });
   }
 
+  /**
+   * Message adressé à un seul conducteur, créé dans la transaction de l'appelant (rendez-vous, avertissement RH).
+   * Confidentiel : le conducteur le lit et l'acquitte (« lu et compris ») comme tout message, mais il n'apparaît pas dans la messagerie de l'exploitation.
+   */
+  async sendPrivate(tx: Prisma.TransactionClient, driverId: string, { subject, body }: { subject: string; body: string }, actor: AuthUser) {
+    const driver = await tx.driver.findUnique({ where: { id: driverId }, select: { status: true } });
+    if (driver?.status !== 'ACTIVE') throw new ConflictException('Ce conducteur est suspendu, sorti ou introuvable : le message ne peut pas lui être envoyé');
+    const message = await tx.message.create({
+      data: { senderId: actor.id, subject, body, confidential: true, receipts: { create: [{ driverId }] } },
+    });
+    await this.audit.log({ actor, action: 'CREATE', entity: 'Message', entityId: message.id, after: { subject, body, driverIds: [driverId], confidential: true } }, tx);
+    return message;
+  }
+
   async list({ driverId, page, pageSize }: ListMessagesDto) {
-    const where: Prisma.MessageWhereInput = driverId ? { receipts: { some: { driverId } } } : {};
+    // Les messages confidentiels (RH) ne sont pas lus par l'exploitation
+    const where: Prisma.MessageWhereInput = { confidential: false, ...(driverId ? { receipts: { some: { driverId } } } : {}) };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.message.findMany({
         where,
@@ -79,7 +94,7 @@ export class MessagesService {
 
   async get(id: string) {
     const message = await this.prisma.message.findUnique({ where: { id }, include: INCLUDE });
-    if (!message) throw new NotFoundException('Message introuvable');
+    if (!message || message.confidential) throw new NotFoundException('Message introuvable');
     return view(message);
   }
 

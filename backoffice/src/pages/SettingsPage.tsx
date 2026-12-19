@@ -1,6 +1,11 @@
-import { Alert, Button, Col, Form, Input, Row } from 'antd';
+import { Alert, Button, Col, Flex, Form, Input, InputNumber, Row, Tabs } from 'antd';
+import { useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
+import { useCan } from '../auth';
 import { Loaded, PageHeader, Section } from '../components/ui';
+import { RATING_CRITERIA, RATING_CRITERION } from '../labels';
+import type { RatingCoefficients } from '../types';
+import SettingsPanel from '../cost/SettingsPanel';
 
 const TO_COMPLETE = 'À COMPLÉTER';
 
@@ -24,15 +29,31 @@ const FIELDS: { name: string; label: string; span?: number; extra?: string }[] =
 
 type Company = Record<string, string>;
 
-/** Paramètres : bloc société, imprimé sur les devis et les factures. */
+/**
+ * Paramètres : bloc société (administrateur seulement), imprimé sur les devis et les factures,
+ * et paramètres du prix de revient (administrateur et comptabilité).
+ */
 export default function SettingsPage() {
-  const query = useApi<Company>('/settings/company');
+  const admin = useCan();
+  const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   return (
     <>
       <PageHeader title="Paramètres" />
-      <Loaded query={query}>{(company) => <CompanyForm key={JSON.stringify(company)} company={company} />}</Loaded>
+      <Tabs
+        activeKey={admin ? (search.get('onglet') ?? 'societe') : 'prix-de-revient'}
+        onChange={(onglet) => setSearch({ onglet }, { replace: true })}
+        items={[
+          ...(admin ? [{ key: 'societe', label: 'Société', children: <CompanyTab /> }, { key: 'notation', label: 'Notation', children: <RatingTab /> }] : []),
+          { key: 'prix-de-revient', label: 'Prix de revient', children: <SettingsPanel /> },
+        ]}
+      />
     </>
   );
+}
+
+function CompanyTab() {
+  const query = useApi<Company>('/settings/company');
+  return <Loaded query={query}>{(company) => <CompanyForm key={JSON.stringify(company)} company={company} />}</Loaded>;
 }
 
 function CompanyForm({ company }: { company: Company }) {
@@ -55,6 +76,44 @@ function CompanyForm({ company }: { company: Company }) {
         </Row>
         <p>Ces informations figurent sur les prochains devis et factures. Une facture déjà émise garde son PDF d'origine.</p>
         <Button type="primary" htmlType="submit" loading={pending}>Enregistrer</Button>
+      </Form>
+    </Section>
+  );
+}
+
+function RatingTab() {
+  const query = useApi<RatingCoefficients>('/ratings/coefficients');
+  return <Loaded query={query}>{(coefficients) => <RatingForm key={JSON.stringify(coefficients)} coefficients={coefficients} />}</Loaded>;
+}
+
+/** Poids de chaque critère dans la note globale. Les notes déjà saisies gardent leurs coefficients jusqu'à leur prochaine correction. */
+function RatingForm({ coefficients }: { coefficients: RatingCoefficients }) {
+  const { run, pending } = useAction();
+  return (
+    <Section title="Notation mensuelle : coefficients">
+      <Form layout="vertical" initialValues={coefficients} onFinish={(values: RatingCoefficients) => void run(() => api.put('/settings/ratingCoefficients', { coefficients: values }), 'Coefficients enregistrés')}>
+        <p style={{ marginTop: 0 }}>
+          Note globale = somme(note × coefficient) / somme des coefficients, arrondie au dixième. Un coefficient de 0 ignore le critère ; au moins un doit être supérieur à zéro.
+        </p>
+        <Form.Item noStyle shouldUpdate>
+          {({ getFieldsValue }) => {
+            const values = getFieldsValue() as Partial<Record<string, number>>;
+            const total = RATING_CRITERIA.reduce((sum, c) => sum + (values[c] ?? 0), 0);
+            return (
+              <Row gutter={16}>
+                {RATING_CRITERIA.map((criterion) => (
+                  <Col key={criterion} xs={24} md={8}>
+                    <Form.Item name={criterion} label={RATING_CRITERION[criterion]} rules={[{ required: true, message: 'Un coefficient de 0 à 10' }]}
+                      extra={total > 0 ? `${Math.round(((values[criterion] ?? 0) / total) * 100)} % de la note globale` : undefined}>
+                      <InputNumber min={0} max={10} step={0.5} precision={2} decimalSeparator="," style={{ width: '100%' }} />
+                    </Form.Item>
+                  </Col>
+                ))}
+              </Row>
+            );
+          }}
+        </Form.Item>
+        <Flex gap="small"><Button type="primary" htmlType="submit" loading={pending}>Enregistrer</Button></Flex>
       </Form>
     </Section>
   );
