@@ -5,6 +5,7 @@ import { Eye, Info, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
+import RouteKm from '../components/RouteKm';
 import { DataTable, FormModal, Loaded, RowActions, Section, StatusTag, useConfirm } from '../components/ui';
 import { dateTime } from '../format';
 import { Disclaimer, NoSettings, REDUCTIONS_NOTE } from './Disclaimer';
@@ -39,7 +40,7 @@ function toPayload(v: FormValues | undefined): TripInput | null {
   const mode = v.returnMode;
   const payload: TripInput = {
     origin: v.origin || 'Départ', destination: v.destination || 'Arrivée', truckId: v.truckId, driverId: v.driverId, returnMode: mode,
-    outKm: v.outKm, outDays: v.outDays ?? 1, tollsCents: v.tollsCents ?? 0, extraFeesCents: v.extraFeesCents ?? 0,
+    outKm: v.outKm, ...(v.outKmSource ? { outKmSource: v.outKmSource } : {}), outDays: v.outDays ?? 1, tollsCents: v.tollsCents ?? 0, extraFeesCents: v.extraFeesCents ?? 0,
   };
   if (v.trailerId) payload.trailerId = v.trailerId;
   if (v.priceCents) payload.priceCents = v.priceCents;
@@ -111,7 +112,10 @@ function Calculator({ overview }: { overview: Overview }) {
                 <Segmented block options={(Object.keys(MODES) as ReturnMode[]).map((value) => ({ value, label: MODES[value].label }))} />
               </Form.Item>
               <Row gutter={12}>
-                <Col span={8}><Form.Item name="outKm" label="Km aller (en charge)"><IntInput suffix="km" /></Form.Item></Col>
+                <Col span={8}>
+                  <RouteKm name="outKm" sourceName="outKmSource" label="Km aller (en charge)" origin={values?.origin ?? ''} destination={values?.destination ?? ''}
+                    render={(props) => <IntInput suffix="km" {...props} />} />
+                </Col>
                 {mode !== 'TAUX_MOYEN' && <Col span={8}><Form.Item name="returnKm" label="Km retour" extra="Vide : comme l’aller"><IntInput suffix="km" /></Form.Item></Col>}
                 {mode === 'TAUX_MOYEN' && <Col span={16}><p className="muted" style={{ marginTop: 30 }}>Km à vide ajoutés : {pct(settings.emptyKmRatePpm)} des km totaux.</p></Col>}
               </Row>

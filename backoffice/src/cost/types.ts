@@ -241,6 +241,8 @@ export interface TripInput {
   driverId: string;
   returnMode: ReturnMode;
   outKm: number;
+  /** Origine des km de l'aller : itinéraire (estimation) ou saisie. */
+  outKmSource?: 'ROUTE' | 'MANUAL';
   returnKm?: number;
   outDays?: number;
   returnDays?: number;

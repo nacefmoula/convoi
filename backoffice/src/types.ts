@@ -10,6 +10,9 @@ export interface SessionUser {
   lastName: string;
 }
 
+/** D'où viennent les km prévus : calculés par itinéraire (estimation) ou saisis. */
+export type KmSource = 'ROUTE' | 'MANUAL';
+
 export interface Page<T> {
   items: T[];
   total: number;
@@ -165,6 +168,7 @@ export interface Mission {
   deliveredAt: string | null;
   /** Transport prévu (saisi au bureau ou repris d'un calcul de trajet) et réel (figé à la livraison, corrigeable) : sert au résultat de gestion. */
   plannedKm?: number | null;
+  plannedKmSource?: KmSource | null;
   plannedDays?: number | null;
   plannedTollsCents?: number | null;
   costCalculationId?: string | null;
@@ -674,6 +678,7 @@ export interface ProfitMissionRow extends ProfitFigures {
 /** Transport prévu et réel d'une mission, tel que la compta peut le corriger. */
 export interface ProfitTransport {
   plannedKm: number | null;
+  plannedKmSource?: KmSource | null;
   plannedDays: number | null;
   plannedTollsCents: number | null;
   actualKm: number | null;

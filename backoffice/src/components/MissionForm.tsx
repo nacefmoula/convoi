@@ -43,8 +43,18 @@ export default function MissionForm({ mission, onClose }: { mission?: Mission; o
         <Col span={16}><Form.Item name="goods" label="Marchandise"><Input maxLength={200} /></Form.Item></Col>
         <Col span={8}><Form.Item name="weightKg" label="Poids"><InputNumber min={0} max={60000} precision={0} suffix="kg" style={{ width: '100%' }} /></Form.Item></Col>
         <Col span={24}><Form.Item name="instructions" label="Consignes"><Input.TextArea rows={3} maxLength={1000} /></Form.Item></Col>
-        <PlannedFields />
+        <PlannedWithAddresses />
       </Row>
     </FormModal>
   );
+}
+
+/** Transport prévu : les adresses saisies plus haut servent à proposer les km par itinéraire. */
+function PlannedWithAddresses() {
+  const pickupAddress = (Form.useWatch('pickupAddress') as string | undefined) ?? '';
+  const pickupCity = (Form.useWatch('pickupCity') as string | undefined) ?? '';
+  const deliveryAddress = (Form.useWatch('deliveryAddress') as string | undefined) ?? '';
+  const deliveryCity = (Form.useWatch('deliveryCity') as string | undefined) ?? '';
+  const join = (address: string, city: string) => [address.trim(), city.trim()].filter(Boolean).join(', ');
+  return <PlannedFields origin={join(pickupAddress, pickupCity)} destination={join(deliveryAddress, deliveryCity)} />;
 }

@@ -621,6 +621,12 @@ model Contract {
   invoices Invoice[]
 }
 
+/// D'où viennent les km prévus d'une mission : calculés par itinéraire (estimation), ou saisis.
+enum KmSource {
+  ROUTE
+  MANUAL
+}
+
 model Mission {
   id                   String           @id @default(uuid())
   reference            String           @unique // M-2026-0001
@@ -653,6 +659,7 @@ model Mission {
   // péages et frais spécifiques (pour tout le trajet). Sert au résultat de gestion tant que le réel n'existe pas.
   // Le retour s'ajoute selon `returnMode`, toujours à partir des km d'aller (jamais des km GPS du retour : ils s'arrêtent à la livraison).
   plannedKm            Int?
+  plannedKmSource      KmSource? // « estimé par itinéraire » ou « saisi » ; vide si les km sont vides
   plannedDays          Int?
   plannedTollsCents    Int?
   costCalculationId    String?

@@ -6,12 +6,15 @@ import type { ReturnMode } from '../cost/types';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import { dateTime } from '../format';
+import type { KmSource } from '../types';
 import type { CalculationRow } from '../cost/types';
+import RouteKm, { KM_SOURCE_LABEL } from './RouteKm';
 import { FormModal } from './ui';
 
 /** Les six valeurs d'une mission, en centimes pour les péages (comme l'API). */
 export interface TransportValues {
   plannedKm?: number | null;
+  plannedKmSource?: KmSource | null;
   plannedDays?: number | null;
   plannedTollsCents?: number | null;
   actualKm?: number | null;
@@ -35,7 +38,7 @@ const toCents = (euros?: number | null) => (euros == null ? null : Math.round(eu
 
 /** Valeurs de la mission → champs du formulaire (péages en euros). */
 export const transportForm = (m: TransportValues) => ({
-  plannedKm: m.plannedKm ?? undefined, plannedDays: m.plannedDays ?? undefined, plannedTolls: toEuros(m.plannedTollsCents),
+  plannedKm: m.plannedKm ?? undefined, plannedKmSource: m.plannedKmSource ?? undefined, plannedDays: m.plannedDays ?? undefined, plannedTolls: toEuros(m.plannedTollsCents),
   actualKm: m.actualKm ?? undefined, actualDays: m.actualDays ?? undefined, actualTolls: toEuros(m.actualTollsCents),
   costCalculationId: m.costCalculationId ?? undefined,
   returnMode: m.returnMode ?? 'VIDE', returnLoadedKm: m.returnLoadedKm ?? undefined,
@@ -76,8 +79,8 @@ function CalculationSelect() {
   );
 }
 
-/** Transport prévu, dans le formulaire de mission. */
-export function PlannedFields() {
+/** Transport prévu, dans le formulaire de mission. `origin` et `destination` : les adresses, pour proposer les km par itinéraire. */
+export function PlannedFields({ origin = '', destination = '' }: { origin?: string; destination?: string }) {
   const calculations = useCan('COMPTA');
   return (
     <>
@@ -85,9 +88,12 @@ export function PlannedFields() {
         <strong>Transport prévu</strong>
         <div className="muted" style={{ marginBottom: 8 }}>Pour le résultat de gestion : kilomètres de l’aller, jours mobilisés et péages de tout le trajet. Le retour est ajouté selon le mode choisi. Le réel, relevé au GPS à la livraison, prime sur ces valeurs.</div>
       </Col>
-      <Col span={8}><Form.Item name="plannedKm" label="Kilomètres de l’aller"><InputNumber {...KM} /></Form.Item></Col>
+      <Col span={8}>
+        <RouteKm name="plannedKm" sourceName="plannedKmSource" label="Kilomètres de l’aller" origin={origin} destination={destination}
+          render={(props) => <InputNumber {...KM} {...props} />} />
+      </Col>
       <Col span={8}><Form.Item name="plannedDays" label="Jours"><InputNumber {...DAYS} /></Form.Item></Col>
-      <Col span={8}><Form.Item name="plannedTolls" label="Péages et frais"><InputNumber {...TOLLS} /></Form.Item></Col>
+      <Col span={8}><Form.Item name="plannedTolls" label="Péages et frais" extra="À saisir : les péages ne sont pas calculés par itinéraire."><InputNumber {...TOLLS} /></Form.Item></Col>
       <ReturnFields span={12} />
       {calculations && (
         <Col span={24}>
@@ -107,7 +113,10 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
   const save = ({ plannedTolls, actualTolls, costCalculationId: _calculation, ...values }: Partial<FormValues>) =>
     run(() => api.patch(`/missions/${mission.id}/transport`, {
       returnMode: values.returnMode ?? 'VIDE', returnLoadedKm: values.returnMode === 'CHARGE' ? (values.returnLoadedKm ?? null) : null,
-      plannedKm: values.plannedKm ?? null, plannedDays: values.plannedDays ?? null, plannedTollsCents: toCents(plannedTolls),
+      plannedKm: values.plannedKm ?? null,
+      // Des km inchangés gardent leur origine ; des km modifiés ici sont « saisis »
+      plannedKmSource: values.plannedKm == null ? null : values.plannedKm === mission.plannedKm ? (mission.plannedKmSource ?? 'MANUAL') : 'MANUAL',
+      plannedDays: values.plannedDays ?? null, plannedTollsCents: toCents(plannedTolls),
       actualKm: values.actualKm ?? null, actualDays: values.actualDays ?? null, actualTollsCents: toCents(actualTolls),
     }), 'Transport corrigé');
   return (
@@ -119,7 +128,11 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
       <Row gutter={16}>
         <Col span={12}><strong>Prévu</strong></Col>
         <Col span={12}><strong>Réel</strong> <span className="muted">(GPS à la livraison)</span></Col>
-        <Col span={12}><Form.Item name="plannedKm" label="Kilomètres de l’aller"><InputNumber {...KM} /></Form.Item></Col>
+        <Col span={12}>
+          <Form.Item name="plannedKm" label="Kilomètres de l’aller" extra={mission.plannedKmSource ? `Origine : ${KM_SOURCE_LABEL[mission.plannedKmSource]}${mission.plannedKmSource === 'ROUTE' ? ' (estimation)' : ''}` : undefined}>
+            <InputNumber {...KM} />
+          </Form.Item>
+        </Col>
         <Col span={12}><Form.Item name="actualKm" label="Kilomètres de l’aller"><InputNumber {...KM} /></Form.Item></Col>
         <Col span={12}><Form.Item name="plannedDays" label="Jours"><InputNumber {...DAYS} /></Form.Item></Col>
         <Col span={12}><Form.Item name="actualDays" label="Jours"><InputNumber {...DAYS} /></Form.Item></Col>

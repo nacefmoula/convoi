@@ -1,5 +1,5 @@
 import { OmitType, PartialType } from '@nestjs/swagger';
-import { CostReturnMode, MissionStatus } from '@prisma/client';
+import { CostReturnMode, KmSource, MissionStatus } from '@prisma/client';
 import {
   IsEnum,
   IsIn,
@@ -36,6 +36,10 @@ export class PlannedTransportDto {
   @IsOptional() @IsInt() @Min(0) @Max(20_000)
   plannedKm?: number;
 
+  /** D'où viennent ces km : itinéraire (estimation) ou saisie. Sans précision, des km envoyés sont « saisis ». */
+  @IsOptional() @IsEnum(KmSource)
+  plannedKmSource?: KmSource;
+
   /** Jours mobilisés (camion et conducteur). */
   @IsOptional() @IsInt() @Min(0) @Max(60)
   plannedDays?: number;
@@ -60,6 +64,7 @@ export class PlannedTransportDto {
 /** Correction au bureau, à tout moment : prévu, réel (figé à la livraison), camion et remorque. `null` efface la valeur. */
 export class MissionTransportDto {
   @IsOptional() @IsInt() @Min(0) @Max(20_000) plannedKm?: number | null;
+  @IsOptional() @IsEnum(KmSource) plannedKmSource?: KmSource | null;
   @IsOptional() @IsInt() @Min(0) @Max(60) plannedDays?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000) plannedTollsCents?: number | null;
   @IsOptional() @IsEnum(CostReturnMode) returnMode?: CostReturnMode;

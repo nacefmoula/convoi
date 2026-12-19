@@ -1,5 +1,5 @@
 import { PartialType } from '@nestjs/swagger';
-import { CostBase, CostFuelMode, CostHolding, CostReturnMode, CostTravelCode } from '@prisma/client';
+import { CostBase, CostFuelMode, CostHolding, CostReturnMode, CostTravelCode, KmSource } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -312,6 +312,10 @@ export class TripDto {
   /** Km en charge à l'aller. */
   @IsInt() @Min(0) @Max(20_000)
   outKm: number;
+
+  /** D'où viennent les km de l'aller : calculés par itinéraire (estimation) ou saisis. Informatif, sans effet sur le calcul. */
+  @IsOptional() @IsEnum(KmSource)
+  outKmSource?: KmSource;
 
   /** Km du retour ; par défaut ceux de l'aller. */
   @IsOptional() @IsInt() @Min(0) @Max(20_000)

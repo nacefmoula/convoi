@@ -22,6 +22,7 @@ import { LeavesModule } from './modules/leaves/leaves.module';
 import { MessagesModule } from './modules/messages/messages.module';
 import { MissionsModule } from './modules/missions/missions.module';
 import { RepairsModule } from './modules/repairs/repairs.module';
+import { RoutingModule } from './modules/routing/routing.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { UsersModule } from './modules/users/users.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
@@ -44,6 +45,7 @@ import { RatingsModule } from './modules/ratings/ratings.module';
     UsersModule,
     DevicesModule,
     FilesModule,
+    RoutingModule,
     SettingsModule,
     AlertsModule,
     DriversModule,

@@ -10,6 +10,7 @@ import type { Mission } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import type { Filters } from './filters';
 import MissionForm from './MissionForm';
+import { KM_SOURCE_LABEL } from './RouteKm';
 import { RETURN_MODES, TransportModal } from './Transport';
 import { Loaded, ObjectCell, PagedTable, RowActions, rowLink, StatusTag, useConfirm } from './ui';
 
@@ -96,7 +97,7 @@ function Transport({ mission }: { mission: Mission }) {
   const [editing, setEditing] = useState(false);
   const can = useCan('EXPLOITATION', 'COMPTA');
   const rows: [string, string, string][] = [
-    ['Kilomètres (aller)', value(mission.plannedKm, 'km'), value(mission.actualKm, 'km')],
+    ['Kilomètres (aller)', `${value(mission.plannedKm, 'km')}${mission.plannedKm != null && mission.plannedKmSource ? ` (${KM_SOURCE_LABEL[mission.plannedKmSource]})` : ''}`, value(mission.actualKm, 'km')],
     ['Jours', value(mission.plannedDays, 'j'), value(mission.actualDays, 'j')],
     ['Péages et frais', money(mission.plannedTollsCents), money(mission.actualTollsCents)],
   ];

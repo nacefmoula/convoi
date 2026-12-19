@@ -379,6 +379,12 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 **Faites** : menu **Commerce → Prix de revient** : trois onglets — **Calculateur de trajet** (saisissez un trajet et regardez le coût et le prix de vente conseillé), **Tableau de bord** et **Fiches coûts** (une par véhicule et par conducteur, aussi visibles dans l'onglet **Coûts** / **Coût employeur** de leur fiche). **Paramètres → Prix de revient** règle les taux généraux.
 **Vous devez voir** : un loyer modifié par le parc sur un contrat LLD remet la fiche coûts « **à vérifier** » par la compta.
 
+### F7 bis. Kilomètres automatiques depuis les adresses
+**Pourquoi** : ne plus chercher la distance à la main. C'est une **estimation** (le GPS donne les km réels) et les **péages ne sont pas calculés**.
+**Faites** (avec Internet) : **Missions → Nouvelle mission** : saisissez une adresse et une ville d'enlèvement (ex. « 12 rue des Entrepôts », « Dijon ») et de livraison (ex. « Lyon »). Au bout d'une seconde, **Transport prévu → Kilomètres de l'aller** se remplit, avec la mention « Estimé par itinéraire » et la durée. Modifiez le nombre : la mention devient « Saisi ». Cliquez sur « Calculer par itinéraire » pour revenir à l'estimation. Même chose dans **Prix de revient → Calculateur de trajet** (départ, arrivée).
+**Vous devez voir** : une adresse introuvable ou un service qui ne répond pas (coupez Internet) donne un **message clair** sans bloquer : vous saisissez les km à la main et enregistrez normalement. Dans la fiche de la mission, l'origine des km s'affiche sous « Corriger le transport ».
+**Droits** : exploitation, compta et administrateur ; jamais le conducteur.
+
 ### F8. Résultat de gestion (estimé)
 **Pourquoi** : savoir, sur une période, ce que l'entreprise gagne : chiffre d'affaires moins coûts estimés. Outil de gestion, il ne remplace pas la comptabilité officielle (la mention reste à l'écran).
 **Faites** (comptes `compta@` ou `admin@`) : menu **Commerce → Résultat de gestion**. Choisissez **Jour / Semaine / Mois / Année**, puis les flèches pour changer de période. Regardez les quatre tuiles (chiffre d'affaires HT, coûts estimés, résultat, encaissé), le tableau « D'où viennent les coûts », puis les onglets **Par camion**, **Par client**, **Par mission**.
@@ -518,6 +524,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] F5 Paiements et avoirs
 - [ ] F6 Notes de frais
 - [ ] F7 Prix de revient
+- [ ] F7 bis Kilomètres automatiques depuis les adresses
 - [ ] F8 Résultat de gestion (estimé)
 
 **Parties G et H – Administration et droits**

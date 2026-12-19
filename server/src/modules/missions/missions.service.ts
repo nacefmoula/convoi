@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Mission, MissionStatus, Prisma } from '@prisma/client';
+import { KmSource, Mission, MissionStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, daysBetween, parisDay } from '../../common/dates';
 import { pathKm } from '../../common/gps-distance';
@@ -24,9 +24,16 @@ const FOR_DRIVER = { client: { select: { name: true } } } satisfies Prisma.Missi
 
 /** Km, jours, péages, camion : données de gestion du bureau, jamais montrées au conducteur. */
 const DRIVER_HIDDEN = {
-  plannedKm: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true, returnMode: true, returnLoadedKm: true,
+  plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true, returnMode: true, returnLoadedKm: true,
   actualKm: true, actualDays: true, actualTollsCents: true, actualsFrozenAt: true, truckId: true, trailerId: true,
 } as const;
+
+/**
+ * Origine des km prévus : à chaque fois que des km sont envoyés, on retient s'ils viennent d'un itinéraire ou d'une saisie
+ * (sans précision : saisie). Des km effacés n'ont plus d'origine. Rien n'est touché si les km ne sont pas dans la demande.
+ */
+const kmSource = (km: number | null | undefined, source: KmSource | null | undefined) =>
+  km === undefined ? {} : { plannedKmSource: km === null ? null : (source ?? 'MANUAL') };
 
 @Injectable()
 export class MissionsService {
@@ -62,12 +69,14 @@ export class MissionsService {
     await this.checkClient(dto.clientId);
     if (dto.driverId) await this.checkDriver(dto.driverId);
     const planned = await this.planned(dto);
+    const { plannedKmSource: _source, ...fields } = dto;
 
     const id = await this.prisma.$transaction(async (tx) => {
       const created = await tx.mission.create({
         data: {
-          ...dto,
+          ...fields,
           ...planned,
+          ...kmSource(dto.plannedKm, dto.plannedKmSource),
           pickupAt,
           deliveryAt,
           reference: await nextMissionReference(tx),
@@ -86,7 +95,8 @@ export class MissionsService {
     const deliveryAt = dto.deliveryAt ? new Date(dto.deliveryAt) : undefined;
     this.checkDates(pickupAt ?? before.pickupAt, deliveryAt ?? before.deliveryAt);
     if (dto.clientId) await this.checkClient(dto.clientId);
-    return this.change(before, { ...dto, ...(await this.planned(dto)), pickupAt, deliveryAt }, actor);
+    const { plannedKmSource: _source, ...fields } = dto;
+    return this.change(before, { ...fields, ...(await this.planned(dto)), ...kmSource(dto.plannedKm, dto.plannedKmSource), pickupAt, deliveryAt }, actor);
   }
 
   /**
@@ -104,8 +114,8 @@ export class MissionsService {
     }
     const { client: _client, driver: _driver, ...mission } = before;
     // Le mode de retour est toujours renseigné (à vide par défaut) : un `null` envoyé est ignoré
-    const { returnMode, ...rest } = dto;
-    return this.change(mission, { ...rest, ...(returnMode ? { returnMode } : {}) }, actor);
+    const { returnMode, plannedKmSource, ...rest } = dto;
+    return this.change(mission, { ...rest, ...kmSource(dto.plannedKm, plannedKmSource), ...(returnMode ? { returnMode } : {}) }, actor);
   }
 
   async assign(id: string, driverId: string | null, actor: AuthUser) {
@@ -225,8 +235,11 @@ export class MissionsService {
     const trip = (found.result as { trip?: { outbound?: { km?: number }; fullRoundTrip?: { days?: number; tollsCents?: number; feesCents?: number } } }).trip;
     const total = trip?.fullRoundTrip;
     const otherKm = (found.input as { otherKm?: number } | null)?.otherKm;
+    const fromCalculation = plannedKm === undefined && trip?.outbound?.km !== undefined;
     return {
       costCalculationId,
+      // Des km repris d'un calcul gardent son origine (itinéraire ou saisie)
+      ...(fromCalculation ? { plannedKmSource: (found.input as { outKmSource?: KmSource } | null)?.outKmSource ?? 'MANUAL' } : {}),
       plannedKm: plannedKm ?? trip?.outbound?.km,
       plannedDays: plannedDays ?? total?.days,
       plannedTollsCents: plannedTollsCents ?? (total ? (total.tollsCents ?? 0) + (total.feesCents ?? 0) : undefined),
