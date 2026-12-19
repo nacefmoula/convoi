@@ -10,7 +10,7 @@ export default function CostPage() {
   const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   return (
     <>
-      <PageHeader title="Prix de revient" subtitle="Combien coûte un transport, et combien faut-il le vendre : formule CK + conducteur + véhicule du Comité National Routier." />
+      <PageHeader title="Prix de revient" subtitle="Combien coûte un transport, et à quel prix le vendre." />
       <Tabs
         activeKey={search.get('onglet') ?? 'calculateur'}
         onChange={(onglet) => setSearch({ onglet }, { replace: true })}

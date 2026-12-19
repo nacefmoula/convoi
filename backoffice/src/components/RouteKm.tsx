@@ -19,13 +19,14 @@ const duration = (minutes: number) => `${Math.floor(minutes / 60)} h ${String(mi
 export const KM_SOURCE_LABEL: Record<KmSource, string> = { ROUTE: 'estimé par itinéraire', MANUAL: 'saisi' };
 
 /** Champ de km qui retient que la valeur a été tapée à la main. */
-function TrackedInput({ value, onChange, onManual, render }: {
+function TrackedInput({ id, value, onChange, onManual, render }: {
+  id?: string;
   value?: number | null;
   onChange?: (value: number | null) => void;
   onManual: () => void;
-  render: (props: { value?: number | null; onChange: (value: number | null) => void }) => ReactNode;
+  render: (props: { id?: string; value?: number | null; onChange: (value: number | null) => void }) => ReactNode;
 }) {
-  return <>{render({ value, onChange: (next) => { onManual(); onChange?.(next); } })}</>;
+  return <>{render({ id, value, onChange: (next) => { onManual(); onChange?.(next); } })}</>;
 }
 
 /**
@@ -43,7 +44,7 @@ export default function RouteKm({ name, sourceName, label, origin, destination, 
   label: string;
   origin: string;
   destination: string;
-  render: (props: { value?: number | null; onChange: (value: number | null) => void }) => ReactNode;
+  render: (props: { id?: string; value?: number | null; onChange: (value: number | null) => void }) => ReactNode;
 }) {
   const form = Form.useFormInstance();
   const allowed = useCan('EXPLOITATION', 'COMPTA'); // les droits du calcul : l'API reste seule juge
@@ -62,7 +63,7 @@ export default function RouteKm({ name, sourceName, label, origin, destination, 
     try {
       result = await api.post<Estimate>('/routing/estimate', { origin: from, destination: to });
     } catch (error) {
-      result = { ok: false, reason: 'UNAVAILABLE', message: `${error instanceof Error ? error.message : 'Calcul impossible'} : saisissez les km.` };
+      result = { ok: false, reason: 'UNAVAILABLE', message: `${error instanceof Error ? error.message : 'Calcul impossible.'} Vous pouvez saisir les km à la main.` };
     }
     if (attempt !== latest.current) return; // une demande plus récente a pris le relais
     setState({ kind: 'done', estimate: result });
@@ -97,6 +98,7 @@ export default function RouteKm({ name, sourceName, label, origin, destination, 
       <Form.Item name={sourceName} hidden><input type="hidden" /></Form.Item>
       <Form.Item
         label={label}
+        htmlFor={name}
         extra={(
           <>
             {note}

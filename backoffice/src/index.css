@@ -1543,3 +1543,759 @@ button.leave {
 .ant-switch:not(.ant-switch-checked):not(.ant-switch-disabled) {
   background: #6c6c73 !important;
 }
+
+/* ---------- Aide de chaque page (guide.ts) ---------- */
+.guide-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s var(--ease);
+}
+.guide-button:hover {
+  background: var(--chip);
+}
+.guide {
+  flex-basis: 100%;
+  padding: 18px 20px 14px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  animation: guide-in 0.2s var(--ease);
+}
+@keyframes guide-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+.guide-purpose {
+  margin: 0 0 14px;
+  font-size: 17px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+.guide-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 24px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  counter-reset: geste;
+}
+.guide-steps li {
+  position: relative;
+  padding-left: 36px;
+  min-height: 24px;
+  line-height: 22px;
+  counter-increment: geste;
+}
+.guide-steps li::before {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: var(--blue-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 24px;
+  text-align: center;
+  content: counter(geste);
+}
+.guide-note {
+  margin: 0 0 6px;
+  color: var(--ink-2);
+}
+.guide-note strong {
+  color: var(--ink);
+}
+.guide-note .lucide {
+  color: var(--gold-text);
+}
+.guide footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.guide-stop {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.guide-stop:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.guide-popover {
+  max-width: 340px;
+  padding: 4px;
+}
+.guide-popover .guide-steps {
+  grid-template-columns: 1fr;
+}
+.guide-lead {
+  display: flex;
+  gap: 12px;
+  margin: 0 0 20px;
+  font-size: 15px;
+}
+.guide-lead .lucide {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--blue-text);
+}
+.tools-group h3 {
+  margin: 20px 0 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.tools-group ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tools-group a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 12px;
+  color: var(--ink);
+  transition: background 0.15s var(--ease);
+}
+.tools-group a:hover {
+  background: var(--fill);
+}
+.tools-group a > :nth-child(2) {
+  flex: 1;
+}
+.tools-group a strong,
+.tools-group a strong + span {
+  display: block;
+}
+.tools-group a strong + span {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.tools-group a > .lucide {
+  color: var(--ink-3);
+}
+.tools-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--blue-text);
+}
+
+/* ---------- Calculateur de trajet : la route, la question, le résultat ---------- */
+.page-header:has(+ .ant-tabs) {
+  margin-bottom: 4px;
+}
+.trip {
+  margin-top: -8px;
+  scroll-margin-top: 16px;
+}
+.road {
+  position: relative;
+  margin-bottom: 14px;
+  padding: 14px 0 0;
+}
+/* La chaussée : bande grise, pointillés au centre, la partie parcourue en bleu */
+.road-line {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  left: 0;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.road-line::after {
+  position: absolute;
+  inset: 5px 0;
+  background: repeating-linear-gradient(90deg, var(--card) 0 14px, transparent 14px 28px);
+  content: '';
+}
+.road-line span {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  transition: width 0.5s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.road-truck {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  margin-left: -58px;
+  color: var(--blue-text);
+  transition: left 0.5s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.road-truck .lucide {
+  width: 30px;
+  height: 30px;
+  fill: var(--blue-soft);
+}
+.road ol {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+/* Borne kilométrique : tête arrondie de couleur, numéro dessous */
+.borne {
+  box-sizing: border-box;
+  width: 32px;
+  height: 38px;
+  padding-top: 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 16px 16px 4px 4px;
+  background: linear-gradient(var(--chip) 12px, var(--card) 12px);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
+  text-align: center;
+}
+.stop-done .borne,
+.stop[aria-current] .borne {
+  border-color: var(--blue);
+  background: linear-gradient(var(--blue) 12px, var(--card) 12px);
+}
+.stop-text {
+  max-width: 100%;
+  line-height: 18px;
+}
+.stop-text strong,
+.stop-text > span {
+  display: block;
+}
+.stop-text strong {
+  font-weight: 500;
+}
+.stop-text > span {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stop[aria-current] strong {
+  color: var(--blue-text);
+  font-weight: 600;
+}
+.stop:hover .borne {
+  border-color: var(--blue-text);
+}
+.trip-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr);
+  align-items: stretch;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.quiz,
+.ticket {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 420px;
+  padding: 18px 24px 16px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.quiz h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  outline: none;
+}
+.quiz header p {
+  margin: 2px 0 16px;
+  color: var(--ink-2);
+}
+.quiz .ant-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.quiz .ant-form-item {
+  margin-bottom: 12px;
+}
+.quiz .ant-form-item-label {
+  padding-bottom: 4px;
+}
+.quiz .ant-form-item-extra {
+  font-size: 13px;
+  line-height: 18px;
+}
+.quiz-fields:not([hidden]) {
+  animation: quiz-in 0.2s var(--ease);
+}
+@keyframes quiz-in {
+  from {
+    opacity: 0;
+    translate: 12px 0;
+  }
+}
+.quiz footer {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.quiz footer .ant-btn-primary {
+  margin-left: auto;
+}
+.quiz-cities {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 8px;
+}
+.quiz-cities > .ant-btn {
+  margin-bottom: 16px;
+}
+.quiz-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 16px;
+}
+/* La note de l'itinéraire est longue : sa colonne est plus large */
+.quiz-route {
+  grid-template-columns: 1.7fr 1fr 1fr;
+}
+.quiz .muted a {
+  text-decoration: underline;
+}
+/* Choix en cartes */
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px;
+  max-height: 168px;
+  margin: -3px;
+  padding: 3px;
+  overflow: auto;
+}
+.picks-search {
+  grid-column: 1 / -1;
+}
+.pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 5px 10px 5px 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+.pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.pick:hover {
+  border-color: var(--ink-3);
+}
+.pick:has(:checked) {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+}
+.pick:has(:focus-visible) {
+  outline: 2px solid var(--blue-text);
+  outline-offset: 1px;
+}
+.pick-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.pick:has(:checked) .pick-icon {
+  background: var(--blue);
+  color: #fff;
+}
+.pick-text {
+  min-width: 0;
+  line-height: 17px;
+}
+.pick-text strong,
+.pick-text > span {
+  display: block;
+}
+.pick-text strong {
+  font-size: 13.5px;
+}
+.pick-text > span {
+  color: var(--ink-2);
+}
+.pick-text > span {
+  font-size: 12px;
+  line-height: 16px;
+}
+.picks-big {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-height: none;
+}
+.picks-big .pick {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+}
+.picks-big .pick-icon,
+.picks-big .pick:has(:checked) .pick-icon {
+  width: 100%;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+.picks-big .pick-text strong {
+  font-size: 15px;
+}
+.picks-big .pick-text > span {
+  font-size: 13px;
+  line-height: 18px;
+}
+.return-drawing {
+  width: 100%;
+  max-width: 126px;
+}
+.return-drawing path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.return-drawing .go {
+  stroke: var(--blue-text);
+}
+.return-drawing .back-empty {
+  stroke-dasharray: 2 6;
+}
+.return-drawing circle {
+  fill: var(--card);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.return-drawing .load {
+  fill: var(--blue);
+}
+.return-drawing .load-other {
+  fill: var(--gold);
+}
+.return-drawing .load-none {
+  fill: var(--card);
+  stroke: var(--ink-3);
+  stroke-dasharray: 3 2.5;
+  stroke-width: 1.5;
+}
+.return-drawing text {
+  fill: var(--ink);
+  font-size: 10px;
+  font-weight: 600;
+}
+/* Prix : saisie, marges visées, jauge */
+.quiz-price {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  align-items: start;
+  gap: 16px;
+}
+.quiz-price .ant-input-number {
+  font-size: 18px;
+}
+.targets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px 8px;
+}
+.targets > span {
+  grid-column: 1 / -1;
+  line-height: 22px;
+}
+.targets button {
+  padding: 5px 4px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease);
+}
+.targets button strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+}
+.targets button:hover:not(:disabled) {
+  border-color: var(--ink-3);
+}
+.targets button[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+}
+.targets button:disabled {
+  cursor: default;
+}
+.gauge {
+  margin: 6px 0 18px;
+}
+.gauge-bar {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin-top: 8px;
+}
+.gauge-bar span:first-child {
+  border-radius: 5px 0 0 5px;
+}
+.gauge-loss {
+  background: var(--red);
+}
+.gauge-low {
+  background: var(--gold);
+}
+.gauge-good {
+  flex: 1;
+  border-radius: 0 5px 5px 0;
+  background: var(--green);
+}
+.gauge-bar i {
+  position: absolute;
+  top: -6px;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  margin-left: -11px;
+  border: 6px solid var(--ink);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0 0 3px var(--card);
+  transition: left 0.2s var(--ease);
+}
+.gauge-text {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.gauge-text span:nth-child(2) {
+  position: absolute;
+  color: var(--ink);
+  translate: -50% 0;
+}
+/* Résultat */
+.ticket-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  transition: opacity 0.15s;
+}
+.ticket-wait {
+  opacity: 0.6;
+}
+.ticket-body header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 26px;
+}
+.ticket h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.ticket-total {
+  font-size: 44px;
+  font-weight: 350;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 48px;
+}
+.ticket-body > .muted {
+  margin: 0 0 4px;
+}
+.ticket dl {
+  width: 100%;
+  margin: 4px 0;
+}
+.ticket dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+}
+.ticket dl > div + div {
+  border-top: 1px solid var(--line);
+}
+.ticket dt span:last-child {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.ticket dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ticket-margin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.ticket-margin > span:first-child {
+  width: 100%;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.ticket-margin strong {
+  margin-right: auto;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.ticket-empty {
+  margin: auto 0;
+}
+.ticket-empty h3 {
+  font-size: 20px;
+}
+.ticket-empty p {
+  margin: 4px 0 16px;
+  color: var(--ink-2);
+}
+.ticket-empty ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ticket-empty li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-3);
+}
+.ticket-empty .ok {
+  color: var(--green-text);
+}
+.ticket-empty li button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue-text);
+  font: inherit;
+  cursor: pointer;
+}
+.ticket-empty li button:hover {
+  text-decoration: underline;
+}
+.ticket-foot {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+@media (max-width: 1100px) {
+  .trip-columns {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 700px) {
+  .quiz-three,
+  .quiz-route,
+  .quiz-price,
+  .quiz-cities,
+  .picks-big {
+    grid-template-columns: 1fr;
+  }
+  .stop-text > span {
+    display: none;
+  }
+}
