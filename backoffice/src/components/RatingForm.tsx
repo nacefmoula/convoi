@@ -92,9 +92,9 @@ export default function RatingFormModal({ driverId, driverName, month, rating, c
           const entries = RATING_CRITERIA.map((c) => ({ score: getFieldValue(['scores', c]) as number | undefined, coefficient: used[c as RatingCriterion] }));
           const global = previewGlobal(entries);
           return (
-            <Flex justify="space-between" align="baseline" style={{ borderTop: '1px solid #E5E7EB', paddingTop: 12 }}>
+            <Flex justify="space-between" align="baseline" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
               <strong>Note globale</strong>
-              <span style={{ fontSize: 22, fontWeight: 700 }}>{global === null ? '-' : fmt(global)} <span className="muted">/ 10</span></span>
+              <span style={{ fontSize: 22, fontWeight: 500 }}>{global === null ? '-' : fmt(global)} <span className="muted">/ 10</span></span>
             </Flex>
           );
         }}

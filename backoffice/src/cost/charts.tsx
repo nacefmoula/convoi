@@ -4,7 +4,7 @@
 import { Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { INK, INK_2, LINE } from '../tokens';
+import { CARD, INK, INK_2, inkOn, LINE } from '../tokens';
 
 /** Largeur d'un élément, suivie quand la fenêtre change (les graphiques se redessinent à la bonne taille). */
 export function useWidth<T extends HTMLElement>() {
@@ -20,16 +20,6 @@ export function useWidth<T extends HTMLElement>() {
   }, []);
   return [ref, width] as const;
 }
-
-const luminance = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-/** Blanc ou presque noir, selon le fond : le texte écrit dans un bloc de couleur reste lisible (>= 4,5:1). */
-export const inkOn = (background: string) => {
-  const l = luminance(background);
-  return (1.05) / (l + 0.05) >= (l + 0.05) / (luminance('#111111') + 0.05) ? '#FFFFFF' : '#111111';
-};
 
 // ---------- Barre segmentée : un tout découpé en parts ----------
 export interface BarPart {
@@ -241,7 +231,7 @@ export function LineChart({ days, series, height = 220, yFormat, active, onActiv
             const value = s.values[shown] as number;
             return (
               <g key={s.key}>
-                <circle cx={x(shown)} cy={y(value)} r={6} fill="#fff" />
+                <circle cx={x(shown)} cy={y(value)} r={6} fill={CARD} />
                 <circle cx={x(shown)} cy={y(value)} r={4} fill={s.color} />
                 {active === null && <text x={x(shown) + 10} y={endLabelY.get(s.key) ?? y(value)} dominantBaseline="middle" fontSize={13} fontWeight={600} fill={INK}>{s.format(value)}</text>}
               </g>

@@ -5,7 +5,7 @@ import { Fuel as FuelIcon, RefreshCw, Truck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api, useAction } from '../api';
 import { DataTable, EmptyState, ObjectCell, Section, StatusTag } from '../components/ui';
-import { CHART } from '../tokens';
+import { CHART, INK } from '../tokens';
 import { Legend, LineChart, SegmentedBar, Swatch, type BarPart } from './charts';
 import { eur, perKm, perLitre } from './format';
 import { TERMS } from './terms';
@@ -201,7 +201,7 @@ export function FuelCurveSection({ series, zone }: { series: FuelSeriesPoint[]; 
 
           <h4 className="chart-title" style={{ marginTop: 16 }}>{TERMS.full} de la flotte, avec le gazole de chaque jour</h4>
           <LineChart name={`${TERMS.full} de la flotte`} days={days} active={active} onActive={setActive} yFormat={axisEuros(points.map((p) => p.fullPerKmMc))} height={200}
-            series={[{ key: 'km', label: TERMS.full.toLowerCase(), color: '#111111', values: points.map((p) => p.fullPerKmMc), format: (v) => perKm(v) }]}
+            series={[{ key: 'km', label: TERMS.full.toLowerCase(), color: INK, values: points.map((p) => p.fullPerKmMc), format: (v) => perKm(v) }]}
             extra={(i) => points[i].fuelNetMc === null ? null : <div className="muted">Prix net du litre : {perLitre(points[i].fuelNetMc)}{points[i].demo ? ' (démonstration)' : ''}</div>} />
           {points.length === 1 && (
             <p className="muted" style={{ marginBottom: 0 }}>Un seul relevé pour l’instant : la courbe se dessinera au fil des jours (un relevé automatique est fait chaque jour).</p>

@@ -22,7 +22,7 @@ function useDebounced<T>(value: T, ms = 150): T {
 }
 
 /** Repère sous un curseur : sur une seule ligne (sinon « +30 % » se coupe en deux). */
-const mark = (label: string) => ({ label, style: { whiteSpace: 'nowrap' as const, fontSize: 13, color: '#4B5563' } });
+const mark = (label: string) => ({ label, style: { whiteSpace: 'nowrap' as const, fontSize: 13, color: 'var(--ink-2)' } });
 
 const signed = (value: number, suffix = ' %') => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)}${suffix}`;
 

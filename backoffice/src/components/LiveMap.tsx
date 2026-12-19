@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
 import { driverName } from '../format';
 import { DUTY_STATUS } from '../labels';
-import { BLUE } from '../tokens';
+import { BLUE, CARD } from '../tokens';
 import type { Alert, LiveSession } from '../types';
 
 /** Clé de DUTY_STATUS. */
@@ -124,7 +124,7 @@ export default function LiveMap({ sessions, height, track, focus, highlighted, s
       {track && track.length > 0 && (
         <>
           <Polyline positions={track} pathOptions={{ color: BLUE, weight: 4, opacity: 0.7 }} />
-          <CircleMarker center={track[0]} radius={6} pathOptions={{ color: BLUE, fillColor: '#fff', fillOpacity: 1 }}>
+          <CircleMarker center={track[0]} radius={6} pathOptions={{ color: BLUE, fillColor: CARD, fillOpacity: 1 }}>
             <Popup>Départ du service</Popup>
           </CircleMarker>
         </>

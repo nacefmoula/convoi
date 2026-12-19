@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { App, Button, Empty, Flex, Image, Spin } from 'antd';
+import { App, Button, Empty, Image, Skeleton } from 'antd';
 import { FileDown, Paperclip } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../api';
@@ -25,9 +25,9 @@ function useFileUrl(id: string) {
 export function FileView({ id, width = 160, height = 120, alt }: { id: string; width?: number | string; height?: number; alt: string }) {
   const { url, type, error } = useFileUrl(id);
   if (error) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={error.message} />;
-  if (!url) return <Flex justify="center" align="center" style={{ width, height }}><Spin /></Flex>;
+  if (!url) return <Skeleton.Node active style={{ width, height }} />;
   if (type === 'application/pdf') return <iframe src={url} title={alt} style={{ width, height, border: 0 }} />;
-  return <Image src={url} alt={alt} width={width} height={height} style={{ objectFit: 'contain', background: '#f5f5f5' }} />;
+  return <Image src={url} alt={alt} width={width} height={height} style={{ objectFit: 'contain', background: 'var(--fill)', borderRadius: 10 }} />;
 }
 
 /** Ouvre un fichier ou un PDF de l'API dans un nouvel onglet. */
