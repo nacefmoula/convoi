@@ -1,13 +1,17 @@
 // Devis : lien d'une ligne avec un calcul de trajet, prix de revient et marge.
 // Ces montants sont INTERNES : l'API ne les met jamais dans le PDF du client ni sur la facture.
-import { Alert, Flex, Form, Select, Table } from 'antd';
+import { Alert, Flex, Form, Select, Table, Tooltip } from 'antd';
+import { Lock } from 'lucide-react';
 import { useApi } from '../api';
 import { Section, StatusTag } from '../components/ui';
 import type { Line, MarginLevel, Quote, QuoteProfit } from '../types';
 import { eur, pct2 } from './format';
 import type { CalculationRow, CostSettings } from './types';
 
-export const INTERNAL_NOTE = 'Interne : le prix de revient n’apparaît jamais sur le PDF envoyé au client ni sur la facture.';
+const INTERNAL_NOTE = 'Interne : le prix de revient n’apparaît jamais sur le PDF envoyé au client ni sur la facture.';
+
+/** Badge « Interne » : un seul par bloc de rentabilité ; l'explication est dans l'info-bulle (souris ou clavier). */
+const InternalTag = () => <Tooltip title={INTERNAL_NOTE}><StatusTag icon={Lock} tabIndex={0} aria-label={INTERNAL_NOTE}>Interne</StatusTag></Tooltip>;
 
 /** Calculs enregistrés, proposés pour relier une ligne. */
 export const useCalculationChoices = () => useApi<CalculationRow[]>('/cost/calculations', { params: { limit: 200 } });
@@ -81,17 +85,17 @@ export function CostSummary() {
   const linked = lines.flatMap((line) => profit(line, choices.data?.find((c) => c.id === line?.costCalculationId), alertPpm) ?? []);
   if (!linked.length) return null;
   const total = profitOf(linked.reduce((s, p) => s + p.costCents, 0), linked.reduce((s, p) => s + p.priceCents, 0), alertPpm);
-  return <Summary title="Rentabilité (aperçu)" total={total} linked={linked.length} all={lines.length} />;
+  return <Summary internal title="Rentabilité (aperçu)" total={total} linked={linked.length} all={lines.length} />;
 }
 
-function Summary({ title, total, linked, all }: { title: string; total: QuoteProfit; linked: number; all: number }) {
+function Summary({ title, total, linked, all, internal }: { title: string; total: QuoteProfit; linked: number; all: number; internal?: boolean }) {
   return (
     <Flex vertical gap={8} align="end" style={{ marginTop: 24 }}>
       {total.level === 'NEGATIVE' && <Alert type="error" showIcon style={{ width: '100%' }} title="Ce devis est vendu à perte : le prix est inférieur au prix de revient." />}
       {total.level === 'LOW' && <Alert type="warning" showIcon style={{ width: '100%' }} title="La marge est sous le seuil d’alerte des paramètres." />}
-      <strong>{title}</strong>
+      <Flex gap={8} align="center">{internal && <InternalTag />}<strong>{title}</strong></Flex>
       <span>Prix de revient {eur(total.costCents)} · prix HT {eur(total.priceCents)} · marge <strong>{eur(total.marginCents)}</strong>{total.marginPercent !== null && ` (${pct2(total.marginPercent)})`}</span>
-      <Flex gap={8} align="center"><MarginTag level={total.level} /><span className="muted">{linked} ligne{linked > 1 ? 's' : ''} sur {all} reliée{linked > 1 ? 's' : ''} à un calcul. {INTERNAL_NOTE}</span></Flex>
+      <Flex gap={8} align="center"><MarginTag level={total.level} /><span className="muted">{linked} ligne{linked > 1 ? 's' : ''} sur {all} reliée{linked > 1 ? 's' : ''} à un calcul.</span></Flex>
     </Flex>
   );
 }
@@ -102,8 +106,7 @@ export function QuoteProfitability({ quote }: { quote: Quote }) {
   if (!p) return null;
   const lines = quote.lines.filter((l) => l.profit);
   return (
-    <Section title="Rentabilité">
-      <p className="muted" style={{ marginTop: 0 }}>{INTERNAL_NOTE}</p>
+    <Section title="Rentabilité" extra={<InternalTag />}>
       <Table<Line>
         size="small" pagination={false} scroll={{ x: 'max-content' }} rowKey={(l) => quote.lines.indexOf(l)} dataSource={lines}
         columns={[

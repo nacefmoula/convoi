@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, ClipboardCheck, Container, Truck } from 'lucide-react';
+import { CircleCheck, CircleX, ClipboardCheck, Container, TriangleAlert, Truck } from 'lucide-react';
 import { Descriptions, Drawer, Flex, Image, Typography } from 'antd';
 import { useState, type ReactNode } from 'react';
 import type { Params } from '../api';
@@ -15,7 +15,7 @@ const ORDER = Object.keys(PHOTO_POSITION);
 /** États des lieux, avec le détail et les photos au clic. */
 export function InspectionTable({ params, filters, toolbar }: { params?: Params; filters?: Filters<object>; toolbar?: ReactNode }) {
   const [opened, setOpened] = useState<Inspection | null>(null);
-  const damage = (i: Inspection) => (i.hasDamage ? <StatusTag tone="red">Dégât signalé</StatusTag> : <StatusTag tone="green">Aucun dégât</StatusTag>);
+  const damage = (i: Inspection) => (i.hasDamage ? <StatusTag tone="gold" icon={TriangleAlert}>Dégât signalé</StatusTag> : <StatusTag tone="green">Aucun dégât</StatusTag>);
   return (
     <>
       <PagedTable<Inspection>

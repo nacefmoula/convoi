@@ -83,7 +83,7 @@ function AssignmentModal({ assignment, onClose }: { assignment?: Assignment; onC
       onCancel={onClose}
       onOk={() => form.submit()}
       okText={conflicts ? "Forcer l'affectation" : 'Enregistrer'}
-      okButtonProps={{ danger: !!conflicts }}
+      okButtonProps={conflicts ? { className: 'btn-strong' } : undefined}
       confirmLoading={pending}
       mask={{ closable: false }}
     >

@@ -1,11 +1,12 @@
 import { Button, Form, Input, Select, Space, Switch } from 'antd';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { api, toForm, useAction, useApi } from '../api';
 import { day, toDay } from '../format';
 import { options } from '../labels';
 import type { DocumentItem } from '../types';
 import { CopyLink } from './files';
-import { DataTable, DayPicker, DocumentTag, FileInput, FormModal, required, Section, useConfirm, StatusTag } from './ui';
+import { DataTable, DayPicker, DocumentTag, FileInput, FormModal, required, RowActions, Section, useConfirm, StatusTag } from './ui';
 
 /** Documents d'un conducteur ou d'un véhicule : échéances, copies, ajout et renouvellement. */
 export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIssueDate, required: requiredTypes, title }: {
@@ -60,14 +61,16 @@ export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIs
             ? [{
                 title: '',
                 render: (_: unknown, d: DocumentItem) => (
-                  <Space>
-                    {!d.archivedAt && <Button size="small" onClick={() => setEditing(d)}>Modifier</Button>}
-                    {!d.archivedAt && withIssueDate && d.type !== 'AUTRE' && <Button size="small" onClick={() => add(d.type)}>Renouveler</Button>}
-                    <Button size="small" danger onClick={() => confirm(
+                  <RowActions menu={[{
+                    key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
+                    onClick: () => confirm(
                       'Supprimer ce document ?', 'La copie sera aussi effacée.',
                       () => run(() => api.delete(`${itemPath}/${d.id}`), 'Document supprimé'), true,
-                    )}>Supprimer</Button>
-                  </Space>
+                    ),
+                  }]}>
+                    {!d.archivedAt && <Button size="small" onClick={() => setEditing(d)}>Modifier</Button>}
+                    {!d.archivedAt && withIssueDate && d.type !== 'AUTRE' && <Button size="small" onClick={() => add(d.type)}>Renouveler</Button>}
+                  </RowActions>
                 ),
               }]
             : []),

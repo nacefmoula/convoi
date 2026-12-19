@@ -1,4 +1,5 @@
 import { Alert, Button, Col, Descriptions, Form, Input, InputNumber, Radio, Row, Select } from 'antd';
+import { Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -6,7 +7,7 @@ import { PdfButton } from '../components/files';
 import { LinesEditor, LinesTable, NEW_LINE, toApiLines, toFormLines, TotalsBlock } from '../components/LinesEditor';
 import { ClientSelect, ContractSelect } from '../components/selects';
 import SendButton from '../components/SendButton';
-import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, Section, StatusTag, useConfirm } from '../components/ui';
+import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, RowActions, Section, StatusTag, useConfirm } from '../components/ui';
 import { day, euros, todayIso } from '../format';
 import { INVOICE_STATUS, INVOICE_TYPE } from '../labels';
 import { lateDays } from '../invoices';
@@ -72,15 +73,14 @@ function Editor({ invoice }: { invoice?: Invoice }) {
       <PageHeader
         title={invoice ? `${INVOICE_TYPE[invoice.type]} - ${invoice.client.name}` : 'Nouvelle facture'}
         tags={<StatusTag labels={INVOICE_STATUS} value="DRAFT" />}
+        menu={invoice && [{
+          key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
+          onClick: () => confirm('Supprimer ce brouillon ?', 'Il n’a pas de numéro : sa suppression ne crée pas de trou.', async () => {
+            if (await run(() => api.delete(`/invoices/${invoice.id}`), 'Brouillon supprimé')) void navigate('/factures');
+          }, true),
+        }]}
       >
-        {invoice && (
-          <>
-            <Button danger onClick={() => confirm('Supprimer ce brouillon ?', 'Il n’a pas de numéro : sa suppression ne crée pas de trou.', async () => {
-              if (await run(() => api.delete(`/invoices/${invoice.id}`), 'Brouillon supprimé')) void navigate('/factures');
-            }, true)}>Supprimer</Button>
-            <PdfButton path={`/invoices/${invoice.id}/pdf`} before={() => save()} />
-          </>
-        )}
+        {invoice && <PdfButton path={`/invoices/${invoice.id}/pdf`} before={() => save()} />}
         <Button loading={pending} onClick={() => void save('Brouillon enregistré')} type={invoice ? 'default' : 'primary'}>Enregistrer</Button>
         {invoice && <Button type="primary" disabled={pending} onClick={() => void issue()}>Émettre</Button>}
       </PageHeader>
@@ -143,10 +143,10 @@ function Issued({ invoice }: { invoice: Invoice }) {
       <PageHeader
         title={`${INVOICE_TYPE[invoice.type]} ${invoice.number} - ${invoice.client.name}`}
         tags={<><StatusTag labels={INVOICE_STATUS} value="ISSUED" />{!isCredit && <PaymentTag invoice={invoice} />}</>}
+        menu={isCredit ? undefined : [{ key: 'credit', label: 'Faire un avoir', icon: <Undo2 />, disabled: !creditable, onClick: () => setCrediting(true) }]}
       >
         <PdfButton path={`/invoices/${invoice.id}/pdf`} />
         <SendButton path={`/invoices/${invoice.id}/send`} email={invoice.client.email} />
-        {!isCredit && <Button disabled={!creditable} onClick={() => setCrediting(true)}>Faire un avoir</Button>}
         {!isCredit && <Button type="primary" disabled={due <= 0} onClick={() => setPaying(true)}>Enregistrer un paiement</Button>}
       </PageHeader>
       {lateDays(invoice) > 0 && <Alert type="error" showIcon title={`Échéance dépassée : ${day(invoice.dueDate)}`} style={{ marginBottom: 16 }} />}
@@ -187,10 +187,13 @@ function Issued({ invoice }: { invoice: Invoice }) {
               { title: 'Mode', dataIndex: 'method', render: (v: string | null) => v || '-' },
               { title: 'Référence', dataIndex: 'reference', render: (v: string | null) => v || '-' },
               {
-                title: '',
+                title: '', align: 'right',
                 render: (_, p) => (
-                  <Button size="small" danger onClick={() => confirm('Supprimer ce paiement ?', `${euros(p.amount)} du ${day(p.paidOn)}`,
-                    () => run(() => api.delete(`/invoices/${invoice.id}/payments/${p.id}`), 'Paiement supprimé'), true)}>Supprimer</Button>
+                  <RowActions menu={[{
+                    key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
+                    onClick: () => confirm('Supprimer ce paiement ?', `${euros(p.amount)} du ${day(p.paidOn)}`,
+                      () => run(() => api.delete(`/invoices/${invoice.id}/payments/${p.id}`), 'Paiement supprimé'), true),
+                  }]} />
                 ),
               },
             ]}

@@ -1,4 +1,5 @@
 import { Alert, Button, Col, Descriptions, Form, Input, Row } from 'antd';
+import { Trash2, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { PdfButton } from '../components/files';
@@ -53,12 +54,15 @@ function Editor({ quote }: { quote?: Quote }) {
 
   return (
     <>
-      <PageHeader title={quote ? `Devis ${quote.number}` : 'Nouveau devis'} tags={<StatusTag labels={QUOTE_STATUS} value="DRAFT" />}>
+      <PageHeader title={quote ? `Devis ${quote.number}` : 'Nouveau devis'} tags={<StatusTag labels={QUOTE_STATUS} value="DRAFT" />}
+        menu={quote && [{
+          key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
+          onClick: () => confirm(`Supprimer le devis ${quote.number} ?`, 'Seul un brouillon peut être supprimé.', async () => {
+            if (await run(() => api.delete(`/quotes/${quote.id}`), 'Devis supprimé')) void navigate('/devis');
+          }, true),
+        }]}>
         {quote && (
           <>
-            <Button danger onClick={() => confirm(`Supprimer le devis ${quote.number} ?`, 'Seul un brouillon peut être supprimé.', async () => {
-              if (await run(() => api.delete(`/quotes/${quote.id}`), 'Devis supprimé')) void navigate('/devis');
-            }, true)}>Supprimer</Button>
             <PdfButton path={`/quotes/${quote.id}/pdf`} before={() => save()} />
             <SendButton path={`/quotes/${quote.id}/send`} email={quote.client.email} before={() => save()} />
           </>
@@ -97,10 +101,12 @@ function Sent({ quote }: { quote: Quote }) {
 
   return (
     <>
-      <PageHeader title={`Devis ${quote.number}`} tags={<StatusTag labels={QUOTE_STATUS} value={quote.status} />}>
+      <PageHeader title={`Devis ${quote.number}`} tags={<StatusTag labels={QUOTE_STATUS} value={quote.status} />}
+        menu={quote.status === 'SENT' || quote.status === 'ACCEPTED'
+          ? [{ key: 'refuse', label: 'Refusé par le client', icon: <X />, disabled: pending, onClick: () => setStatus('REFUSED', 'Devis refusé') }]
+          : undefined}>
         <PdfButton path={`/quotes/${quote.id}/pdf`} />
         <SendButton path={`/quotes/${quote.id}/send`} email={quote.client.email} />
-        {(quote.status === 'SENT' || quote.status === 'ACCEPTED') && <Button danger disabled={pending} onClick={() => setStatus('REFUSED', 'Devis refusé')}>Refusé par le client</Button>}
         {(quote.status === 'SENT' || quote.status === 'REFUSED') && <Button type="primary" loading={pending} onClick={() => setStatus('ACCEPTED', 'Devis accepté')}>Accepté par le client</Button>}
         {quote.status === 'ACCEPTED' && <Button type="primary" loading={pending} onClick={convert}>Convertir en facture</Button>}
       </PageHeader>

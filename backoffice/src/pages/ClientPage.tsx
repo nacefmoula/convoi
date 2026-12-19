@@ -1,11 +1,12 @@
-import { Button, Col, Descriptions, Form, Input, Row, Space } from 'antd';
+import { Button, Col, Descriptions, Form, Input, Row } from 'antd';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api, toForm, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import ClientFields, { clientBody, PaymentTerms } from '../components/ClientFields';
 import { CopyLink } from '../components/files';
-import { DataTable, DayPicker, FileInput, FormModal, Loaded, PageHeader, required, Section, useConfirm, StatusTag } from '../components/ui';
+import { DataTable, DayPicker, FileInput, FormModal, Loaded, PageHeader, required, RowActions, Section, useConfirm, StatusTag } from '../components/ui';
 import { day, toDay } from '../format';
 import type { Client, Contract } from '../types';
 
@@ -27,18 +28,17 @@ function Detail({ client }: { client: Client }) {
 
   return (
     <>
-      <PageHeader title={client.name} tags={!client.isActive && <StatusTag>Inactif</StatusTag>}>
-        {canEdit && (
-          <>
-            <Button danger onClick={() => confirm(`Supprimer ${client.name} ?`, 'Un client qui a un historique ne se supprime pas : rendez-le inactif.', async () => {
-              if (await run(() => api.delete(`/clients/${client.id}`), 'Client supprimé')) void navigate('/clients');
-            }, true)}>Supprimer</Button>
-            <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
-          </>
-        )}
+      <PageHeader title={client.name} tags={!client.isActive && <StatusTag>Inactif</StatusTag>}
+        menu={canEdit ? [{
+          key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
+          onClick: () => confirm(`Supprimer ${client.name} ?`, 'Un client qui a un historique ne se supprime pas : rendez-le inactif.', async () => {
+            if (await run(() => api.delete(`/clients/${client.id}`), 'Client supprimé')) void navigate('/clients');
+          }, true),
+        }] : undefined}>
+        {canEdit && <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>}
       </PageHeader>
-      <Section>
-        <Descriptions size="small" column={{ xs: 1, lg: 2 }}
+      <div style={{ marginBottom: 16 }}>
+        <Descriptions bordered size="small" column={1}
           items={[
             { label: 'Adresse', children: `${client.address}, ${client.postalCode} ${client.city} (${client.country})` },
             { label: 'Contact', children: client.contactName || '-' },
@@ -49,7 +49,7 @@ function Detail({ client }: { client: Client }) {
             { label: 'Délai de paiement', children: `${client.paymentTermsDays} jours après l'émission` },
           ]}
         />
-      </Section>
+      </div>
       <Section title="Contrats" extra={canEdit && <Button type="primary" onClick={() => setContract('new')}>Nouveau contrat</Button>}>
         <DataTable<Contract>
           query={contracts}
@@ -66,12 +66,14 @@ function Detail({ client }: { client: Client }) {
               ? [
                   { title: 'Copie', render: (_: unknown, c: Contract) => <CopyLink fileId={c.fileId} /> },
                   {
-                    title: '',
+                    title: '', align: 'right' as const,
                     render: (_: unknown, c: Contract) => (
-                      <Space>
+                      <RowActions menu={[{
+                        key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
+                        onClick: () => confirm(`Supprimer le contrat ${c.number} ?`, 'Un contrat déjà utilisé ne se supprime pas.', () => run(() => api.delete(`/contracts/${c.id}`), 'Contrat supprimé'), true),
+                      }]}>
                         <Button size="small" onClick={() => setContract(c)}>Modifier</Button>
-                        <Button size="small" danger onClick={() => confirm(`Supprimer le contrat ${c.number} ?`, 'Un contrat déjà utilisé ne se supprime pas.', () => run(() => api.delete(`/contracts/${c.id}`), 'Contrat supprimé'), true)}>Supprimer</Button>
-                      </Space>
+                      </RowActions>
                     ),
                   },
                 ]

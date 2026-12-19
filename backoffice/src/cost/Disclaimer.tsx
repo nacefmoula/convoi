@@ -1,7 +1,7 @@
 import { Alert } from 'antd';
 import { Link } from 'react-router';
 
-export const DISCLAIMER = 'Estimation de gestion. Les taux sociaux et fiscaux doivent être validés par votre expert-comptable.';
+export const DISCLAIMER = 'Estimation de gestion. Les taux sociaux et fiscaux sont à valider avec un professionnel du chiffre.';
 
 /** Avertissement affiché sur tous les écrans du module. */
 export const Disclaimer = () => <Alert type="info" showIcon title={DISCLAIMER} style={{ marginBottom: 16 }} />;

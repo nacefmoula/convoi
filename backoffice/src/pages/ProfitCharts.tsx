@@ -1,5 +1,6 @@
 // Graphiques du résultat de gestion : où va l'argent, résultat par camion, tendance sur six périodes.
 // Dessinés avec les composants de cost/charts.tsx ; couleurs validées (écart de teinte, contraste) ; chaque valeur est aussi écrite.
+import { Skeleton } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { useApi } from '../api';
@@ -72,7 +73,7 @@ function Trend({ date }: { date: string }) {
   return (
     <Section title="Tendance : les six dernières semaines">
       <Legend items={[{ color: CHART.fuel, label: 'Chiffre d’affaires HT' }, { color: CHART.vehicle, label: 'Coûts estimés' }, { color: CHART.structure, label: 'Résultat' }]} />
-      {query.isLoading ? <p className="muted">Calcul de la tendance…</p> : !points.length ? <p className="muted">Pas encore d’activité enregistrée.</p> : (
+      {query.isLoading ? <Skeleton active title={false} paragraph={{ rows: 5 }} /> : !points.length ? <p className="muted">Pas encore d’activité enregistrée.</p> : (
         <LineChart
           name="Chiffre d’affaires, coûts et résultat des six dernières périodes"
           days={points.map((p) => p.from)} active={active} onActive={setActive} yFormat={compact} dots height={240}
@@ -93,9 +94,9 @@ function Trend({ date }: { date: string }) {
 export default function ProfitCharts({ data }: { data: Profitability }) {
   return (
     <>
-      <div style={{ marginTop: 24 }}><CostBar data={data} /></div>
-      <div style={{ marginTop: 24 }}><TruckBars data={data} /></div>
-      <div style={{ marginTop: 24 }}><Trend date={data.period.to} /></div>
+      <CostBar data={data} />
+      <TruckBars data={data} />
+      <Trend date={data.period.to} />
     </>
   );
 }

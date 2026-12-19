@@ -88,7 +88,7 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
           ]),
         ]}
       />
-      {waybill.hasReserve && <Alert type="error" showIcon title="Réserve" description={waybill.reserveReason} style={{ marginBottom: 16 }} />}
+      {waybill.hasReserve && <Alert type="warning" showIcon title="Réserve" description={waybill.reserveReason} style={{ marginBottom: 16 }} />}
       {waybill.status === 'ASSIGNED' && <StatusTag tone="green" style={{ marginBottom: 16 }}>Affectée</StatusTag>}
       {waybill.invoiced && <StatusTag style={{ marginBottom: 16 }}>Facturée : rattachement figé</StatusTag>}
       {canAssign && (

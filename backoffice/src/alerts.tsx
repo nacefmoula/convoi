@@ -41,7 +41,7 @@ const LOOK: Record<string, { icon: ReactNode; tone: Tone }> = {
   DRIVER_DOCUMENT: { icon: <IdCard />, tone: 'gold' },
   VEHICLE_DOCUMENT: { icon: <Truck />, tone: 'blue' },
   GPS_LOST: { icon: <LocateOff />, tone: 'red' },
-  BREAKDOWN: { icon: <Wrench />, tone: 'red' },
+  BREAKDOWN: { icon: <Wrench />, tone: 'gold' },
   MAINTENANCE_REQUEST: { icon: <Wrench />, tone: 'blue' },
   MILEAGE: { icon: <Gauge />, tone: 'gold' },
   LEASE_END: { icon: <KeyRound />, tone: 'gold' },

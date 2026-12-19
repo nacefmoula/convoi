@@ -97,7 +97,7 @@ function Calculator({ overview }: { overview: Overview }) {
       <Row gutter={16}>
         <Col xs={24} xl={11}>
           <Section title="Trajet">
-            <Form<FormValues> form={form} layout="vertical" initialValues={{ returnMode: 'VIDE', outDays: 1, returnDays: 1, tollsCents: 0, extraFeesCents: 0, shareBasis: 'KM' }}>
+            <Form<FormValues> form={form} layout="vertical" initialValues={{ origin: 'Villefranche-sur-Saône', destination: 'Paris', returnMode: 'VIDE', outDays: 1, returnDays: 1, tollsCents: 0, extraFeesCents: 0, shareBasis: 'KM' }}>
               <Row gutter={12}>
                 <Col span={12}><Form.Item name="origin" label="Départ"><Input placeholder="Villefranche-sur-Saône" /></Form.Item></Col>
                 <Col span={12}><Form.Item name="destination" label="Arrivée"><Input placeholder="Paris" /></Form.Item></Col>
@@ -253,12 +253,13 @@ function Saved({ onReopen }: { onReopen: (input: TripInput) => void }) {
             { title: 'Prix', dataIndex: 'priceCents', align: 'right', render: (p: number | null) => eur(p) },
             { title: 'Marge', dataIndex: 'marginCents', align: 'right', render: (m: number | null) => (m === null ? '-' : <StatusTag tone={m < 0 ? 'red' : 'neutral'}>{eur(m)}</StatusTag>) },
             {
-              title: '',
+              title: '', align: 'right',
               render: (_, c) => (
-                <RowActions>
+                <RowActions menu={[{
+                  key: 'delete', label: 'Supprimer ce calcul', icon: <Trash2 />, danger: true,
+                  onClick: () => confirm('Supprimer ce calcul ?', 'Il disparaît de la liste.', () => run(() => api.delete(`/cost/calculations/${c.id}`), 'Calcul supprimé'), true),
+                }]}>
                   <Button size="small" icon={<Eye />} onClick={() => setOpened(c.id)}>Voir</Button>
-                  <Button size="small" type="text" danger icon={<Trash2 />} aria-label="Supprimer ce calcul"
-                    onClick={() => confirm('Supprimer ce calcul ?', 'Il disparaît de la liste.', () => run(() => api.delete(`/cost/calculations/${c.id}`), 'Calcul supprimé'), true)} />
                 </RowActions>
               ),
             },

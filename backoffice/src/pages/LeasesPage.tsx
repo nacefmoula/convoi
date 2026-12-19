@@ -58,7 +58,7 @@ export default function LeasesPage() {
         <FigureTile icon={<Euro />} tone="blue" title="Loyers mensuels HT" value={summary && eur(summary.monthlyRentCents)} note="Total des contrats en cours" />
         <FigureTile
           icon={<CalendarClock />}
-          tone={summary?.next && summary.next.daysLeft <= 30 ? 'red' : summary?.next && summary.next.daysLeft <= 90 ? 'gold' : 'blue'}
+          tone={summary?.next && summary.next.daysLeft < 0 ? 'red' : summary?.next && summary.next.daysLeft <= 90 ? 'gold' : 'blue'}
           title="Prochaine échéance"
           value={summary ? (summary.next ? day(summary.next.endDate) : 'Aucune') : undefined}
           note={summary?.next && <Link to={vehicleLink(summary.next)}>{summary.next.code}, {inDays(summary.next.daysLeft)}</Link>}

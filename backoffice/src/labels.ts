@@ -86,7 +86,7 @@ export const QUOTE_STATUS: Labels = {
   DRAFT: { text: 'Brouillon', tone: 'neutral', icon: File },
   SENT: { text: 'Envoyé', tone: 'blue', icon: Send },
   ACCEPTED: { text: 'Accepté', tone: 'green', icon: Check },
-  REFUSED: { text: 'Refusé', tone: 'red', icon: X },
+  REFUSED: { text: 'Refusé', tone: 'neutral', icon: X },
   CONVERTED: { text: 'Converti', tone: 'green', icon: ArrowLeftRight },
 };
 export const INVOICE_STATUS: Labels = {
@@ -143,7 +143,7 @@ export const EXPENSE_STATUS: Labels = {
   PENDING: { text: 'En attente', tone: 'gold', icon: Clock },
   APPROVED: { text: 'Validée', tone: 'blue', icon: Check },
   REIMBURSED: { text: 'Remboursée', tone: 'green', icon: CircleCheck },
-  REJECTED: { text: 'Refusée', tone: 'red', icon: X },
+  REJECTED: { text: 'Refusée', tone: 'neutral', icon: X },
 };
 export const LEAVE_TYPE: Record<string, string> = {
   CONGES_PAYES: 'Congés payés',
@@ -155,7 +155,7 @@ export const LEAVE_TYPE: Record<string, string> = {
 export const LEAVE_STATUS: Labels = {
   PENDING: { text: 'En attente', tone: 'gold', icon: Clock },
   APPROVED: { text: 'Validé', tone: 'green', icon: Check },
-  REJECTED: { text: 'Refusé', tone: 'red', icon: X },
+  REJECTED: { text: 'Refusé', tone: 'neutral', icon: X },
   CANCELLED: { text: 'Annulé', tone: 'neutral', icon: X },
 };
 
@@ -175,7 +175,7 @@ export const options = (labels: Labels | Record<string, string>) =>
 export const AUDIT_ACTION: Labels = {
   CREATE: { text: 'Création', tone: 'blue', icon: Plus },
   UPDATE: { text: 'Modification', tone: 'neutral', icon: Pencil },
-  DELETE: { text: 'Suppression', tone: 'red', icon: Trash2 },
+  DELETE: { text: 'Suppression', tone: 'gold', icon: Trash2 },
   LOGIN: { text: 'Connexion', tone: 'neutral', icon: LogIn },
   ACTIVATE: { text: 'Activation', tone: 'green', icon: UserCheck },
   REVOKE: { text: 'Révocation', tone: 'gold', icon: X },
@@ -207,7 +207,7 @@ export const APPOINTMENT_STATUS: Labels = {
   PLANNED: { text: 'À venir', tone: 'blue', icon: Calendar },
   DONE: { text: 'Effectué', tone: 'green', icon: Check },
   CANCELLED: { text: 'Annulé', tone: 'neutral', icon: X },
-  ABSENT: { text: 'Absent', tone: 'red', icon: UserX },
+  ABSENT: { text: 'Absent', tone: 'gold', icon: UserX },
   POSTPONED: { text: 'Reporté', tone: 'neutral', icon: CalendarClock },
   /** Pas un statut de la base : un rendez-vous « à venir » dont la date est passée. */
   OVERDUE: { text: 'À clôturer', tone: 'gold', icon: Clock },

@@ -1,7 +1,7 @@
 import { Button, Flex, Popconfirm, Segmented, Tooltip } from 'antd';
 import { Check, CheckCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { alertLook, alertTarget, canManage, isRepair, splitAlert } from '../alerts';
 import { api, useAction } from '../api';
 import { useUser } from '../auth';
@@ -15,10 +15,12 @@ import { dueText, EmptyState, IconBadge, Loaded, StatusTag } from './ui';
 /**
  * Centre de notifications : alertes non closes, SOS en tête et en rouge.
  * Lue = titre normal ; non lue = point + titre en gras. « Supprimer » ne retire l'alerte que de MA liste.
+ * Un clic sur la ligne ouvre l'élément ; les actions apparaissent au survol, ou au clavier.
  */
 export default function AlertList() {
   const { role } = useUser();
   const center = useAlertCenter();
+  const navigate = useNavigate();
   const { run, pending } = useAction();
   const [closing, setClosing] = useState<Alert | null>(null);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
@@ -60,14 +62,23 @@ export default function AlertList() {
               const { icon, tone } = alertLook(alert);
               const unread = !alert.readAt;
               const title = unread ? 'alert-title' : 'alert-title is-read';
+              const open = () => {
+                if (!path) return;
+                if (unread) center.markRead(alert.id); // ouvrir l'alerte la marque lue
+                void navigate(path);
+              };
               return (
-                <div key={alert.id} className={isSos ? 'alert-row alert-sos' : 'alert-row'}>
+                <div
+                  key={alert.id}
+                  className={['alert-row', isSos && 'alert-sos', path && 'clickable'].filter(Boolean).join(' ')}
+                  // Au clavier, c'est le lien du titre qui ouvre : la ligne n'ajoute pas d'arrêt de tabulation
+                  onClick={(event) => !(event.target as HTMLElement).closest('a, button') && open()}
+                >
                   <IconBadge tone={tone} label={ALERT_TYPE[alert.type] ?? alert.type} small>{icon}</IconBadge>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Flex justify="space-between" gap="small">
                       <Flex gap={6} align="baseline" style={{ minWidth: 0 }}>
                         {unread && <><span className="alert-dot" aria-hidden /><span className="sr-only">Non lue : </span></>}
-                        {/* Ouvrir l'alerte la marque lue */}
                         {path ? <Link to={path} className={title} onClick={() => unread && center.markRead(alert.id)}>{subject}</Link> : <span className={title}>{subject}</span>}
                       </Flex>
                       <span>
@@ -77,30 +88,26 @@ export default function AlertList() {
                     </Flex>
                     <div className="muted">{detail}</div>
                     {alert.daysLeft == null && <div className="muted">{dateTime(alert.createdAt)}</div>}
-                    {isRepair(alert) && path && <Link to={path}><Button size="small" style={{ marginTop: 4 }}>{role === 'EXPLOITATION' ? 'Voir la panne' : 'Traiter'}</Button></Link>}
-                    {manageable && (
-                      <Flex gap="small" style={{ marginTop: 4 }}>
-                        {alert.status === 'OPEN' && (
-                          <Button size="small" disabled={pending} onClick={() => void run(() => api.post(`/alerts/${alert.id}/take`), 'Alerte prise en charge')}>
-                            Prendre en charge
-                          </Button>
-                        )}
-                        <Button size="small" disabled={pending} onClick={() => setClosing(alert)}>Clôturer</Button>
-                      </Flex>
-                    )}
                   </div>
-                  <Flex vertical gap={2} className="alert-actions">
+                  <div className="alert-actions">
+                    {isRepair(alert) && path && <Button size="small" onClick={open}>{role === 'EXPLOITATION' ? 'Voir la panne' : 'Traiter'}</Button>}
+                    {manageable && alert.status === 'OPEN' && (
+                      <Button size="small" disabled={pending} onClick={() => void run(() => api.post(`/alerts/${alert.id}/take`), 'Alerte prise en charge')}>
+                        Prendre en charge
+                      </Button>
+                    )}
+                    {manageable && <Button size="small" disabled={pending} onClick={() => setClosing(alert)}>Clôturer</Button>}
                     {unread && (
-                      <Tooltip title="Marquer comme lue" placement="left">
+                      <Tooltip title="Marquer comme lue">
                         <Button type="text" size="small" aria-label="Marquer comme lue" icon={<Check size={16} />} onClick={() => center.markRead(alert.id)} />
                       </Tooltip>
                     )}
-                    <Tooltip title={canDelete(alert) ? 'Supprimer de ma liste' : 'Un SOS non traité ne peut pas être supprimé'} placement="left">
+                    <Tooltip title={canDelete(alert) ? 'Supprimer de ma liste' : 'Un SOS non traité ne peut pas être supprimé'}>
                       <span>
                         <Button type="text" size="small" aria-label="Supprimer de ma liste" disabled={!canDelete(alert)} icon={<Trash2 size={16} />} onClick={() => center.remove(alert.id)} />
                       </span>
                     </Tooltip>
-                  </Flex>
+                  </div>
                 </div>
               );
             })}

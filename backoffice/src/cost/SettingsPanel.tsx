@@ -85,7 +85,7 @@ function Details({ pack }: { pack: YearPack }) {
       {unverified && (
         <Flex align="center" gap="small" style={{ marginBottom: 16 }}>
           <VerifyYearBadge year={settings.year} />
-          <span className="muted">Taux relevés, pas encore validés par l’expert-comptable. Cliquez pour tout valider, ou valider ligne par ligne ci-dessous.</span>
+          <span className="muted">Taux relevés, à valider avec un professionnel du chiffre. Cliquez pour tout valider, ou valider ligne par ligne ci-dessous.</span>
         </Flex>
       )}
       <Row gutter={16}>

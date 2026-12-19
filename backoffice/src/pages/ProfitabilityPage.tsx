@@ -12,7 +12,7 @@ import { Chips, DataTable, Loaded, ObjectCell, PageHeader, Section, StatusTag } 
 import { eur, pct2 } from '../cost/format';
 import { day } from '../format';
 import type { LucideIcon } from 'lucide-react';
-import type { Tone } from '../tokens';
+import { RED_TEXT, type Tone } from '../tokens';
 import type { PendingMission, ProfitLevel, ProfitMissionRow, ProfitPeriod, ProfitTransport, Profitability } from '../types';
 
 const PERIODS: { value: ProfitPeriod; label: string }[] = [
@@ -45,7 +45,7 @@ const LevelTag = ({ level }: { level: ProfitLevel }) => (level ? <StatusTag tone
 /** Montant du résultat, avec son pourcentage dessous : lisible même dans une colonne étroite. */
 const Result = ({ cents, percent }: { cents: number; percent: number | null }) => (
   <span style={{ display: 'inline-grid', justifyItems: 'end' }}>
-    <strong style={{ color: cents < 0 ? '#B3121A' : undefined }}>{eur(cents)}</strong>
+    <strong style={{ color: cents < 0 ? RED_TEXT : undefined }}>{eur(cents)}</strong>
     {percent !== null && <span className="muted">{pct2(percent)}</span>}
   </span>
 );
@@ -83,7 +83,7 @@ function Content({ data }: { data: Profitability }) {
   const negative = data.resultCents < 0;
   return (
     <>
-      {data.toVerify && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Les taux de coûts sont encore « à vérifier » avec l’expert-comptable : les coûts restent des estimations." />}
+      {data.toVerify && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Les taux de coûts sont encore à valider avec un professionnel du chiffre : les coûts restent des estimations." />}
       {data.warnings.length > 0 && (
         <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`${data.warnings.length} point${data.warnings.length > 1 ? 's' : ''} à compléter pour un résultat juste`}
           description={<ul style={{ margin: 0, paddingLeft: 18 }}>{data.warnings.slice(0, 6).map((w) => <li key={w}>{w}</li>)}{data.warnings.length > 6 && <li>… et {data.warnings.length - 6} autre(s)</li>}</ul>} />

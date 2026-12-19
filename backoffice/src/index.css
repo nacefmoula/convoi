@@ -755,6 +755,16 @@ b {
 .sos-banner + .sos-banner {
   border-top: 1px solid rgba(255, 255, 255, 0.4);
 }
+/* Le bandeau reste rouge dans les deux modes : ses boutons aussi gardent les mêmes couleurs */
+.sos-banner .ant-btn {
+  border-color: #fff !important;
+  background: #fff !important;
+  color: #1d1d1f !important;
+}
+.sos-banner .ant-btn.ant-btn-background-ghost {
+  background: transparent !important;
+  color: #fff !important;
+}
 .sos-banner :focus-visible {
   outline-color: #fff;
 }

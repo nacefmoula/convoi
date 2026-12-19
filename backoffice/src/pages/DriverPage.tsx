@@ -1,5 +1,5 @@
 import { Alert, App, Button, Descriptions, Flex, Tabs } from 'antd';
-import { MessageSquare } from 'lucide-react';
+import { Ban, KeyRound, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
@@ -17,7 +17,7 @@ import { MissionTable } from '../components/MissionTable';
 import LeaveTable, { LeaveDrawer } from '../components/LeaveTable';
 import PhotoCard from '../components/PhotoCard';
 import { DriverDocumentsTag, dueDocuments, dueLabel } from '../components/DriverCells';
-import { DataTable, FormModal, Loaded, PageHeader, Section, StatusTag, useConfirm } from '../components/ui';
+import { DataTable, FormModal, Loaded, PageHeader, RowActions, Section, StatusTag, useConfirm } from '../components/ui';
 import { dateTime, day, toDay } from '../format';
 import { DRIVER_DOCUMENTS, DRIVER_STATUS } from '../labels';
 import type { Activation, Device, Driver } from '../types';
@@ -56,9 +56,9 @@ function DriverDetail({ driver }: { driver: Driver }) {
         title={`${driver.firstName} ${driver.lastName}`}
         subtitle={[driver.employeeNo && `Matricule ${driver.employeeNo}`, driver.phone, driver.email].filter(Boolean).join(' · ')}
         tags={<><StatusTag labels={DRIVER_STATUS} value={driver.status} /><DriverDocumentsTag driver={driver} /></>}
+        menu={[{ key: 'code', label: "Nouveau code d'activation", icon: <KeyRound />, onClick: newCode }]}
       >
         {exploitation && driver.status === 'ACTIVE' && <Link to={`/messagerie?conducteur=${driver.id}`}><Button icon={<MessageSquare />}>Envoyer un message</Button></Link>}
-        <Button onClick={newCode}>Nouveau code d'activation</Button>
         <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
       </PageHeader>
       {due.length > 0 && (
@@ -142,13 +142,16 @@ function Devices({ driverId }: { driverId: string }) {
           { title: 'Dernière activité', dataIndex: 'lastSeenAt', render: dateTime },
           { title: 'État', render: (_, d) => (d.revokedAt ? <StatusTag>Révoqué le {dateTime(d.revokedAt)}</StatusTag> : <StatusTag tone="green">Autorisé</StatusTag>) },
           {
-            title: '',
+            title: '', align: 'right',
             render: (_, d) => !d.revokedAt && (
-              <Button size="small" danger onClick={() => confirm(
-                `Révoquer « ${d.name} » ?`,
-                "Cet appareil sera déconnecté et ne pourra plus se reconnecter. Les données du conducteur sont conservées.",
-                () => run(() => api.post(`/devices/${d.id}/revoke`), 'Appareil révoqué'), true,
-              )}>Révoquer</Button>
+              <RowActions menu={[{
+                key: 'revoke', label: 'Révoquer', icon: <Ban />, danger: true,
+                onClick: () => confirm(
+                  `Révoquer « ${d.name} » ?`,
+                  "Cet appareil sera déconnecté et ne pourra plus se reconnecter. Les données du conducteur sont conservées.",
+                  () => run(() => api.post(`/devices/${d.id}/revoke`), 'Appareil révoqué'), true,
+                ),
+              }]} />
             ),
           },
         ]}

@@ -58,7 +58,7 @@ export default function Todo() {
   const approved = useApi<ExpensePage>('/expenses', { params: { status: 'APPROVED', pageSize: 1 }, enabled: compta, every: 30 });
   const unpaid = useUnpaid(compta);
 
-  const go = (to: string, label: string, primary = false) => <Link to={to}><Button size="small" type={primary ? 'primary' : 'default'}>{label}</Button></Link>;
+  const go = (to: string, label: string) => <Link to={to}><Button size="small">{label}</Button></Link>;
   const ofType = (...types: string[]) => alerts.data?.items.filter(({ type }) => types.includes(type)) ?? [];
 
   const documentTask = (d: ExpiringDocument): Task => ({
@@ -104,7 +104,7 @@ export default function Todo() {
     ...(waybills.data?.items ?? []).map((w): Task => ({
       key: w.id,
       icon: <Inbox />,
-      tone: w.hasReserve ? 'red' : 'gold',
+      tone: 'gold',
       title: `Lettre ${w.number ?? 'sans numéro'} à affecter${w.hasReserve ? ', avec réserve' : ''}`,
       detail: [driverName(w.driver), w.client?.name ?? w.clientHint, fromNow(w.scannedAt)].filter(Boolean).join(', '),
       action: go(`/lettres-de-voiture?lettre=${w.id}`, 'Rattacher'),
@@ -118,7 +118,7 @@ export default function Todo() {
       return {
         key: a.id,
         icon: <KeyRound />,
-        tone: a.daysLeft! <= 30 ? 'red' : 'gold',
+        tone: a.daysLeft! < 0 ? 'red' : 'gold',
         title: `Contrat ${sheet?.holding} ${vehicle?.code} : ${a.daysLeft! < 0 ? 'échu' : a.daysLeft === 0 ? "se termine aujourd'hui" : `fin J-${a.daysLeft}`}`,
         detail: [sheet?.lessor, a.title.split(' : ')[1]].filter(Boolean).join(', '),
         action: go(leaseLink(sheet?.truck ? 'truck' : 'trailer', vehicle?.id ?? '', role), 'Voir le contrat'),
@@ -131,7 +131,7 @@ export default function Todo() {
       tone: a.daysLeft! < 0 ? 'red' : 'gold',
       title: `${a.title.split(' — ')[1]?.split(' : ')[0] ?? 'Matériel'} : ${a.daysLeft! < 0 ? `contrôle échu depuis ${-a.daysLeft!} j` : a.daysLeft === 0 ? "contrôle aujourd'hui" : `contrôle dans ${a.daysLeft} j`}`,
       detail: 'Contrôle périodique à faire passer',
-      action: go(`/materiels?materiel=${a.equipmentId}`, parc ? 'Enregistrer le contrôle' : 'Voir', true),
+      action: go(`/materiels?materiel=${a.equipmentId}`, parc ? 'Enregistrer le contrôle' : 'Voir'),
     })),
     ...ofType('MILEAGE').map((a): Task => ({
       key: a.id, icon: <Gauge />, tone: 'gold', title: a.title.replace(' — ', ', '), detail: a.description ?? '', action: go(`/camions/${a.truck?.id}`, 'Vérifier'),
@@ -158,7 +158,7 @@ export default function Todo() {
       tone: 'gold',
       title: `Rendez-vous à clôturer : ${a.subject}`,
       detail: [driverName(a.driver), APPOINTMENT_KIND[a.kind], dateTime(a.scheduledAt)].join(', '),
-      action: go('/rdv-avertissements?onglet=rdv&vue=OVERDUE', 'Clôturer', true),
+      action: go('/rdv-avertissements?onglet=rdv&vue=OVERDUE', 'Clôturer'),
     })),
     ...(toRate.data && toRate.data.items.some((i) => !i.rating) ? [{
       key: 'notation',
@@ -166,7 +166,7 @@ export default function Todo() {
       tone: 'gold' as const,
       title: `Notation de ${monthName(previousMonth)} : ${count(toRate.data.items.filter((i) => !i.rating).length, 'conducteur')} à noter`,
       detail: 'Six critères sur 10 par conducteur, jamais visibles par les conducteurs',
-      action: go(`/notation?mois=${previousMonth}`, 'Noter', true),
+      action: go(`/notation?mois=${previousMonth}`, 'Noter'),
     }] : []),
     ...(missions.data?.items ?? []).map((m): Task => ({
       key: m.id,

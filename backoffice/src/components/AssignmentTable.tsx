@@ -1,4 +1,4 @@
-import { Button, Tooltip } from 'antd';
+import { Button, Space, Tooltip } from 'antd';
 import { ArrowLeftRight, Ban, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { api, useAction, type Params } from '../api';
@@ -31,16 +31,16 @@ export function AssignmentTable({ params, filters, toolbar, emptyAction, onEdit 
         {
           title: 'Statut',
           render: (_, a) => (
-            <>
+            <Space wrap size={[8, 4]}>
               <StatusTag labels={ASSIGNMENT_STATUS} value={a.status} />
-              {a.byOffice && live(a) && <Tooltip title="Le conducteur ne peut pas la remplacer : seule l'exploitation la change"><StatusTag tone="blue">Fixée par le bureau</StatusTag></Tooltip>}
+              {a.byOffice && live(a) && <Tooltip title="Le conducteur ne peut pas la remplacer : seule l'exploitation la change"><span className="muted" tabIndex={0}>Fixée par le bureau</span></Tooltip>}
               {live(a) && !!a.equipmentWarnings?.length && (
                 <Tooltip title={<>{a.equipmentWarnings.map((w) => <div key={w.id}>{w.name} ({w.vehicleCode}) : contrôle échu depuis {w.daysOverdue} j</div>)}<div>Non bloquant : l'affectation reste valable.</div></>}>
                   <Link to={`/materiels?materiel=${a.equipmentWarnings[0].id}`}><StatusTag tone="gold" icon={TriangleAlert}>{equipmentWarningText(a.equipmentWarnings)}</StatusTag></Link>
                 </Tooltip>
               )}
               {a.forced && <Tooltip title={`Motif : ${a.forceReason}`}><StatusTag tone="gold">Forcée</StatusTag></Tooltip>}
-            </>
+            </Space>
           ),
         },
         ...(canEdit
@@ -53,9 +53,11 @@ export function AssignmentTable({ params, filters, toolbar, emptyAction, onEdit 
                   "Terminer l'affectation ?", `${a.truck.code}${a.trailer ? ` et ${a.trailer.code}` : ''} seront de nouveau disponibles.`,
                   () => run(() => api.post(`/assignments/${a.id}/end`), 'Affectation terminée'), true,
                 );
-                return onEdit
-                  ? <RowActions menu={[{ key: 'end', label: "Terminer l'affectation", icon: <Ban />, danger: true, onClick: end }]}><Button size="small" onClick={() => onEdit(a)}>Modifier</Button></RowActions>
-                  : <Button size="small" danger onClick={end}>Terminer</Button>;
+                return (
+                  <RowActions menu={[{ key: 'end', label: "Terminer l'affectation", icon: <Ban />, danger: true, onClick: end }]}>
+                    {onEdit && <Button size="small" onClick={() => onEdit(a)}>Modifier</Button>}
+                  </RowActions>
+                );
               },
             }]
           : []),

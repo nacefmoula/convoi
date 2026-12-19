@@ -1,4 +1,5 @@
 import { Button, Descriptions, Flex, Tabs } from 'antd';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
@@ -47,18 +48,17 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
       <PageHeader
         title={`${truck ? 'Tracteur' : 'Remorque'} ${vehicle.code} - ${vehicle.plate}`}
         tags={<><StatusTag labels={VEHICLE_STATUS} value={vehicle.status} /><DocumentTag status={vehicle.documentStatus} /></>}
+        menu={canEdit ? [{
+          key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
+          onClick: () => confirm(
+            `Supprimer ${vehicle.code} ?`, 'Un véhicule qui a un historique ne se supprime pas : passez-le au statut « Retiré ».',
+            async () => {
+              if (await run(() => api.delete(`/${kind}/${vehicle.id}`), 'Véhicule supprimé')) void navigate(text.path);
+            }, true,
+          ),
+        }] : undefined}
       >
-        {canEdit && (
-          <>
-            <Button danger onClick={() => confirm(
-              `Supprimer ${vehicle.code} ?`, 'Un véhicule qui a un historique ne se supprime pas : passez-le au statut « Retiré ».',
-              async () => {
-                if (await run(() => api.delete(`/${kind}/${vehicle.id}`), 'Véhicule supprimé')) void navigate(text.path);
-              }, true,
-            )}>Supprimer</Button>
-            <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
-          </>
-        )}
+        {canEdit && <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>}
       </PageHeader>
       <Tabs
         activeKey={search.get('onglet') ?? 'infos'}

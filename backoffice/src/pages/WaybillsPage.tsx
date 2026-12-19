@@ -72,7 +72,7 @@ export default function WaybillsPage() {
             render: (_, w) => (
               <>
                 <StatusTag labels={WAYBILL_STATUS} value={w.status} />
-                {w.hasReserve && <StatusTag tone="red" icon={OctagonAlert}>Réserve</StatusTag>}
+                {w.hasReserve && <StatusTag tone="gold" icon={OctagonAlert}>Réserve</StatusTag>}
                 {w.invoiced && <StatusTag icon={Euro}>Facturée</StatusTag>}
               </>
             ),
