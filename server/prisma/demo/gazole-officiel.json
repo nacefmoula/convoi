@@ -1,32 +1,8 @@
 {
  "source": "prix-carburants.gouv.fr (données ouvertes, archive annuelle)",
- "from": "2026-09-18",
- "to": "2026-12-16",
+ "from": "2026-09-20",
+ "to": "2026-12-18",
  "prices": [
-  {
-   "day": "2026-09-18",
-   "zone": "38,69",
-   "priceTtcMc": 241507,
-   "stationCount": 372
-  },
-  {
-   "day": "2026-09-18",
-   "zone": "FR",
-   "priceTtcMc": 239550,
-   "stationCount": 9338
-  },
-  {
-   "day": "2026-09-19",
-   "zone": "38,69",
-   "priceTtcMc": 241828,
-   "stationCount": 370
-  },
-  {
-   "day": "2026-09-19",
-   "zone": "FR",
-   "priceTtcMc": 239813,
-   "stationCount": 9299
-  },
   {
    "day": "2026-09-20",
    "zone": "38,69",
@@ -36,8 +12,8 @@
   {
    "day": "2026-09-20",
    "zone": "FR",
-   "priceTtcMc": 239859,
-   "stationCount": 9287
+   "priceTtcMc": 239861,
+   "stationCount": 9285
   },
   {
    "day": "2026-09-21",
@@ -48,8 +24,8 @@
   {
    "day": "2026-09-21",
    "zone": "FR",
-   "priceTtcMc": 239858,
-   "stationCount": 9319
+   "priceTtcMc": 239860,
+   "stationCount": 9317
   },
   {
    "day": "2026-09-22",
@@ -60,8 +36,8 @@
   {
    "day": "2026-09-22",
    "zone": "FR",
-   "priceTtcMc": 239959,
-   "stationCount": 9319
+   "priceTtcMc": 239961,
+   "stationCount": 9317
   },
   {
    "day": "2026-09-23",
@@ -72,8 +48,8 @@
   {
    "day": "2026-09-23",
    "zone": "FR",
-   "priceTtcMc": 239540,
-   "stationCount": 9309
+   "priceTtcMc": 239542,
+   "stationCount": 9307
   },
   {
    "day": "2026-09-24",
@@ -84,8 +60,8 @@
   {
    "day": "2026-09-24",
    "zone": "FR",
-   "priceTtcMc": 239244,
-   "stationCount": 9310
+   "priceTtcMc": 239246,
+   "stationCount": 9308
   },
   {
    "day": "2026-09-25",
@@ -96,8 +72,8 @@
   {
    "day": "2026-09-25",
    "zone": "FR",
-   "priceTtcMc": 238992,
-   "stationCount": 9306
+   "priceTtcMc": 238994,
+   "stationCount": 9304
   },
   {
    "day": "2026-09-26",
@@ -108,8 +84,8 @@
   {
    "day": "2026-09-26",
    "zone": "FR",
-   "priceTtcMc": 238905,
-   "stationCount": 9293
+   "priceTtcMc": 238906,
+   "stationCount": 9291
   },
   {
    "day": "2026-09-27",
@@ -120,8 +96,8 @@
   {
    "day": "2026-09-27",
    "zone": "FR",
-   "priceTtcMc": 238907,
-   "stationCount": 9288
+   "priceTtcMc": 238908,
+   "stationCount": 9286
   },
   {
    "day": "2026-09-28",
@@ -132,8 +108,8 @@
   {
    "day": "2026-09-28",
    "zone": "FR",
-   "priceTtcMc": 238827,
-   "stationCount": 9302
+   "priceTtcMc": 238829,
+   "stationCount": 9300
   },
   {
    "day": "2026-09-29",
@@ -144,8 +120,8 @@
   {
    "day": "2026-09-29",
    "zone": "FR",
-   "priceTtcMc": 238571,
-   "stationCount": 9259
+   "priceTtcMc": 238572,
+   "stationCount": 9257
   },
   {
    "day": "2026-09-30",
@@ -156,8 +132,8 @@
   {
    "day": "2026-09-30",
    "zone": "FR",
-   "priceTtcMc": 238056,
-   "stationCount": 9162
+   "priceTtcMc": 238058,
+   "stationCount": 9159
   },
   {
    "day": "2026-10-01",
@@ -168,8 +144,8 @@
   {
    "day": "2026-10-01",
    "zone": "FR",
-   "priceTtcMc": 237527,
-   "stationCount": 9093
+   "priceTtcMc": 237530,
+   "stationCount": 9090
   },
   {
    "day": "2026-10-02",
@@ -180,8 +156,8 @@
   {
    "day": "2026-10-02",
    "zone": "FR",
-   "priceTtcMc": 237167,
-   "stationCount": 9048
+   "priceTtcMc": 237169,
+   "stationCount": 9045
   },
   {
    "day": "2026-10-03",
@@ -192,8 +168,8 @@
   {
    "day": "2026-10-03",
    "zone": "FR",
-   "priceTtcMc": 236882,
-   "stationCount": 8910
+   "priceTtcMc": 236885,
+   "stationCount": 8907
   },
   {
    "day": "2026-10-04",
@@ -204,8 +180,8 @@
   {
    "day": "2026-10-04",
    "zone": "FR",
-   "priceTtcMc": 236827,
-   "stationCount": 8856
+   "priceTtcMc": 236830,
+   "stationCount": 8853
   },
   {
    "day": "2026-10-05",
@@ -216,8 +192,8 @@
   {
    "day": "2026-10-05",
    "zone": "FR",
-   "priceTtcMc": 236478,
-   "stationCount": 8938
+   "priceTtcMc": 236480,
+   "stationCount": 8935
   },
   {
    "day": "2026-10-06",
@@ -228,8 +204,8 @@
   {
    "day": "2026-10-06",
    "zone": "FR",
-   "priceTtcMc": 235809,
-   "stationCount": 8934
+   "priceTtcMc": 235811,
+   "stationCount": 8931
   },
   {
    "day": "2026-10-07",
@@ -240,8 +216,8 @@
   {
    "day": "2026-10-07",
    "zone": "FR",
-   "priceTtcMc": 234905,
-   "stationCount": 8793
+   "priceTtcMc": 234906,
+   "stationCount": 8791
   },
   {
    "day": "2026-10-08",
@@ -253,7 +229,7 @@
    "day": "2026-10-08",
    "zone": "FR",
    "priceTtcMc": 234368,
-   "stationCount": 8931
+   "stationCount": 8930
   },
   {
    "day": "2026-10-09",
@@ -264,8 +240,8 @@
   {
    "day": "2026-10-09",
    "zone": "FR",
-   "priceTtcMc": 234351,
-   "stationCount": 8935
+   "priceTtcMc": 234352,
+   "stationCount": 8934
   },
   {
    "day": "2026-10-10",
@@ -277,7 +253,7 @@
    "day": "2026-10-10",
    "zone": "FR",
    "priceTtcMc": 234373,
-   "stationCount": 8898
+   "stationCount": 8897
   },
   {
    "day": "2026-10-11",
@@ -288,8 +264,8 @@
   {
    "day": "2026-10-11",
    "zone": "FR",
-   "priceTtcMc": 234353,
-   "stationCount": 8865
+   "priceTtcMc": 234355,
+   "stationCount": 8863
   },
   {
    "day": "2026-10-12",
@@ -300,8 +276,8 @@
   {
    "day": "2026-10-12",
    "zone": "FR",
-   "priceTtcMc": 234877,
-   "stationCount": 8922
+   "priceTtcMc": 234878,
+   "stationCount": 8920
   },
   {
    "day": "2026-10-13",
@@ -312,8 +288,8 @@
   {
    "day": "2026-10-13",
    "zone": "FR",
-   "priceTtcMc": 235105,
-   "stationCount": 8910
+   "priceTtcMc": 235107,
+   "stationCount": 8908
   },
   {
    "day": "2026-10-14",
@@ -324,8 +300,8 @@
   {
    "day": "2026-10-14",
    "zone": "FR",
-   "priceTtcMc": 235294,
-   "stationCount": 8884
+   "priceTtcMc": 235296,
+   "stationCount": 8882
   },
   {
    "day": "2026-10-15",
@@ -336,8 +312,8 @@
   {
    "day": "2026-10-15",
    "zone": "FR",
-   "priceTtcMc": 235609,
-   "stationCount": 8872
+   "priceTtcMc": 235611,
+   "stationCount": 8870
   },
   {
    "day": "2026-10-16",
@@ -348,8 +324,8 @@
   {
    "day": "2026-10-16",
    "zone": "FR",
-   "priceTtcMc": 235878,
-   "stationCount": 8849
+   "priceTtcMc": 235879,
+   "stationCount": 8847
   },
   {
    "day": "2026-10-17",
@@ -360,8 +336,8 @@
   {
    "day": "2026-10-17",
    "zone": "FR",
-   "priceTtcMc": 235890,
-   "stationCount": 8765
+   "priceTtcMc": 235891,
+   "stationCount": 8763
   },
   {
    "day": "2026-10-18",
@@ -372,8 +348,8 @@
   {
    "day": "2026-10-18",
    "zone": "FR",
-   "priceTtcMc": 235898,
-   "stationCount": 8729
+   "priceTtcMc": 235899,
+   "stationCount": 8727
   },
   {
    "day": "2026-10-19",
@@ -384,8 +360,8 @@
   {
    "day": "2026-10-19",
    "zone": "FR",
-   "priceTtcMc": 235884,
-   "stationCount": 8787
+   "priceTtcMc": 235886,
+   "stationCount": 8785
   },
   {
    "day": "2026-10-20",
@@ -396,8 +372,8 @@
   {
    "day": "2026-10-20",
    "zone": "FR",
-   "priceTtcMc": 235884,
-   "stationCount": 8750
+   "priceTtcMc": 235885,
+   "stationCount": 8748
   },
   {
    "day": "2026-10-21",
@@ -408,8 +384,8 @@
   {
    "day": "2026-10-21",
    "zone": "FR",
-   "priceTtcMc": 236073,
-   "stationCount": 8690
+   "priceTtcMc": 236074,
+   "stationCount": 8688
   },
   {
    "day": "2026-10-22",
@@ -420,8 +396,8 @@
   {
    "day": "2026-10-22",
    "zone": "FR",
-   "priceTtcMc": 236257,
-   "stationCount": 8699
+   "priceTtcMc": 236259,
+   "stationCount": 8697
   },
   {
    "day": "2026-10-23",
@@ -432,8 +408,8 @@
   {
    "day": "2026-10-23",
    "zone": "FR",
-   "priceTtcMc": 236287,
-   "stationCount": 8566
+   "priceTtcMc": 236288,
+   "stationCount": 8564
   },
   {
    "day": "2026-10-24",
@@ -444,8 +420,8 @@
   {
    "day": "2026-10-24",
    "zone": "FR",
-   "priceTtcMc": 236402,
-   "stationCount": 8512
+   "priceTtcMc": 236403,
+   "stationCount": 8510
   },
   {
    "day": "2026-10-25",
@@ -456,8 +432,8 @@
   {
    "day": "2026-10-25",
    "zone": "FR",
-   "priceTtcMc": 236405,
-   "stationCount": 8466
+   "priceTtcMc": 236407,
+   "stationCount": 8464
   },
   {
    "day": "2026-10-26",
@@ -469,7 +445,7 @@
    "day": "2026-10-26",
    "zone": "FR",
    "priceTtcMc": 236680,
-   "stationCount": 8556
+   "stationCount": 8555
   },
   {
    "day": "2026-10-27",
@@ -480,8 +456,8 @@
   {
    "day": "2026-10-27",
    "zone": "FR",
-   "priceTtcMc": 237176,
-   "stationCount": 8525
+   "priceTtcMc": 237177,
+   "stationCount": 8524
   },
   {
    "day": "2026-10-28",
@@ -493,7 +469,7 @@
    "day": "2026-10-28",
    "zone": "FR",
    "priceTtcMc": 237791,
-   "stationCount": 8521
+   "stationCount": 8520
   },
   {
    "day": "2026-10-29",
@@ -505,7 +481,7 @@
    "day": "2026-10-29",
    "zone": "FR",
    "priceTtcMc": 238015,
-   "stationCount": 8496
+   "stationCount": 8495
   },
   {
    "day": "2026-10-30",
@@ -517,7 +493,7 @@
    "day": "2026-10-30",
    "zone": "FR",
    "priceTtcMc": 238125,
-   "stationCount": 8473
+   "stationCount": 8472
   },
   {
    "day": "2026-10-31",
@@ -528,8 +504,8 @@
   {
    "day": "2026-10-31",
    "zone": "FR",
-   "priceTtcMc": 237004,
-   "stationCount": 8538
+   "priceTtcMc": 237003,
+   "stationCount": 8537
   },
   {
    "day": "2026-11-01",
@@ -540,8 +516,8 @@
   {
    "day": "2026-11-01",
    "zone": "FR",
-   "priceTtcMc": 233994,
-   "stationCount": 8602
+   "priceTtcMc": 233995,
+   "stationCount": 8600
   },
   {
    "day": "2026-11-02",
@@ -552,8 +528,8 @@
   {
    "day": "2026-11-02",
    "zone": "FR",
-   "priceTtcMc": 226816,
-   "stationCount": 8892
+   "priceTtcMc": 226814,
+   "stationCount": 8891
   },
   {
    "day": "2026-11-03",
@@ -564,8 +540,8 @@
   {
    "day": "2026-11-03",
    "zone": "FR",
-   "priceTtcMc": 225347,
-   "stationCount": 8992
+   "priceTtcMc": 225348,
+   "stationCount": 8991
   },
   {
    "day": "2026-11-04",
@@ -577,7 +553,7 @@
    "day": "2026-11-04",
    "zone": "FR",
    "priceTtcMc": 224173,
-   "stationCount": 9046
+   "stationCount": 9045
   },
   {
    "day": "2026-11-05",
@@ -588,8 +564,8 @@
   {
    "day": "2026-11-05",
    "zone": "FR",
-   "priceTtcMc": 223014,
-   "stationCount": 9114
+   "priceTtcMc": 223015,
+   "stationCount": 9113
   },
   {
    "day": "2026-11-06",
@@ -600,8 +576,8 @@
   {
    "day": "2026-11-06",
    "zone": "FR",
-   "priceTtcMc": 221230,
-   "stationCount": 9175
+   "priceTtcMc": 221231,
+   "stationCount": 9174
   },
   {
    "day": "2026-11-07",
@@ -612,8 +588,8 @@
   {
    "day": "2026-11-07",
    "zone": "FR",
-   "priceTtcMc": 220378,
-   "stationCount": 9160
+   "priceTtcMc": 220379,
+   "stationCount": 9159
   },
   {
    "day": "2026-11-08",
@@ -624,8 +600,8 @@
   {
    "day": "2026-11-08",
    "zone": "FR",
-   "priceTtcMc": 220316,
-   "stationCount": 9159
+   "priceTtcMc": 220317,
+   "stationCount": 9158
   },
   {
    "day": "2026-11-09",
@@ -637,7 +613,7 @@
    "day": "2026-11-09",
    "zone": "FR",
    "priceTtcMc": 219449,
-   "stationCount": 9222
+   "stationCount": 9221
   },
   {
    "day": "2026-11-10",
@@ -649,7 +625,7 @@
    "day": "2026-11-10",
    "zone": "FR",
    "priceTtcMc": 218333,
-   "stationCount": 9258
+   "stationCount": 9257
   },
   {
    "day": "2026-11-11",
@@ -661,7 +637,7 @@
    "day": "2026-11-11",
    "zone": "FR",
    "priceTtcMc": 217804,
-   "stationCount": 9261
+   "stationCount": 9260
   },
   {
    "day": "2026-11-12",
@@ -672,8 +648,8 @@
   {
    "day": "2026-11-12",
    "zone": "FR",
-   "priceTtcMc": 216789,
-   "stationCount": 9305
+   "priceTtcMc": 216790,
+   "stationCount": 9304
   },
   {
    "day": "2026-11-13",
@@ -685,7 +661,7 @@
    "day": "2026-11-13",
    "zone": "FR",
    "priceTtcMc": 216024,
-   "stationCount": 9345
+   "stationCount": 9344
   },
   {
    "day": "2026-11-14",
@@ -696,8 +672,8 @@
   {
    "day": "2026-11-14",
    "zone": "FR",
-   "priceTtcMc": 215760,
-   "stationCount": 9362
+   "priceTtcMc": 215761,
+   "stationCount": 9361
   },
   {
    "day": "2026-11-15",
@@ -708,8 +684,8 @@
   {
    "day": "2026-11-15",
    "zone": "FR",
-   "priceTtcMc": 215714,
-   "stationCount": 9350
+   "priceTtcMc": 215715,
+   "stationCount": 9349
   },
   {
    "day": "2026-11-16",
@@ -721,7 +697,7 @@
    "day": "2026-11-16",
    "zone": "FR",
    "priceTtcMc": 215525,
-   "stationCount": 9381
+   "stationCount": 9380
   },
   {
    "day": "2026-11-17",
@@ -732,8 +708,8 @@
   {
    "day": "2026-11-17",
    "zone": "FR",
-   "priceTtcMc": 215558,
-   "stationCount": 9347
+   "priceTtcMc": 215559,
+   "stationCount": 9346
   },
   {
    "day": "2026-11-18",
@@ -744,8 +720,8 @@
   {
    "day": "2026-11-18",
    "zone": "FR",
-   "priceTtcMc": 215292,
-   "stationCount": 9325
+   "priceTtcMc": 215293,
+   "stationCount": 9324
   },
   {
    "day": "2026-11-19",
@@ -756,8 +732,8 @@
   {
    "day": "2026-11-19",
    "zone": "FR",
-   "priceTtcMc": 214708,
-   "stationCount": 9293
+   "priceTtcMc": 214709,
+   "stationCount": 9292
   },
   {
    "day": "2026-11-20",
@@ -769,7 +745,7 @@
    "day": "2026-11-20",
    "zone": "FR",
    "priceTtcMc": 213450,
-   "stationCount": 9303
+   "stationCount": 9302
   },
   {
    "day": "2026-11-21",
@@ -780,8 +756,8 @@
   {
    "day": "2026-11-21",
    "zone": "FR",
-   "priceTtcMc": 212762,
-   "stationCount": 9255
+   "priceTtcMc": 212763,
+   "stationCount": 9254
   },
   {
    "day": "2026-11-22",
@@ -792,8 +768,8 @@
   {
    "day": "2026-11-22",
    "zone": "FR",
-   "priceTtcMc": 212720,
-   "stationCount": 9233
+   "priceTtcMc": 212721,
+   "stationCount": 9232
   },
   {
    "day": "2026-11-23",
@@ -804,8 +780,8 @@
   {
    "day": "2026-11-23",
    "zone": "FR",
-   "priceTtcMc": 212051,
-   "stationCount": 9282
+   "priceTtcMc": 212052,
+   "stationCount": 9281
   },
   {
    "day": "2026-11-24",
@@ -816,8 +792,8 @@
   {
    "day": "2026-11-24",
    "zone": "FR",
-   "priceTtcMc": 211077,
-   "stationCount": 9293
+   "priceTtcMc": 211075,
+   "stationCount": 9292
   },
   {
    "day": "2026-11-25",
@@ -828,8 +804,8 @@
   {
    "day": "2026-11-25",
    "zone": "FR",
-   "priceTtcMc": 209155,
-   "stationCount": 9286
+   "priceTtcMc": 209152,
+   "stationCount": 9285
   },
   {
    "day": "2026-11-26",
@@ -840,8 +816,8 @@
   {
    "day": "2026-11-26",
    "zone": "FR",
-   "priceTtcMc": 207815,
-   "stationCount": 9337
+   "priceTtcMc": 207811,
+   "stationCount": 9336
   },
   {
    "day": "2026-11-27",
@@ -852,8 +828,8 @@
   {
    "day": "2026-11-27",
    "zone": "FR",
-   "priceTtcMc": 206149,
-   "stationCount": 9359
+   "priceTtcMc": 206147,
+   "stationCount": 9358
   },
   {
    "day": "2026-11-28",
@@ -864,8 +840,8 @@
   {
    "day": "2026-11-28",
    "zone": "FR",
-   "priceTtcMc": 205457,
-   "stationCount": 9321
+   "priceTtcMc": 205455,
+   "stationCount": 9320
   },
   {
    "day": "2026-11-29",
@@ -876,8 +852,8 @@
   {
    "day": "2026-11-29",
    "zone": "FR",
-   "priceTtcMc": 205369,
-   "stationCount": 9279
+   "priceTtcMc": 205367,
+   "stationCount": 9278
   },
   {
    "day": "2026-11-30",
@@ -888,8 +864,8 @@
   {
    "day": "2026-11-30",
    "zone": "FR",
-   "priceTtcMc": 205031,
-   "stationCount": 9340
+   "priceTtcMc": 205029,
+   "stationCount": 9339
   },
   {
    "day": "2026-12-01",
@@ -900,8 +876,8 @@
   {
    "day": "2026-12-01",
    "zone": "FR",
-   "priceTtcMc": 204457,
-   "stationCount": 9348
+   "priceTtcMc": 204455,
+   "stationCount": 9347
   },
   {
    "day": "2026-12-02",
@@ -912,8 +888,8 @@
   {
    "day": "2026-12-02",
    "zone": "FR",
-   "priceTtcMc": 204109,
-   "stationCount": 9377
+   "priceTtcMc": 204108,
+   "stationCount": 9376
   },
   {
    "day": "2026-12-03",
@@ -924,8 +900,8 @@
   {
    "day": "2026-12-03",
    "zone": "FR",
-   "priceTtcMc": 204011,
-   "stationCount": 9382
+   "priceTtcMc": 204010,
+   "stationCount": 9381
   },
   {
    "day": "2026-12-04",
@@ -936,8 +912,8 @@
   {
    "day": "2026-12-04",
    "zone": "FR",
-   "priceTtcMc": 204057,
-   "stationCount": 9395
+   "priceTtcMc": 204056,
+   "stationCount": 9394
   },
   {
    "day": "2026-12-05",
@@ -948,8 +924,8 @@
   {
    "day": "2026-12-05",
    "zone": "FR",
-   "priceTtcMc": 203943,
-   "stationCount": 9360
+   "priceTtcMc": 203942,
+   "stationCount": 9359
   },
   {
    "day": "2026-12-06",
@@ -960,8 +936,8 @@
   {
    "day": "2026-12-06",
    "zone": "FR",
-   "priceTtcMc": 203907,
-   "stationCount": 9331
+   "priceTtcMc": 203905,
+   "stationCount": 9330
   },
   {
    "day": "2026-12-07",
@@ -972,8 +948,8 @@
   {
    "day": "2026-12-07",
    "zone": "FR",
-   "priceTtcMc": 203654,
-   "stationCount": 9373
+   "priceTtcMc": 203652,
+   "stationCount": 9372
   },
   {
    "day": "2026-12-08",
@@ -984,8 +960,8 @@
   {
    "day": "2026-12-08",
    "zone": "FR",
-   "priceTtcMc": 203029,
-   "stationCount": 9380
+   "priceTtcMc": 203028,
+   "stationCount": 9379
   },
   {
    "day": "2026-12-09",
@@ -996,8 +972,8 @@
   {
    "day": "2026-12-09",
    "zone": "FR",
-   "priceTtcMc": 202042,
-   "stationCount": 9389
+   "priceTtcMc": 202041,
+   "stationCount": 9388
   },
   {
    "day": "2026-12-10",
@@ -1008,8 +984,8 @@
   {
    "day": "2026-12-10",
    "zone": "FR",
-   "priceTtcMc": 201221,
-   "stationCount": 9384
+   "priceTtcMc": 201219,
+   "stationCount": 9383
   },
   {
    "day": "2026-12-11",
@@ -1020,8 +996,8 @@
   {
    "day": "2026-12-11",
    "zone": "FR",
-   "priceTtcMc": 199832,
-   "stationCount": 9391
+   "priceTtcMc": 199830,
+   "stationCount": 9389
   },
   {
    "day": "2026-12-12",
@@ -1032,8 +1008,8 @@
   {
    "day": "2026-12-12",
    "zone": "FR",
-   "priceTtcMc": 198997,
-   "stationCount": 9301
+   "priceTtcMc": 198995,
+   "stationCount": 9299
   },
   {
    "day": "2026-12-13",
@@ -1044,8 +1020,8 @@
   {
    "day": "2026-12-13",
    "zone": "FR",
-   "priceTtcMc": 198949,
-   "stationCount": 9269
+   "priceTtcMc": 198946,
+   "stationCount": 9267
   },
   {
    "day": "2026-12-14",
@@ -1056,8 +1032,8 @@
   {
    "day": "2026-12-14",
    "zone": "FR",
-   "priceTtcMc": 198005,
-   "stationCount": 9338
+   "priceTtcMc": 198003,
+   "stationCount": 9336
   },
   {
    "day": "2026-12-15",
@@ -1068,8 +1044,8 @@
   {
    "day": "2026-12-15",
    "zone": "FR",
-   "priceTtcMc": 196522,
-   "stationCount": 9349
+   "priceTtcMc": 196520,
+   "stationCount": 9347
   },
   {
    "day": "2026-12-16",
@@ -1080,8 +1056,32 @@
   {
    "day": "2026-12-16",
    "zone": "FR",
-   "priceTtcMc": 195185,
-   "stationCount": 9250
+   "priceTtcMc": 195183,
+   "stationCount": 9248
+  },
+  {
+   "day": "2026-12-17",
+   "zone": "38,69",
+   "priceTtcMc": 195534,
+   "stationCount": 374
+  },
+  {
+   "day": "2026-12-17",
+   "zone": "FR",
+   "priceTtcMc": 194142,
+   "stationCount": 9358
+  },
+  {
+   "day": "2026-12-18",
+   "zone": "38,69",
+   "priceTtcMc": 194726,
+   "stationCount": 378
+  },
+  {
+   "day": "2026-12-18",
+   "zone": "FR",
+   "priceTtcMc": 193309,
+   "stationCount": 9377
   }
  ]
 }
