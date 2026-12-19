@@ -7,7 +7,7 @@ import { api, emptyToNull, useAction, useApi } from '../api';
 import { DataTable, EmptyState, FormModal, Loaded, RowActions, Section, StatusTag, required, useConfirm } from '../components/ui';
 import { Disclaimer } from './Disclaimer';
 import { EuroInput, IntInput, McInput, PercentInput, PmssInput } from './fields';
-import { atMost } from '../limits';
+import { atMost, cleanZone, zoneRule } from '../limits';
 import { dayFr, eur, pct, perLitre, zoneLabel } from './format';
 import { ToVerifyBadge, VerifyYearBadge } from './ToVerify';
 import type { Base, Contribution, CostSettings, FuelOverview, FuelRefreshResult, TravelRate, YearPack } from './types';
@@ -140,7 +140,7 @@ function Fuel({ settings }: { settings: CostSettings }) {
     else void message.warning(`Relevé impossible (${result.results.find((r) => !r.ok)?.error ?? 'source indisponible'}) : le dernier prix enregistré reste utilisé.`, 8);
   });
   const save = (values: Partial<CostSettings>) => run(() => api.put(`/cost/settings/${settings.year}`, {
-    fuelMode: values.fuelMode, fuelZone: values.fuelZone, manualFuelPriceTtcMc: values.manualFuelPriceTtcMc ?? null, fuelVatRecoverable: !!values.fuelVatRecoverable,
+    fuelMode: values.fuelMode, fuelZone: cleanZone(values.fuelZone), manualFuelPriceTtcMc: values.manualFuelPriceTtcMc ?? null, fuelVatRecoverable: !!values.fuelVatRecoverable,
     ticpeRefundCentsPerHl: values.ticpeRefundCentsPerHl ?? 0, fuelCardDiscountPpm: values.fuelCardDiscountPpm ?? 0,
   }), 'Carburant enregistré');
   return (
@@ -167,7 +167,7 @@ function Fuel({ settings }: { settings: CostSettings }) {
             {
               label: 'Dernier relevé en ligne',
               children: !lastRefresh
-                ? <span className="muted">Aucun depuis le démarrage de l’API (un relevé est fait chaque jour).</span>
+                ? <span className="muted">Aucun pour l’instant (un relevé est fait chaque jour).</span>
                 : lastRefresh.ok
                   ? <span className="muted">Réussi à {new Date(lastRefresh.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Source : data.economie.gouv.fr</span>
                   : <StatusTag tone="gold">Échec : {lastRefresh.error}. Dernier prix conservé.</StatusTag>,
@@ -182,7 +182,7 @@ function Fuel({ settings }: { settings: CostSettings }) {
           <Col span={12}><Form.Item name="manualFuelPriceTtcMc" label="Prix de la carte (TTC par litre)" rules={atMost('manualFuelPriceTtcMc')} extra="Prix de repli si aucun prix n’est relevé"><McInput suffix="€/L" /></Form.Item></Col>
         </Row>
         <Row gutter={12}>
-          <Col span={8}><Form.Item name="fuelZone" label="Départements" extra="Séparés par des virgules"><Input /></Form.Item></Col>
+          <Col span={8}><Form.Item name="fuelZone" label="Départements" rules={[...required, zoneRule(false)]} extra="Séparés par des virgules"><Input maxLength={60} /></Form.Item></Col>
           <Col span={8}><Form.Item name="ticpeRefundCentsPerHl" label="Remboursement TICPE" rules={atMost('ticpeRefundCentsPerHl')} extra="À vérifier"><EuroInput suffix="€/hl" /></Form.Item></Col>
           <Col span={8}><Form.Item name="fuelCardDiscountPpm" label="Remise carte"><PercentInput max={1_000_000} /></Form.Item></Col>
         </Row>
@@ -190,9 +190,9 @@ function Fuel({ settings }: { settings: CostSettings }) {
         <Flex justify="end"><Button type="primary" htmlType="submit" loading={pending}>Enregistrer</Button></Flex>
       </Form>
       <FormModal title="Saisir un prix du gazole" open={adding} onClose={() => setAdding(false)} pending={pending} okText="Enregistrer" initialValues={{ zone: settings.fuelZone }}
-        onSubmit={(values: { priceTtcMc: number; zone: string }) => run(() => api.post('/cost/fuel', { priceTtcMc: values.priceTtcMc, zone: values.zone || undefined }), 'Prix enregistré')}>
+        onSubmit={(values: { priceTtcMc: number; zone: string }) => run(() => api.post('/cost/fuel', { priceTtcMc: values.priceTtcMc, zone: cleanZone(values.zone) || undefined }), 'Prix enregistré')}>
         <Form.Item name="priceTtcMc" label="Prix TTC par litre (carte carburant)" rules={[...required, ...atMost('priceTtcMc')]}><McInput min={0.01} suffix="€/L" /></Form.Item>
-        <Form.Item name="zone" label="Zone" extra="Départements séparés par des virgules, ou FR pour la moyenne nationale"><Input /></Form.Item>
+        <Form.Item name="zone" label="Zone" rules={[zoneRule(true)]} extra="Départements séparés par des virgules, ou FR pour la moyenne nationale"><Input maxLength={60} /></Form.Item>
       </FormModal>
     </Section>
   );
@@ -210,7 +210,7 @@ function Contributions({ year, items }: { year: number; items: Contribution[] })
         items={items}
         empty="Aucune cotisation pour cette année."
         columns={[
-          { title: 'Cotisation', dataIndex: 'label', render: (label: string, c) => <><strong>{label}</strong><div className="muted">{c.code}</div></> },
+          { title: 'Cotisation', dataIndex: 'label', render: (label: string) => <strong>{label}</strong> },
           { title: 'Assiette', dataIndex: 'base', render: (b: Base, c) => <>{BASES[b]}{c.onlyAbovePmss && <div className="muted">si brut &gt; PMSS</div>}</> },
           { title: 'Plafond', render: (_, c) => ceiling(c) },
           { title: 'Taux employeur', align: 'right', render: (_, c) => (c.useDriverAtmpRate ? <span className="muted">fiche conducteur</span> : pct(c.ratePpm)) },
@@ -239,16 +239,16 @@ function Contributions({ year, items }: { year: number; items: Contribution[] })
             ? run(() => api.put(`/cost/contributions/${row.id}`, body), 'Cotisation enregistrée')
             : run(() => api.post('/cost/contributions', { ...body, year }), 'Cotisation ajoutée');
         }}>
-        {!row && <Form.Item name="code" label="Code" rules={required} extra="Majuscules et _ , par exemple PREVOYANCE"><Input /></Form.Item>}
-        <Form.Item name="label" label="Libellé" rules={required}><Input /></Form.Item>
+        {!row && <Form.Item name="code" label="Code" normalize={(value: string) => value.toUpperCase().replace(/[^A-Z0-9_]+/g, '_')} rules={[...required, { min: 2, message: '2 caractères au moins' }]} extra="Nom court sans accent, par exemple PREVOYANCE"><Input maxLength={40} /></Form.Item>}
+        <Form.Item name="label" label="Libellé" rules={required}><Input maxLength={100} /></Form.Item>
         <Row gutter={12}>
           <Col span={12}><Form.Item name="ratePpm" label="Taux employeur"><PercentInput max={1_000_000} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="ceilingPmssMilli" label="Plafond" extra="Vide : celui de l’assiette"><PmssInput min={0.001} /></Form.Item></Col>
+          <Col span={12}><Form.Item name="ceilingPmssMilli" label="Plafond" rules={atMost('ceilingPmssMilli')} extra="Vide : celui de l’assiette"><PmssInput min={0.001} /></Form.Item></Col>
         </Row>
         <Form.Item name="base" label="Assiette"><Select options={Object.entries(BASES).map(([value, label]) => ({ value, label }))} /></Form.Item>
         <Form.Item name="onlyAbovePmss" label="Seulement si le brut dépasse le PMSS" valuePropName="checked"><Switch /></Form.Item>
         <Form.Item name="useDriverAtmpRate" label="Le taux est celui de la fiche du conducteur (AT/MP)" valuePropName="checked"><Switch /></Form.Item>
-        <Form.Item name="source" label="Source"><Input placeholder="relevé, bulletin, URSSAF..." /></Form.Item>
+        <Form.Item name="source" label="Source"><Input maxLength={200} placeholder="relevé, bulletin, URSSAF..." /></Form.Item>
         <Form.Item name="toVerify" label="À vérifier" valuePropName="checked"><Switch /></Form.Item>
       </FormModal>
     </Section>
@@ -278,7 +278,7 @@ function TravelRates({ items }: { year: number; items: TravelRate[] }) {
       <FormModal title={editing ? `Modifier « ${editing.label} »` : ''} open={editing !== null} onClose={() => setEditing(null)} pending={pending} initialValues={editing ?? undefined}
         onSubmit={(values: TravelRate) => run(() => api.put(`/cost/travel-rates/${editing?.id}`, { amountCents: values.amountCents, source: values.source || null, toVerify: values.toVerify }), 'Tarif enregistré')}>
         <Form.Item name="amountCents" label="Montant" rules={[...required, ...atMost('amountCents')]}><EuroInput /></Form.Item>
-        <Form.Item name="source" label="Source"><Input /></Form.Item>
+        <Form.Item name="source" label="Source"><Input maxLength={200} /></Form.Item>
         <Form.Item name="toVerify" label="À vérifier" valuePropName="checked"><Switch /></Form.Item>
       </FormModal>
     </Section>

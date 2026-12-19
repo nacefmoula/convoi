@@ -47,7 +47,7 @@ export function SegmentedBar({ parts, height = 28, labels = false, name }: { par
         const px = (usable * p.value) / total;
         return (
           <Tooltip key={p.key} title={<><strong>{p.display}</strong> · {p.label} · {Math.round(share)} %</>}>
-            <div className="seg-part" tabIndex={0} aria-label={`${p.label} : ${p.display}, ${Math.round(share)} %`} style={{ flexGrow: p.value, background: p.color, color: inkOn(p.color) }}>
+            <div className="seg-part" role="img" tabIndex={0} aria-label={`${p.label} : ${p.display}, ${Math.round(share)} %`} style={{ flexGrow: p.value, background: p.color, color: inkOn(p.color) }}>
               {labels && px >= 56 && `${Math.round(share)} %`}
             </div>
           </Tooltip>

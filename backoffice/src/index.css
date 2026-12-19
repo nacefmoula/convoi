@@ -2299,3 +2299,6 @@ button.leave {
     display: none;
   }
 }
+
+/* Résultat de gestion : causes à corriger, une par ligne */
+.gaps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }

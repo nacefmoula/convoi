@@ -56,11 +56,11 @@ export function LinesEditor({ renderLine, footer }: {
                   <Form.Item name={[name, 'designation']} rules={[{ required: true, whitespace: true, message: 'Désignation obligatoire' }]} style={{ marginBottom: 12 }}>
                     <Input.TextArea autoSize maxLength={300} />
                   </Form.Item>
-                  <Form.Item name={[name, 'quantity']} rules={[{ required: true, message: 'Obligatoire' }]} style={{ marginBottom: 12 }}>
+                  <Form.Item name={[name, 'quantity']} rules={[{ required: true, message: 'Obligatoire' }, { type: 'number', max: 999_999, message: '999 999 au maximum' }]} style={{ marginBottom: 12 }}>
                     <InputNumber min={0.01} precision={2} decimalSeparator="," controls={false} style={{ width: '100%' }} />
                   </Form.Item>
                   <Form.Item name={[name, 'unit']} style={{ marginBottom: 12 }}><Input maxLength={20} placeholder="h, voyage" /></Form.Item>
-                  <Form.Item name={[name, 'unitPriceHt']} rules={[{ required: true, message: 'Prix obligatoire' }]} style={{ marginBottom: 12 }}>
+                  <Form.Item name={[name, 'unitPriceHt']} rules={[{ required: true, message: 'Prix obligatoire' }, { type: 'number', max: 9_999_999, message: '9 999 999 € au maximum' }]} style={{ marginBottom: 12 }}>
                     <InputNumber min={0} precision={2} decimalSeparator="," controls={false} suffix="€" style={{ width: '100%' }} />
                   </Form.Item>
                   <Form.Item name={[name, 'vatRate']} style={{ marginBottom: 12 }}>

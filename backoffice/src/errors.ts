@@ -85,6 +85,10 @@ const fallback = (status: number) =>
 const TECHNICAL = /\b(must|should|property|cannot|unauthorized|forbidden|not found|internal|unexpected|request|requests|exception|error|failed|undefined|null|json|uuid|resource|too large|token)\b|exception:/i;
 
 function translate(message: string, status: number): string {
+  if (/uuid is expected/.test(message)) return 'Cette adresse ne correspond à aucun élément. Revenez à la liste.';
+  if (/Mailpit/.test(message)) return 'L’e-mail n’est pas parti : le service d’envoi ne répond pas. Réessayez plus tard ou prévenez votre administrateur.';
+  if (message === 'Cette valeur existe déjà') return 'Déjà utilisé : cette adresse e-mail, ce numéro ou cette immatriculation existe déjà. Changez la valeur, puis réessayez.';
+  if (message === 'Opération impossible : élément lié') return 'Action impossible : cet élément est utilisé ailleurs.';
   // Champ ou adresse que l'API ne connaît pas : elle est plus ancienne que ce back-office
   if (/^property \S+ should not exist$|^Cannot (GET|POST|PUT|PATCH|DELETE) \//.test(message)) return 'Cette fonction n’est pas encore disponible sur le serveur. Prévenez votre administrateur.';
   const named = /^(?:each value in )?([A-Za-z][\w.]*) (must|should)\b(.*)$/.exec(message);

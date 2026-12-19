@@ -1,7 +1,7 @@
 import { TERMS } from './terms';
 import { Button, Drawer } from 'antd';
 import { Container, Truck, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { api, useAction, useApi } from '../api';
 import { DataTable, Loaded, ObjectCell, RowActions, Section, StatusTag } from '../components/ui';
 import DriverCostPanel from './DriverCostPanel';
@@ -16,7 +16,14 @@ type Opened = { kind: 'trucks' | 'trailers' | 'drivers'; id: string; title: stri
 /** Fiches coûts de tout le parc et de tous les conducteurs : l'accès de la comptabilité, qui n'a pas les fiches Parc et RH. */
 export default function SheetsList() {
   const query = useApi<Overview>('/cost/overview');
-  const [opened, setOpened] = useState<Opened>(null);
+  const [search, setSearch] = useSearchParams(); // la fiche ouverte est dans l'adresse : on peut y arriver depuis une autre page
+  const [kind, id, title] = search.get('fiche')?.split('|') ?? [];
+  const opened = kind && id ? ({ kind, id, title: title ?? 'Fiche coûts' } as Opened) : null;
+  const setOpened = (next: Opened) => setSearch((current) => {
+    const params = new URLSearchParams(current);
+    if (next) params.set('fiche', `${next.kind}|${next.id}|${next.title}`); else params.delete('fiche');
+    return params;
+  }, { replace: true });
   return (
     <>
       <Disclaimer />

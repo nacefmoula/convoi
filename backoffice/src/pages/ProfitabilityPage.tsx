@@ -8,6 +8,7 @@ import { useApi } from '../api';
 import FigureTile from '../components/FigureTile';
 import { TransportModal } from '../components/Transport';
 import ProfitCharts from './ProfitCharts';
+import ProfitGaps from './ProfitGaps';
 import { Chips, DataTable, Loaded, ObjectCell, PageHeader, Section, StatusTag } from '../components/ui';
 import { eur, pct2 } from '../cost/format';
 import { day } from '../format';
@@ -84,10 +85,7 @@ function Content({ data }: { data: Profitability }) {
   return (
     <>
       {data.toVerify && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Les taux de coûts sont encore à valider avec un professionnel du chiffre : les coûts restent des estimations." />}
-      {data.warnings.length > 0 && (
-        <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`${data.warnings.length} point${data.warnings.length > 1 ? 's' : ''} à compléter pour un résultat juste`}
-          description={<ul style={{ margin: 0, paddingLeft: 18 }}>{data.warnings.slice(0, 6).map((w) => <li key={w}>{w}</li>)}{data.warnings.length > 6 && <li>… et {data.warnings.length - 6} autre(s)</li>}</ul>} />
-      )}
+      <ProfitGaps data={data} />
       <div className="figures">
         <FigureTile icon={<Euro />} tone="blue" title="Chiffre d’affaires HT" value={eur0(data.revenueCents)} note={`Facturé ${eur(data.invoicedCents)} − avoirs ${eur(data.creditedCents)}`} />
         <FigureTile icon={<Receipt />} tone="neutral" title="Coûts estimés" value={eur0(costs.totalCents)} note="Détail ci-dessous" />

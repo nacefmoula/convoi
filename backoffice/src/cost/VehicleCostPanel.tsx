@@ -48,7 +48,7 @@ function Content({ kind, id, view }: { kind: 'trucks' | 'trailers'; id: string; 
   return (
     <>
       {view.year === null && <NoSettings />}
-      {sheet?.active === false && <Alert type="info" showIcon style={{ marginBottom: 16 }} title="Véhicule restitué à l'organisme de location" description="Cette fiche est inactive : elle est gardée pour l'historique et ne compte plus dans le prix de revient." />}
+      {sheet?.active === false && <Alert type="info" showIcon style={{ marginBottom: 16 }} title="Contrat de location terminé : cette fiche ne compte plus" description="Elle est gardée pour l’historique. La compléter ne suffit pas à la remettre dans les calculs : si le véhicule roule toujours, déclarez un nouveau contrat dans Parc › LLD / LOA (rôle Parc ou administrateur)." />}
       {view.warnings.map((w) => <p key={w} className="muted">{w}</p>)}
       <Row gutter={16}>
         <Col xs={24} xl={13}>
