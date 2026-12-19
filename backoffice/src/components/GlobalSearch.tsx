@@ -70,7 +70,7 @@ export default function GlobalSearch() {
       }}
       notFoundContent={ready && !searching ? 'Aucun résultat' : null}
     >
-      <Input prefix={<Search />} suffix={text ? undefined : <span className="kbd">{MAC ? '⌘K' : 'Ctrl K'}</span>}
+      <Input variant="filled" prefix={<Search />} suffix={text ? undefined : <span className="kbd">{MAC ? '⌘K' : 'Ctrl K'}</span>}
         placeholder="Conducteur, camion, mission, facture…" aria-label="Recherche globale" allowClear maxLength={40} />
     </AutoComplete>
   );

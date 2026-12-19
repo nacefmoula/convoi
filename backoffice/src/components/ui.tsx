@@ -1,5 +1,5 @@
 import {
-  App, Button, Card, Checkbox, DatePicker, Dropdown, Flex, Form, Modal, Popover, Result, Skeleton, Space, Table, Tooltip, Typography, Upload,
+  App, Button, Card, Checkbox, DatePicker, Dropdown, Flex, Form, Modal, Popover, Result, Skeleton, Space, Table, Tooltip, Upload,
   type MenuProps, type TableProps,
 } from 'antd';
 import type { UseQueryResult } from '@tanstack/react-query';
@@ -12,18 +12,28 @@ import { TONES, type Tone } from '../tokens';
 import { ClearFilters, type Filters } from './filters';
 import type { DocumentState, Page } from '../types';
 
-/** Titre de page, sous-titre d'une ligne, actions à droite. */
-export const PageHeader = ({ title, subtitle, tags, children }: { title: ReactNode; subtitle?: ReactNode; tags?: ReactNode; children?: ReactNode }) => (
-  <Flex justify="space-between" align="center" wrap gap="small" style={{ marginBottom: 16 }}>
+/**
+ * Titre de page, sous-titre d'une ligne, actions à droite : d'abord « … » (`menu` : actions secondaires, supprimer, terminer),
+ * puis les actions courantes, l'action principale toujours en dernier, tout à droite.
+ */
+export const PageHeader = ({ title, subtitle, tags, menu, children }: { title: ReactNode; subtitle?: ReactNode; tags?: ReactNode; menu?: MenuProps['items']; children?: ReactNode }) => (
+  <header className="page-header">
     <div>
-      <Flex align="center" gap="small" wrap>
-        <Typography.Title level={3} style={{ margin: 0 }}>{title}</Typography.Title>
-        {tags}
-      </Flex>
+      <div className="page-heading">
+        <h1>{title}</h1>
+        {tags && <div>{tags}</div>}
+      </div>
       {subtitle && <div className="page-subtitle">{subtitle}</div>}
     </div>
-    <Flex gap="small" wrap>{children}</Flex>
-  </Flex>
+    <div className="page-actions">
+      {menu && menu.length > 0 && (
+        <Dropdown trigger={['click']} menu={{ items: menu }}>
+          <Button icon={<Ellipsis />} aria-label="Autres actions" />
+        </Dropdown>
+      )}
+      {children}
+    </div>
+  </header>
 );
 
 /** Rien à afficher : une icône, une phrase, et l'action utile s'il y en a une. */
@@ -59,7 +69,7 @@ export function StatusTag({ labels, value = '', tone = labels?.[value]?.tone ?? 
   icon?: LucideIcon;
 } & ComponentProps<'span'>) { // le reste (souris, ref) sert aux info-bulles
   return (
-    <span {...rest} className="status-tag" style={{ ...TONES[tone], ...style }}>
+    <span {...rest} className={`status-tag tone-${tone}`} style={{ ...TONES[tone], ...style }}>
       <Icon aria-hidden />{children ?? labels?.[value]?.text ?? value}
     </span>
   );
@@ -79,7 +89,7 @@ export function DocumentTag({ status, daysLeft }: { status: DocumentState | null
 
 /** Icône dans un rond teinté. */
 export const IconBadge = ({ tone, label, small, children }: { tone: Tone; label?: string; small?: boolean; children: ReactNode }) => (
-  <span className={small ? 'icon-badge icon-badge-small' : 'icon-badge'} style={TONES[tone]} title={label} role={label && 'img'} aria-label={label}>
+  <span className={`icon-badge tone-${tone}${small ? ' icon-badge-small' : ''}`} style={TONES[tone]} title={label} role={label && 'img'} aria-label={label}>
     {children}
   </span>
 );
@@ -319,7 +329,7 @@ export const FileInput = ({ value, onChange, accept = 'image/jpeg,image/png,imag
 export function useConfirm() {
   const { modal } = App.useApp();
   return (title: string, content: ReactNode, onOk: () => Promise<unknown>, danger = false) =>
-    void modal.confirm({ title, content, okText: 'Confirmer', okButtonProps: { danger }, onOk });
+    void modal.confirm({ title, content, okText: 'Confirmer', okButtonProps: danger ? { className: 'btn-strong' } : undefined, onOk });
 }
 
 export const Section = ({ title, extra, children }: { title?: ReactNode; extra?: ReactNode; children: ReactNode }) => (

@@ -78,7 +78,7 @@ export function SoundButton() {
   const label = on ? 'Couper le son des alertes' : 'Activer le son des alertes';
   return (
     <Tooltip title={label}>
-      <Button shape="circle" icon={on ? <Volume2 /> : <VolumeX />} aria-label={label} aria-pressed={on} onClick={on ? muteSound : () => void enableSound()} />
+      <Button type="text" shape="circle" icon={on ? <Volume2 /> : <VolumeX />} aria-label={label} aria-pressed={on} onClick={on ? muteSound : () => void enableSound()} />
     </Tooltip>
   );
 }

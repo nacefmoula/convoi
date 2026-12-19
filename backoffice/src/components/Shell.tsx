@@ -1,12 +1,13 @@
 import { Avatar, Badge, Breadcrumb, Button, Drawer, Dropdown, Layout, Menu, type MenuProps } from 'antd';
-import { Bell, ChevronDown, CircleHelp, Clock, LogOut, PanelLeft } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Bell, Check, ChevronDown, ChevronRight, CircleHelp, Clock, LogOut, Monitor, Moon, PanelLeft, Sun } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { logout, useAction } from '../api';
 import { allowed, useCan, useUser } from '../auth';
 import { ROLES } from '../labels';
 import { MENU } from '../menu';
 import { useOnboarding } from '../onboarding';
+import { Logo, useThemeChoice, type ThemeChoice } from '../theme';
 import { TONES } from '../tokens';
 import AlertList from './AlertList';
 import AlertSound, { SoundButton } from './AlertSound';
@@ -17,8 +18,24 @@ import { useCounts } from './useCounts';
 import Welcome from './Welcome';
 
 const COLLAPSED = 'convoi.menu';
+/** Groupes du menu repliés par l'utilisateur. */
+const FOLDED = 'convoi.menu.groupes';
+const readFolded = (): string[] => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(FOLDED) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((title) => typeof title === 'string') : [];
+  } catch {
+    return [];
+  }
+};
 
-/** Cadre de toutes les pages (DESIGN.md § 7) : menu noir, en-tête, bandeau SOS. */
+const THEMES: { key: ThemeChoice; label: string; icon: ReactNode }[] = [
+  { key: 'auto', label: 'Automatique', icon: <Monitor /> },
+  { key: 'light', label: 'Clair', icon: <Sun /> },
+  { key: 'dark', label: 'Sombre', icon: <Moon /> },
+];
+
+/** Cadre de toutes les pages (DESIGN.md § 7) : menu translucide à groupes repliables, en-tête, bandeau SOS. */
 export default function Shell() {
   const user = useUser();
   const navigate = useNavigate();
@@ -31,6 +48,13 @@ export default function Shell() {
     setCollapsed(!collapsed);
   };
   const root = `/${pathname.split('/')[1]}`;
+  const { choice, choose } = useThemeChoice();
+
+  const [folded, setFolded] = useState(readFolded);
+  const fold = (titles: string[]) => {
+    localStorage.setItem(FOLDED, JSON.stringify(titles));
+    setFolded(titles);
+  };
 
   const { save, visit } = useOnboarding(user.id);
   useEffect(() => visit(root)); // sans effet si la page est déjà notée
@@ -47,8 +71,17 @@ export default function Shell() {
       }] : [];
     });
     if (!children.length) return [];
-    return title ? [{ type: 'group' as const, key: title, label: title, children }] : children;
+    if (!title) return children;
+    // Menu réduit aux icônes : les groupes ne se replient pas, un filet les sépare
+    if (collapsed) return [{ type: 'group' as const, key: title, label: title, children }];
+    const waiting = folded.includes(title) ? entries.reduce((sum, { count }) => sum + ((count && counts[count]) || 0), 0) : 0;
+    return [{
+      key: title,
+      label: <span className="menu-label">{title}{waiting ? <span className="menu-count" aria-label={`${waiting} en attente`}>{waiting}</span> : null}</span>,
+      children,
+    }];
   });
+  const titles = [...visible.flatMap(({ title }) => title ?? []), 'soon'];
   // Rubriques pas encore faites : repliées tout en bas
   const soon = visible.flatMap(({ entries }) => entries.filter(({ path }) => !path));
   if (soon.length) {
@@ -61,11 +94,16 @@ export default function Shell() {
   }
 
   return (
-    <Layout style={{ height: '100%' }}>
-      <Layout.Sider className="side-menu" theme="dark" width={248} collapsedWidth={72} collapsed={collapsed}
+    <Layout className="frame">
+      <Layout.Sider className="side-menu" theme="light" width={240} collapsedWidth={72} collapsed={collapsed}
         breakpoint="lg" onBreakpoint={(narrow) => narrow && setCollapsed(true)}>
-        <Link to="/" className="menu-logo"><img src="/logo-convoi-blanc.png" alt="Convoi, tableau de bord" /></Link>
-        <Menu theme="dark" mode="inline" selectedKeys={[root]} items={items} onClick={({ key }) => void navigate(key)} />
+        <Link to="/" className="menu-logo"><Logo alt="Convoi, tableau de bord" /></Link>
+        <Menu mode="inline" selectedKeys={[root]} items={items} onClick={({ key }) => void navigate(key)}
+          expandIcon={<ChevronRight className="menu-chevron" aria-hidden />}
+          {...(collapsed ? {} : {
+            openKeys: titles.filter((title) => !folded.includes(title)),
+            onOpenChange: (open: string[]) => fold(titles.filter((title) => !open.includes(title))),
+          })} />
       </Layout.Sider>
       <Layout>
         <Layout.Header className="header">
@@ -81,6 +119,15 @@ export default function Shell() {
               items: [
                 { key: 'email', label: user.email, disabled: true },
                 { key: 'welcome', label: "Revoir l'accueil", icon: <CircleHelp />, onClick: () => save({ welcomed: false, folded: false }) },
+                { type: 'divider' },
+                {
+                  type: 'group', key: 'theme', label: 'Apparence',
+                  children: THEMES.map(({ key, label, icon }) => ({
+                    key, icon, onClick: () => choose(key),
+                    label: <span className="menu-label">{label}{choice === key && <Check aria-label="choisi" />}</span>,
+                  })),
+                },
+                { type: 'divider' },
                 { key: 'logout', label: 'Se déconnecter', icon: <LogOut />, onClick: () => void run(logout) },
               ],
             }}
@@ -98,7 +145,7 @@ export default function Shell() {
         <SosBanner />
         <AlertSound />
         <Welcome />
-        <Layout.Content style={{ overflow: 'auto', padding: 24 }}>
+        <Layout.Content style={{ overflow: 'auto', padding: '16px 24px 24px' }}>
           <Outlet />
         </Layout.Content>
       </Layout>
@@ -144,8 +191,8 @@ function AlertBell() {
   if (!visible) return null;
   return (
     <>
-      <Badge count={unreadCount} size="small">
-        <Button shape="circle" icon={<Bell />} aria-label={unreadCount ? `Notifications, ${unreadCount} non lues` : 'Notifications'} onClick={() => void navigate({ pathname, search, hash: 'alertes' })} />
+      <Badge count={unreadCount} size="small" color="var(--blue)" offset={[-6, 6]}>
+        <Button type="text" shape="circle" icon={<Bell />} aria-label={unreadCount ? `Notifications, ${unreadCount} non lues` : 'Notifications'} onClick={() => void navigate({ pathname, search, hash: 'alertes' })} />
       </Badge>
       <Drawer title="Notifications" size={460} open={hash === '#alertes'} onClose={() => void navigate({ pathname, search }, { replace: true })}>
         <AlertList />

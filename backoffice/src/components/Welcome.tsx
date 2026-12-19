@@ -5,6 +5,7 @@ import {
 import { useNavigate } from 'react-router';
 import { useUser } from '../auth';
 import { ROLES } from '../labels';
+import { Logo } from '../theme';
 import { useOnboarding } from '../onboarding';
 import type { Role } from '../types';
 import { IconBadge } from './ui';
@@ -34,7 +35,7 @@ export default function Welcome() {
       ]}
     >
       <div className="welcome">
-        <img src="/logo-convoi.png" alt="Convoi" />
+        <Logo alt="Convoi" />
         <h2>Bienvenue, {user.firstName}</h2>
         <p>Votre rôle : {ROLES[user.role]}. Voici ce que vous pouvez faire ici.</p>
         <ul>
