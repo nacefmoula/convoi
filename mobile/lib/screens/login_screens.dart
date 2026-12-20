@@ -25,6 +25,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _pending = false, _hidden = true;
   String? _error;
 
+  /// Le bureau n'a pas répondu : l'adresse du serveur est peut-être à corriger.
+  bool _unreachable = false;
+
   @override
   void dispose() {
     for (final field in [_email, _code, _password]) {
@@ -35,14 +38,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _submit() async {
     if (_pending || !_form.currentState!.validate()) return;
-    setState(() { _pending = true; _error = null; });
+    setState(() { _pending = true; _error = null; _unreachable = false; });
     final session = ref.read(sessionProvider.notifier);
     try {
       widget.activation
           ? await session.activate(_email.text, _code.text, _password.text)
           : await session.login(_email.text, _password.text);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() { _error = error.message; _unreachable = error.unreachable; });
     } finally {
       if (mounted) setState(() => _pending = false);
     }
@@ -77,6 +80,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: 24),
                     if (_error != null) ...[Notice(_error!, tone: NoticeTone.red), const SizedBox(height: 16)],
+                    if (_unreachable) ...[
+                      OutlinedButton.icon(onPressed: () => context.push('/serveur'), icon: const Icon(LucideIcons.server), label: const Text("Vérifier l'adresse du serveur", textAlign: TextAlign.center)),
+                      const SizedBox(height: 16),
+                    ],
                     TextFormField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
@@ -124,6 +131,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onPressed: () => context.go(activation ? '/connexion' : '/activation'),
                       child: Text(activation ? "J'ai déjà un mot de passe" : 'Première connexion ? Activer mon compte', textAlign: TextAlign.center),
                     ),
+                    if (!_unreachable) TextButton(onPressed: () => context.push('/serveur'), child: Text('Adresse du serveur', style: text.bodySmall, textAlign: TextAlign.center)),
                   ]),
                 ),
               ),

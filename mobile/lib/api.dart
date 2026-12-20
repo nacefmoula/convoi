@@ -13,6 +13,25 @@ String get apiUrl {
   return defaultTargetPlatform == TargetPlatform.android && !kIsWeb ? 'http://10.0.2.2:3001/api' : 'http://localhost:3001/api';
 }
 
+/// Adresse saisie à la main -> adresse complète de l'API, ou null si elle n'a pas de sens.
+/// « 192.168.1.20 » prend le port de l'adresse d'origine ; « http://192.168.1.20:3001 » et « https://… » sont gardés ; « /api » s'ajoute seul.
+String? normalizeServer(String typed) {
+  var text = typed.trim().replaceAll(RegExp(r'\s+'), '');
+  if (text.isEmpty) return null;
+  final host = RegExp(r'^(?:https?://)?([^/:]+)', caseSensitive: false).firstMatch(text)?.group(1) ?? '';
+  final local = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(host) || host == 'localhost';
+  final bare = !RegExp(r'^https?://', caseSensitive: false).hasMatch(text);
+  if (bare) {
+    if (text.contains('://')) return null;
+    text = '${local ? 'http' : 'https'}://$text';
+  }
+  final uri = Uri.tryParse(text);
+  if (uri == null || uri.host.isEmpty || !(local || uri.host.contains('.'))) return null;
+  if (local && host != 'localhost' && host.split('.').any((part) => int.parse(part) > 255)) return null;
+  final port = uri.hasPort ? uri.port : bare && local ? Uri.parse(apiUrl).port : null;
+  return Uri(scheme: uri.scheme, host: uri.host, port: port, path: '/api').toString();
+}
+
 /// Petites données gardées sur l'appareil, chiffrées par le système.
 class Store {
   final _storage = const FlutterSecureStorage();
@@ -35,7 +54,7 @@ String newRequestId() {
 
 /// Message d'erreur affichable tel quel au conducteur.
 class ApiException implements Exception {
-  ApiException(this.message, {this.status, this.code});
+  ApiException(this.message, {this.status, this.code, this.unreachable = false});
   final String message;
 
   /// Motif lisible par l'application, par exemple « MILEAGE_UNUSUAL ».
@@ -44,6 +63,9 @@ class ApiException implements Exception {
   /// Code de réponse du serveur ; absent sans réseau.
   final int? status;
   bool get offline => status == null;
+
+  /// La demande est partie, mais aucun serveur n'a répondu.
+  final bool unreachable;
   @override
   String toString() => message;
 }
@@ -59,6 +81,10 @@ class Upload {
 /// Accès à l'API. Le jeton d'accès est renouvelé une fois quand il a expiré.
 class Api {
   Api(this._store) {
+    // L'adresse du serveur peut être changée sur l'écran de connexion, sans réinstaller l'application
+    final address = InterceptorsWrapper(onRequest: (options, handler) async => handler.next(options..baseUrl = await server()));
+    _dio.interceptors.add(address);
+    _plain.interceptors.add(address);
     _dio.interceptors.add(QueuedInterceptorsWrapper(
       onRequest: (options, handler) async {
         final token = await _store.read('accessToken');
@@ -92,6 +118,32 @@ class Api {
   /// Sans jeton ni renouvellement : connexion, activation, renouvellement.
   final _plain = Dio(_options);
 
+  String? _server;
+
+  /// Adresse utilisée : celle réglée sur ce téléphone, sinon celle de l'application.
+  Future<String> server() async => _server ??= await _store.read('server') ?? apiUrl;
+
+  /// Change l'adresse, seulement si le serveur Convoi y répond. `null` : revenir à l'adresse d'origine, sans vérification.
+  Future<void> setServer(String? address) async {
+    if (address == null) {
+      await _store.delete('server');
+      _server = null;
+      return;
+    }
+    const wrong = 'Aucun serveur Convoi à cette adresse. Vérifiez-la avec le bureau.';
+    try {
+      final response = await Dio(_options).get<dynamic>('$address/health');
+      if (response.data case {'status': 'ok'}) {
+        await _store.write('server', address);
+        _server = address;
+        return;
+      }
+      throw ApiException(wrong);
+    } on DioException catch (error) {
+      throw ApiException(error.response != null ? wrong : 'Le serveur ne répond pas à cette adresse. Le téléphone doit être sur le même Wi-Fi que l’ordinateur du bureau.');
+    }
+  }
+
   Future<bool> _renew() async {
     final refreshToken = await _store.read('refreshToken');
     if (refreshToken == null) return false;
@@ -111,7 +163,7 @@ class Api {
       return (await call()).data as T;
     } on DioException catch (error) {
       final body = error.response?.data;
-      throw ApiException(humanMessage(error, body is Map ? body['message'] : null), status: error.response?.statusCode, code: body is Map ? body['code'] as String? : null);
+      throw ApiException(humanMessage(error, body is Map ? body['message'] : null), status: error.response?.statusCode, code: body is Map ? body['code'] as String? : null, unreachable: error.response == null);
     }
   }
 

@@ -43,6 +43,20 @@ class FakeApi implements Api {
   @override
   void Function()? onExpired;
 
+  /// Adresse du serveur réglée sur le téléphone ; [servers] : celles qui répondent.
+  String? address;
+  final servers = <String>{'http://192.168.1.20:3001/api'};
+
+  /// Aucun serveur ne répond à la connexion.
+  bool unreachable = false;
+  @override
+  Future<String> server() async => address ?? apiUrl;
+  @override
+  Future<void> setServer(String? value) async {
+    if (value != null && !servers.contains(value)) throw ApiException('Le serveur ne répond pas à cette adresse.', unreachable: true);
+    address = value;
+  }
+
   bool onDuty = false, active = true;
 
   /// Tant qu'il n'est pas terminé, le bureau « répond » aux missions et au service : les squelettes de chargement restent à l'écran.
@@ -113,6 +127,7 @@ class FakeApi implements Api {
 
   @override
   Future<Map<String, dynamic>> login(Map<String, dynamic> body) async {
+    if (unreachable) throw ApiException('Pas de connexion avec le bureau.', unreachable: true);
     if (body['password'] != 'Demo1234!') throw ApiException('Identifiant ou mot de passe incorrect', status: 401);
     return {
       'accessToken': 'a', 'refreshToken': 'r',

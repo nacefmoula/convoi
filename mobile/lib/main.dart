@@ -21,6 +21,7 @@ import 'screens/message_screens.dart';
 import 'screens/mission_screens.dart';
 import 'screens/profile_screen.dart';
 import 'screens/repair_screens.dart';
+import 'screens/server_screen.dart';
 import 'screens/shell.dart';
 import 'screens/sos_screen.dart';
 import 'screens/training_screen.dart';
@@ -33,10 +34,10 @@ void main() => runApp(const ProviderScope(child: ConvoiApp()));
 
 /// Chemin imposé par l'état du compte : connexion, formation, autorisations, puis l'accueil.
 String? guard(AsyncValue<Session> session, String path) {
-  const steps = ['/connexion', '/activation', '/formation', '/autorisations', '/attente'];
+  const steps = ['/connexion', '/activation', '/formation', '/autorisations', '/attente', '/serveur'];
   final now = session.value;
   if (now == null) return path == '/attente' ? null : '/attente';
-  if (now.user == null) return path == '/connexion' || path == '/activation' ? null : '/connexion';
+  if (now.user == null) return path == '/connexion' || path == '/activation' || path == '/serveur' ? null : '/connexion';
   final wanted = !now.trained ? '/formation' : !now.accessDone ? '/autorisations' : null;
   if (wanted != null) return path == wanted ? null : wanted;
   return steps.contains(path) ? '/' : null;
@@ -93,6 +94,7 @@ final routerProvider = Provider((ref) {
       GoRoute(path: '/attente', builder: (_, _) => const LaunchScreen()),
       GoRoute(path: '/connexion', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/activation', builder: (_, _) => const LoginScreen(key: ValueKey('activation'), activation: true)),
+      GoRoute(path: '/serveur', builder: (_, _) => const ServerScreen()),
       GoRoute(path: '/formation', builder: (_, _) => const TrainingScreen()),
       GoRoute(path: '/autorisations', builder: (_, _) => const FirstAccessScreen()),
       GoRoute(
