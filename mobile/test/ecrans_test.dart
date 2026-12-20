@@ -158,6 +158,17 @@ void main() {
       expect(find.text('Scanner la lettre'), findsOneWidget);
       expect(api.stamps.keys, isNot(contains('deliver')));
     });
+
+    testWidgets('mission livrée sans passer par les étapes : rien ne reste « à faire »', (tester) async {
+      inService();
+      api.mission = 'DELIVERED';
+      api.stamps['deliver'] = DateTime.now().toUtc().toIso8601String();
+      await start(tester);
+      ProviderScope.containerOf(tester.element(find.byType(ConvoiApp))).read(routerProvider).go('/mission/m1');
+      await tester.pumpAndSettle();
+      expect(find.text('à faire'), findsNothing);
+      expect(find.text('heure non notée'), findsNWidgets(3));
+    });
   });
 
   group('conduite', () {

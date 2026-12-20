@@ -275,6 +275,7 @@ class _ProgressState extends State<_Progress> {
   Widget build(BuildContext context) {
     final c = Convoi.of(context);
     final text = Theme.of(context).textTheme;
+    final delivered = widget.mission.steps.any((s) => s.$1 == MissionStep.deliver && s.$2 != null);
     return AppCard(children: [
       Text('Avancement', style: text.titleLarge),
       const SizedBox(height: 8),
@@ -289,7 +290,8 @@ class _ProgressState extends State<_Progress> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(step.done, style: at == null ? text.bodyLarge!.copyWith(color: c.ink2) : text.bodyLarge),
                 if (at == null)
-                  Text('à faire', style: text.bodySmall!.copyWith(fontWeight: FontWeight.w600))
+                  // Livrer sans passer par les étapes est permis : elles ne sont alors plus « à faire »
+                  Text(delivered ? 'heure non notée' : 'à faire', style: text.bodySmall!.copyWith(fontWeight: FontWeight.w600))
                 else
                   Appear(key: ValueKey('$step-$at'), animate: !_already.contains(step), child: Text(hour(at), style: text.bodySmall!.copyWith(fontWeight: FontWeight.w600))),
               ]),
