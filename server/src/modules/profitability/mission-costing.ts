@@ -4,7 +4,7 @@
 // Le RETOUR s'ajoute selon le mode de la mission (à vide par défaut, chargé, taux moyen), toujours à partir des km d'ALLER :
 // les km GPS s'arrêtent à la livraison, ils ne disent rien du retour.
 import { CostReturnMode, CostYearSettings, Mission } from '@prisma/client';
-import { parisDay } from '../../common/dates';
+import { formatDay, parisDay } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CostFuelService, FuelReference } from '../cost/cost-fuel.service';
 import { driverInput, vehicleInput } from '../cost/cost-inputs';
@@ -60,6 +60,17 @@ export function missionTrip(i: {
     emptyKmRatePpm: i.emptyKmRatePpm,
     share: i.returnMode === 'CHARGE' ? { basis: 'KM', otherKm: i.returnLoadedKm ?? i.km } : undefined,
   });
+}
+
+/**
+ * Pourquoi la fiche coûts d'un véhicule ne chiffre pas ce jour-là (null : elle compte).
+ * Un contrat terminé n'efface pas le passé : la fiche, gardée telle quelle, compte encore jusqu'au dernier jour du contrat inclus.
+ */
+export function sheetGap(sheet: { active: boolean; leaseEndedOn: Date | null } | null, day: string, who: string): string | null {
+  if (!sheet) return `fiche coûts manquante : ${who}`;
+  if (sheet.active) return null;
+  if (!sheet.leaseEndedOn) return `fiche coûts manquante : ${who}`;
+  return day <= sheet.leaseEndedOn.toISOString().slice(0, 10) ? null : `contrat de location terminé le ${formatDay(sheet.leaseEndedOn)} : ${who}`;
 }
 
 const missing = (reason: string, truckId: string | null, trailerId: string | null): MissionCost => ({
@@ -128,13 +139,14 @@ export class CostingRun {
     return structureShareCents(settings.structureCostCents, this.activeTrucks);
   }
 
-  /** Coûts d'un véhicule au gazole d'un jour (mis en mémoire). `null` : fiche coûts absente ou retirée du calcul. */
+  /** Coûts d'un véhicule au gazole d'un jour (mis en mémoire). Erreur : fiche coûts absente, ou contrat terminé avant ce jour. */
   async vehicleCostOn(kind: 'truck' | 'trailer', id: string, year: number, day: string): Promise<{ cost: VehicleCost; code: string } | { error: string }> {
     const pack = await this.pack(year);
     if (!pack) return { error: 'paramètres de prix de revient manquants' };
     const vehicle = kind === 'truck' ? await this.truck(id) : await this.trailer(id);
     if (!vehicle) return { error: kind === 'truck' ? 'camion introuvable' : 'remorque introuvable' };
-    if (!vehicle.costSheet?.active) return { error: `fiche coûts manquante : ${kind === 'truck' ? 'camion' : 'remorque'} ${vehicle.code}` };
+    const gap = sheetGap(vehicle.costSheet, day, `${kind === 'truck' ? 'camion' : 'remorque'} ${vehicle.code}`);
+    if (gap || !vehicle.costSheet) return { error: gap! };
     const fuel = await this.fuelOn(pack.settings, day);
     if (!fuel) return { error: 'prix du gazole manquant' };
     const key = `${kind}|${id}|${year}|${fuel.day ?? day}`;

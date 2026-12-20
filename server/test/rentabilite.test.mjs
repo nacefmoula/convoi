@@ -284,6 +284,7 @@ describe('camions à l’arrêt', () => {
     const marc = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
     const client = await prisma.client.findFirstOrThrow({ where: { isActive: true } });
     const early = new Date('2026-01-05T08:00:00Z');
+    await prisma.truck.updateMany({ data: { createdAt: early } }); // un camion ne coûte qu'à partir de son arrivée : le parc est là depuis janvier
     await prisma.mission.create({
       data: {
         reference: `T-${run}-TOT`, clientId: client.id, driverId: marc.id, status: 'DELIVERED', pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: early,

@@ -72,6 +72,28 @@ export class ProfitabilityService {
   }
 
   /**
+   * Jours où chaque camion fait partie du parc : du premier signe de lui (création de sa fiche, mission, affectation, début du contrat)
+   * jusqu'à la fin du contrat s'il a été restitué. En dehors, un camion sans activité n'est pas « à l'arrêt » : il n'est pas là.
+   */
+  private async fleetDays() {
+    const [trucks, missions, assignments] = await Promise.all([
+      this.prisma.truck.findMany({ select: { id: true, createdAt: true, costSheet: { select: { active: true, rentStartDate: true, leaseEndedOn: true } } } }),
+      this.prisma.mission.groupBy({ by: ['truckId'], where: { truckId: { not: null }, status: { in: ['IN_PROGRESS', 'DELIVERED'] } }, _min: { pickupAt: true } }),
+      this.prisma.assignment.groupBy({ by: ['truckId'], where: { status: { not: 'CANCELLED' } }, _min: { startAt: true } }),
+    ]);
+    const mission = new Map(missions.map((m) => [m.truckId, m._min.pickupAt]));
+    const assignment = new Map(assignments.map((a) => [a.truckId, a._min.startAt]));
+    return new Map(trucks.map((t) => {
+      const days = [t.createdAt, mission.get(t.id), assignment.get(t.id)].flatMap((d) => (d ? [parisDay(d)] : []));
+      if (t.costSheet?.rentStartDate) days.push(t.costSheet.rentStartDate.toISOString().slice(0, 10));
+      return [t.id, {
+        from: days.sort()[0],
+        to: t.costSheet && !t.costSheet.active ? t.costSheet.leaseEndedOn?.toISOString().slice(0, 10) ?? null : null,
+      }];
+    }));
+  }
+
+  /**
    * Les six dernières périodes, jusqu'à celle qui contient `date` (au plus aujourd'hui) : de quoi dessiner la tendance.
    * Les périodes entièrement antérieures à la première activité ne sont pas renvoyées (il n'y a rien à y voir).
    */
@@ -304,10 +326,12 @@ export class ProfitabilityService {
 
     const idle = new Map<string, { days: number; cents: number }>();
     const lastDay = last.toISOString().slice(0, 10);
+    const fleet = await this.fleetDays();
     for (const t of trucks) {
-      const idleDays = workable.filter((d) => !active.get(t.id)?.has(d)).length;
+      const { from, to } = fleet.get(t.id)!;
+      const idleDays = workable.filter((d) => d >= from && (!to || d <= to) && !active.get(t.id)?.has(d)).length;
       if (!idleDays) continue;
-      const one = await run.idleDayCents(t.id, last.getUTCFullYear(), lastDay);
+      const one = await run.idleDayCents(t.id, last.getUTCFullYear(), to && to < lastDay ? to : lastDay);
       if ('error' in one) {
         warnings.push(`Camion ${t.code} à l'arrêt ${idleDays} j : non chiffré (${one.error})`);
         continue;
