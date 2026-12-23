@@ -1,0 +1,193 @@
+// Mise à jour du serveur de production : ce que fait ./production.sh quand une étape échoue.
+// Le script tourne pour de vrai sur un dépôt Git d'essai ; seul Docker est remplacé par un faux, qui note les appels. La réparation de
+// la base (dernier bloc) est vérifiée avec le vrai Prisma, dans un schéma à part de la base de test.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, describe, test } from 'node:test';
+import { PrismaClient } from '@prisma/client';
+import { DATABASE_URL, run } from './helpers.mjs';
+
+const RACINE = fileURLToPath(new URL('../..', import.meta.url));
+const SERVEUR = join(RACINE, 'server');
+const temporaires = [];
+after(() => temporaires.forEach((dossier) => rmSync(dossier, { recursive: true, force: true })));
+
+/** Faux « docker » : l'état est dans des fichiers de $FAUX, chaque appel utile est noté dans $FAUX/appels. */
+const DOCKER = `#!/usr/bin/env bash
+note() { echo "$*" >> "$FAUX/appels"; }
+panne() { [ "$(cat "$FAUX/panne" 2>/dev/null)" = "$1" ]; }
+ancienne="$(cat "$FAUX/ancienne")"; en_place="$(cat "$FAUX/image")"
+repond() { # la version en place démarre-t-elle ?
+  [ -f "$FAUX/base_restauree" ] && return 0
+  panne base && return 1
+  if panne migration; then [ "$en_place" = "$ancienne" ] && [ -f "$FAUX/debloquee" ]; return; fi
+  if panne demarrage; then [ "$en_place" = "$ancienne" ]; return; fi
+}
+if [ "$1" != compose ]; then
+  case "$1 $2" in
+    "image inspect") shift 2; for image in "$@"; do grep -qx "\${image##*:}" "$FAUX/images" || exit 1; done ;;
+    "inspect -f") case "$3" in *Config.Image*) echo "Convoi-api:$en_place" ;; *) if repond; then echo "healthy 0"; else echo "starting 5"; fi ;; esac ;;
+  esac
+  exit 0
+fi
+shift 5
+case "$*" in
+  "ps -aq api") echo conteneur ;;
+  build*) panne construction && exit 1; note "construire $CONVOI_VERSION"; echo "$CONVOI_VERSION" >> "$FAUX/images" ;;
+  "up -d postgres") ;;
+  "up -d"*) note "lancer $CONVOI_VERSION"; echo "$CONVOI_VERSION" > "$FAUX/image" ;;
+  "stop api") note "arreter" ;;
+  *"migration_name"*) if panne migration && [ "$en_place" != "$ancienne" ] && [ ! -f "$FAUX/debloquee" ]; then echo 20990101000000_fausse; fi ;;
+  *"migrate resolve --rolled-back 20990101000000_fausse") note "debloquer $CONVOI_VERSION"; touch "$FAUX/debloquee" ;;
+  *"/outils/sauvegarder.sh avant-mise-a-jour") panne sauvegarde && exit 1; note "sauvegarder" ;;
+  *"--tag avant-mise-a-jour"*) echo '[{"time":"2026-12-23","id":"ab12cd34ef","short_id":"ab12cd34"}]' ;;
+  *"/outils/restaurer.sh remise "*) note "restaurer \${*: -1} avec $CONVOI_VERSION"; touch "$FAUX/base_restauree" ;;
+esac
+exit 0
+`;
+
+/** Un dépôt d'origine, un serveur à l'ancienne version, et une nouvelle version publiée. */
+function serveur(panne = '') {
+  const dossier = mkdtempSync(join(tmpdir(), 'convoi-maj-'));
+  temporaires.push(dossier);
+  const [origine, site, faux, outils] = ['origine', 'site', 'faux', 'outils'].map((nom) => join(dossier, nom));
+  const git = (ou, ...args) => execFileSync('git', ['-C', ou, '-c', 'user.name=essai', '-c', 'user.email=essai@invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  mkdirSync(faux); mkdirSync(outils); mkdirSync(origine);
+  git(origine, 'init', '-q', '-b', 'main');
+  for (const nom of ['production.sh', 'docker-compose.prod.yml']) copyFileSync(join(RACINE, nom), join(origine, nom));
+  writeFileSync(join(origine, '.gitignore'), '.env.production\ndeploiement/etat/\n');
+  const publier = (texte) => { writeFileSync(join(origine, 'version.txt'), texte); git(origine, 'add', '-A'); git(origine, 'commit', '-qm', texte); return git(origine, 'rev-parse', '--short=10', 'HEAD'); };
+  const ancienne = publier('ancienne');
+  git(dossier, 'clone', '-q', origine, site);
+  writeFileSync(join(site, '.env.production'), 'CONVOI_BRANCHE=main\n', { mode: 0o600 });
+  const nouvelle = publier('nouvelle');
+  for (const [nom, texte] of Object.entries({ panne, ancienne, image: ancienne, images: `${ancienne}\n`, appels: '' })) writeFileSync(join(faux, nom), texte);
+  writeFileSync(join(outils, 'docker'), DOCKER, { mode: 0o755 });
+  writeFileSync(join(outils, 'df'), '#!/bin/sh\necho Avail\necho 50000000\n', { mode: 0o755 });
+  const lancer = (args, env = {}) => {
+    const { CONVOI_OUI, ...propre } = process.env;
+    const r = spawnSync('bash', [join(site, 'production.sh'), ...args], { encoding: 'utf8', input: '', env: { ...propre, FAUX: faux, PATH: `${outils}:${process.env.PATH}`, ...env } });
+    return { code: r.status, texte: r.stdout + r.stderr };
+  };
+  return {
+    ancienne, nouvelle, lancer,
+    appels: () => readFileSync(join(faux, 'appels'), 'utf8').trim().split('\n').filter(Boolean),
+    image: () => readFileSync(join(faux, 'image'), 'utf8').trim(),
+    code: () => git(site, 'rev-parse', '--short=10', 'HEAD'),
+    panne: (nom) => writeFileSync(join(faux, 'panne'), nom),
+    precedente: () => { const f = join(site, 'deploiement/etat/precedente'); return existsSync(f) ? readFileSync(f, 'utf8').trim() : ''; },
+  };
+}
+
+describe('./production.sh mettre-a-jour', () => {
+  test('tout va bien : construction, puis sauvegarde, puis bascule ; le retour arrière est possible', () => {
+    const s = serveur();
+    const r = s.lancer(['mettre-a-jour']);
+    assert.equal(r.code, 0, r.texte);
+    assert.deepEqual(s.appels(), [`construire ${s.nouvelle}`, 'sauvegarder', `lancer ${s.nouvelle}`]);
+    assert.deepEqual([s.image(), s.code(), s.precedente()], [s.nouvelle, s.nouvelle, s.ancienne]);
+
+    assert.equal(s.lancer(['retour-arriere'], { CONVOI_OUI: '1' }).code, 0);
+    assert.deepEqual([s.image(), s.code(), s.precedente()], [s.ancienne, s.ancienne, '']);
+  });
+
+  test("la modification de la base échoue : trace levée, version d'avant remise, aucune donnée remplacée", () => {
+    const s = serveur('migration');
+    const r = s.lancer(['mettre-a-jour']);
+    assert.equal(r.code, 1);
+    assert.deepEqual(s.appels(), [`construire ${s.nouvelle}`, 'sauvegarder', `lancer ${s.nouvelle}`, 'arreter', `debloquer ${s.nouvelle}`, `lancer ${s.ancienne}`]);
+    assert.deepEqual([s.image(), s.code(), s.precedente()], [s.ancienne, s.ancienne, '']);
+    assert.match(r.texte, /de nouveau en place et le site répond/);
+
+    const retour = s.lancer(['retour-arriere'], { CONVOI_OUI: '1' });
+    assert.equal(retour.code, 1);
+    assert.match(retour.texte, /la version d'avant \([0-9a-f]{10}\) est déjà en place/);
+  });
+
+  test("le nouveau logiciel ne démarre pas : version d'avant remise, sans toucher à la base", () => {
+    const s = serveur('demarrage');
+    assert.equal(s.lancer(['mettre-a-jour']).code, 1);
+    assert.deepEqual(s.appels().slice(-1), [`lancer ${s.ancienne}`]);
+    assert.ok(!s.appels().some((a) => /debloquer|restaurer/.test(a)));
+    assert.equal(s.image(), s.ancienne);
+  });
+
+  test("même l'ancienne version ne démarre plus : la sauvegarde d'avant est remise, avec accord seulement", () => {
+    const sans = serveur('base');
+    const refus = sans.lancer(['mettre-a-jour']);
+    assert.equal(refus.code, 1);
+    assert.match(refus.texte, /\.\/production\.sh restaurer ab12cd34/, 'la commande exacte est écrite');
+    assert.ok(!sans.appels().some((a) => a.startsWith('restaurer')), 'rien n’est remplacé sans accord');
+
+    const avec = serveur('base');
+    const r = avec.lancer(['mettre-a-jour'], { CONVOI_OUI: '1' });
+    assert.equal(r.code, 1, 'la mise à jour reste signalée comme échouée');
+    assert.ok(avec.appels().includes(`restaurer ab12cd34 avec ${avec.ancienne}`), avec.appels().join('\n'));
+    assert.match(r.texte, /de nouveau en place et le site répond/);
+    assert.deepEqual([avec.image(), avec.code()], [avec.ancienne, avec.ancienne]);
+  });
+
+  for (const etape of ['construction', 'sauvegarde']) {
+    test(`échec avant la bascule (${etape}) : le site n'est pas touché`, () => {
+      const s = serveur(etape);
+      const r = s.lancer(['mettre-a-jour']);
+      assert.equal(r.code, 1);
+      assert.match(r.texte, /tourne toujours/);
+      assert.ok(!s.appels().some((a) => /lancer|arreter/.test(a)));
+      assert.deepEqual([s.image(), s.code(), s.precedente()], [s.ancienne, s.ancienne, '']);
+    });
+  }
+
+  test('mise à jour coupée en plein milieu (connexion au serveur perdue) : le retour arrière lève la trace et remet le site', () => {
+    const s = serveur();
+    s.lancer(['mettre-a-jour']);
+    s.panne('migration'); // comme si le script s'était arrêté juste après la bascule, la modification de la base ayant échoué
+    const r = s.lancer(['retour-arriere'], { CONVOI_OUI: '1' });
+    assert.equal(r.code, 0, r.texte);
+    assert.deepEqual(s.appels().slice(-3), ['arreter', `debloquer ${s.nouvelle}`, `lancer ${s.ancienne}`]);
+    assert.equal(s.image(), s.ancienne);
+  });
+
+  test('retour arrière avec les données : la sauvegarde est remise avec le logiciel d’avant', () => {
+    const s = serveur();
+    s.lancer(['mettre-a-jour']);
+    assert.equal(s.lancer(['retour-arriere', '--avec-base'], { CONVOI_OUI: '1' }).code, 0);
+    assert.deepEqual(s.appels().slice(-3), ['arreter', `restaurer ab12cd34 avec ${s.ancienne}`, `lancer ${s.ancienne}`]);
+    assert.deepEqual([s.image(), s.code()], [s.ancienne, s.ancienne]);
+  });
+});
+
+test('vraie base : une modification ratée est annulée en entier, et la version d’avant redémarre une fois la trace levée', async () => {
+  const url = DATABASE_URL.replace(/schema=\w+/, `schema=maj_${run}`);
+  const schema = `maj_${run}`;
+  assert.ok(url.includes(schema));
+  const dossier = mkdtempSync(join(tmpdir(), 'convoi-prisma-'));
+  temporaires.push(dossier);
+  cpSync(join(SERVEUR, 'prisma'), join(dossier, 'prisma'), { recursive: true });
+  const fausse = join(dossier, 'prisma/migrations/20990101000000_fausse');
+  mkdirSync(fausse);
+  writeFileSync(join(fausse, 'migration.sql'), 'ALTER TABLE "Truck" ADD COLUMN "essaiRate" INTEGER;\nSELECT 1 / 0;\n');
+  const prisma = (version, ...args) => spawnSync('npx', ['prisma', 'migrate', ...args, '--schema', join(version, 'prisma/schema.prisma')], { cwd: SERVEUR, encoding: 'utf8', env: { ...process.env, DATABASE_URL: url } });
+  const base = new PrismaClient({ datasourceUrl: url });
+  try {
+    assert.equal(prisma(SERVEUR, 'deploy').status, 0);
+    assert.notEqual(prisma(dossier, 'deploy').status, 0, 'la nouvelle version échoue');
+    const bloquee = prisma(SERVEUR, 'deploy');
+    assert.notEqual(bloquee.status, 0, "l'ancienne version refuse aussi de démarrer");
+    assert.match(bloquee.stdout + bloquee.stderr, /P3009/);
+    const ratees = await base.$queryRawUnsafe('SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL');
+    assert.deepEqual(ratees.map((m) => m.migration_name), ['20990101000000_fausse'], 'la même requête que production.sh');
+
+    assert.equal(prisma(dossier, 'resolve', '--rolled-back', '20990101000000_fausse').status, 0);
+    assert.equal(prisma(SERVEUR, 'deploy').status, 0, "l'ancienne version démarre");
+    const restes = await base.$queryRawUnsafe(`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = '${schema}' AND column_name = 'essaiRate'`);
+    assert.equal(restes[0].n, 0, 'aucun reste de la modification ratée');
+  } finally {
+    await base.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await base.$disconnect();
+  }
+});

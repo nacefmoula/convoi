@@ -336,7 +336,11 @@ Connecté en administrateur, dans cet ordre :
 ./production.sh mettre-a-jour
 ```
 
-Le script fait une sauvegarde, installe la dernière version, puis attend que le site réponde. **S'il ne répond pas, la version d'avant est remise toute seule.** Le site est coupé moins d'une minute.
+Le script prépare la nouvelle version (le site continue de tourner), fait une sauvegarde, installe, puis attend que le site réponde. Le site est coupé moins d'une minute.
+
+**Si la mise à jour échoue, la version d'avant est remise toute seule**, avec vos données d'aujourd'hui. Le message final est « La mise à jour a échoué ; la version … est de nouveau en place et le site répond ». Vous pouvez continuer à travailler : transmettez les messages à la personne qui suit le logiciel.
+
+**Si même la version d'avant ne redémarre pas** (très rare), le script vous propose de remettre la sauvegarde qu'il vient de faire. Tapez `OUI` : seul ce qui a été saisi pendant la mise à jour est perdu. Si vous préférez attendre, notez la commande affichée (`./production.sh restaurer` suivi d'un numéro).
 
 Si un problème apparaît après coup :
 
@@ -358,9 +362,10 @@ Commencez toujours par `./production.sh etat`, puis `./production.sh journaux ap
 | Le site ne s'ouvre pas du tout | Domaine ou pare-feu | Étape 3 (`ping`), puis `sudo ufw status` : 80 et 443 doivent être ouverts |
 | « Connexion non sécurisée » | Certificat pas encore créé | `./production.sh journaux caddy` ; vérifiez que le domaine mène au serveur, puis `./production.sh demarrer` |
 | « Configuration de production refusée » | Une ligne de `.env.production` | Le message dit laquelle ; corrigez, puis `./production.sh demarrer` |
+| Page 502 après une mise à jour, ou « P3009 » dans les journaux | Mise à jour interrompue (connexion au serveur coupée, par exemple) | `./production.sh retour-arriere` : la version d'avant est remise, sans perte de données. Si le site ne répond toujours pas : `./production.sh sauvegardes`, puis `./production.sh restaurer` suivi du numéro de la dernière ligne « avant-mise-a-jour » |
 | « Service indisponible » (page 502 ou 503) | L'API ou la base est arrêtée | `./production.sh etat` ; si « postgres » est arrêté, regardez la place sur le disque |
 | Les e-mails ne partent pas | Réglages SMTP | `./production.sh journaux api` : cherchez « E-mail non envoyé » |
-| « Trop d'essais » à la connexion | Protection contre les pirates | Attendre 15 minutes, ou créer un nouveau code d'activation pour la personne |
+| « Trop d'essais » à la connexion | Protection contre les pirates | Attendre 15 minutes, puis réessayer. Si le mot de passe est oublié, créez aussi un nouveau code d'activation : il ne raccourcit pas l'attente |
 | Le disque est plein | Beaucoup de photos | `./production.sh etat` ; agrandir le disque chez l'hébergeur |
 
 **Être prévenu d'une panne.** Inscrivez l'adresse `https://<votre domaine>/health` dans un service de surveillance (UptimeRobot, Better Stack...). Elle répond « ok » quand tout va bien ; sinon, vous recevez un e-mail.

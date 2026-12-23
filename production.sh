@@ -132,22 +132,49 @@ restaurer() {
   echo "Restauration terminée. Chacun doit se reconnecter si son mot de passe a changé depuis cette sauvegarde."
 }
 
-# Passe à une version déjà récupérée par Git ; revient tout seul à la précédente si elle ne démarre pas
-installer() {
-  local cible="$1" avant="$CONVOI_VERSION"
-  git checkout --quiet --detach "$cible"
+# Prépare une version déjà récupérée par Git : le site continue de tourner pendant ce temps
+preparer_version() {
+  git checkout --quiet --detach "$1" || return 1
   export CONVOI_VERSION="$(version_du_code)"
   # Au retour arrière, l'image de l'ancienne version est encore là : pas besoin d'Internet ni d'attendre
-  if { docker image inspect "Convoi-api:$CONVOI_VERSION" "Convoi-sauvegarde:$CONVOI_VERSION" > /dev/null 2>&1 || construire; } && verifier && compose up -d --remove-orphans && attendre; then
-    noter version "$CONVOI_VERSION"
-    return 0
-  fi
-  dire "La version $CONVOI_VERSION ne démarre pas : retour à $avant"
-  git checkout --quiet --detach "$avant"
-  export CONVOI_VERSION="$avant"
-  compose up -d --remove-orphans
-  attendre || erreur "L'ancienne version ne redémarre pas non plus : voir docs/DEPLOIEMENT.md, « En cas de panne »."
-  return 1
+  { docker image inspect "Convoi-api:$CONVOI_VERSION" "Convoi-sauvegarde:$CONVOI_VERSION" > /dev/null 2>&1 || construire; } && (verifier)
+}
+
+lancer_version() { compose up -d --remove-orphans && attendre && noter version "$CONVOI_VERSION"; }
+
+# Une modification de la base qui échoue est annulée en entier par PostgreSQL, mais Prisma en garde la trace et refuse ensuite tout
+# démarrage (erreur P3009), même celui de l'ancienne version. On note qu'elle est annulée : aucune donnée n'est touchée.
+debloquer_base() {
+  local base=(compose exec -T postgres psql -U convoi -d convoi -Atc) noms nom
+  noms="$("${base[@]}" 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL' 2> /dev/null)" || return 0
+  [ -n "$noms" ] || return 0
+  compose stop api
+  # Une modification trop longue continuerait seule dans la base : elle est arrêtée, donc annulée, elle aussi
+  "${base[@]}" "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'convoi' AND pid <> pg_backend_pid() AND application_name <> 'pg_dump'" > /dev/null
+  for nom in $noms; do
+    echo "Modification de la base annulée : $nom"
+    compose run --rm --no-deps -T api node_modules/.bin/prisma migrate resolve --rolled-back "$nom" > /dev/null || return 1
+  done
+}
+
+sauvegarde_avant_mise_a_jour() {
+  compose exec -T sauvegarde sh -c 'restic -r /sauvegardes/depot snapshots --host convoi --tag avant-mise-a-jour --latest 1 --json' | sed -n 's/.*"short_id":"\([0-9a-f]*\)".*/\1/p'
+}
+
+# Remet la version d'avant ; en dernier recours, propose la sauvegarde faite juste avant la mise à jour
+reprendre() {
+  dire "La version $CONVOI_VERSION ne démarre pas : retour à $1"
+  debloquer_base || true
+  git checkout --quiet --detach "$1"
+  export CONVOI_VERSION="$1"
+  if lancer_version; then return 0; fi
+  local numero; numero="$(sauvegarde_avant_mise_a_jour || true)"
+  [ -n "$numero" ] || erreur "L'ancienne version ne redémarre pas non plus : voir docs/DEPLOIEMENT.md, « En cas de panne »."
+  dire "L'ancienne version ne redémarre pas non plus : la base a été abîmée par la mise à jour"
+  echo "La sauvegarde faite juste avant remet le site en marche. Pour le faire plus tard : ./production.sh restaurer $numero"
+  confirmer "Remettre cette sauvegarde maintenant ? Ce qui a été saisi pendant la mise à jour sera perdu."
+  CONVOI_OUI=1 restaurer "$numero"
+  noter version "$CONVOI_VERSION"
 }
 
 mettre_a_jour() {
@@ -159,29 +186,42 @@ mettre_a_jour() {
   branche="$(sed -n 's/^CONVOI_BRANCHE=//p' "$REGLAGES")"
   cible="$(git rev-parse --verify --quiet "${1:-origin/${branche:-main}}^{commit}")" || erreur "Version introuvable : ${1:-origin/${branche:-main}}"
   [ "$(git rev-parse --short=10 "$cible")" != "$avant" ] || { echo "Déjà à jour ($avant)."; return 0; }
+  # La construction d'abord, la sauvegarde ensuite : elle contient ainsi tout ce qui a été saisi jusqu'au dernier moment
+  preparer_version "$cible" || { git checkout --quiet --detach "$avant"; erreur "La nouvelle version n'a pas pu être préparée (messages ci-dessus). Rien n'a changé : la version $avant tourne toujours."; }
   dire "Sauvegarde avant la mise à jour"
-  compose exec -T sauvegarde /outils/sauvegarder.sh avant-mise-a-jour || erreur "La sauvegarde a échoué : la mise à jour n'est pas faite."
+  compose exec -T sauvegarde /outils/sauvegarder.sh avant-mise-a-jour || { git checkout --quiet --detach "$avant"; erreur "La sauvegarde a échoué : la mise à jour n'est pas faite, la version $avant tourne toujours."; }
   local plus_ancienne; plus_ancienne="$(lire precedente)"
   noter precedente "$avant" # avant l'installation : le retour arrière reste possible si la connexion au serveur est coupée
-  installer "$cible" || { noter precedente "$plus_ancienne"; erreur "La mise à jour a échoué ; la version $avant est de nouveau en place."; }
+  dire "Installation de la version $CONVOI_VERSION"
+  if ! lancer_version; then
+    reprendre "$avant"
+    noter precedente "$plus_ancienne"
+    erreur "La mise à jour a échoué ; la version $avant est de nouveau en place et le site répond. Transmettez les messages ci-dessus à la personne qui suit le logiciel."
+  fi
   menage
   dire "Mise à jour terminée : $avant remplacée par $CONVOI_VERSION"
 }
 
 retour_arriere() {
-  local precedente; precedente="$(lire precedente)"
-  [ -n "$precedente" ] && [ "$precedente" != "$CONVOI_VERSION" ] || erreur "Aucune version précédente connue sur ce serveur."
+  local precedente actuelle="$CONVOI_VERSION"; precedente="$(lire precedente)"
+  [ -n "$precedente" ] && [ "$precedente" != "$actuelle" ] || erreur "Aucune version précédente connue sur ce serveur. Si la dernière mise à jour a échoué, la version d'avant ($actuelle) est déjà en place."
   [ -z "$(git status --porcelain --untracked-files=no)" ] || erreur "Des fichiers du projet ont été modifiés sur ce serveur (git status)."
+  local numero=
   if [ "${1:-}" = --avec-base ]; then
     confirmer "Retour à la version $precedente ET aux données d'avant la mise à jour : tout ce qui a été saisi depuis sera perdu."
-    local numero
-    numero="$(compose exec -T sauvegarde sh -c 'restic -r /sauvegardes/depot snapshots --host convoi --tag avant-mise-a-jour --latest 1 --json' | sed -n 's/.*"short_id":"\([0-9a-f]*\)".*/\1/p')"
+    numero="$(sauvegarde_avant_mise_a_jour)"
     [ -n "$numero" ] || erreur "La sauvegarde d'avant la mise à jour n'existe plus (gardée quelques jours) : utilisez « ./production.sh sauvegardes »."
-    installer "$precedente" || erreur "Le retour arrière a échoué."
-    CONVOI_OUI=1 restaurer "$numero"
   else
     confirmer "Retour à la version $precedente (les données ne changent pas)."
-    installer "$precedente" || erreur "Le retour arrière a échoué."
+  fi
+  debloquer_base || true # mise à jour interrompue en plein milieu
+  preparer_version "$precedente" || { git checkout --quiet --detach "$actuelle"; erreur "Le retour arrière a échoué : la version $precedente n'a pas pu être préparée."; }
+  if [ -n "$numero" ]; then
+    CONVOI_OUI=1 restaurer "$numero" # la base d'abord : l'ancienne version peut ne pas démarrer sur celle d'aujourd'hui
+    noter version "$CONVOI_VERSION"
+  elif ! lancer_version; then
+    reprendre "$actuelle"
+    erreur "Le retour arrière a échoué ; la version $actuelle est de nouveau en place."
   fi
   rm -f "$ETAT/precedente"
   dire "Version $CONVOI_VERSION en place. Une nouvelle mise à jour réinstallera la dernière version."
