@@ -1,7 +1,7 @@
 import { Flex, Form, Input, Select } from 'antd';
 import { api, emptyToNull, useAction } from '../api';
 import { EuroInput, IntInput } from '../cost/fields';
-import { toDay } from '../format';
+import { toDay, todayIso } from '../format';
 import { EQUIPMENT_CATEGORY, EQUIPMENT_CONDITION, options } from '../labels';
 import type { Equipment } from '../types';
 import { DayPicker, FormModal, required } from './ui';
@@ -44,7 +44,7 @@ export default function EquipmentFormModal({ open, equipment, onClose, onSaved }
       <Form.Item name="name" label="Désignation" rules={required} extra="Par exemple : Extincteur à poudre ABC 6 kg"><Input maxLength={120} /></Form.Item>
       <Flex gap="middle">
         <Form.Item name="serialNumber" label="N° de série" style={{ flex: 1 }}><Input maxLength={60} /></Form.Item>
-        <Form.Item name="purchasedAt" label="Date d'achat" style={{ flex: 1 }}><DayPicker max={new Date().toISOString().slice(0, 10)} /></Form.Item>
+        <Form.Item name="purchasedAt" label="Date d'achat" style={{ flex: 1 }}><DayPicker max={todayIso()} /></Form.Item>
         <Form.Item name="valueCents" label="Valeur" style={{ flex: 1 }}><EuroInput max={1_000_000_00} /></Form.Item>
       </Flex>
       <Flex gap="middle">

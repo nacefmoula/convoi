@@ -1,13 +1,14 @@
 // Journal d'audit (filtres, export CSV, aucune position GPS) et notes RH (jamais visibles hors RH / administrateur).
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { parisDay } from '../dist/common/dates.js';
 import { PASSWORD, api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
 
 const ok = (response, status = 200) => {
   assert.equal(response.status, status, JSON.stringify(response.body));
   return response.body;
 };
-const day = (offset = 0) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const day = (offset = 0) => parisDay(new Date(Date.now() + offset * 86_400_000));
 
 describe("journal d'audit", () => {
   let admin, rh, exploitation, compta, parc, driver, rhUser;

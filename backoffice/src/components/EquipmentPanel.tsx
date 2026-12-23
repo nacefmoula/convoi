@@ -3,7 +3,7 @@ import { Package, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { api, toForm, useAction, useApi } from '../api';
-import { day, euros, fullName } from '../format';
+import { day, euros, fullName, todayIso } from '../format';
 import { EQUIPMENT_CATEGORY, EQUIPMENT_CONDITION } from '../labels';
 import type { EquipmentDetail, EquipmentVehicle } from '../types';
 import { CopyLink } from './files';
@@ -149,13 +149,13 @@ function Detail({ equipment, canEdit, onDeleted }: { equipment: EquipmentDetail;
         open={controlling}
         onClose={() => setControlling(false)}
         pending={pending}
-        initialValues={{ performedAt: new Date().toISOString().slice(0, 10) }}
+        initialValues={{ performedAt: todayIso() }}
         onSubmit={({ performedAt, nextControlAt, note, file }) => run(
           () => api.post(`${path}/controls`, toForm({ performedAt, nextControlAt: nextControlAt ?? '', note: note?.trim() ?? '', file })),
           'Contrôle enregistré',
         )}
       >
-        <Form.Item name="performedAt" label="Contrôle réalisé le" rules={required}><DayPicker max={new Date().toISOString().slice(0, 10)} /></Form.Item>
+        <Form.Item name="performedAt" label="Contrôle réalisé le" rules={required}><DayPicker max={todayIso()} /></Form.Item>
         <Form.Item name="nextControlAt" label="Prochain contrôle"
           extra={equipment.controlEveryMonths ? `Vide : ${equipment.controlEveryMonths} mois après le contrôle.` : 'Vide : plus de contrôle prévu.'}><DayPicker /></Form.Item>
         <Form.Item name="note" label="Remarque"><Input maxLength={300} /></Form.Item>
