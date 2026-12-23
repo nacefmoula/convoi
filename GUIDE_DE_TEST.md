@@ -138,6 +138,11 @@ rendez-vous à clôturer, notation à faire, factures en retard…). **Chaque r�
 **Vous devez voir** : la recherche trouve par exemple « Martin » ou « T-4521 » et vous y amène.
 **Explication** : toutes les alertes ont le même niveau et le même son ; seul le **SOS** s'affiche en rouge et en tête.
 
+### A4 bis. Connexion coupée
+**Pourquoi** : un écran figé ne doit jamais laisser croire que tout va bien ; un SOS ne pourrait plus arriver.
+**Faites** (compte `exploitation@`, son activé) : gardez « Ma journée » ouverte et coupez Internet, ou arrêtez l'API. Attendez 20 secondes, puis rétablissez.
+**Vous devez voir** : un bandeau jaune « **Connexion perdue depuis…** », avec un son répété chaque minute ; au retour, il disparaît en quelques secondes et toutes les données se remettent à jour. Les autres rôles sont prévenus au bout d'une minute environ, avec un seul son.
+
 ### A5. Se déconnecter
 **Faites** : menu en haut à droite (votre nom) → Se déconnecter.
 **Vous devez voir** : retour à l'écran de connexion. *(La déconnexion du back-office ferme toutes les sessions du compte ; côté conducteur elle ne ferme que l'appareil concerné.)*
@@ -182,6 +187,7 @@ Vous pouvez **appeler** le contact d'un tap et lancer la **navigation** vers l'a
 **Vous devez voir** : une réserve **sans motif ou sans photo est refusée**. Les photos sont compressées automatiquement.
 Puis touchez **Livré** : un écran de réussite s'affiche, puis retour à l'accueil.
 **Dans le back-office** : **Lettres de voiture** → la lettre arrive dans « à affecter », avec la mention **réserve** (voir F1).
+**Réseau coupé pendant l'envoi** : touchez de nouveau **Envoyer** au retour du réseau. Une seule lettre arrive au bureau, même si la première était déjà passée. Si deux lettres portent le même numéro, le bureau voit « **Doublon possible** » et décide.
 
 ### B6. Le bouton SOS
 **Pourquoi** : en cas d'accident ou de malaise, le bureau doit être prévenu tout de suite, avec la position.
@@ -257,6 +263,7 @@ Parcourez tous les écrans de l'application, y compris Profil : **aucune note de
 3. Créez une seconde mission, même conducteur et même jour, avec 9,6 m. Cliquez **Grouper avec d'autres missions** et choisissez la première.
 **Vous devez voir** : une étiquette « Groupage G-2026-000X » sur les deux missions, un remplissage de 14,4 m sur 13,60 m et l'avertissement « capacité dépassée » : il prévient, il ne bloque pas.
 **Ensuite** (compte `compta@`) : dans **Résultat de gestion → Par mission**, le trajet n'est compté qu'une fois et partagé selon les mètres de plancher ; la somme des parts égale le coût total, au centime. S'il manque un MPL dans le groupage, le partage se fait à parts égales, avec un avertissement.
+**Refusé, avec une explication** : changer le camion, la remorque ou les dates d'une seule mission du groupage. Sortez-la d'abord du groupage. Changer le conducteur, lui, change tout le chargement.
 **À vérifier aussi** : les mètres remplis sur la mission sont repris sur la lettre de voiture, le devis (**Ajouter une ligne depuis une mission**) et la facture, écran et PDF. La **longueur utile** d'une remorque (13,60 m par défaut) se change dans sa fiche, avec `parc@`.
 
 ### C4. Gérer un SOS
@@ -305,7 +312,7 @@ Vous pouvez **lire** (pas modifier) les clients pour rattacher les lettres de vo
 **Faites** (compte `rh@`) : **Congés → Compteurs**, puis ouvrez Marc Martin (onglet **Congés** de sa fiche).
 1. Lisez le **détail du calcul** : solde initial, droits de chaque période, ajustements. 2,5 jours sont ajoutés à la fin de chaque mois travaillé, 30 par an au plus, du 1er juin au 31 mai.
 2. **Ajuster** : essayez sans motif (refusé), puis avec un motif : la ligne reste dans l'historique et ne se supprime pas.
-3. **Solde initial** : reprenez le solde et la date du dernier bulletin de paie. Sans lui, un conducteur embauché depuis plus d'un an porte l'étiquette « Solde initial à saisir ».
+3. **Solde initial** : reprenez le solde du dernier bulletin de paie, daté du dernier jour de son mois. Ce qui précède cette date est déjà compris dedans : un congé à cheval ne compte que pour ses jours d'après, et l'année ne dépasse jamais 30 jours. Sans lui, un conducteur embauché depuis plus d'un an porte l'étiquette « Solde initial à saisir ».
 4. Ouvrez un arrêt **Maladie** : 2 jours acquis par mois au lieu de 2,5. Cochez « Accident du travail ou maladie professionnelle » : 2,5 de nouveau.
 5. **Congés → Règles** : jours ouvrables ou ouvrés, début de la période, jours non pris (gardés par défaut).
 6. **Modifier** la fiche → **Date de sortie** : les droits s'arrêtent ce jour-là et le total est arrondi au jour supérieur.
@@ -427,6 +434,7 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 - le même niveau **ne peut plus repartir** ; le suivant annonce sa date ;
 - enregistrez un **paiement partiel**, puis rouvrez la relance : elle réclame seulement le reste dû ; facture payée ou annulée par un avoir : plus aucune relance ;
 - **Signaler un litige** (fiche de la facture) : les relances s'arrêtent jusqu'à **Clore le litige** ;
+- si la réponse du serveur d'e-mails se perd, la relance reste « **À vérifier** » avec la raison : regardez la boîte d'envoi, puis dites au logiciel si elle est partie. Elle ne repart jamais toute seule ;
 - niveau **Mise en demeure** : un PDF (courrier + copie de la facture) à relire, signer et poster. Le logiciel ne l'envoie **jamais**. Une fois posté, **Marquer comme postée**.
 **Prescription** : en transport, une facture impayée ne peut plus être réclamée un an après la livraison. Une alerte arrive dans la cloche et « À traiter » à 9 puis 11 mois.
 **Réglages** (compte `admin@`) : **Paramètres → Relances** : délais, textes, taux des pénalités (à valider avec l'expert-comptable), envoi automatique (désactivé au départ).
@@ -493,6 +501,8 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 - trois graphiques : répartition des coûts, résultat par camion (barre à droite = gain, à gauche = perte, valeur écrite), tendance sur les six dernières semaines (survolez la courbe), sans semaine antérieure à la première activité ; l'écran s'ouvre sur le mois en cours.
 **Pour tester le prévu** (compte `exploitation@`) : **Missions → Nouvelle mission** : en bas du formulaire, « Transport prévu » (kilomètres de l'aller, jours, péages et frais de tout le trajet, et le mode de **retour** : à vide par défaut, chargé ou taux moyen ; le retour est ajouté au calcul à partir des km d'aller et s'affiche sur sa propre ligne dans « Résultat de gestion »). Avec `compta@` ou `admin@`, un menu permet aussi de reprendre un **calcul de trajet** enregistré dans « Prix de revient » : ses valeurs complètent les champs laissés vides.
 **Pour tester le réel** : une mission livrée par un conducteur garde les km du GPS, ses jours, son camion et sa remorque. Ouvrez la mission (volet de droite) : tableau **Transport prévu / réel** et bouton **Corriger le transport** (exploitation) ; la compta le fait depuis l'onglet « Par mission » ou l'encart « Livré mais pas encore facturé » (bouton **Transport**). Effacer la valeur réelle revient au prévu.
+**GPS coupé en route** : la mission porte l'étiquette « **Km à vérifier** » : les km prévus sont comptés en attendant, et l'écran montre ceux que le GPS a vus. Corrigez le transport pour l'enlever.
+**Plusieurs missions dans la même journée** : mettez **0 jour** aux suivantes, la journée du camion n'est alors comptée qu'une fois. Si elle est comptée deux fois, un avertissement s'affiche en haut de l'écran.
 **Pour tester le coût d'une intervention** : le parc ouvre une panne ou une demande de maintenance, clique **Clôturer** et renseigne « Coût de l'intervention HT » (facultatif) ; il remplace l'entretien estimé du véhicule dans la période, jamais en plus. Ce coût n'est visible ni de l'exploitation ni du conducteur.
 **Données de démonstration** : `./demarrer.sh` charge trois semaines de missions livrées, des factures groupées, une facture sans mission, un avoir, des règlements, deux interventions chiffrées, un camion à l'arrêt (T-1198, immobilisé) et des missions livrées pas encore facturées.
 **Droits** : COMPTA et SUPER_ADMIN seulement (le détail laisse deviner les coûts du personnel) ; 403 pour tous les autres rôles et pour le conducteur.
@@ -545,6 +555,7 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 - la base est vide : aucun conducteur, aucune facture ; seuls les points de contrôle des états des lieux et les taux publics 2026 (« à vérifier ») sont déjà là ;
 - une facture ne peut pas être émise tant qu'une mention légale est « À COMPLÉTER » (en démonstration, la mention reste visible sur le PDF) ;
 - `./production.sh essai-restauration` se termine par « Essai réussi » ;
+- une mise à jour qui échoue remet toute seule la version d'avant, avec les données d'aujourd'hui, et le dit à la fin ;
 - si une sauvegarde manque, l'administrateur le lit sur son tableau de bord, dans « À traiter » ;
 - l'application Android de production n'a plus le lien « Adresse du serveur », et refuse toute connexion sans HTTPS ; sa version est écrite en bas du profil.
 **Photos** : ajoutez une grande photo (plus de 2 Mo) à un camion ou à une charge : elle est réduite à 1 600 pixels avant l'envoi. Un PDF part tel quel.
