@@ -93,7 +93,7 @@ docker compose down -v && ./demarrer.sh
 | Marc Martin / Karim Diallo | une affectation prévue ; ils doivent faire leur **état des lieux** avant de démarrer. **Le parcours de démonstration utilise Marc.** |
 | Parc | 8 camions (dont T-4521, T-3310, T-2207, T-5102, T-1198), des remorques (R-1180, R-1145, R-2042…) |
 | Boîte « lettres à affecter » | 2 lettres de voiture, dont une avec réserve |
-| Commerce | 4 clients (Logistik Est, Brasserie Nord, Matériaux Rhône, Agro Alpes), un devis envoyé, une facture émise |
+| Commerce | 4 clients (Logistik Est, Brasserie Nord, Matériaux Rhône, Agro Alpes), un devis envoyé, 14 factures (numéros dans l'ordre des dates), un avoir, des règlements ; Brasserie Nord a **une facture en retard et une réglée à moitié** (page Relances) |
 | Divers | messages, congés à valider, notes de frais, une panne (T-1198), une demande de maintenance (R-1145) |
 | RH | rendez-vous (dont un à clôturer, un absent, un reporté), avertissements, notes RH, 12 mois de notation pour 5 conducteurs |
 | Matériels | 10 matériels dont un **extincteur au contrôle échu** (T-4521) et deux contrôles à moins de 30 jours |

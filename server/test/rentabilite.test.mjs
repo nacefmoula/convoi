@@ -2,16 +2,12 @@
 // interventions chiffrées (remplacent l'entretien estimé), camions à l'arrêt, figement à la livraison.
 // Chaque test fabrique ses propres données ; les montants attendus viennent du calcul de trajet existant (/cost/trip/compute).
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
 import { describe, test, before, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
+import { api, device, login, pdf, pdfText, prisma, run, runScript, startApi, stopApi } from './helpers.mjs';
 import { pathKm } from '../dist/common/gps-distance.js';
 import { missionTrip } from '../dist/modules/profitability/mission-costing.js';
 import { periodOf } from '../dist/modules/profitability/period.js';
 
-const DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://convoi:convoi_dev_local@127.0.0.1:5432/convoi_test?schema=public';
-const cwd = fileURLToPath(new URL('..', import.meta.url));
 const ok = (response, status = 200) => {
   assert.equal(response.status, status, JSON.stringify(response.body));
   return response.body;
@@ -22,7 +18,7 @@ let tokens;
 before(async () => {
   await startApi();
   // Fiches coûts, paramètres 2026 et prix du gazole, puis les données de démonstration du résultat de gestion
-  for (const script of ['seed:cost', 'seed:rentabilite']) execSync(`npm run ${script}`, { cwd, env: { ...process.env, DATABASE_URL }, stdio: 'pipe' });
+  for (const script of ['seed:cost', 'seed:rentabilite']) runScript(script);
   tokens = {};
   for (const [name, email] of Object.entries({
     compta: 'compta@convoi.example', admin: 'admin@convoi.example', exploitation: 'exploitation@convoi.example',
@@ -113,6 +109,34 @@ describe('cohérence sur les données de démonstration', () => {
     assert.ok(r.cash.collectedCents > 0 && r.cash.outstandingCents > 0);
     const intervention = await prisma.maintenanceRequest.count({ where: { costHtCents: { gt: 0 }, status: 'CLOSED' } });
     assert.ok(intervention >= 1);
+  });
+});
+
+describe('factures de démonstration', () => {
+  const demo = Array.from({ length: 4 }, (_, i) => `00000000-0000-4000-8000-${String(101 + i).padStart(12, '0')}`);
+
+  test('les numéros se suivent comme les dates, sans trou, et le PDF porte la bonne date', async () => {
+    const invoices = await prisma.invoice.findMany({ where: { type: 'INVOICE', status: 'ISSUED', clientId: { in: demo } }, orderBy: [{ issueDate: 'asc' }, { number: 'asc' }] });
+    assert.ok(invoices.length > 8);
+    const years = Map.groupBy(invoices, (i) => i.number.slice(2, 6));
+    for (const [year, list] of years) {
+      assert.deepEqual(list.map((i) => i.number), list.map((_, k) => `F-${year}-${String(k + 1).padStart(4, '0')}`));
+      for (const i of list) assert.equal(i.issueDate.getUTCFullYear(), Number(year));
+    }
+    // Base réutilisée d'un essai à l'autre : les PDF des essais précédents ont été effacés avec leur dossier
+    for (const invoice of [invoices[0], invoices.at(-1)].filter((i) => i.createdAt.getTime() > run)) {
+      const text = pdfText(await pdf(`/invoices/${invoice.id}/pdf`, tokens.compta));
+      assert.ok(text.includes(invoice.number) && text.includes(invoice.issueDate.toLocaleDateString('fr-FR', { timeZone: 'UTC' })), invoice.number);
+    }
+    const credit = await prisma.invoice.findFirst({ where: { type: 'CREDIT_NOTE', clientId: { in: demo } }, include: { creditedInvoice: true } });
+    assert.ok(credit.issueDate >= credit.creditedInvoice.issueDate);
+  });
+
+  test('la page « Relances » a de quoi montrer : une facture échue impayée et une réglée à moitié', async () => {
+    const { items } = ok(await api('GET', '/reminders', { token: tokens.compta }));
+    const late = items.filter((i) => i.client.name === 'Brasserie Nord');
+    assert.ok(late.length >= 1 && late.every((i) => i.daysLate > 0));
+    assert.ok(late.some((i) => i.next.ready), 'une relance peut partir aujourd’hui');
   });
 });
 
@@ -225,6 +249,8 @@ describe('rattachement et réel prioritaire', () => {
   });
 
   test('un avoir est réparti comme la facture, et le coût n’est pas recompté', async () => {
+    // Avant / après : d'autres factures ou avoirs peuvent exister ce jour-là (essai relancé sur la même base)
+    const already = await get('period=day&date=2026-03-13');
     const credit = ok(await api('POST', `/invoices/${state.invoice.id}/credit-notes`, {
       token: tokens.compta,
       body: { reason: 'Remise', lines: [{ designation: 'Remise', quantity: 1, unitPriceHt: 100, vatRate: 20 }] },
@@ -232,11 +258,11 @@ describe('rattachement et réel prioritaire', () => {
     ok(await api('POST', `/invoices/${credit.id}/issue`, { token: tokens.compta }));
     await prisma.invoice.update({ where: { id: credit.id }, data: { issueDate: day('2026-03-13') } });
     const r = await get('period=day&date=2026-03-13');
-    assert.equal(r.creditedCents, 10_000);
+    assert.equal(r.creditedCents - already.creditedCents, 10_000);
     assert.equal(rowOf(r, state.a.id).revenueCents, -6250);
     assert.equal(rowOf(r, state.b.id).revenueCents, -2500);
-    assert.equal(r.unlinkedCents, -1250);
-    assert.equal(r.revenueCents, -10_000);
+    assert.equal(r.unlinkedCents - already.unlinkedCents, -1250);
+    assert.equal(r.revenueCents - already.revenueCents, -10_000);
     assert.equal(rowOf(r, state.a.id).costCents, 0, 'son coût a déjà été compté le jour de la facture');
     assert.equal(rowOf(r, state.a.id).costStatus, 'EARLIER');
     // Et sur la période qui contient les deux jours, le coût de la mission n'est compté qu'une fois

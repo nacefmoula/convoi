@@ -1,15 +1,11 @@
 // Résultat de gestion et vie d'un véhicule : un contrat terminé n'efface pas le coût des missions déjà faites,
 // et un camion ne coûte « à l'arrêt » que pendant qu'il fait partie du parc.
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
 import { after, before, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { sheetGap } from '../dist/modules/profitability/mission-costing.js';
 import { addDays, today } from '../dist/common/dates.js';
-import { api, login, prisma, run, startApi, stopApi } from './helpers.mjs';
+import { api, login, prisma, run, runScript, startApi, stopApi } from './helpers.mjs';
 
-const DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://convoi:convoi_dev_local@127.0.0.1:5432/convoi_test?schema=public';
-const cwd = fileURLToPath(new URL('..', import.meta.url));
 const ok = (response, status = 200) => {
   assert.equal(response.status, status, JSON.stringify(response.body));
   return response.body;
@@ -35,7 +31,7 @@ describe('résultat de gestion après la fin d’un contrat', () => {
 
   before(async () => {
     await startApi();
-    for (const script of ['seed:cost', 'seed:rentabilite']) execSync(`npm run ${script}`, { cwd, env: { ...process.env, DATABASE_URL }, stdio: 'pipe' });
+    for (const script of ['seed:cost', 'seed:rentabilite']) runScript(script);
     compta = (await login('compta@convoi.example')).accessToken;
     parc = (await login('parc@convoi.example')).accessToken;
     truck = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-5102' }, include: { costSheet: true } });

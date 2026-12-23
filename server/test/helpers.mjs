@@ -67,6 +67,11 @@ export async function stopApi() {
   if (uploads) rmSync(uploads, { recursive: true, force: true });
 }
 
+/** Lance un script de données (seed:cost, seed:rentabilite) sur la base et le dossier de fichiers de l'API d'essai. */
+export function runScript(name) {
+  execSync(`npm run ${name}`, { cwd, env: { ...process.env, DATABASE_URL, UPLOAD_DIR: uploads }, stdio: 'pipe' });
+}
+
 /** `body` = JSON ; `form` = envoi multipart. */
 export async function api(method, path, { token, body, form } = {}) {
   const response = await fetch(BASE + path, {

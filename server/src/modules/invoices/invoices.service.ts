@@ -175,9 +175,9 @@ export class InvoicesService {
 
   /**
    * Numéro, date, PDF définitif et gel du client, en une seule transaction : si une étape échoue,
-   * le numéro n'est pas consommé.
+   * le numéro n'est pas consommé. `issueDate` : toujours le jour même, sauf pour les données de démonstration.
    */
-  async issue(id: string, actor: AuthUser) {
+  async issue(id: string, actor: AuthUser, issueDate = today()) {
     await this.files.transaction(actor, async (tx, files) => {
       const before = await this.lockDraft(tx, id);
       const { lines } = before;
@@ -194,7 +194,6 @@ export class InvoicesService {
         where: { id },
         select: { client: true, contract: true },
       });
-      const issueDate = today();
       const number = await nextNumber(tx, isCredit ? 'AV' : 'F', issueDate);
       const invoice = await tx.invoice.update({
         where: { id },

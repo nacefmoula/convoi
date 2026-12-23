@@ -106,7 +106,7 @@ const TRAILERS = [
 
 const CLIENTS = [
   { id: sid(101), name: 'Logistik Est', address: '12 rue des Entrepôts', postalCode: '21000', city: 'Dijon', contactName: 'Claire Vautrin', email: 'exploitation@logistik-est.example' },
-  { id: sid(102), name: 'Brasserie Nord', address: '4 boulevard des Malteries', postalCode: '51100', city: 'Reims', contactName: 'Hugo Lemaire', email: 'transport@brasserie-nord.example' },
+  { id: sid(102), name: 'Brasserie Nord', address: '4 boulevard des Malteries', postalCode: '51100', city: 'Reims', contactName: 'Hugo Lemaire', email: 'transport@brasserie-nord.example', paymentTermsDays: 7 },
   { id: sid(103), name: 'Matériaux Rhône', address: '80 avenue de la Carrière', postalCode: '69007', city: 'Lyon', contactName: 'Inès Perrin', email: 'appro@materiaux-rhone.example' },
   { id: sid(104), name: 'Agro Alpes', address: '3 chemin des Silos', postalCode: '38000', city: 'Grenoble', contactName: 'Yann Morel', email: 'quai@agro-alpes.example' },
 ];

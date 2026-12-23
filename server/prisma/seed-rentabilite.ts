@@ -47,6 +47,23 @@ const LANES = [
 const at = (day: Date, hour: number) => new Date(parisMidnight(day).getTime() + hour * 3_600_000);
 const iso = (day: Date) => day.toISOString().slice(0, 10);
 
+/**
+ * seed.ts a déjà émis une facture datée du jour : numéro 0001, avant celles des semaines passées. Si elle est encore seule, elle redevient
+ * un brouillon et reprendra son tour. Sinon (base déjà utilisée), rien d'existant ne change : les nouvelles dates ne passent pas avant la dernière émise.
+ */
+async function reopenSeedInvoice(files: FilesService, actor: Parameters<InvoicesService['issue']>[1]) {
+  const issued = await prisma.invoice.findMany({ where: { status: 'ISSUED' }, include: { lines: { select: { waybillId: true } }, payments: true, reminders: true }, orderBy: { issueDate: 'desc' } });
+  const [only] = issued;
+  if (!only?.issueDate) return { first: null, base: null };
+  if (issued.length > 1 || only.payments.length || only.reminders.length || !only.lines.some((l) => l.waybillId === sid(4003))) return { first: only.issueDate, base: null };
+  await files.transaction(actor, async (tx, ops) => {
+    await tx.invoice.update({ where: { id: only.id }, data: { status: 'DRAFT', number: null, issueDate: null, dueDate: null, clientSnapshot: Prisma.DbNull, pdfId: null } });
+    await ops.remove(only.pdfId);
+    await tx.numberSequence.delete({ where: { prefix_year: { prefix: 'F', year: only.issueDate!.getUTCFullYear() } } });
+  });
+  return { first: null, base: { id: only.id, issueDate: only.issueDate } };
+}
+
 async function main() {
   if (await prisma.mission.count({ where: { instructions: TAG } })) return console.log('Résultat de gestion : données déjà présentes, rien à faire.');
   if (!(await prisma.costYearSettings.count()) || !(await prisma.vehicleCostSheet.count())) {
@@ -139,39 +156,47 @@ async function main() {
     const monday = addDays(m.day, -((m.day.getUTCDay() + 6) % 7));
     groups.set(`${m.client}|${iso(monday)}`, [...(groups.get(`${m.client}|${iso(monday)}`) ?? []), m]);
   }
-  /** L'API date l'émission du jour même : on la recule au lendemain de la dernière livraison, comme une vraie facturation. */
-  const backdate = async (id: string, issued: Date) => {
-    const issueDate = issued.getTime() > today().getTime() ? today() : issued;
-    await prisma.invoice.update({ where: { id }, data: { issueDate, dueDate: addDays(issueDate, 30) } });
-    return issueDate;
-  };
-  const issuedIds: { id: string; client: number; issued: Date }[] = [];
-  for (const group of groups.values()) {
-    const draft = await invoices.createFromWaybills(group.map((g) => g.waybillId), actor);
-    await invoices.update(draft.id, {
-      lines: draft.lines.map((line) => ({ designation: line.designation, waybillId: line.waybillId!, quantity: 1, unitPriceHt: group.find((g) => g.waybillId === line.waybillId)!.price, vatRate: 20})),
-    }, actor);
-    const issued = await invoices.issue(draft.id, actor);
-    const last = group.reduce((a, b) => (a.day > b.day ? a : b)).day;
-    issuedIds.push({ id: issued.id, client: group[0].client, issued: await backdate(issued.id, addDays(last, 1)) });
-  }
-
+  // Chaque facture est datée du lendemain de sa dernière livraison, comme une vraie facturation. Elles sont émises dans l'ordre des dates :
+  // les numéros se suivent comme le calendrier, et le PDF porte la bonne date.
+  const { first: firstDate, base } = await reopenSeedInvoice(files, actor);
+  const dated = (day: Date) => new Date(Math.min(today().getTime(), Math.max(day.getTime(), firstDate?.getTime() ?? 0)));
+  const toIssue: { day: Date; draft: () => Promise<{ id: string }>; client?: number }[] = [...groups.values()].map((group) => ({
+    day: dated(addDays(group.reduce((a, b) => (a.day > b.day ? a : b)).day, 1)),
+    client: group[0].client,
+    draft: async () => {
+      const draft = await invoices.createFromWaybills(group.map((g) => g.waybillId), actor);
+      return invoices.update(draft.id, {
+        lines: draft.lines.map((line) => ({ designation: line.designation, waybillId: line.waybillId!, quantity: 1, unitPriceHt: group.find((g) => g.waybillId === line.waybillId)!.price, vatRate: 20 })),
+      }, actor);
+    },
+  }));
   // Une facture directe, sans lettre de voiture ni mission (« Non rattaché » à l'écran)
-  const direct = await invoices.create({ clientId: sid(103), lines: [{ designation: 'Stockage de palettes, forfait du mois', quantity: 1, unitPriceHt: 450, vatRate: 20 }] }, actor);
-  const directIssued = await invoices.issue(direct.id, actor);
-  await backdate(directIssued.id, addDays(today(), -4));
+  toIssue.push({
+    day: dated(addDays(today(), -4)),
+    draft: () => invoices.create({ clientId: sid(103), lines: [{ designation: 'Stockage de palettes, forfait du mois', quantity: 1, unitPriceHt: 450, vatRate: 20 }] }, actor),
+  });
+  if (base) toIssue.push({ day: base.issueDate, draft: async () => ({ id: base.id }) });
+
+  const issuedIds: { id: string; client: number; issued: Date }[] = [];
+  for (const { day, draft, client } of toIssue.sort((a, b) => a.day.getTime() - b.day.getTime())) {
+    const { id } = await draft();
+    await invoices.issue(id, actor, day);
+    if (client) issuedIds.push({ id, client, issued: day });
+  }
 
   // Un avoir partiel et des règlements
   const first = issuedIds.find((i) => i.client === 103) ?? issuedIds[0];
   if (first) {
     const credit = await invoices.createCreditNote(first.id, { reason: 'Remise commerciale accordée', lines: [{ designation: 'Remise commerciale', quantity: 1, unitPriceHt: 60, vatRate: 20 }] }, actor);
-    const creditIssued = await invoices.issue(credit.id, actor);
-    await backdate(creditIssued.id, addDays(first.issued, 3));
+    await invoices.issue(credit.id, actor, dated(addDays(first.issued, 3)));
   }
+  // La Brasserie Nord paie à 7 jours, et tard : sa première facture reste impayée, la deuxième l'est à moitié (page « Relances »)
+  const late = issuedIds.filter((i) => i.client === 102).map((i) => i.id);
   for (const [index, invoice] of issuedIds.entries()) {
     const full = await invoices.get(invoice.id);
-    if (index % 3 === 2) continue; // une facture sur trois n'est pas encore réglée
-    const amount = index % 3 === 1 ? Number(full.totalTtc) / 2 : Number(full.totalTtc) - Number(full.creditedTtc);
+    const share = late.includes(invoice.id) ? (['none', 'half'][late.indexOf(invoice.id)] ?? 'none') : ['all', 'half', 'none'][index % 3];
+    if (share === 'none') continue;
+    const amount = share === 'half' ? Number(full.totalTtc) / 2 : Number(full.totalTtc) - Number(full.creditedTtc);
     const paidOn = addDays(invoice.issued, 12).getTime() > today().getTime() ? today() : addDays(invoice.issued, 12);
     await invoices.addPayment(invoice.id, { amount: Math.round(amount * 100) / 100, paidOn: iso(paidOn), method: 'Virement' }, actor);
   }

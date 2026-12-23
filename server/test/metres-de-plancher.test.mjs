@@ -1,13 +1,9 @@
 // Mètres de plancher (MPL) : reprise dans les documents, taux de remplissage, groupage et partage exact du coût.
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
 import { after, before, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { fillRate, loadWeights, splitExactly } from '../dist/common/loading.js';
-import { api, device, login, pdf, pdfText, prisma, run, startApi, stopApi } from './helpers.mjs';
+import { api, device, login, pdf, pdfText, prisma, run, runScript, startApi, stopApi } from './helpers.mjs';
 
-const DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://convoi:convoi_dev_local@127.0.0.1:5432/convoi_test?schema=public';
-const cwd = fileURLToPath(new URL('..', import.meta.url));
 const ok = (response, status = 200) => {
   assert.equal(response.status, status, JSON.stringify(response.body));
   return response.body;
@@ -17,7 +13,7 @@ let tokens;
 
 before(async () => {
   await startApi();
-  execSync('npm run seed:cost', { cwd, env: { ...process.env, DATABASE_URL }, stdio: 'pipe' });
+  runScript('seed:cost');
   tokens = {};
   for (const name of ['compta', 'admin', 'exploitation', 'rh', 'parc']) tokens[name] = (await login(`${name}@convoi.example`)).accessToken;
   tokens.marc = (await login('m.martin@convoi.example', { device: device() })).accessToken;
