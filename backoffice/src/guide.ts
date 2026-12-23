@@ -41,6 +41,7 @@ export const GUIDES: Record<string, Guide> = {
   '/missions': {
     purpose: 'Créer les transports et les confier à un conducteur.',
     steps: ['Cliquez sur « Nouvelle mission » : client, enlèvement, livraison.', 'Affectez un conducteur : il la reçoit dans l’application.', 'Suivez chaque étape : en route, arrivé, chargé, livré.'],
+    tip: 'Plusieurs clients dans la même remorque ? Ouvrez une mission, puis « Grouper avec d’autres missions » : le coût du trajet est partagé selon les mètres de plancher.',
   },
   '/etats-des-lieux': {
     purpose: 'Retrouver les photos et les contrôles faits à la prise d’un véhicule.',

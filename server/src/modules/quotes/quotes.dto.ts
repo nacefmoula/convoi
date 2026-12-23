@@ -37,6 +37,11 @@ export class QuoteStatusDto {
   status: 'SENT' | 'ACCEPTED' | 'REFUSED';
 }
 
+export class QuoteMissionsDto {
+  @IsUUID()
+  clientId: string;
+}
+
 export class ListQuotesDto extends PaginationDto {
   @IsOptional() @IsEnum(QuoteStatus)
   status?: QuoteStatus;

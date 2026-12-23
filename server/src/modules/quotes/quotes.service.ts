@@ -80,6 +80,16 @@ export class QuotesService {
     };
   }
 
+  /** Aucun coût ici : le trajet, la marchandise et les mètres de plancher. */
+  missions(clientId: string) {
+    return this.prisma.mission.findMany({
+      where: { clientId, status: { not: 'CANCELLED' } },
+      select: { id: true, reference: true, pickupCity: true, deliveryCity: true, pickupAt: true, goods: true, weightKg: true, loadingMeters: true },
+      orderBy: { pickupAt: 'desc' },
+      take: 50,
+    });
+  }
+
   private async load(id: string) {
     const quote = await this.prisma.quote.findUnique({ where: { id }, include: INCLUDE });
     if (!quote) throw new NotFoundException('Devis introuvable');
@@ -211,7 +221,7 @@ export class QuotesService {
       company: await this.settings.company(),
       client: quote.client,
       // Champs listés un à un : rien du prix de revient ne doit pouvoir passer dans le PDF du client
-      lines: quote.lines.map(({ designation, quantity, unit, unitPriceHt, vatRate }) => ({ designation, quantity, unit, unitPriceHt, vatRate })),
+      lines: quote.lines.map(({ designation, quantity, unit, unitPriceHt, vatRate, loadingMeters }) => ({ designation, quantity, unit, unitPriceHt, vatRate, loadingMeters })),
       totals: quote,
       mentions: [...(quote.notes ? [quote.notes] : []), ...(await this.footer()), 'Bon pour accord (date, signature et cachet) :'],
     });

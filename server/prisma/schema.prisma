@@ -378,6 +378,7 @@ model Trailer {
   code              String        @unique // R-1180
   plate             String        @unique
   kind              String // tautliner, frigo, benne...
+  usefulLengthM     Decimal       @default(13.60) @db.Decimal(5, 2) // longueur utile du plancher, en mètres (semi standard : 13,60)
   brand             String?
   vin               String?       @unique
   firstRegisteredAt DateTime?     @db.Date
@@ -647,6 +648,9 @@ model Mission {
   deliveryContactPhone String?
   goods                String?
   weightKg             Int?
+  loadingMeters        Decimal?         @db.Decimal(5, 2) // mètres de plancher occupés (MPL), facultatif
+  loadGroupId          String? // chargement groupé : le coût du trajet commun est partagé entre ses missions
+  loadGroup            LoadGroup?       @relation(fields: [loadGroupId], references: [id], onDelete: SetNull)
   instructions         String?
   status               MissionStatus    @default(DRAFT)
   startedAt            DateTime?
@@ -683,6 +687,17 @@ model Mission {
 
   @@index([driverId, pickupAt])
   @@index([truckId])
+  @@index([loadGroupId])
+}
+
+/// Groupage : plusieurs missions dans un même chargement (même camion, même trajet).
+/// Chaque mission décrit le même trajet : son coût est compté une fois, puis partagé au prorata des mètres de plancher.
+model LoadGroup {
+  id        String    @id @default(uuid())
+  reference String    @unique // G-2026-0001
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  missions  Mission[]
 }
 
 model Waybill {
@@ -697,6 +712,7 @@ model Waybill {
   contractId    String?
   contract      Contract?     @relation(fields: [contractId], references: [id])
   clientHint    String? // client indiqué librement par le conducteur
+  loadingMeters Decimal?      @db.Decimal(5, 2) // mètres de plancher, repris de la mission et corrigeables au bureau
   hasReserve    Boolean       @default(false)
   reserveReason String?
   status        WaybillStatus @default(TO_ASSIGN)
@@ -744,15 +760,16 @@ model Quote {
 }
 
 model QuoteLine {
-  id          String  @id @default(uuid())
-  quoteId     String
-  quote       Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
-  position    Int
-  designation String
-  quantity    Decimal @db.Decimal(10, 2)
-  unit        String? // h, km, palette...
-  unitPriceHt Decimal @db.Decimal(12, 2)
-  vatRate     Decimal @db.Decimal(5, 2)
+  id            String   @id @default(uuid())
+  quoteId       String
+  quote         Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  position      Int
+  designation   String
+  quantity      Decimal  @db.Decimal(10, 2)
+  unit          String? // h, km, palette...
+  unitPriceHt   Decimal  @db.Decimal(12, 2)
+  vatRate       Decimal  @db.Decimal(5, 2)
+  loadingMeters Decimal? @db.Decimal(5, 2) // mètres de plancher (MPL), imprimés sous la désignation
 
   // Calcul de trajet relié à cette ligne (prix de revient interne : jamais dans le PDF du client ni sur la facture)
   costCalculationId String?
@@ -813,17 +830,18 @@ model Payment {
 }
 
 model InvoiceLine {
-  id          String   @id @default(uuid())
-  invoiceId   String
-  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  waybillId   String? // lettre de voiture jointe au PDF
-  waybill     Waybill? @relation(fields: [waybillId], references: [id])
-  position    Int
-  designation String
-  quantity    Decimal  @db.Decimal(10, 2)
-  unit        String?
-  unitPriceHt Decimal  @db.Decimal(12, 2)
-  vatRate     Decimal  @db.Decimal(5, 2)
+  id            String   @id @default(uuid())
+  invoiceId     String
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  waybillId     String? // lettre de voiture jointe au PDF
+  waybill       Waybill? @relation(fields: [waybillId], references: [id])
+  position      Int
+  designation   String
+  quantity      Decimal  @db.Decimal(10, 2)
+  unit          String?
+  unitPriceHt   Decimal  @db.Decimal(12, 2)
+  vatRate       Decimal  @db.Decimal(5, 2)
+  loadingMeters Decimal? @db.Decimal(5, 2) // mètres de plancher (MPL), imprimés sous la désignation
 }
 
 // Compteur verrouillé dans la transaction d'émission : pas de trou

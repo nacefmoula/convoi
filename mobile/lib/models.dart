@@ -157,6 +157,7 @@ class Mission {
         deliveryContact = Contact.maybe(json['deliveryContactName'], json['deliveryContactPhone']),
         goods = json['goods'] as String?,
         weightKg = (json['weightKg'] as num?)?.toInt(),
+        loadingMeters = double.tryParse('${json['loadingMeters'] ?? ''}'),
         instructions = json['instructions'] as String?,
         status = switch (json['status']) {
           'IN_PROGRESS' => MissionStatus.inProgress,
@@ -170,6 +171,9 @@ class Mission {
   final Contact? pickupContact, deliveryContact;
   final String? goods, instructions;
   final int? weightKg;
+
+  /// Mètres de plancher occupés dans la remorque (MPL).
+  final double? loadingMeters;
   final MissionStatus status;
 
   String get route => '$pickupCity → $deliveryCity';

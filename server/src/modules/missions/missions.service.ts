@@ -6,6 +6,8 @@ import { pathKm } from '../../common/gps-distance';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateMissionDto, ListMissionsDto, MissionTransportDto, PlannedTransportDto, UpdateMissionDto } from './missions.dto';
+import { leaveGroup } from './load-groups.service';
+import { missionLoads } from './mission-loads';
 import { nextMissionReference } from './reference';
 
 const ENTITY = 'Mission';
@@ -25,7 +27,7 @@ const FOR_DRIVER = { client: { select: { name: true } } } satisfies Prisma.Missi
 /** Km, jours, péages, camion : données de gestion du bureau, jamais montrées au conducteur. */
 const DRIVER_HIDDEN = {
   plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true, returnMode: true, returnLoadedKm: true,
-  actualKm: true, actualDays: true, actualTollsCents: true, actualsFrozenAt: true, truckId: true, trailerId: true,
+  actualKm: true, actualDays: true, actualTollsCents: true, actualsFrozenAt: true, truckId: true, trailerId: true, loadGroupId: true,
 } as const;
 
 /**
@@ -53,10 +55,16 @@ export class MissionsService {
       }),
       this.prisma.mission.count({ where }),
     ]);
-    return { items, total, page, pageSize };
+    const loads = await missionLoads(this.prisma, items);
+    return { items: items.map((m) => ({ ...m, load: loads.get(m.id) ?? null })), total, page, pageSize };
   }
 
   async get(id: string) {
+    const mission = await this.find(id);
+    return { ...mission, load: (await missionLoads(this.prisma, [mission])).get(id) ?? null };
+  }
+
+  private async find(id: string) {
     const mission = await this.prisma.mission.findUnique({ where: { id }, include: INCLUDE });
     if (!mission) throw new NotFoundException('Mission introuvable');
     return mission;
@@ -104,7 +112,7 @@ export class MissionsService {
    * un km GPS douteux. `null` efface une valeur : le calcul retombe alors sur le prévu.
    */
   async setTransport(id: string, dto: MissionTransportDto, actor: AuthUser) {
-    const before = await this.get(id);
+    const before = await this.find(id);
     if (before.status === 'CANCELLED') throw new ConflictException('Mission annulée : non modifiable');
     for (const [key, vehicle] of [['truckId', 'truck'], ['trailerId', 'trailer']] as const) {
       const value = dto[key];
@@ -122,18 +130,31 @@ export class MissionsService {
     const before = await this.editable(id);
     if (before.status === 'IN_PROGRESS') throw new ConflictException('La mission est déjà commencée');
     if (driverId) await this.checkDriver(driverId);
-    return this.change(before, { driverId, status: driverId ? 'PLANNED' : 'DRAFT' }, actor);
+    const data = { driverId, status: driverId ? 'PLANNED' : 'DRAFT' } as const;
+    if (!before.loadGroupId) return this.change(before, data, actor);
+    // Chargement groupé : un seul camion, donc le conducteur change pour toutes ses missions à la fois
+    await this.prisma.$transaction(async (tx) => {
+      const members = await tx.mission.findMany({ where: { loadGroupId: before.loadGroupId, status: { not: 'CANCELLED' } } });
+      const begun = members.find((m) => m.status === 'IN_PROGRESS' || m.status === 'DELIVERED');
+      if (begun) throw new ConflictException(`La mission ${begun.reference} du même chargement est déjà commencée : dégroupez d’abord`);
+      for (const member of members) {
+        const after = await tx.mission.update({ where: { id: member.id }, data });
+        await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: member.id, before: member, after }, tx);
+      }
+    });
+    return this.get(id);
   }
 
   /** Seule une mission jamais commencée se supprime ; sinon on l'annule. */
   async remove(id: string, actor: AuthUser) {
-    const before = await this.get(id);
+    const before = await this.find(id);
     if (before.startedAt || (await this.prisma.waybill.count({ where: { missionId: id } }))) {
       throw new ConflictException('Mission commencée : annulez-la au lieu de la supprimer');
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.mission.delete({ where: { id } });
       await this.audit.log({ actor, action: 'DELETE', entity: ENTITY, entityId: id, before }, tx);
+      await leaveGroup(tx, this.audit, before, actor);
     });
   }
 
@@ -248,10 +269,13 @@ export class MissionsService {
     };
   }
 
-  private async change(before: { id: string }, data: Prisma.MissionUncheckedUpdateInput, actor: AuthUser) {
+  private async change(before: Pick<Mission, 'id' | 'loadGroupId'>, data: Prisma.MissionUncheckedUpdateInput, actor: AuthUser) {
+    // Une mission annulée quitte son chargement : elle ne doit plus porter une part du coût
+    const leaving = data.status === 'CANCELLED' && before.loadGroupId !== null;
     await this.prisma.$transaction(async (tx) => {
-      const after: Mission = await tx.mission.update({ where: { id: before.id }, data });
+      const after: Mission = await tx.mission.update({ where: { id: before.id }, data: leaving ? { ...data, loadGroupId: null } : data });
       await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: before.id, before, after }, tx);
+      if (leaving) await leaveGroup(tx, this.audit, before, actor);
     });
     return this.get(before.id);
   }

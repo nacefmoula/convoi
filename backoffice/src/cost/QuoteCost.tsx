@@ -60,7 +60,7 @@ export function LineCost({ name }: { name: number }) {
   return (
     <Flex gap={12} align="center" wrap>
       <Form.Item name={[name, 'costCalculationId']} style={{ marginBottom: 0, minWidth: 360, flex: '0 1 460px' }}>
-        <Select allowClear showSearch optionFilterProp="label" options={options} loading={choices.isLoading}
+        <Select aria-label="Calcul de trajet relié" allowClear showSearch optionFilterProp="label" options={options} loading={choices.isLoading}
           placeholder="Relier à un calcul de trajet (prix de revient)" notFoundContent="Aucun calcul enregistré" />
       </Form.Item>
       {shown && (

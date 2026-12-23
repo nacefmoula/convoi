@@ -5,7 +5,7 @@ import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { pdfResponse } from '../billing/pdf-response';
 import { SendDocumentDto } from '../billing/send.dto';
-import { CreateQuoteDto, ListQuotesDto, QuoteStatusDto, UpdateQuoteDto } from './quotes.dto';
+import { CreateQuoteDto, ListQuotesDto, QuoteMissionsDto, QuoteStatusDto, UpdateQuoteDto } from './quotes.dto';
 import { QuotesService } from './quotes.service';
 
 @ApiTags('quotes')
@@ -18,6 +18,12 @@ export class QuotesController {
   @Get()
   list(@Query() query: ListQuotesDto) {
     return this.quotes.list(query);
+  }
+
+  /** Missions récentes d'un client, pour en reprendre le trajet et les mètres de plancher dans une ligne de devis. */
+  @Get('missions')
+  missions(@Query() { clientId }: QuoteMissionsDto) {
+    return this.quotes.missions(clientId);
   }
 
   @Get(':id')

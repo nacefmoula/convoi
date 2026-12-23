@@ -200,7 +200,7 @@ export class ProfitabilityService {
       id: true, reference: true, clientId: true, client: { select: { name: true } }, driverId: true, status: true,
       pickupCity: true, deliveryCity: true, pickupAt: true, deliveryAt: true, startedAt: true, deliveredAt: true,
       plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, actualKm: true, actualDays: true, actualTollsCents: true,
-      costCalculationId: true, returnMode: true, returnLoadedKm: true, truckId: true, trailerId: true,
+      costCalculationId: true, returnMode: true, returnLoadedKm: true, truckId: true, trailerId: true, loadingMeters: true, loadGroupId: true,
     } satisfies Prisma.MissionSelect;
     const invoiced = { invoice: { type: 'INVOICE' as const, status: 'ISSUED' as const, creditedTtc: { lt: this.prisma.invoice.fields.totalTtc } } };
     const [revenueMissions, notInvoiced, notInvoicedTotal, activity, sessions] = await Promise.all([
@@ -228,7 +228,13 @@ export class ProfitabilityService {
 
     // ---------- 3. Camion et remorque de chaque mission : figés à la livraison, sinon l'affectation du conducteur ce jour-là ----------
     const whenOf = (m: { deliveredAt: Date | null; deliveryAt: Date }) => m.deliveredAt ?? m.deliveryAt;
-    const all = [...revenueMissions, ...notInvoiced, ...activity];
+    // Chargements groupés : le coût se partage entre TOUTES les missions du groupe, même celles qui ne sont pas dans la période
+    const groupIds = [...new Set([...revenueMissions, ...notInvoiced].flatMap((m) => m.loadGroupId ?? []))];
+    const groups = await this.prisma.loadGroup.findMany({
+      where: { id: { in: groupIds } },
+      select: { id: true, reference: true, missions: { where: { status: { not: 'CANCELLED' } }, select: missionSelect } },
+    });
+    const all = [...revenueMissions, ...notInvoiced, ...activity, ...groups.flatMap((g) => g.missions)];
     const drivers = [...new Set(all.flatMap((m) => m.driverId ?? []))];
     const expenses = await this.prisma.expense.findMany({
       where: { status: { in: ['APPROVED', 'REIMBURSED'] }, spentAt: { gte: period.from, lte: period.to } },
@@ -249,6 +255,12 @@ export class ProfitabilityService {
 
     // ---------- 4. Coût estimé des missions ----------
     const costOf = new Map<string, MissionCost>();
+    const vehiclesById = new Map(all.map((m) => [m.id, vehiclesOf(m)]));
+    for (const group of groups) {
+      if (group.missions.length < 2) continue; // seule dans son groupe : calcul habituel
+      const shares = await run.groupCosts(group.reference, group.missions, (m) => vehiclesById.get(m.id)!);
+      for (const [id, cost] of shares) costOf.set(id, cost);
+    }
     for (const m of [...revenueMissions, ...notInvoiced]) {
       if (costOf.has(m.id)) continue;
       const { truckId, trailerId } = vehiclesOf(m);
@@ -353,6 +365,7 @@ export class ProfitabilityService {
     };
 
     const clientCost = new Map<string, number>();
+    const equalShares = new Set<string>(); // chargements partagés à parts égales, faute de mètres de plancher
     const byMission = revenueMissions.map((m) => {
       const c = costOf.get(m.id)!;
       const isCounted = counted(m.id);
@@ -364,6 +377,7 @@ export class ProfitabilityService {
       truckRow.missionCostCents += cost;
       add(clientCost, missionClient.get(m.id) ?? m.clientId, cost);
       if (c.status === 'MISSING' && isCounted) warnings.push(`Mission ${m.reference} non chiffrée : ${c.reason}`);
+      if (c.group?.basis === 'EQUAL' && isCounted) equalShares.add(c.group.reference);
       return {
         id: m.id, reference: m.reference, client: m.client.name, route: `${m.pickupCity} → ${m.deliveryCity}`, deliveredAt: m.deliveredAt,
         truck: c.truckId ? (truckById.get(c.truckId)?.code ?? null) : null,
@@ -371,10 +385,11 @@ export class ProfitabilityService {
         // « OK » chiffrée, « MISSING » non chiffrée, « EARLIER » coût déjà compté dans une période précédente
         costStatus: !isCounted ? 'EARLIER' : c.status, costNote: isCounted ? c.reason : 'coût compté à la période de la première facture',
         basis: c.basis, km: c.km, returnMode: c.returnMode, returnKm: c.returnKm, returnRatePpm: c.returnRatePpm, totalKm: c.totalKm,
-        days: c.days, tollsCents: c.tollsCents, transport: transportOf(m),
+        days: c.days, tollsCents: c.tollsCents, transport: transportOf(m), group: c.group ?? null,
         ...result(revenue, cost, alertPpm),
       };
     }).sort((a, b) => a.reference.localeCompare(b.reference));
+    for (const reference of equalShares) warnings.push(`Chargement ${reference} : mètres de plancher manquants, coût partagé à parts égales entre ses missions`);
     rowFor(null).revenueCents += unlinkedCents;
     for (const [key, adjustment] of maintenanceAdjustment) {
       const [kind, id] = key.split(':');
@@ -407,7 +422,7 @@ export class ProfitabilityService {
       const c = costOf.get(m.id)!;
       return {
         id: m.id, reference: m.reference, client: m.client.name, route: `${m.pickupCity} → ${m.deliveryCity}`, deliveredAt: m.deliveredAt,
-        costCents: c.costCents, costStatus: c.status, costNote: c.reason, transport: transportOf(m),
+        costCents: c.costCents, costStatus: c.status, costNote: c.reason, transport: transportOf(m), group: c.group ?? null,
       };
     });
     const pendingCostCents = pending.reduce((s, m) => s + m.costCents, 0);

@@ -239,6 +239,16 @@ Parcourez tous les écrans de l'application, y compris Profil : **aucune note de
 **Faites** : **Missions → Nouvelle mission** : client, ville et date de chargement, ville et date de livraison, contact (nom, téléphone) au chargement et à la livraison. Laissez-la sans conducteur → elle apparaît dans « À traiter » (« sans conducteur ») ; cliquez **Affecter** pour choisir un conducteur.
 **Vous devez voir** : la mission apparaît dans l'onglet **Missions** du conducteur concerné (B4), avec les étapes horodatées au fur et à mesure.
 
+### C3 bis. Mètres de plancher et groupage
+**Pourquoi** : savoir si la semi est bien remplie, et partager le coût d'un trajet entre plusieurs clients.
+**Faites** (compte `exploitation@`) :
+1. **Nouvelle mission** : remplissez « Plancher (MPL) » (par exemple 4,8). Le champ est facultatif.
+2. Ouvrez la mission : l'encart **Chargement** montre le taux de remplissage (4,8 m sur 13,60 m = 35 %).
+3. Créez une seconde mission, même conducteur et même jour, avec 9,6 m. Cliquez **Grouper avec d'autres missions** et choisissez la première.
+**Vous devez voir** : une étiquette « Groupage G-2026-000X » sur les deux missions, un remplissage de 14,4 m sur 13,60 m et l'avertissement « capacité dépassée » : il prévient, il ne bloque pas.
+**Ensuite** (compte `compta@`) : dans **Résultat de gestion → Par mission**, le trajet n'est compté qu'une fois et partagé selon les mètres de plancher ; la somme des parts égale le coût total, au centime. S'il manque un MPL dans le groupage, le partage se fait à parts égales, avec un avertissement.
+**À vérifier aussi** : les mètres remplis sur la mission sont repris sur la lettre de voiture, le devis (**Ajouter une ligne depuis une mission**) et la facture, écran et PDF. La **longueur utile** d'une remorque (13,60 m par défaut) se change dans sa fiche, avec `parc@`.
+
 ### C4. Gérer un SOS
 **Faites** : après le SOS du B6, regardez le bandeau rouge → **Voir sur la carte** (panneau de détail : position, nature, photos reçues) → **Prendre en charge** → plus tard, **Clôturer** (note facultative).
 **Vous devez voir** : le conducteur voit sur son téléphone « SOS pris en charge » puis « clos ». **Un SOS non clos ne se supprime pas** de la liste des notifications.
@@ -406,7 +416,7 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 - le chiffre d'affaires = factures émises HT − avoirs ; une facture qui couvre plusieurs missions se répartit ligne par ligne, et une ligne sans lettre de voiture va dans « Non rattaché » ;
 - le résultat avec son signe, son pourcentage et une étiquette (« En perte », « Marge faible », « Positif »), jamais la couleur seule ;
 - le coût de chaque mission au prix de revient estimé, avec le gazole du jour de la mission ; « réel » quand les km viennent du GPS (ou ont été corrigés au bureau), « prévu » sinon ;
-- « Coût des camions à l'arrêt » : les jours ouvrés où un camion n'a eu ni mission ni service coûtent quand même (loyer, assurance, conducteur) ;
+- « Coût des camions à l'arrêt » : les jours ouvrés où un camion n'a eu ni mission ni service coûtent quand même (loyer, assurance ; le conducteur n'est pas compté) ;
 - sous les onglets, l'encart « Livré mais pas encore facturé » : des coûts déjà engagés, hors résultat tant que la facture n'est pas émise ;
 - **tous les montants sont hors taxes** (bandeau en haut) : l'encaissé et le reste à encaisser sont ramenés en HT au taux de leur facture ; une note de frais parking ou « autre » compte pour son montant HT (TTC − TVA saisie, sinon TTC / 1,2 avec un avertissement « HT estimé ») ;
 - la mention « Carburant et péages : estimés ; le relevé de carte carburant les remplacera » ;
@@ -509,6 +519,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] C1 Carte live
 - [ ] C2 Affectations (dont forçage)
 - [ ] C3 Missions
+- [ ] C3 bis Mètres de plancher et groupage
 - [ ] C4 SOS (prise en charge, clôture)
 - [ ] C5 Messagerie
 - [ ] C6 États des lieux

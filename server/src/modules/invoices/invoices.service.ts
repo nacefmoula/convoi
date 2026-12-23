@@ -32,8 +32,8 @@ const INCLUDE = {
 } satisfies Prisma.InvoiceInclude;
 
 const withPositions = (lines: InvoiceLineDto[]) =>
-  lines.map(({ designation, quantity, unit, unitPriceHt, vatRate, waybillId }, i) => ({
-    designation, quantity, unit, unitPriceHt, vatRate, waybillId, position: i + 1,
+  lines.map(({ designation, quantity, unit, unitPriceHt, vatRate, loadingMeters, waybillId }, i) => ({
+    designation, quantity, unit, unitPriceHt, vatRate, loadingMeters, waybillId, position: i + 1,
   }));
 
 @Injectable()
@@ -89,7 +89,7 @@ export class InvoicesService {
     if (!clientId || waybills.some((w) => w.clientId !== clientId)) {
       throw new BadRequestException('Choisissez des lettres de voiture rattachées au même client');
     }
-    const lines = waybills.map(({ id, number, mission, scannedAt }) => {
+    const lines = waybills.map(({ id, number, mission, scannedAt, loadingMeters }) => {
       const trip = mission ? `Transport ${mission.pickupCity} - ${mission.deliveryCity}` : 'Transport';
       const date = formatDay(today(mission?.deliveredAt ?? scannedAt));
       return {
@@ -98,6 +98,7 @@ export class InvoicesService {
         quantity: 1,
         unitPriceHt: 0,
         vatRate: 20,
+        loadingMeters: (loadingMeters ?? mission?.loadingMeters)?.toNumber() ?? null,
       };
     });
     const sameContract = waybills.every((w) => w.contractId === contractId);
@@ -157,6 +158,7 @@ export class InvoicesService {
       unit: line.unit,
       unitPriceHt: line.unitPriceHt.toNumber(),
       vatRate: line.vatRate.toNumber(),
+      loadingMeters: line.loadingMeters?.toNumber() ?? null,
     }));
     const { clientId, contractId, vatExemptionNote } = invoice;
     const creditId = await this.prisma.$transaction((tx) =>

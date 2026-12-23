@@ -16,7 +16,7 @@ export default function MissionForm({ mission, onClose }: { mission?: Mission; o
       : run(() => api.post('/missions', body), 'Mission créée');
   };
   return (
-    <FormModal title={mission ? `Modifier ${mission.reference}` : 'Nouvelle mission'} open onClose={onClose} pending={pending} width={720} initialValues={mission && { ...mission, ...transportForm(mission) }} onSubmit={save}>
+    <FormModal title={mission ? `Modifier ${mission.reference}` : 'Nouvelle mission'} open onClose={onClose} pending={pending} width={720} initialValues={mission && { ...mission, loadingMeters: mission.loadingMeters == null ? undefined : Number(mission.loadingMeters), ...transportForm(mission) }} onSubmit={save}>
       <Row gutter={16}>
         <Col span={mission ? 24 : 12}><Form.Item name="clientId" label="Client" rules={required}><ClientSelect /></Form.Item></Col>
         {!mission && <Col span={12}><Form.Item name="driverId" label="Conducteur (facultatif)"><DriverSelect /></Form.Item></Col>}
@@ -40,8 +40,9 @@ export default function MissionForm({ mission, onClose }: { mission?: Mission; o
         <Col span={12}><Form.Item name="pickupContactPhone" label="Téléphone (chargement)" rules={[{ pattern: /^\+?[0-9 ().-]{6,20}$/, message: 'Numéro invalide' }]}><Input maxLength={20} inputMode="tel" /></Form.Item></Col>
         <Col span={12}><Form.Item name="deliveryContactName" label="Contact à la livraison"><Input maxLength={100} /></Form.Item></Col>
         <Col span={12}><Form.Item name="deliveryContactPhone" label="Téléphone (livraison)" rules={[{ pattern: /^\+?[0-9 ().-]{6,20}$/, message: 'Numéro invalide' }]}><Input maxLength={20} inputMode="tel" /></Form.Item></Col>
-        <Col span={16}><Form.Item name="goods" label="Marchandise"><Input maxLength={200} /></Form.Item></Col>
-        <Col span={8}><Form.Item name="weightKg" label="Poids"><InputNumber min={0} max={60000} precision={0} suffix="kg" style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={12}><Form.Item name="goods" label="Marchandise"><Input maxLength={200} /></Form.Item></Col>
+        <Col span={6}><Form.Item name="weightKg" label="Poids"><InputNumber min={0} max={60000} precision={0} suffix="kg" style={{ width: '100%' }} /></Form.Item></Col>
+        <Col span={6}><Form.Item name="loadingMeters" label="Plancher (MPL)" tooltip="Mètres de plancher : longueur occupée dans la remorque (MPL). Facultatif : repris sur le devis, la lettre de voiture et la facture."><InputNumber min={0.01} max={99.99} precision={2} decimalSeparator="," suffix="m" style={{ width: '100%' }} /></Form.Item></Col>
         <Col span={24}><Form.Item name="instructions" label="Consignes"><Input.TextArea rows={3} maxLength={1000} /></Form.Item></Col>
         <PlannedWithAddresses />
       </Row>

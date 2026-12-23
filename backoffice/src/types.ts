@@ -93,6 +93,8 @@ export interface Vehicle {
   kind?: string;
   vin: string | null;
   firstRegisteredAt: string | null;
+  /** Remorque : longueur utile du plancher, en mètres. */
+  usefulLengthM?: string;
   mileageKm?: number;
   nextMaintenanceKm?: number | null;
   nextMaintenanceAt: string | null;
@@ -142,6 +144,13 @@ export interface Inspection {
   photos: { id: string; position: string; fileId: string }[];
 }
 
+/** Chargement groupé : plusieurs missions, même camion, même trajet. */
+export interface LoadGroupInfo {
+  id: string;
+  reference: string;
+  missions: { id: string; reference: string; status: string; client: string; route: string; loadingMeters: number | null }[];
+}
+
 export interface Mission {
   id: string;
   reference: string;
@@ -155,6 +164,21 @@ export interface Mission {
   deliveryAt: string;
   goods: string | null;
   weightKg: number | null;
+  /** Mètres de plancher (MPL), en texte dans l'API. */
+  loadingMeters?: string | null;
+  loadGroupId?: string | null;
+  /** Remplissage de la remorque ; `null` sans mètres de plancher ni groupe. */
+  load?: {
+    totalMeters: number;
+    incomplete: boolean;
+    capacityMeters: number;
+    assumedCapacity: boolean;
+    trailerCode: string | null;
+    fillPercent: number;
+    over: boolean;
+    group: LoadGroupInfo | null;
+    warnings: string[];
+  } | null;
   instructions: string | null;
   pickupContactName: string | null;
   pickupContactPhone: string | null;
@@ -341,6 +365,7 @@ export interface Waybill {
   client: NameRef | null;
   contract: { id: string; number: string } | null;
   mission: { id: string; reference: string; pickupCity: string; deliveryCity: string } | null;
+  loadingMeters?: string | null;
   pages: { id: string; kind: 'DOCUMENT' | 'CARGO' | 'RESERVE'; position: number; fileId: string }[];
   invoiced: boolean;
 }
@@ -351,6 +376,8 @@ export interface Line {
   unit: string | null;
   unitPriceHt: string | number;
   vatRate: string | number;
+  /** Mètres de plancher (MPL), imprimés sous la désignation. */
+  loadingMeters?: string | number | null;
   waybillId?: string | null;
   waybill?: { id: string; number: string | null } | null;
   /** Devis seulement : calcul de trajet relié (prix de revient interne, jamais sur le PDF du client). */
@@ -674,6 +701,8 @@ export interface ProfitMissionRow extends ProfitFigures {
   days: number;
   tollsCents: number;
   transport: ProfitTransport;
+  /** Chargement groupé : part de cette mission dans le coût du trajet. */
+  group?: { reference: string; missions: number; totalCostCents: number; basis: 'MPL' | 'EQUAL'; sharePercent: number } | null;
 }
 /** Transport prévu et réel d'une mission, tel que la compta peut le corriger. */
 export interface ProfitTransport {

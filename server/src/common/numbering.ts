@@ -6,7 +6,7 @@ import { today } from './dates';
  * Le compteur reste verrouillé jusqu'à la fin de la transaction `tx` et revient en arrière si elle
  * échoue : ni doublon, ni trou.
  */
-export async function nextNumber(tx: Prisma.TransactionClient, prefix: 'F' | 'AV' | 'D' | 'M', day = today()) {
+export async function nextNumber(tx: Prisma.TransactionClient, prefix: 'F' | 'AV' | 'D' | 'M' | 'G', day = today()) {
   const year = day.getUTCFullYear();
   const { lastValue } = await tx.numberSequence.upsert({
     where: { prefix_year: { prefix, year } },

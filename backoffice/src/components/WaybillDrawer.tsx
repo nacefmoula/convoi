@@ -1,8 +1,8 @@
-import { Alert, Button, Descriptions, Drawer, Flex, Form, Image, Input, Segmented } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Flex, Form, Image, Input, InputNumber, Segmented } from 'antd';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
-import { dateTime, driverName } from '../format';
+import { dateTime, driverName, meters } from '../format';
 import type { Waybill } from '../types';
 import { FileView } from './files';
 import { ClientSelect, ContractSelect, MissionSelect } from './selects';
@@ -68,8 +68,8 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
   const clientId = Form.useWatch<string | undefined>('clientId', form);
   const { run, pending } = useAction();
 
-  const save = async ({ clientId: client, contractId, missionId, number }: Record<string, string | undefined>) => {
-    const body = { clientId: client, contractId: contractId ?? null, missionId: missionId ?? null, number: number || null };
+  const save = async ({ clientId: client, contractId, missionId, number, loadingMeters }: Record<string, string | undefined> & { loadingMeters?: number | null }) => {
+    const body = { clientId: client, contractId: contractId ?? null, missionId: missionId ?? null, number: number || null, loadingMeters: loadingMeters ?? null };
     if (await run(() => api.post(`/waybills/${waybill.id}/assign`, body), 'Lettre de voiture affectée')) onClose();
   };
 
@@ -82,6 +82,7 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
           ...(waybill.clientHint ? [{ label: 'Client indiqué par le conducteur', children: waybill.clientHint }] : []),
           ...(canAssign ? [] : [
             { label: 'N° CMR', children: waybill.number || '-' },
+            { label: 'Mètres de plancher', children: waybill.loadingMeters == null ? '-' : meters(waybill.loadingMeters) },
             { label: 'Client', children: waybill.client?.name ?? 'À choisir par l’exploitation' },
             { label: 'Contrat', children: waybill.contract?.number ?? '-' },
             { label: 'Mission', children: waybill.mission ? `${waybill.mission.reference} - ${waybill.mission.pickupCity} → ${waybill.mission.deliveryCity}` : '-' },
@@ -100,6 +101,7 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
             clientId: waybill.clientId ?? undefined,
             contractId: waybill.contractId ?? undefined,
             missionId: waybill.missionId ?? undefined,
+            loadingMeters: waybill.loadingMeters == null ? undefined : Number(waybill.loadingMeters),
           }}
           // Contrat et mission dépendent du client
           onValuesChange={(changed) => 'clientId' in changed && form.setFieldsValue({ contractId: undefined, missionId: undefined })}
@@ -109,6 +111,7 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
           <Form.Item name="clientId" label="Client" rules={required}><ClientSelect /></Form.Item>
           <Form.Item name="contractId" label="Contrat (s'il existe)"><ContractSelect clientId={clientId} /></Form.Item>
           <Form.Item name="missionId" label="Mission"><MissionSelect clientId={clientId} /></Form.Item>
+          <Form.Item name="loadingMeters" label="Mètres de plancher" extra="Repris de la mission s'ils y sont renseignés ; ils figurent sur la facture."><InputNumber min={0.01} max={99.99} precision={2} decimalSeparator="," suffix="m" style={{ width: '100%' }} /></Form.Item>
           <Button type="primary" htmlType="submit" loading={pending} block>
             {waybill.status === 'ASSIGNED' ? 'Enregistrer' : 'Affecter au client'}
           </Button>

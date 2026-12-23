@@ -6,6 +6,7 @@ import {
   IsInt,
   IsISO8601,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -114,6 +115,10 @@ export class CreateMissionDto extends PlannedTransportDto {
 
   @IsOptional() @IsInt() @Min(0) @Max(60_000)
   weightKg?: number;
+
+  /** Mètres de plancher occupés (MPL). @example 4.8 */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(99.99)
+  loadingMeters?: number | null;
 
   @IsOptional() @IsString() @MaxLength(1000)
   instructions?: string;

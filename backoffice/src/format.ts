@@ -8,6 +8,8 @@ const numberFormat = new Intl.NumberFormat('fr-FR');
 
 export const euros = (value: string | number) => euroFormat.format(Number(value));
 export const tons = (kg: number) => `${numberFormat.format(kg / 1000)} t`;
+/** « 4,80 m » : mètres de plancher. */
+export const meters = (value: string | number) => `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))} m`;
 export const integer = (value: number) => numberFormat.format(value);
 /** Jour sans heure (minuit UTC dans l'API) : ne dépend pas du fuseau du poste. */
 export const day = (value?: string | null) => (value ? dayjs(value.slice(0, 10)).format('DD/MM/YYYY') : '-');

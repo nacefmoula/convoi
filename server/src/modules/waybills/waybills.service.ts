@@ -74,6 +74,7 @@ export class WaybillsService {
           driverId,
           missionId: mission?.id,
           clientId: mission?.clientId,
+          loadingMeters: mission?.loadingMeters,
           number: dto.number,
           clientHint: dto.clientHint,
           hasReserve: dto.hasReserve ?? false,
@@ -159,13 +160,16 @@ export class WaybillsService {
       if (contractId && !(await tx.contract.count({ where: { id: contractId, clientId } }))) {
         throw new BadRequestException("Ce contrat n'est pas celui du client choisi");
       }
-      if (missionId && !(await tx.mission.count({ where: { id: missionId, clientId } }))) {
+      const mission = missionId ? await tx.mission.findFirst({ where: { id: missionId, clientId }, select: { loadingMeters: true } }) : null;
+      if (missionId && !mission) {
         throw new BadRequestException("La mission n'est pas celle du client choisi : changez-la ou détachez-la");
       }
+      // Sans précision, les mètres de plancher suivent la mission choisie
+      const loadingMeters = dto.loadingMeters !== undefined ? dto.loadingMeters : missionId !== before.missionId ? (mission?.loadingMeters ?? null) : undefined;
 
       const after = await tx.waybill.update({
         where: { id },
-        data: { clientId, contractId, missionId, number, status: 'ASSIGNED', assignedById: actor.id, assignedAt: new Date() },
+        data: { clientId, contractId, missionId, number, loadingMeters, status: 'ASSIGNED', assignedById: actor.id, assignedAt: new Date() },
       });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Waybill', entityId: id, before, after }, tx);
     });
@@ -177,7 +181,7 @@ export class WaybillsService {
       driver: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
       client: { select: { id: true, name: true } },
       contract: { select: { id: true, number: true } },
-      mission: { select: { id: true, reference: true, pickupCity: true, deliveryCity: true } },
+      mission: { select: { id: true, reference: true, pickupCity: true, deliveryCity: true, loadingMeters: true } },
       pages: PAGES,
       invoiceLines: { where: activeInvoiceLine(this.prisma), select: { id: true } },
     } satisfies Prisma.WaybillInclude;
@@ -185,7 +189,9 @@ export class WaybillsService {
 }
 
 /** L'exploitation sait qu'une lettre est facturée, sans voir la facture. */
-const view = <T extends { invoiceLines: unknown[] }>({ invoiceLines, ...waybill }: T) => ({
+const view = <T extends { invoiceLines: unknown[]; loadingMeters: Prisma.Decimal | null; mission: { loadingMeters: Prisma.Decimal | null } | null }>({ invoiceLines, ...waybill }: T) => ({
   ...waybill,
+  // Mission renseignée après l'envoi de la lettre : ses mètres de plancher sont repris
+  loadingMeters: waybill.loadingMeters ?? waybill.mission?.loadingMeters ?? null,
   invoiced: invoiceLines.length > 0,
 });

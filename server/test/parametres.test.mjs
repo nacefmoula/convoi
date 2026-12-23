@@ -5,7 +5,7 @@ import { addDays, today } from '../dist/common/dates.js';
 import { footerLines } from '../dist/modules/invoices/invoice-pdf.js';
 import { COMPANY_DEFAULTS } from '../dist/modules/settings/company.js';
 import { TEMPLATE_DEFAULTS, fillTemplate } from '../dist/modules/settings/templates.js';
-import { PASSWORD, api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
+import { MAILPIT, PASSWORD, api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
 
 const ok = (response, status = 200) => {
   assert.equal(response.status, status, JSON.stringify(response.body));
@@ -447,16 +447,16 @@ describe('modèles de documents', () => {
     const issued = ok(await api('POST', `/invoices/${invoice.id}/issue`, { token: compta }));
     const to = `modele-${run}@example.com`;
     ok(await api('POST', `/invoices/${invoice.id}/send`, { token: compta, body: { to } }));
-    const mail = await (await fetch(`http://127.0.0.1:8025/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)).json();
+    const mail = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)).json();
     assert.equal(mail.messages.length, 1);
-    const text = (await (await fetch(`http://127.0.0.1:8025/api/v1/message/${mail.messages[0].ID}`)).json()).Text;
+    const text = (await (await fetch(`${MAILPIT}/api/v1/message/${mail.messages[0].ID}`)).json()).Text;
     assert.match(text, new RegExp(`^Bonjour ${client.name},\\s+Voici la facture ${issued.number}\\.`));
 
     // Un message saisi à l'envoi garde la priorité
     const to2 = `libre-${run}@example.com`;
     ok(await api('POST', `/invoices/${invoice.id}/send`, { token: compta, body: { to: to2, message: 'Message libre' } }));
-    const mail2 = await (await fetch(`http://127.0.0.1:8025/api/v1/search?query=${encodeURIComponent(`to:${to2}`)}`)).json();
-    assert.equal((await (await fetch(`http://127.0.0.1:8025/api/v1/message/${mail2.messages[0].ID}`)).json()).Text.trim(), 'Message libre');
+    const mail2 = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${to2}`)}`)).json();
+    assert.equal((await (await fetch(`${MAILPIT}/api/v1/message/${mail2.messages[0].ID}`)).json()).Text.trim(), 'Message libre');
 
     // Le PDF d'un devis et d'une facture se produit toujours avec les nouveaux modèles
     const draft = ok(await api('POST', '/invoices', { token: compta, body: { clientId: client.id, lines: [{ designation: 'Transport', quantity: 1, unitPriceHt: 50, vatRate: 20 }] } }), 201);

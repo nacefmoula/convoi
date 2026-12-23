@@ -10,7 +10,7 @@ const searchable = { showSearch: { optionFilterProp: 'label' }, allowClear: true
 export function DriverSelect(props: SelectProps) {
   const { data, isFetching } = useApi<Page<Driver>>('/drivers', { params: { ...MAX, status: 'ACTIVE' } });
   return (
-    <Select {...searchable} placeholder="Conducteur" loading={isFetching} {...props}
+    <Select {...searchable} placeholder="Conducteur" aria-label={props.id ? undefined : 'Conducteur'} loading={isFetching} {...props}
       options={data?.items.map((driver) => ({ value: driver.id, label: fullName(driver) }))} />
   );
 }
@@ -18,7 +18,7 @@ export function DriverSelect(props: SelectProps) {
 export function VehicleSelect({ kind, ...props }: SelectProps & { kind: 'trucks' | 'trailers' }) {
   const { data, isFetching } = useApi<Page<Vehicle>>(`/${kind}`, { params: MAX });
   return (
-    <Select {...searchable} placeholder={kind === 'trucks' ? 'Camion' : 'Remorque'} loading={isFetching} {...props}
+    <Select {...searchable} placeholder={kind === 'trucks' ? 'Camion' : 'Remorque'} aria-label={props.id ? undefined : kind === 'trucks' ? 'Camion' : 'Remorque'} loading={isFetching} {...props}
       options={data?.items.filter((v) => v.status !== 'RETIRED').map((v) => ({
         value: v.id,
         label: `${v.code} - ${v.plate}${v.status === 'AVAILABLE' ? '' : ` (${VEHICLE_STATUS[v.status]?.text})`}`,
@@ -29,7 +29,7 @@ export function VehicleSelect({ kind, ...props }: SelectProps & { kind: 'trucks'
 export function ClientSelect(props: SelectProps) {
   const { data, isFetching } = useApi<Client[]>('/clients');
   return (
-    <Select {...searchable} placeholder="Client" loading={isFetching} {...props}
+    <Select {...searchable} placeholder="Client" aria-label={props.id ? undefined : 'Client'} loading={isFetching} {...props}
       options={data?.map((client) => ({ value: client.id, label: `${client.name} - ${client.city}` }))} />
   );
 }

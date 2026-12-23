@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WaybillStatus } from '@prisma/client';
-import { Allow, IsBoolean, IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { Allow, IsBoolean, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
 import { EmptyAsNull, ToBoolean } from '../../common/validation';
 
@@ -49,6 +49,10 @@ export class AssignWaybillDto {
   /** Corrige le numéro CMR lu par le conducteur. */
   @IsOptional() @IsString() @MaxLength(60)
   number?: string | null;
+
+  /** Mètres de plancher (MPL). Absent : ceux de la mission. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(99.99)
+  loadingMeters?: number | null;
 }
 
 export class ListWaybillsDto extends PaginationDto {

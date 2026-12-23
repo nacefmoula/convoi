@@ -14,7 +14,7 @@ import PhotoCard from '../components/PhotoCard';
 import { BreakdownTable, RepairDrawers, RequestTable } from '../components/Repairs';
 import { DocumentTag, FormModal, Loaded, PageHeader, StatusTag, useConfirm } from '../components/ui';
 import VehicleFields, { VEHICLE_TEXT, type VehicleKind } from '../components/VehicleFields';
-import { day, driverName, integer, toDay } from '../format';
+import { day, driverName, integer, meters, toDay } from '../format';
 import { VEHICLE_DOCUMENTS, VEHICLE_STATUS } from '../labels';
 import type { VehicleDetail } from '../types';
 
@@ -74,6 +74,7 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
                   items={[
                     { label: truck ? 'Marque / modèle' : 'Type / marque', children: [vehicle.kind, vehicle.brand, vehicle.model].filter(Boolean).join(' ') },
                     { label: 'Immatriculation', children: vehicle.plate },
+                    ...(truck ? [] : [{ label: 'Longueur utile', children: meters(vehicle.usefulLengthM ?? 13.6) }]),
                     { label: 'VIN', children: vehicle.vin || '-' },
                     { label: 'Mise en circulation', children: day(vehicle.firstRegisteredAt) },
                     ...(truck ? [{ label: 'Kilométrage', children: `${integer(vehicle.mileageKm ?? 0)} km` }] : []),
@@ -110,7 +111,7 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
       />
       <RepairDrawers />
       <FormModal title={`Modifier ${vehicle.code}`} open={editing} onClose={() => setEditing(false)} pending={pending} width={640}
-        initialValues={{ ...vehicle, firstRegisteredAt: toDay(vehicle.firstRegisteredAt), nextMaintenanceAt: toDay(vehicle.nextMaintenanceAt) }}
+        initialValues={{ ...vehicle, ...(truck ? {} : { usefulLengthM: Number(vehicle.usefulLengthM ?? 13.6) }), firstRegisteredAt: toDay(vehicle.firstRegisteredAt), nextMaintenanceAt: toDay(vehicle.nextMaintenanceAt) }}
         onSubmit={(values) => run(() => api.patch(`/${kind}/${vehicle.id}`, emptyToNull(values)), 'Modifications enregistrées')}>
         <VehicleFields kind={kind} />
       </FormModal>

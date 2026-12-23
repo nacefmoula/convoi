@@ -1,4 +1,4 @@
-import { Alert, Button, Col, Descriptions, Form, Input, Row } from 'antd';
+import { Alert, Button, Col, Descriptions, Form, Input, Row, Select, type FormInstance } from 'antd';
 import { Trash2, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -8,7 +8,7 @@ import { CostSummary, LineCost, QuoteProfitability } from '../cost/QuoteCost';
 import { ClientSelect } from '../components/selects';
 import SendButton from '../components/SendButton';
 import { DayPicker, Loaded, PageHeader, required, Section, StatusTag, useConfirm } from '../components/ui';
-import { day, toDay, todayIso } from '../format';
+import { day, meters, toDay, todayIso } from '../format';
 import { QUOTE_STATUS } from '../labels';
 import type { Invoice, Line, Quote } from '../types';
 
@@ -81,11 +81,31 @@ function Editor({ quote }: { quote?: Quote }) {
             <Col xs={24} md={12}><Form.Item name="clientId" label="Client" rules={required}><ClientSelect /></Form.Item></Col>
             <Col xs={24} md={12}><Form.Item name="validUntil" label="Valable jusqu'au (30 jours par défaut)" rules={quote ? required : []}><DayPicker min={todayIso()} /></Form.Item></Col>
           </Row>
+          <FromMission form={form} />
           <LinesEditor renderLine={(name) => <LineCost name={name} />} footer={<CostSummary />} />
           <Form.Item name="notes" label="Remarques imprimées sur le devis" style={{ marginTop: 16 }}><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
         </Form>
       </Section>
     </>
+  );
+}
+
+type QuoteMission = { id: string; reference: string; pickupCity: string; deliveryCity: string; pickupAt: string; goods: string | null; loadingMeters: string | null };
+
+/** Reprendre une mission du client : ajoute une ligne avec son trajet et ses mètres de plancher (le prix reste à saisir). */
+function FromMission({ form }: { form: FormInstance<Values> }) {
+  const clientId = Form.useWatch('clientId', form) as string | undefined;
+  const { data, isFetching } = useApi<QuoteMission[]>('/quotes/missions', { params: { clientId }, enabled: !!clientId });
+  if (!clientId || !data?.length) return null;
+  const add = (id: string) => {
+    const m = data.find((x) => x.id === id)!;
+    const lines = ((form.getFieldValue('lines') ?? []) as Line[]).filter((l) => l?.designation || l?.unitPriceHt); // la ligne vide du départ laisse sa place
+    form.setFieldValue('lines', [...lines, { ...NEW_LINE, designation: `Transport ${m.pickupCity} - ${m.deliveryCity}${m.goods ? `, ${m.goods}` : ''}`, loadingMeters: m.loadingMeters == null ? undefined : Number(m.loadingMeters) }]);
+  };
+  return (
+    <Select value={null} loading={isFetching} aria-label="Ajouter une ligne depuis une mission" placeholder="Ajouter une ligne depuis une mission de ce client" style={{ width: 420, maxWidth: '100%', marginBottom: 16 }}
+      showSearch={{ optionFilterProp: 'label' }} onChange={(id: string | null) => id && add(id)}
+      options={data.map((m) => ({ value: m.id, label: `${m.reference} · ${m.pickupCity} → ${m.deliveryCity} · ${day(m.pickupAt)}${m.loadingMeters == null ? '' : ` · ${meters(m.loadingMeters)}`}` }))} />
   );
 }
 

@@ -195,6 +195,13 @@ function TransportCell({ m }: { m: ProfitMissionRow }) {
   );
 }
 
+/** Chargement groupé : la part de la mission dans le coût du trajet commun. */
+const GroupShare = ({ group: g }: { group: NonNullable<ProfitMissionRow['group']> }) => (
+  <span className="muted">
+    {g.basis === 'EQUAL' ? `parts égales entre ${g.missions} missions` : `${g.sharePercent.toLocaleString('fr-FR')} % des mètres`} · {g.reference}, trajet à {eur(g.totalCostCents)}
+  </span>
+);
+
 function ByMission({ rows }: { rows: ProfitMissionRow[] }) {
   return (
     <DataTable<ProfitMissionRow>
@@ -206,7 +213,7 @@ function ByMission({ rows }: { rows: ProfitMissionRow[] }) {
         { title: 'Camion', render: (_, m) => m.truck ?? '-' },
         { title: 'Transport', render: (_, m) => (m.costStatus === 'MISSING' ? '-' : <TransportCell m={m} />) },
         { title: 'Chiffre d’affaires HT', align: 'right', sorter: (a, b) => a.revenueCents - b.revenueCents, render: (_, m) => eur(m.revenueCents) },
-        { title: 'Coût estimé', align: 'right', sorter: (a, b) => a.costCents - b.costCents, render: (_, m) => eur(m.costCents) },
+        { title: 'Coût estimé', align: 'right', sorter: (a, b) => a.costCents - b.costCents, render: (_, m) => <span style={{ display: 'inline-grid', justifyItems: 'end' }}>{eur(m.costCents)}{m.group && m.costStatus === 'OK' && <GroupShare group={m.group} />}</span> },
         { title: 'Résultat', align: 'right', sorter: (a, b) => a.resultCents - b.resultCents, render: (_, m) => (m.costStatus === 'OK' ? <Result cents={m.resultCents} percent={m.resultPercent} /> : '-') },
         { title: '', render: (_, m) => (m.costStatus === 'OK' ? <LevelTag level={m.level} /> : <StatusTag tone="neutral">{COST_STATUS[m.costStatus]}</StatusTag>) },
         { title: '', align: 'right', render: (_, m) => <FixTransport mission={m} /> },

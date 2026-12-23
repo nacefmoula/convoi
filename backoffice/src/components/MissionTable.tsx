@@ -4,12 +4,13 @@ import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { api, useAction, useApi, type Params } from '../api';
 import { useCan } from '../auth';
-import { dateTime, driverName, euros, period, tons } from '../format';
+import { dateTime, driverName, euros, meters, period, tons } from '../format';
 import { MISSION_STATUS } from '../labels';
 import type { Mission } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import type { Filters } from './filters';
 import MissionForm from './MissionForm';
+import { LoadPanel, LoadTags } from './MissionLoad';
 import { KM_SOURCE_LABEL } from './RouteKm';
 import { RETURN_MODES, TransportModal } from './Transport';
 import { Loaded, ObjectCell, PagedTable, RowActions, rowLink, StatusTag, useConfirm } from './ui';
@@ -22,7 +23,7 @@ const steps = (m: Mission): [string, string | null][] => [
   ['En route', m.enRouteAt], ['Arrivé au chargement', m.arrivedAt], ['Chargé', m.loadedAt], ['Livré', m.deliveredAt],
 ];
 
-const goods = (m: Mission) => [m.goods, m.weightKg && tons(m.weightKg)].filter(Boolean).join(', ') || '-';
+const goods = (m: Mission) => [m.goods, m.weightKg && tons(m.weightKg), m.loadingMeters != null && `${meters(m.loadingMeters)} de plancher`].filter(Boolean).join(', ') || '-';
 
 /** Liste des missions ; la mission ouverte est dans l'adresse (?mission=...). */
 export function MissionTable({ params, filters, toolbar, emptyAction }: { params?: Params; filters?: Filters<object>; toolbar?: ReactNode; emptyAction?: ReactNode }) {
@@ -74,13 +75,13 @@ export function MissionTable({ params, filters, toolbar, emptyAction }: { params
           { title: 'Trajet', render: (_, m) => <ObjectCell icon={Navigation} title={`${m.pickupCity} → ${m.deliveryCity}`} detail={period(m.pickupAt, m.deliveryAt)} /> },
           { title: 'Client', render: (_, m) => <><strong>{m.client.name}</strong><div className="muted">{m.reference}</div></> },
           { title: 'Conducteur', render: (_, m) => driverName(m.driver) },
-          { title: 'Marchandise', render: (_, m) => goods(m) },
+          { title: 'Marchandise', render: (_, m) => <>{goods(m)}{(m.load?.group || m.load?.over) && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4, maxWidth: 230 }}><LoadTags mission={m} /></div>}</> },
           { title: 'Statut', dataIndex: 'status', render: (v: string) => <StatusTag labels={MISSION_STATUS} value={v} /> },
           { title: '', align: 'right', render: (_, m) => actions(m) },
         ]}
       />
       <Drawer title="Mission" size={460} open={!!opened} onClose={() => open(null)}>
-        {opened && <MissionDetail id={opened} actions={actions} />}
+        {opened && <MissionDetail id={opened} actions={actions} onOpen={open} />}
       </Drawer>
       {editing && <MissionForm mission={editing} onClose={() => setEditing(null)} />}
       <AssignMissionModal mission={assigning} onClose={() => setAssigning(null)} />
@@ -115,7 +116,7 @@ function Transport({ mission }: { mission: Mission }) {
   );
 }
 
-function MissionDetail({ id, actions }: { id: string; actions: (mission: Mission) => ReactNode }) {
+function MissionDetail({ id, actions, onOpen }: { id: string; actions: (mission: Mission) => ReactNode; onOpen: (id: string) => void }) {
   const query = useApi<Mission>(`/missions/${id}`);
   return (
     <Loaded query={query}>
@@ -132,6 +133,7 @@ function MissionDetail({ id, actions }: { id: string; actions: (mission: Mission
               { label: 'Conducteur', children: driverName(m.driver) },
               { label: 'Avancement', children: <>{steps(m).map(([label, at]) => <div key={label}>{label} : {at ? dateTime(at) : '-'}</div>)}</> },
               { label: 'Marchandise', children: goods(m) },
+              { label: 'Chargement', children: <LoadPanel mission={m} onOpen={onOpen} /> },
               { label: 'Consignes', children: m.instructions || '-' },
               { label: 'Transport', children: <Transport mission={m} /> },
             ]}

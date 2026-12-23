@@ -18,4 +18,8 @@ export class LineDto {
   /** Taux de TVA en vigueur en France, en %. */
   @IsIn([0, 2.1, 5.5, 10, 20])
   vatRate: number;
+
+  /** Mètres de plancher (MPL), imprimés sous la désignation. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(99.99)
+  loadingMeters?: number | null;
 }

@@ -26,7 +26,7 @@ export interface BusinessDocument {
   details: [label: string, value: string][];
   company: Company;
   client: BilledClient;
-  lines: (AmountLine & { designation: string; unit: string | null })[];
+  lines: (AmountLine & { designation: string; unit: string | null; loadingMeters?: Prisma.Decimal | null })[];
   totals: { totalHt: Prisma.Decimal; totalVat: Prisma.Decimal; totalTtc: Prisma.Decimal };
   /** Paragraphes sous les totaux : conditions de règlement, mentions légales... */
   mentions: string[];
@@ -128,7 +128,7 @@ export async function renderDocument(data: BusinessDocument): Promise<Buffer> {
   tableHeader();
   for (const line of data.lines) {
     const cells = [
-      line.designation,
+      line.loadingMeters ? `${line.designation}\nMètres de plancher : ${decimal(line.loadingMeters)} m` : line.designation,
       `${decimal(line.quantity)}${line.unit ? ` ${line.unit}` : ''}`,
       euros(new Prisma.Decimal(line.unitPriceHt)),
       `${decimal(line.vatRate)} %`,

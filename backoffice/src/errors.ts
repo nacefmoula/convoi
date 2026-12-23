@@ -38,7 +38,7 @@ const FIELDS: Record<string, string> = {
   country: 'Le pays', contactName: 'Le nom du contact', contactPhone: 'Le téléphone du contact', contactEmail: 'L’e-mail du contact', paymentTermsDays: 'Le délai de paiement',
   pickupAddress: 'L’adresse d’enlèvement', pickupContactName: 'Le contact à l’enlèvement', pickupContactPhone: 'Le téléphone à l’enlèvement',
   deliveryAddress: 'L’adresse de livraison', deliveryContactName: 'Le contact à la livraison', deliveryContactPhone: 'Le téléphone à la livraison',
-  goods: 'La marchandise', weightKg: 'Le poids', instructions: 'Le champ Consignes', returnMode: 'Le mode de retour', returnLoadedKm: 'Le nombre de km du chargement au retour',
+  goods: 'La marchandise', loadingMeters: 'Le nombre de mètres de plancher', usefulLengthM: 'La longueur utile', missionIds: 'Les missions', weightKg: 'Le poids', instructions: 'Le champ Consignes', returnMode: 'Le mode de retour', returnLoadedKm: 'Le nombre de km du chargement au retour',
   contractId: 'Le contrat', vatExemptionNote: 'La mention d’exonération', paidOn: 'La date du règlement', method: 'Le mode de règlement', reference: 'La référence', unit: 'L’unité', reserveReason: 'Le motif de la réserve',
   // Parc, personnel, divers
   number: 'Le numéro', startDate: 'La date de début', endDate: 'La date de fin', issuedAt: 'La date de délivrance', hiredAt: 'La date d’embauche', contractType: 'Le type de contrat',
@@ -53,7 +53,7 @@ const FIELDS: Record<string, string> = {
 /** Unité d'un champ, d'après la fin de son nom dans l'API : diviseur et symbole. */
 const UNITS: [RegExp, number, string][] = [
   [/CentsPerHl$/, 100, '€/hl'], [/Cents$/, 100, '€'], [/^(maintenancePerKm|extraKm)Mc$/, 100_000, '€/km'], [/Mc$/, 100_000, '€/L'],
-  [/Ppm$/, 10_000, '%'], [/DeciL$/, 10, 'L/100 km'], [/Milli$/, 1000, '× PMSS'], [/Km$|KmPerYear$/, 1, 'km'], [/Kg$/, 1, 'kg'],
+  [/Ppm$/, 10_000, '%'], [/DeciL$/, 10, 'L/100 km'], [/Milli$/, 1000, '× PMSS'], [/Km$|KmPerYear$/, 1, 'km'], [/Kg$/, 1, 'kg'], [/^loadingMeters$|LengthM$/, 1, 'm'],
   [/Months$/, 1, 'mois'], [/^amortizationYears$/, 1, 'ans'], [/Days$/, 1, 'jours'], [/Hours$/, 1, 'heures'],
 ];
 /** Valeur de l'API en clair : (tyreLifeKm, 2000000) -> « 2 000 000 km ». */

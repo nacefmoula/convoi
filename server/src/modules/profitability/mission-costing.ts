@@ -5,6 +5,7 @@
 // les km GPS s'arrêtent à la livraison, ils ne disent rien du retour.
 import { CostReturnMode, CostYearSettings, Mission } from '@prisma/client';
 import { formatDay, parisDay } from '../../common/dates';
+import { loadWeights, splitExactly } from '../../common/loading';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CostFuelService, FuelReference } from '../cost/cost-fuel.service';
 import { driverInput, vehicleInput } from '../cost/cost-inputs';
@@ -16,6 +17,9 @@ export type MissionTransport = Pick<
   Mission,
   'plannedKm' | 'plannedDays' | 'plannedTollsCents' | 'actualKm' | 'actualDays' | 'actualTollsCents' | 'driverId' | 'pickupAt' | 'deliveryAt' | 'deliveredAt' | 'returnMode' | 'returnLoadedKm'
 >;
+
+/** Mission d'un chargement groupé, avec de quoi partager le coût. */
+export type GroupedMission = MissionTransport & Pick<Mission, 'id' | 'reference' | 'loadingMeters'>;
 
 export interface MissionCost {
   /** `MISSING` : la mission n'a pas pu être chiffrée (le coût compte alors 0 et l'écran le dit). */
@@ -40,6 +44,8 @@ export interface MissionCost {
   maintenanceTrailerCents: number;
   truckId: string | null;
   trailerId: string | null;
+  /** Chargement groupé : coût de tout le trajet et part de cette mission ; absent pour une mission seule. */
+  group?: { reference: string; missions: number; totalCostCents: number; basis: 'MPL' | 'EQUAL'; sharePercent: number };
 }
 
 /**
@@ -208,6 +214,43 @@ export class CostingRun {
       maintenanceTrailerCents: trailer ? mulDiv(trip.total.km * trailer.cost.ck.maintenanceMc, 1, MC_PER_CENT) : 0,
       truckId, trailerId,
     };
+  }
+
+  /**
+   * Chargement groupé : les missions décrivent toutes le même trajet. Son coût est calculé UNE fois (la plus grande valeur de km, de jours
+   * et de péages parmi elles, le réel primant sur le prévu mission par mission), puis partagé au prorata des mètres de plancher ; s'il en
+   * manque, à parts égales. La somme des parts est exactement le coût du trajet, au centime.
+   */
+  async groupCosts(reference: string, missions: GroupedMission[], vehicles: (mission: GroupedMission) => { truckId: string | null; trailerId: string | null }): Promise<Map<string, MissionCost>> {
+    const members = [...missions].sort((a, b) => a.reference.localeCompare(b.reference));
+    const kmOf = (m: GroupedMission) => m.actualKm ?? m.plannedKm ?? -1;
+    const leader = members.reduce((best, m) => (kmOf(m) > kmOf(best) ? m : best));
+    const largest = (values: (number | null)[]) => values.reduce<number | null>((max, v) => (v !== null && (max === null || v > max) ? v : max), null);
+    const latest = new Date(Math.max(...members.map((m) => (m.deliveredAt ?? m.deliveryAt ?? m.pickupAt).getTime())));
+    const known = [leader, ...members].map(vehicles);
+    const whole = await this.cost(
+      {
+        ...leader,
+        driverId: leader.driverId ?? members.find((m) => m.driverId)?.driverId ?? null,
+        actualDays: largest(members.map((m) => m.actualDays ?? m.plannedDays)), plannedDays: null,
+        actualTollsCents: largest(members.map((m) => m.actualTollsCents ?? m.plannedTollsCents)), plannedTollsCents: null,
+        deliveredAt: latest,
+      },
+      known.find((v) => v.truckId)?.truckId ?? null,
+      known.find((v) => v.trailerId)?.trailerId ?? null,
+    );
+    const { basis, weights } = loadWeights(members.map((m) => m.loadingMeters));
+    const costs = splitExactly(whole.costCents, weights);
+    const truck = splitExactly(whole.maintenanceTruckCents, weights);
+    const trailer = splitExactly(whole.maintenanceTrailerCents, weights);
+    const total = weights.reduce((a, b) => a + b, 0);
+    const note = basis === 'EQUAL' ? `chargement ${reference} : mètres de plancher manquants, coût partagé à parts égales` : null;
+    return new Map(members.map((m, i) => [m.id, {
+      ...whole,
+      reason: whole.status === 'MISSING' ? whole.reason : [whole.reason, note].filter(Boolean).join(' ; ') || null,
+      costCents: costs[i], maintenanceTruckCents: truck[i], maintenanceTrailerCents: trailer[i],
+      group: { reference, missions: members.length, totalCostCents: whole.costCents, basis, sharePercent: Math.round((weights[i] * 10_000) / total) / 100 },
+    }]));
   }
 
   /** Coût d'un jour d'immobilisation d'un camion (terme CJ seul : loyer, assurance, taxes, parking, structure). */

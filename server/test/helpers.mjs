@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { PrismaClient } from '@prisma/client';
 
 const DATABASE_URL =
@@ -15,6 +16,8 @@ const PORT = process.env.TEST_PORT ?? '3999';
 const BASE = `http://127.0.0.1:${PORT}/api`;
 const cwd = fileURLToPath(new URL('..', import.meta.url));
 
+/** Boîte e-mail de test (Mailpit) : à changer avec SMTP_PORT si les ports habituels sont pris. */
+export const MAILPIT = process.env.TEST_MAILPIT_URL ?? 'http://127.0.0.1:8025';
 export const PASSWORD = 'Demo1234!';
 export const run = Date.now(); // rend les données de test uniques
 export let prisma;
@@ -89,4 +92,31 @@ export async function login(email, extra = {}) {
   const res = await api('POST', '/auth/login', { body: { email, password: PASSWORD, ...extra } });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   return res.body;
+}
+
+/** Texte d'un PDF produit par l'API (polices standard, caractères Windows-1252) : de quoi vérifier ce qui y est écrit. */
+export function pdfText(buffer) {
+  const data = Buffer.from(buffer);
+  let text = '';
+  for (let at = data.indexOf('stream'); at !== -1; at = data.indexOf('stream', at + 6)) {
+    if (data.subarray(at - 3, at).toString() === 'end') continue;
+    const start = at + (data[at + 6] === 13 ? 8 : 7);
+    const end = data.indexOf('endstream', start);
+    try {
+      const content = inflateSync(data.subarray(start, end)).toString('latin1');
+      for (const [, shown] of content.matchAll(/\[([^\]]*)\] TJ/g)) {
+        text += [...shown.matchAll(/<([0-9a-f]+)>/gi)].map(([, hex]) => new TextDecoder('windows-1252').decode(Buffer.from(hex, 'hex'))).join('') + '\n';
+      }
+    } catch {
+      // image ou flux non compressé
+    }
+  }
+  return text;
+}
+
+/** Télécharge un PDF de l'API. */
+export async function pdf(path, token) {
+  const response = await fetch(BASE + path, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(response.status, 200, `${path} : ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
 }

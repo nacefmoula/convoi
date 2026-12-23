@@ -222,11 +222,11 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
         stop('Chargement', LucideIcons.packageOpen, mission.pickupAddress, mission.pickupCity, mission.pickupAt, mission.pickupContact),
         const SizedBox(height: 12),
         stop('Livraison', LucideIcons.mapPin, mission.deliveryAddress, mission.deliveryCity, mission.deliveryAt, mission.deliveryContact),
-        if (mission.goods != null || mission.weightKg != null) ...[
+        if (mission.goods != null || mission.weightKg != null || mission.loadingMeters != null) ...[
           const SizedBox(height: 12),
           AppCard(children: [
             Text('Marchandise', style: text.bodySmall),
-            Text([?mission.goods, if (mission.weightKg case final kg?) '${(kg / 1000).toStringAsFixed(1).replaceAll('.', ',')} t'].join(' · ')),
+            Text([?mission.goods, if (mission.weightKg case final kg?) '${(kg / 1000).toStringAsFixed(1).replaceAll('.', ',')} t', if (mission.loadingMeters case final m?) '${m.toStringAsFixed(2).replaceAll('.', ',')} m de plancher'].join(' · ')),
           ]),
         ],
         if (mission.instructions?.isNotEmpty ?? false) ...[const SizedBox(height: 12), Notice(mission.instructions!, icon: LucideIcons.info)],

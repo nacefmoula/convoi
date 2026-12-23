@@ -1,9 +1,9 @@
 import { VehicleDocumentType, VehicleStatus } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { PartialType } from '@nestjs/swagger';
 import { PaginationDto } from '../../common/pagination.dto';
-import { EmptyAsNull, IsDay } from '../../common/validation';
+import { EmptyAsNull, IsDay, Optional } from '../../common/validation';
 import { WithFileDto } from '../files/upload';
 
 /** Codes et immatriculations toujours en majuscules. */
@@ -51,6 +51,10 @@ export class CreateTrailerDto extends CreateVehicleDto {
 
   @IsOptional() @IsString() @MaxLength(60)
   brand?: string;
+
+  /** Longueur utile du plancher, en mètres (13,60 par défaut pour une semi). */
+  @Optional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) @Max(30)
+  usefulLengthM?: number;
 }
 
 // skipNullProperties: false => un champ obligatoire ne peut pas être mis à null
