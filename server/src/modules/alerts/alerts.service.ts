@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { ListAlertsDto } from './alerts.dto';
 import { wantedExpiryAlerts } from './expiry-alerts';
+import { wantedLimitationAlerts } from './invoice-limitation';
 
 const ALL = Object.values(AlertType);
 const PARC_TYPES: AlertType[] = ['VEHICLE_DOCUMENT', 'BREAKDOWN', 'MAINTENANCE_REQUEST', 'MILEAGE', 'LEASE_END', 'EQUIPMENT_CONTROL'];
@@ -29,7 +30,7 @@ const VISIBLE: Record<Role, AlertType[]> = {
   RH: ['DRIVER_DOCUMENT'],
   PARC: PARC_TYPES,
   // La comptabilité voit les fins de contrat (le loyer est dans son prix de revient), sans pouvoir les traiter
-  COMPTA: ['LEASE_END'],
+  COMPTA: ['LEASE_END', 'INVOICE_LIMITATION'],
   CONDUCTEUR: [],
 };
 
@@ -39,7 +40,7 @@ const MANAGEABLE: Record<Role, AlertType[]> = {
   EXPLOITATION: ['SOS', 'GPS_LOST'],
   RH: ['DRIVER_DOCUMENT'],
   PARC: PARC_TYPES,
-  COMPTA: [],
+  COMPTA: ['INVOICE_LIMITATION'],
   CONDUCTEUR: [],
 };
 
@@ -60,6 +61,7 @@ const INCLUDE = {
     },
   },
   equipment: { select: { id: true, name: true, category: true, nextControlAt: true } },
+  invoice: { select: { id: true, number: true } },
   costSheet: {
     select: {
       id: true,
@@ -113,10 +115,10 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async applyExpiry() {
-    const wanted = await wantedExpiryAlerts(this.prisma, await this.settings.documentThresholds());
+    const wanted = [...(await wantedExpiryAlerts(this.prisma, await this.settings.documentThresholds())), ...(await wantedLimitationAlerts(this.prisma))];
     const wantedKeys = new Set(wanted.map((a) => a.dedupeKey));
     const existing = await this.prisma.alert.findMany({
-      where: { type: { in: ['DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT', 'LEASE_END', 'EQUIPMENT_CONTROL'] } },
+      where: { type: { in: ['DRIVER_DOCUMENT', 'VEHICLE_DOCUMENT', 'LEASE_END', 'EQUIPMENT_CONTROL', 'INVOICE_LIMITATION'] } },
       select: { id: true, dedupeKey: true, status: true, handledById: true },
     });
     const byKey = new Map(existing.map((a) => [a.dedupeKey, a]));
@@ -302,7 +304,7 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
 }
 
 /** Ajoute le nombre de jours restants, recalculé à chaque lecture. */
-function present<T extends Pick<Prisma.AlertGetPayload<{ include: typeof INCLUDE }>, 'driverDocument' | 'vehicleDocument' | 'costSheet' | 'equipment'>>(alert: T) {
-  const expiresAt = (alert.driverDocument ?? alert.vehicleDocument)?.expiresAt ?? (alert.costSheet ? leaseEnd(alert.costSheet) : null) ?? alert.equipment?.nextControlAt ?? null;
+function present<T extends Pick<Prisma.AlertGetPayload<{ include: typeof INCLUDE }>, 'driverDocument' | 'vehicleDocument' | 'costSheet' | 'equipment' | 'deadline'>>(alert: T) {
+  const expiresAt = (alert.driverDocument ?? alert.vehicleDocument)?.expiresAt ?? (alert.costSheet ? leaseEnd(alert.costSheet) : null) ?? alert.equipment?.nextControlAt ?? alert.deadline ?? null;
   return { ...alert, daysLeft: expiresAt ? daysBetween(today(), expiresAt) : null };
 }

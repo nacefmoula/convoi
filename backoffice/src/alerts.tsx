@@ -1,4 +1,4 @@
-import { Gauge, IdCard, KeyRound, LocateOff, Package, Siren, Truck, Wrench } from 'lucide-react';
+import { Gauge, Hourglass, IdCard, KeyRound, LocateOff, Package, Siren, Truck, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Tone } from './tokens';
 import type { Alert, Role } from './types';
@@ -9,6 +9,7 @@ const MANAGEABLE: Partial<Record<Role, string[]>> = {
   RH: ['DRIVER_DOCUMENT'],
   PARC: ['VEHICLE_DOCUMENT', 'MILEAGE', 'LEASE_END', 'EQUIPMENT_CONTROL'],
   // COMPTA lit les fins de contrat sans pouvoir les traiter
+  COMPTA: ['INVOICE_LIMITATION'],
 };
 /** Une panne se traite dans « Maintenance » : son alerte suit toute seule. */
 export const isRepair = ({ breakdownId, maintenanceRequestId }: Alert) => !!(breakdownId || maintenanceRequestId);
@@ -19,9 +20,10 @@ export const leaseLink = (kind: 'truck' | 'trailer', id: string, role: Role) =>
   role === 'COMPTA' ? `/lld-loa?contrat=${kind}:${id}` : `/${kind === 'truck' ? 'camions' : 'remorques'}/${id}?onglet=lld`;
 
 /** Page à ouvrir pour traiter l'alerte. */
-export function alertTarget({ id, type, driverId, truck, vehicleDocument, costSheet, equipmentId, breakdownId, maintenanceRequestId }: Alert, role: Role): string | null {
+export function alertTarget({ id, type, driverId, truck, vehicleDocument, costSheet, equipmentId, invoiceId, breakdownId, maintenanceRequestId }: Alert, role: Role): string | null {
   if (type === 'SOS') return `/carte?sos=${id}`;
   if (type === 'EQUIPMENT_CONTROL' && equipmentId) return `/materiels?materiel=${equipmentId}`;
+  if (type === 'INVOICE_LIMITATION' && invoiceId) return `/factures/${invoiceId}`;
   if (breakdownId) return `/maintenance?panne=${breakdownId}`;
   if (maintenanceRequestId) return `/maintenance?onglet=demandes&demande=${maintenanceRequestId}`;
   if (type === 'LEASE_END' && costSheet) {
@@ -46,6 +48,7 @@ const LOOK: Record<string, { icon: ReactNode; tone: Tone }> = {
   MILEAGE: { icon: <Gauge />, tone: 'gold' },
   LEASE_END: { icon: <KeyRound />, tone: 'gold' },
   EQUIPMENT_CONTROL: { icon: <Package />, tone: 'gold' },
+  INVOICE_LIMITATION: { icon: <Hourglass />, tone: 'gold' },
 };
 export const alertLook = ({ type }: Alert) => LOOK[type] ?? LOOK.SOS;
 

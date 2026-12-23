@@ -240,6 +240,8 @@ export interface Alert {
   /** Contrôle périodique d'un matériel. */
   equipmentId?: string | null;
   equipment?: { id: string; name: string; category: EquipmentCategory } | null;
+  /** Prescription d'une facture impayée. */
+  invoiceId?: string | null;
   /** Photos d'un SOS. */
   photos: { id: string }[];
   handledBy?: { firstName: string; lastName: string } | null;
@@ -440,6 +442,62 @@ export interface Invoice extends Totals {
   creditNotes: { id: string; number: string | null; status: string; totalTtc: string }[];
   payments: { id: string; amount: string; paidOn: string; method: string | null; reference: string | null }[];
   lines: Line[];
+}
+
+export type ReminderStatus = 'SENDING' | 'SENT' | 'FAILED' | 'PREPARED';
+/** Relance d'une facture ; niveau 4 = projet de mise en demeure (PDF). */
+export interface Reminder {
+  id: string;
+  level: number;
+  name: string;
+  status: ReminderStatus;
+  automatic: boolean;
+  toEmail: string | null;
+  subject: string;
+  amountDueCents: number;
+  penaltyCents: number | null;
+  feeCents: number | null;
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  letterId: string | null;
+}
+export interface ReminderSummary {
+  id: string;
+  number: string;
+  client: NameRef & { email: string | null };
+  issueDate: string;
+  dueDate: string;
+  daysLate: number;
+  totalTtcCents: number;
+  balanceDueCents: number;
+  disputedAt: string | null;
+  disputeReason: string | null;
+  last: Reminder | null;
+  failed: boolean;
+  next: { level: number; name: string; on: string; ready: boolean } | null;
+  limitation: { from: string; delivered: boolean; on: string; step: number | null } | null;
+}
+export type ReminderView = 'ALL' | 'READY' | 'WAITING' | 'DISPUTE';
+export interface ReminderList {
+  automatic: boolean;
+  counts: Record<ReminderView, number>;
+  totalDueCents: number;
+  items: ReminderSummary[];
+}
+export interface InvoiceReminders extends ReminderSummary {
+  email: string | null;
+  penaltyRate: number;
+  penaltyCents: number;
+  feeCents: number;
+  draftCreditNotes: number;
+  levels: { level: number; name: string; days: number; status: ReminderStatus | null; refusal: string | null; subject: string; body: string }[];
+  history: (Reminder & { body: string; createdBy: { firstName: string; lastName: string } | null })[];
+}
+export interface ReminderSettings {
+  automatic: boolean;
+  penaltyRate: number;
+  levels: { level: number; days: number; name: string; subject: string; body: string }[];
 }
 
 /** Ligne du journal d'audit (SUPER_ADMIN). Les positions GPS n'y figurent jamais. */

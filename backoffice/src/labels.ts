@@ -99,6 +99,13 @@ export const PAYMENT_STATUS: Labels = {
   PARTIAL: { text: 'Partiel', tone: 'gold', icon: Clock },
   PAID: { text: 'Payée', tone: 'green', icon: Check },
 };
+/** Relance d'une facture. « À vérifier » : le serveur s'est arrêté pendant l'envoi, on ne sait pas si le message est parti. */
+export const REMINDER_STATUS: Labels = {
+  SENT: { text: 'Envoyée', tone: 'green', icon: Check },
+  SENDING: { text: 'À vérifier', tone: 'gold', icon: TriangleAlert },
+  FAILED: { text: 'Non envoyée', tone: 'gold', icon: TriangleAlert },
+  PREPARED: { text: 'Projet prêt', tone: 'blue', icon: File },
+};
 export const ALERT_TYPE: Record<string, string> = {
   SOS: 'SOS',
   DRIVER_DOCUMENT: 'Document conducteur',
@@ -109,6 +116,7 @@ export const ALERT_TYPE: Record<string, string> = {
   MILEAGE: 'Kilométrage inhabituel',
   LEASE_END: 'Fin de contrat LLD / LOA',
   EQUIPMENT_CONTROL: 'Contrôle de matériel',
+  INVOICE_LIMITATION: 'Prescription de facture',
 };
 
 export const ALERT_STATUS: Labels = {
@@ -187,7 +195,7 @@ export const AUDIT_ENTITY: Record<string, string> = {
   User: 'Utilisateur', Driver: 'Conducteur', DriverDocument: 'Document conducteur', DriverNote: 'Note RH', DriverCostSheet: 'Coût employeur',
   Truck: 'Camion', Trailer: 'Remorque', VehicleDocument: 'Document véhicule', VehicleCostSheet: 'Fiche coûts véhicule',
   Assignment: 'Affectation', Inspection: 'État des lieux', Breakdown: 'Panne', MaintenanceRequest: 'Demande de maintenance',
-  Mission: 'Mission', LoadGroup: 'Chargement groupé', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement',
+  Mission: 'Mission', LoadGroup: 'Chargement groupé', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement', InvoiceReminder: 'Relance de facture',
   Expense: 'Note de frais', Leave: 'Congé', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
   AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', AuditLog: "Journal d'audit",
 };

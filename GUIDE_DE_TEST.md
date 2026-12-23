@@ -394,6 +394,21 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 **Faites** : sur une facture émise → **Enregistrer un paiement** (total ou partiel). Puis **Faire un avoir** (brouillon, puis émission, série **AV-2026-xxxx**).
 **Vous devez voir** : le **reste dû** = total − avoirs − règlements (négatif = trop-perçu à rembourser) ; le cumul des avoirs ne dépasse jamais la facture. Après un avoir total, la lettre de voiture redevient facturable. Une facture en retard apparaît dans « À traiter » de la compta.
 
+### F5 bis. Relances des factures
+**Pourquoi** : réclamer les factures en retard au bon moment, sans relancer un client qui a payé ou qui conteste.
+**Faites** (compte `compta@`) : menu **Commerce → Relances**.
+1. **À relancer** montre les factures dont une relance peut partir aujourd'hui (rappel à J+3, relance à J+10, relance ferme à J+20, projet de mise en demeure à J+30).
+2. Cliquez **Relancer** : relisez l'objet et le texte, modifiez-les si besoin. Les pénalités et les 40 € sont **indicatifs** : ils ne s'ajoutent que si vous cochez les cases. **Envoyer**.
+3. Ouvrez Mailpit (`http://localhost:8025`) : le message est arrivé, la facture est jointe.
+**Vous devez voir** :
+- l'historique de la facture (bas de sa fiche) : niveau, date, montant réclamé, qui l'a envoyée ;
+- le même niveau **ne peut plus repartir** ; le suivant annonce sa date ;
+- enregistrez un **paiement partiel**, puis rouvrez la relance : elle réclame seulement le reste dû ; facture payée ou annulée par un avoir : plus aucune relance ;
+- **Signaler un litige** (fiche de la facture) : les relances s'arrêtent jusqu'à **Clore le litige** ;
+- niveau **Mise en demeure** : un PDF (courrier + copie de la facture) à relire, signer et poster. Le logiciel ne l'envoie **jamais**. Une fois posté, **Marquer comme postée**.
+**Prescription** : en transport, une facture impayée ne peut plus être réclamée un an après la livraison. Une alerte arrive dans la cloche et « À traiter » à 9 puis 11 mois.
+**Réglages** (compte `admin@`) : **Paramètres → Relances** : délais, textes, taux des pénalités (à valider avec l'expert-comptable), envoi automatique (désactivé au départ).
+
 ### F6. Notes de frais
 **Faites** : **Notes de frais** → ouvrez la note de Karim (justificatif photo) → **Valider la note** ou **Refuser** (motif obligatoire) ; puis **Marquer comme remboursées**.
 **Vous devez voir** : on ne revient pas en arrière après la décision ; les notes validées attendent leur remboursement dans « À traiter ».
@@ -547,6 +562,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] F3 Devis vers facture
 - [ ] F4 Facture, émission, PDF
 - [ ] F5 Paiements et avoirs
+- [ ] F5 bis Relances
 - [ ] F6 Notes de frais
 - [ ] F7 Prix de revient
 - [ ] F7 bis Kilomètres automatiques depuis les adresses

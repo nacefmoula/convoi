@@ -163,6 +163,11 @@ export const GUIDES: Record<string, Guide> = {
     steps: ['Créez une facture, ou partez d’un devis accepté.', 'Émettez-la : elle reçoit son numéro.', 'Enregistrez les paiements pour suivre le reste dû.'],
     tip: '« À encaisser » montre ce que les clients vous doivent encore.',
   },
+  '/relances': {
+    purpose: 'Réclamer les factures en retard, au bon moment et sans jamais relancer deux fois.',
+    steps: ['« À relancer » montre les factures dont une relance peut partir.', 'Cliquez sur « Relancer » : relisez le message, il réclame le reste dû du jour.', 'Envoyez : la facture est jointe et l’envoi reste dans l’historique.'],
+    tip: 'Un client conteste ? Signalez un litige : les relances s’arrêtent jusqu’à sa clôture. La mise en demeure est un PDF à relire, signer et poster : le logiciel ne l’envoie jamais.',
+  },
   '/factures/*': {
     purpose: 'Préparer une facture, l’émettre et enregistrer ses paiements.',
     steps: ['Tant qu’elle est en brouillon, tout se modifie.', 'L’émission fixe le numéro et le PDF.', 'Enregistrez chaque paiement reçu.'],

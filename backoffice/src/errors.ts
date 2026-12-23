@@ -40,6 +40,7 @@ const FIELDS: Record<string, string> = {
   deliveryAddress: 'L’adresse de livraison', deliveryContactName: 'Le contact à la livraison', deliveryContactPhone: 'Le téléphone à la livraison',
   goods: 'La marchandise', loadingMeters: 'Le nombre de mètres de plancher', usefulLengthM: 'La longueur utile', missionIds: 'Les missions', weightKg: 'Le poids', instructions: 'Le champ Consignes', returnMode: 'Le mode de retour', returnLoadedKm: 'Le nombre de km du chargement au retour',
   contractId: 'Le contrat', vatExemptionNote: 'La mention d’exonération', paidOn: 'La date du règlement', method: 'Le mode de règlement', reference: 'La référence', unit: 'L’unité', reserveReason: 'Le motif de la réserve',
+  penaltyRate: 'Le taux des pénalités', levels: 'Les niveaux de relance', days: 'Le nombre de jours de retard', sentOn: 'La date d’envoi',
   // Parc, personnel, divers
   number: 'Le numéro', startDate: 'La date de début', endDate: 'La date de fin', issuedAt: 'La date de délivrance', hiredAt: 'La date d’embauche', contractType: 'Le type de contrat',
   brand: 'La marque', model: 'Le modèle', nextMaintenanceKm: 'Le kilométrage du prochain entretien', kind: 'Le type', category: 'La catégorie',

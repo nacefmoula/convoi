@@ -1,6 +1,6 @@
 import { Button, Skeleton } from 'antd';
 
-import { CalendarClock, Euro, Gauge, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+import { CalendarClock, Euro, Gauge, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -11,7 +11,7 @@ import { APPOINTMENT_KIND, EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../l
 import { lateDays } from '../invoices';
 import { currentMonth, monthName, shiftMonth } from '../rating';
 import type { Tone } from '../tokens';
-import type { Alert, Appointment, ExpensePage, ExpiringDocument, Leave, Mission, Page, RatingMonth, Waybill } from '../types';
+import type { Alert, Appointment, ExpensePage, ExpiringDocument, Leave, Mission, Page, RatingMonth, ReminderList, Waybill } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import { dueLabel } from './DriverCells';
 import { EmptyState, IconBadge, Section } from './ui';
@@ -57,6 +57,9 @@ export default function Todo() {
   const expenses = useApi<ExpensePage>('/expenses', { params: { status: 'PENDING', pageSize: 200 }, enabled: compta, every: 30 });
   const approved = useApi<ExpensePage>('/expenses', { params: { status: 'APPROVED', pageSize: 1 }, enabled: compta, every: 30 });
   const unpaid = useUnpaid(compta);
+  // Relances qui peuvent partir aujourd'hui : même donnée que la page « Relances »
+  const reminders = useApi<ReminderList>('/reminders', { params: { view: 'ALL' }, enabled: compta, every: 60 });
+  const reminderOf = (id: string) => reminders.data?.items.find((r) => r.id === id);
 
   const go = (to: string, label: string) => <Link to={to}><Button size="small">{label}</Button></Link>;
   const ofType = (...types: string[]) => alerts.data?.items.filter(({ type }) => types.includes(type)) ?? [];
@@ -176,13 +179,21 @@ export default function Todo() {
       detail: `${m.client.name}, ${period(m.pickupAt, m.deliveryAt)}`,
       action: <Button size="small" onClick={() => setAssigning(m)}>Affecter</Button>,
     })),
+    ...ofType('INVOICE_LIMITATION').map((a): Task => ({
+      key: a.id,
+      icon: <Hourglass />,
+      tone: a.daysLeft! < 0 ? 'red' : 'gold',
+      title: `${a.title.split(' — ')[1]?.split(',')[0]?.replace('facture', 'Facture') ?? 'Facture'} : ${a.daysLeft! < 0 ? 'délai de réclamation dépassé' : `prescription dans ${count(a.daysLeft!, 'jour')}`}`,
+      detail: a.description ?? '',
+      action: go(`/factures/${a.invoiceId}`, 'Voir la facture'),
+    })),
     ...(unpaid?.filter((i) => lateDays(i) > 0).map((i): Task => ({
       key: i.id,
       icon: <Euro />,
       tone: 'red',
       title: `Facture ${i.number} en retard (J+${lateDays(i)})`,
-      detail: `${i.client.name}, ${euros(i.balanceDue)} à encaisser`,
-      action: go(`/factures/${i.id}`, 'Voir la facture'),
+      detail: `${i.client.name}, ${euros(i.balanceDue)} à encaisser${reminderOf(i.id)?.disputedAt ? ', en litige' : ''}`,
+      action: reminderOf(i.id)?.next?.ready && !reminderOf(i.id)?.disputedAt ? go(`/relances?facture=${i.id}`, 'Relancer') : go(`/factures/${i.id}`, 'Voir la facture'),
     })) ?? []),
     ...(expenses.data?.items ?? []).map((e): Task => ({
       key: e.id,

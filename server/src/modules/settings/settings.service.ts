@@ -6,6 +6,7 @@ import { CRITERIA, Coefficients, DEFAULT_COEFFICIENTS } from '../../common/ratin
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { COMPANY_DEFAULTS, Company } from './company';
+import { REMINDER_DEFAULTS, ReminderSettings } from './reminders';
 import { TEMPLATE_DEFAULTS, Templates } from './templates';
 
 export type Checklists = Record<'truck' | 'trailer', { code: string; label: string }[]> & {
@@ -74,6 +75,12 @@ export class SettingsService {
   async company(): Promise<Company> {
     const value = (await this.prisma.appSetting.findUnique({ where: { key: 'company' } }))?.value;
     return { ...COMPANY_DEFAULTS, ...(value as Partial<Company> | undefined) };
+  }
+
+  /** Relances des factures : délais, textes, taux des pénalités, envoi automatique (désactivé tant que l'administrateur n'a rien réglé). */
+  async reminders(): Promise<ReminderSettings> {
+    const value = (await this.prisma.appSetting.findUnique({ where: { key: 'reminders' } }))?.value;
+    return { ...REMINDER_DEFAULTS, ...(value as Partial<ReminderSettings> | undefined) };
   }
 
   /** Modèles de documents : pied de page des factures et devis, message d'envoi de la facture. */

@@ -6,6 +6,7 @@ import { api, useAction, useApi } from '../api';
 import { PdfButton } from '../components/files';
 import { LinesEditor, LinesTable, NEW_LINE, toApiLines, toFormLines, TotalsBlock } from '../components/LinesEditor';
 import { ClientSelect, ContractSelect } from '../components/selects';
+import InvoiceRemindersSection from '../components/InvoiceReminders';
 import SendButton from '../components/SendButton';
 import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, RowActions, Section, StatusTag, useConfirm } from '../components/ui';
 import { day, euros, todayIso } from '../format';
@@ -200,6 +201,7 @@ function Issued({ invoice }: { invoice: Invoice }) {
           />
         </Section>
       )}
+      {!isCredit && <InvoiceRemindersSection invoiceId={invoice.id} />}
       {invoice.creditNotes.length > 0 && (
         <Section title="Avoirs">
           {invoice.creditNotes.map((c) => (

@@ -32,6 +32,7 @@ import MessagesPage from './pages/MessagesPage';
 import MissionsPage from './pages/MissionsPage';
 import QuotePage from './pages/QuotePage';
 import QuotesPage from './pages/QuotesPage';
+import RemindersPage from './pages/RemindersPage';
 import SettingsPage from './pages/SettingsPage';
 import VehiclePage from './pages/VehiclePage';
 import VehiclesPage from './pages/VehiclesPage';
@@ -61,6 +62,7 @@ const PAGES: Record<string, ReactNode> = {
   '/devis/:id': <QuotePage />,
   '/factures': <InvoicesPage />,
   '/factures/:id': <InvoicePage />,
+  '/relances': <RemindersPage />,
   '/notes-de-frais': <ExpensesPage />,
   '/prix-de-revient': <CostPage />,
   '/resultat-de-gestion': <ProfitabilityPage />,

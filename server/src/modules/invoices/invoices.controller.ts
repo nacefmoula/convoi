@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { AlertsService } from '../alerts/alerts.service';
 import { pdfResponse } from '../billing/pdf-response';
 import { SendDocumentDto } from '../billing/send.dto';
 import {
@@ -15,7 +16,17 @@ import { InvoicesService } from './invoices.service';
 @Roles(Role.COMPTA)
 @Controller('invoices')
 export class InvoicesController {
-  constructor(private readonly invoices: InvoicesService) {}
+  constructor(
+    private readonly invoices: InvoicesService,
+    private readonly alerts: AlertsService,
+  ) {}
+
+  /** Un règlement ou un avoir ferme (ou rouvre) tout de suite l'alerte de prescription de la facture. */
+  private async settled<T>(work: Promise<T>): Promise<T> {
+    const result = await work;
+    await this.alerts.syncExpiry();
+    return result;
+  }
 
   @Get()
   list(@Query() query: ListInvoicesDto) {
@@ -57,7 +68,7 @@ export class InvoicesController {
   @Post(':id/issue')
   @HttpCode(200)
   issue(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser) {
-    return this.invoices.issue(id, actor);
+    return this.settled(this.invoices.issue(id, actor));
   }
 
   @Post(':id/credit-notes')
@@ -73,7 +84,7 @@ export class InvoicesController {
 
   @Post(':id/payments')
   addPayment(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreatePaymentDto, @CurrentUser() actor: AuthUser) {
-    return this.invoices.addPayment(id, dto, actor);
+    return this.settled(this.invoices.addPayment(id, dto, actor));
   }
 
   @Delete(':id/payments/:paymentId')
@@ -82,6 +93,6 @@ export class InvoicesController {
     @Param('paymentId', ParseUUIDPipe) paymentId: string,
     @CurrentUser() actor: AuthUser,
   ) {
-    return this.invoices.removePayment(id, paymentId, actor);
+    return this.settled(this.invoices.removePayment(id, paymentId, actor));
   }
 }
