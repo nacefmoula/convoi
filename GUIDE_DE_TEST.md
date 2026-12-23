@@ -187,7 +187,7 @@ Vous pouvez **appeler** le contact d'un tap et lancer la **navigation** vers l'a
 **Vous devez voir** : une réserve **sans motif ou sans photo est refusée**. Les photos sont compressées automatiquement.
 Puis touchez **Livré** : un écran de réussite s'affiche, puis retour à l'accueil.
 **Dans le back-office** : **Lettres de voiture** → la lettre arrive dans « à affecter », avec la mention **réserve** (voir F1).
-**Réseau coupé pendant l'envoi** : touchez de nouveau **Envoyer** au retour du réseau. Une seule lettre arrive au bureau, même si la première était déjà passée. Si deux lettres portent le même numéro, le bureau voit « **Doublon possible** » et décide.
+**Réseau coupé pendant l'envoi** : touchez de nouveau **Envoyer** au retour du réseau. Une seule lettre arrive au bureau, même si la première était déjà passée. Si deux lettres portent le même numéro (ou, sans numéro, la même mission à moins de deux heures d'écart), le bureau voit « **Doublon possible** » et décide.
 
 ### B6. Le bouton SOS
 **Pourquoi** : en cas d'accident ou de malaise, le bureau doit être prévenu tout de suite, avec la position.
@@ -434,7 +434,7 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 - le même niveau **ne peut plus repartir** ; le suivant annonce sa date ;
 - enregistrez un **paiement partiel**, puis rouvrez la relance : elle réclame seulement le reste dû ; facture payée ou annulée par un avoir : plus aucune relance ;
 - **Signaler un litige** (fiche de la facture) : les relances s'arrêtent jusqu'à **Clore le litige** ;
-- si la réponse du serveur d'e-mails se perd, la relance reste « **À vérifier** » avec la raison : regardez la boîte d'envoi, puis dites au logiciel si elle est partie. Elle ne repart jamais toute seule ;
+- si la réponse du serveur d'e-mails se perd, la relance reste « **À vérifier** » avec la raison : regardez la boîte d'envoi, puis dites au logiciel si elle est partie. Elle ne repart jamais toute seule. En attendant, elle est rappelée dans « À traiter », sur la page **Relances** (bouton **Vérifier**) et dans la pastille du menu ;
 - niveau **Mise en demeure** : un PDF (courrier + copie de la facture) à relire, signer et poster. Le logiciel ne l'envoie **jamais**. Une fois posté, **Marquer comme postée**.
 **Prescription** : en transport, une facture impayée ne peut plus être réclamée un an après la livraison. Une alerte arrive dans la cloche et « À traiter » à 9 puis 11 mois.
 **Réglages** (compte `admin@`) : **Paramètres → Relances** : délais, textes, taux des pénalités (à valider avec l'expert-comptable), envoi automatique (désactivé au départ).
@@ -502,7 +502,7 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 **Pour tester le prévu** (compte `exploitation@`) : **Missions → Nouvelle mission** : en bas du formulaire, « Transport prévu » (kilomètres de l'aller, jours, péages et frais de tout le trajet, et le mode de **retour** : à vide par défaut, chargé ou taux moyen ; le retour est ajouté au calcul à partir des km d'aller et s'affiche sur sa propre ligne dans « Résultat de gestion »). Avec `compta@` ou `admin@`, un menu permet aussi de reprendre un **calcul de trajet** enregistré dans « Prix de revient » : ses valeurs complètent les champs laissés vides.
 **Pour tester le réel** : une mission livrée par un conducteur garde les km du GPS, ses jours, son camion et sa remorque. Ouvrez la mission (volet de droite) : tableau **Transport prévu / réel** et bouton **Corriger le transport** (exploitation) ; la compta le fait depuis l'onglet « Par mission » ou l'encart « Livré mais pas encore facturé » (bouton **Transport**). Effacer la valeur réelle revient au prévu.
 **GPS coupé en route** : la mission porte l'étiquette « **Km à vérifier** » : les km prévus sont comptés en attendant, et l'écran montre ceux que le GPS a vus. Corrigez le transport pour l'enlever.
-**Plusieurs missions dans la même journée** : mettez **0 jour** aux suivantes, la journée du camion n'est alors comptée qu'une fois. Si elle est comptée deux fois, un avertissement s'affiche en haut de l'écran.
+**Plusieurs missions dans la même journée** : mettez **0 jour** aux suivantes, la journée du camion n'est alors comptée qu'une fois. Même chose quand une mission de plusieurs jours commence le jour où la précédente se termine. Si des jours sont comptés en trop, un avertissement en haut de l'écran donne le camion, les dates et les missions ; il disparaît dès que les jours réels sont corrigés.
 **Pour tester le coût d'une intervention** : le parc ouvre une panne ou une demande de maintenance, clique **Clôturer** et renseigne « Coût de l'intervention HT » (facultatif) ; il remplace l'entretien estimé du véhicule dans la période, jamais en plus. Ce coût n'est visible ni de l'exploitation ni du conducteur.
 **Données de démonstration** : `./demarrer.sh` charge trois semaines de missions livrées, des factures groupées, une facture sans mission, un avoir, des règlements, deux interventions chiffrées, un camion à l'arrêt (T-1198, immobilisé) et des missions livrées pas encore facturées.
 **Droits** : COMPTA et SUPER_ADMIN seulement (le détail laisse deviner les coûts du personnel) ; 403 pour tous les autres rôles et pour le conducteur.
