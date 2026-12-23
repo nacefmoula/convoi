@@ -563,6 +563,8 @@ export interface ReminderSummary {
   disputeReason: string | null;
   last: Reminder | null;
   failed: boolean;
+  /** Envoi incertain : le bureau doit dire si le message est parti. */
+  toCheck: boolean;
   next: { level: number; name: string; on: string; ready: boolean } | null;
   limitation: { from: string; delivered: boolean; on: string; step: number | null } | null;
 }
@@ -570,6 +572,7 @@ export type ReminderView = 'ALL' | 'READY' | 'WAITING' | 'DISPUTE';
 export interface ReminderList {
   automatic: boolean;
   counts: Record<ReminderView, number>;
+  toCheck: number;
   totalDueCents: number;
   items: ReminderSummary[];
 }

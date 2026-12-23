@@ -1,6 +1,6 @@
 import { Alert as Notice, Button, Skeleton } from 'antd';
 
-import { BookUp, CalendarClock, DatabaseBackup, Euro, Gauge, HandCoins, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+import { BookUp, CalendarClock, DatabaseBackup, Euro, Gauge, HandCoins, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, MailQuestion, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -206,6 +206,15 @@ export default function Todo() {
       detail: a.description ?? '',
       action: go(`/factures/${a.invoiceId}`, 'Voir la facture'),
     })),
+    // Envoi incertain : le niveau ne se refait pas tant que personne n'a répondu
+    ...(reminders.data?.items.filter((r) => r.toCheck).map((r): Task => ({
+      key: `relance-${r.id}`,
+      icon: <MailQuestion />,
+      tone: 'gold',
+      title: `Relance à vérifier, facture ${r.number}`,
+      detail: `${r.client.name} : le message est peut-être parti, dites-le sur la facture`,
+      action: go(`/factures/${r.id}`, 'Vérifier'),
+    })) ?? []),
     ...(unpaid?.filter((i) => lateDays(i) > 0).map((i): Task => ({
       key: i.id,
       icon: <Euro />,

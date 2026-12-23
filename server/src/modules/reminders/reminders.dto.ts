@@ -4,7 +4,7 @@ import { IsDay, Optional } from '../../common/validation';
 export const REMINDER_VIEWS = ['ALL', 'READY', 'WAITING', 'DISPUTE'] as const;
 
 export class ListRemindersDto {
-  /** READY : une relance peut partir aujourd'hui ; WAITING : la prochaine est à venir ; DISPUTE : litige en cours. */
+  /** READY : une relance peut partir aujourd'hui, ou un envoi est à vérifier ; WAITING : la prochaine est à venir ; DISPUTE : litige en cours. */
   @Optional() @IsIn(REMINDER_VIEWS)
   view?: (typeof REMINDER_VIEWS)[number];
 

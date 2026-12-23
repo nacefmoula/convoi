@@ -389,6 +389,12 @@ describe('réponse du serveur d’e-mails perdue', () => {
     assert.equal(history[0].status, 'SENDING');
     assert.match(history[0].error, /peut-être parti/);
     assert.match(levels[0].refusal, /vérifiez avant de recommencer/);
+    // Visible sans ouvrir la facture : page « Relances » (« À relancer »), pastille du menu et liste « À traiter »
+    const list = async (view) => (await api('GET', `/reminders?view=${view}`, { token: compta })).body;
+    const ready = await list('READY');
+    assert.equal(ready.items.find((i) => i.id === id).toCheck, true);
+    assert.deepEqual([ready.toCheck >= 1, ready.counts.READY >= 1], [true, true]);
+    assert.ok(!(await list('WAITING')).items.some((i) => i.id === id));
     // Ni un nouveau clic, ni l'envoi automatique ne le refont
     assert.equal((await send()).status, 409);
     const { defaults } = (await api('GET', '/settings/reminders', { token: admin })).body;
@@ -403,5 +409,11 @@ describe('réponse du serveur d’e-mails perdue', () => {
     // Le bureau tranche
     assert.equal((await api('POST', `/reminders/${history[0].id}/resolve`, { token: compta, body: { sent: true } })).status, 200);
     assert.match((await read()).levels[0].refusal, /Déjà envoyée/);
+    assert.equal((await list('ALL')).items.find((i) => i.id === id).toCheck, false);
+    // Logiciel arrêté pendant l'envoi : à vérifier aussi, mais pas pendant les quelques secondes d'un envoi normal
+    await prisma.invoiceReminder.update({ where: { id: history[0].id }, data: { status: 'SENDING', error: null } });
+    assert.equal((await read()).toCheck, false);
+    await prisma.invoiceReminder.update({ where: { id: history[0].id }, data: { updatedAt: new Date(Date.now() - 180_000) } });
+    assert.equal((await read()).toCheck, true);
   });
 });

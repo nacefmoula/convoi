@@ -1,4 +1,4 @@
-import { Button } from 'antd';
+import { Alert, Button } from 'antd';
 import { BellRing } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -12,7 +12,7 @@ import type { ReminderList, ReminderSummary, ReminderView } from '../types';
 
 const EMPTY: Record<ReminderView, string> = {
   ALL: 'Aucune facture en retard. Tout est à jour.',
-  READY: 'Aucune relance à envoyer aujourd’hui.',
+  READY: 'Aucune relance à envoyer ni à vérifier aujourd’hui.',
   WAITING: 'Aucune facture en attente de la prochaine étape.',
   DISPUTE: 'Aucun litige en cours.',
 };
@@ -34,8 +34,12 @@ export default function RemindersPage() {
   return (
     <>
       <PageHeader title="Relances" subtitle={all.data && (counts!.ALL ? `${count(counts!.ALL, 'facture')} en retard, ${euros(all.data.totalDueCents / 100)} à encaisser. ${all.data.automatic ? 'Envoi automatique activé.' : 'Chaque envoi est validé par vous.'}` : 'Aucune facture en retard.')}>
-        {all.data?.automatic && <Button loading={pending} disabled={!counts?.READY} onClick={automatic}>Envoyer maintenant</Button>}
+        {all.data?.automatic && <Button loading={pending} disabled={!all.data.items.some((r) => r.next?.ready && !r.disputedAt)} onClick={automatic}>Envoyer maintenant</Button>}
       </PageHeader>
+      {!!all.data?.toCheck && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`${count(all.data.toCheck, 'relance')} à vérifier`}
+          description="Le serveur d’e-mails n’a pas confirmé l’envoi : le message est peut-être parti. Ouvrez la facture, puis indiquez s’il est bien parti. Rien n’est renvoyé sans votre réponse." />
+      )}
       <DataTable<ReminderSummary>
         query={query}
         items={query.data?.items}
@@ -65,13 +69,16 @@ export default function RemindersPage() {
             render: (_, r) => (
               <>
                 {r.disputedAt ? <StatusTag tone="gold">En litige</StatusTag> : r.next ? <>{r.next.name}<div className="muted">{r.next.ready ? 'possible maintenant' : `à partir du ${day(r.next.on)}`}</div></> : 'Toutes les étapes sont faites'}
+                {r.toCheck && r.last?.status !== 'SENDING' && <div><StatusTag labels={REMINDER_STATUS} value="SENDING" /></div>}
                 {r.failed && <div className="muted">Le dernier envoi a échoué : à refaire</div>}
                 {!r.client.email && <div className="muted">Adresse e-mail du client manquante</div>}
                 {r.limitation?.step && <div><StatusTag tone={r.limitation.step === 12 ? 'red' : 'gold'}>{r.limitation.step === 12 ? 'Prescription dépassée' : `Prescription le ${day(r.limitation.on)}`}</StatusTag></div>}
               </>
             ),
           },
-          { title: '', align: 'right', render: (_, r) => !r.disputedAt && r.next?.ready && <RowActions><Button size="small" type="primary" onClick={() => relaunch(r.id)}>Relancer</Button></RowActions> },
+          { title: '', align: 'right', render: (_, r) => (r.toCheck
+            ? <RowActions><Button size="small" onClick={() => void navigate(`/factures/${r.id}`)}>Vérifier</Button></RowActions>
+            : !r.disputedAt && r.next?.ready && <RowActions><Button size="small" type="primary" onClick={() => relaunch(r.id)}>Relancer</Button></RowActions>) },
         ]}
       />
       <ReminderModal invoiceId={search.get('facture')} onClose={() => relaunch(null)} />

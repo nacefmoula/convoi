@@ -32,6 +32,8 @@ const OPEN_HOUR = 8;
 const CLOSE_HOUR = 18;
 /** Au-delà, un envoi automatique refusé attend une décision du bureau. */
 const MAX_AUTOMATIC_ATTEMPTS = 3;
+/** Un envoi encore en cours après ce délai a été interrompu. */
+const SENDING_MS = 2 * 60_000;
 
 const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 /** Montant pour un e-mail ou un courrier : espaces ordinaires (celles d'Intl s'affichent mal dans certaines messageries). */
@@ -77,12 +79,13 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
     const [settings, rows] = await Promise.all([this.settings.reminders(), this.overdue(clientId)]);
     const day = today();
     const items = rows.map((row) => summary(row, settings, day));
-    const state = (item: (typeof items)[number]) => (item.disputedAt ? 'DISPUTE' : item.next?.ready ? 'READY' : 'WAITING');
+    const state = (item: (typeof items)[number]) => (item.disputedAt ? 'DISPUTE' : item.next?.ready || item.toCheck ? 'READY' : 'WAITING');
     const counts = { ALL: items.length, READY: 0, WAITING: 0, DISPUTE: 0 };
     for (const item of items) counts[state(item)]++;
     return {
       automatic: settings.automatic,
       counts,
+      toCheck: items.filter((i) => i.toCheck).length,
       totalDueCents: items.reduce((sum, i) => sum + i.balanceDueCents, 0),
       items: view === 'ALL' ? items : items.filter((i) => state(i) === view),
     };
@@ -415,6 +418,9 @@ const present = (r: InvoiceReminder, settings: ReminderSettings) => ({
   letterId: r.letterId,
 });
 
+/** On ne sait pas si le message est parti : réponse du serveur d'e-mails perdue, ou envoi arrêté en route (un envoi normal prend quelques secondes). */
+const unsure = (r: InvoiceReminder) => r.status === 'SENDING' && (r.error !== null || Date.now() - r.updatedAt.getTime() > SENDING_MS);
+
 function summary(row: InvoiceRow, settings: ReminderSettings, day: Date) {
   const due = balanceCents(row);
   const last = [...row.reminders].reverse().find((r) => r.status !== 'FAILED');
@@ -433,6 +439,7 @@ function summary(row: InvoiceRow, settings: ReminderSettings, day: Date) {
     disputeReason: row.disputeReason,
     last: last ? present(last, settings) : null,
     failed: row.reminders.some((r) => r.status === 'FAILED'),
+    toCheck: row.reminders.some(unsure),
     next: next && { level: next.level, name: settings.levels[next.level - 1].name, on: next.on, ready: next.on <= day },
     limitation: delivery && { from: delivery.from, delivered: delivery.known, on: limitationDate(delivery.from), step: due > 0 ? limitationStep(delivery.from, day) : null },
   };
