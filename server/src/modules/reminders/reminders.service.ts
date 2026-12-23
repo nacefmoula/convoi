@@ -13,7 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { deliveryOf, DELIVERY_SELECT } from '../alerts/invoice-limitation';
 import { AuditService } from '../audit/audit.service';
 import { BilledClient, billedClient } from '../billing/document-pdf';
-import { MailService } from '../billing/mail.service';
+import { MailService, MailUnconfirmed } from '../billing/mail.service';
 import { FilesService } from '../files/files.service';
 import { InvoicesService } from '../invoices/invoices.service';
 import { ReminderSettings } from '../settings/reminders';
@@ -130,10 +130,16 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
    * En deux temps, facture verrouillée à chaque fois :
    * 1. la relance est réservée (une par niveau, contrainte unique) ; elle reste « envoi en cours » si le serveur s'arrête ensuite ;
    * 2. le reste dû est relu, le message part, la relance devient « envoyée ». Un règlement saisi au même moment attend la fin de l'envoi.
+   * Elle ne redevient possible que si l'on est CERTAIN que rien n'est parti : réponse du serveur d'e-mails perdue = « à vérifier » par le bureau.
    */
   private async deliver(invoiceId: string, level: number, actor: Actor, choice?: SendReminderDto) {
     const attachment = await this.invoices.pdf(invoiceId);
     const reserved = await this.prisma.$transaction((tx) => this.reserve(tx, invoiceId, level, actor, choice));
+    const markSent = async (tx: Tx) => {
+      const after = await tx.invoiceReminder.update({ where: { id: reserved.id }, data: { status: 'SENT', sentAt: new Date(), error: null } });
+      await this.audit.log({ actor, action: 'SEND', entity: 'InvoiceReminder', entityId: reserved.id, after }, tx);
+    };
+    let gone = false;
     try {
       await this.prisma.$transaction(
         async (tx) => {
@@ -142,12 +148,14 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
           const due = balanceCents(row);
           if (row.disputedAt || due !== reserved.amountDueCents) throw new BalanceChanged(due);
           await this.mail.send({ to: reserved.toEmail!, subject: reserved.subject, text: reserved.body, attachment });
-          const after = await tx.invoiceReminder.update({ where: { id: reserved.id }, data: { status: 'SENT', sentAt: new Date(), error: null } });
-          await this.audit.log({ actor, action: 'SEND', entity: 'InvoiceReminder', entityId: reserved.id, after }, tx);
+          gone = true;
+          await markSent(tx);
         },
         { timeout: 60_000, maxWait: 10_000 },
       );
     } catch (error) {
+      // Message accepté, mais la base n'a pas pu l'écrire (envoi trop long) : on réessaie, et sinon la relance reste « à vérifier »
+      if (gone) return this.prisma.$transaction(markSent);
       await this.release(reserved, error, actor);
       if (error instanceof BalanceChanged) throw balanceChanged(error.due);
       throw error;
@@ -186,11 +194,12 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
     return saved;
   }
 
-  /** Rien n'est parti : la relance redevient possible, avec la raison de l'échec. */
+  /** Rien n'est parti : la relance redevient possible, avec la raison de l'échec. Dans le doute, elle reste « à vérifier » (SENDING). */
   private async release(reserved: InvoiceReminder, error: unknown, actor: Actor) {
+    const status = error instanceof MailUnconfirmed ? 'SENDING' : 'FAILED';
     const message = error instanceof BalanceChanged ? 'Le reste dû a changé juste avant l’envoi : rien n’est parti' : error instanceof Error ? error.message : 'Envoi refusé';
     await this.prisma.$transaction(async (tx) => {
-      const after = await tx.invoiceReminder.update({ where: { id: reserved.id }, data: { status: 'FAILED', error: message.slice(0, 300) } });
+      const after = await tx.invoiceReminder.update({ where: { id: reserved.id }, data: { status, error: message.slice(0, 300) } });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'InvoiceReminder', entityId: reserved.id, before: reserved, after }, tx);
     });
   }
@@ -238,7 +247,7 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
     });
   }
 
-  /** Envoi interrompu (serveur arrêté au milieu) : seul le bureau peut dire si le message est parti. */
+  /** Envoi interrompu (logiciel arrêté au milieu, ou réponse du serveur d'e-mails perdue) : seul le bureau peut dire si le message est parti. */
   resolve(id: string, sent: boolean, actor: AuthUser) {
     return this.change(id, actor, (reminder) => {
       if (reminder.status !== 'SENDING') throw new ConflictException('Cette relance n’attend pas de vérification');

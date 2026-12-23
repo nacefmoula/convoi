@@ -328,3 +328,80 @@ describe('messagerie en panne', () => {
     assert.equal(after.levels[0].refusal, null);
   });
 });
+
+describe('réponse du serveur d’e-mails perdue', () => {
+  let compta, admin, id;
+  let received = 0;
+  let answer = 'coupe'; // « coupe » : message accepté puis connexion coupée ; « refuse » : refus net après lecture du message
+  const smtp = createServer((socket) => {
+    let content = null;
+    socket.on('error', () => {});
+    socket.write('220 essai\r\n');
+    socket.on('data', (data) => {
+      const text = data.toString('latin1');
+      if (content !== null) {
+        content += text;
+        if (!content.endsWith('\r\n.\r\n')) return;
+        content = null;
+        if (answer === 'refuse') return void socket.write('554 message refuse\r\n');
+        received++;
+        socket.destroy();
+      } else if (/^EHLO/i.test(text)) socket.write('250 essai\r\n');
+      else if (/^DATA/i.test(text)) { content = ''; socket.write('354 envoyez\r\n'); }
+      else if (/^QUIT/i.test(text)) socket.end('221 fin\r\n');
+      else socket.write('250 ok\r\n');
+    });
+  });
+  const read = async () => (await api('GET', `/reminders/invoices/${id}`, { token: compta })).body;
+  const send = async () => {
+    const state = await read();
+    return api('POST', `/reminders/invoices/${id}/send`, { token: compta, body: { level: 1, to: 'b@exemple.test', subject: 'Rappel', body: 'Texte', balanceDueCents: state.balanceDueCents } });
+  };
+
+  before(async () => {
+    await new Promise((resolve) => smtp.listen(0, '127.0.0.1', resolve));
+    await startApi({ SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.address().port) });
+    [compta, admin] = (await Promise.all(['compta', 'admin'].map((name) => login(`${name}@convoi.example`)))).map((s) => s.accessToken);
+    const client = (await api('POST', '/clients', { token: compta, body: { name: `Client doute ${run}`, address: '1 rue du Test', postalCode: '69000', city: 'Lyon', email: `doute.${run}@exemple.test` } })).body;
+    const invoice = (await api('POST', '/invoices', { token: compta, body: { clientId: client.id, lines: [{ designation: 'Transport', quantity: 1, unitPriceHt: 100, vatRate: 20 }] } })).body;
+    assert.equal((await api('POST', `/invoices/${invoice.id}/issue`, { token: compta })).status, 200);
+    await prisma.invoice.update({ where: { id: invoice.id }, data: { dueDate: dateAt(-5) } });
+    id = invoice.id;
+  });
+  after(async () => {
+    await stopApi();
+    smtp.close();
+  });
+
+  test('refus net du serveur : rien n’est parti, le niveau reste à refaire', async () => {
+    answer = 'refuse';
+    assert.equal((await send()).status, 503);
+    const { history, levels } = await read();
+    assert.deepEqual([history[0].status, levels[0].refusal, received], ['FAILED', null, 0]);
+  });
+
+  test('message remis mais réponse perdue : « à vérifier », jamais renvoyé sans décision du bureau', async () => {
+    answer = 'coupe';
+    const doubt = await send();
+    assert.deepEqual([doubt.status, doubt.body.code], [503, 'MAIL_UNCONFIRMED']);
+    assert.match(doubt.body.message, /peut-être parti/);
+    const { history, levels } = await read();
+    assert.equal(history[0].status, 'SENDING');
+    assert.match(history[0].error, /peut-être parti/);
+    assert.match(levels[0].refusal, /vérifiez avant de recommencer/);
+    // Ni un nouveau clic, ni l'envoi automatique ne le refont
+    assert.equal((await send()).status, 409);
+    const { defaults } = (await api('GET', '/settings/reminders', { token: admin })).body;
+    const automatic = (value) => api('PUT', '/settings/reminders', { token: admin, body: { ...defaults, levels: defaults.levels.map(({ name: _, ...l }) => l), automatic: value } });
+    assert.equal((await automatic(true)).status, 200);
+    const before = received;
+    await prisma.invoice.updateMany({ where: { id: { not: id }, status: 'ISSUED', disputedAt: null }, data: { disputedAt: new Date(), disputeReason: 'essai' } });
+    assert.equal((await api('POST', '/reminders/run', { token: compta })).status, 200);
+    await prisma.invoice.updateMany({ where: { disputeReason: 'essai' }, data: { disputedAt: null, disputeReason: null } });
+    assert.equal((await automatic(false)).status, 200);
+    assert.deepEqual([before, received], [1, 1], 'un seul message chez le client');
+    // Le bureau tranche
+    assert.equal((await api('POST', `/reminders/${history[0].id}/resolve`, { token: compta, body: { sent: true } })).status, 200);
+    assert.match((await read()).levels[0].refusal, /Déjà envoyée/);
+  });
+});

@@ -132,7 +132,7 @@ export default function InvoiceRemindersSection({ invoiceId }: { invoiceId: stri
           { title: 'Date', render: (_, r) => (r.level === FORMAL_NOTICE && r.sentAt ? day(r.sentAt) : dateTime(r.sentAt ?? r.createdAt)) },
           { title: 'Montant réclamé', align: 'right', render: (_, r) => cents(r.amountDueCents + (r.penaltyCents ?? 0) + (r.feeCents ?? 0)) },
           { title: 'Destinataire', render: (_, r) => r.toEmail ?? (r.letterId ? <CopyLink fileId={r.letterId}>Projet en PDF</CopyLink> : '-') },
-          { title: 'Statut', render: (_, r) => <><StatusTag labels={REMINDER_STATUS} value={r.status} />{r.error && r.status === 'FAILED' && <div className="muted" style={{ maxWidth: 260, whiteSpace: 'normal' }}>{/[Mm]ailpit|e-mail/.test(r.error) ? 'Le service d’envoi n’a pas répondu.' : r.error}</div>}</> },
+          { title: 'Statut', render: (_, r) => <><StatusTag labels={REMINDER_STATUS} value={r.status} />{r.error && (r.status === 'FAILED' || r.status === 'SENDING') && <div className="muted" style={{ maxWidth: 260, whiteSpace: 'normal' }}>{r.status === 'FAILED' && /[Mm]ailpit|e-mail/.test(r.error) ? 'Le service d’envoi n’a pas répondu.' : r.error}</div>}</> },
           {
             title: '', align: 'right',
             render: (_, r) => (
