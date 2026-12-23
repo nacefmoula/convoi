@@ -106,6 +106,23 @@ export const REMINDER_STATUS: Labels = {
   FAILED: { text: 'Non envoyée', tone: 'gold', icon: TriangleAlert },
   PREPARED: { text: 'Projet prêt', tone: 'blue', icon: File },
 };
+/** Document envoyé à Pennylane. */
+export const PENNYLANE_STATUS: Labels = {
+  PENDING: { text: 'En attente', tone: 'blue', icon: Clock },
+  SENDING: { text: 'Envoi en cours', tone: 'blue', icon: Clock },
+  SENT: { text: 'Envoyé', tone: 'green', icon: Check },
+  ERROR: { text: 'Erreur', tone: 'gold', icon: TriangleAlert },
+};
+export const PENNYLANE_KIND: Record<string, string> = { INVOICE: 'Facture', CREDIT_NOTE: 'Avoir', CHARGE: 'Charge' };
+/** Statut de paiement lu dans Pennylane (documentation officielle) ; un statut inconnu s'affiche « Lu dans Pennylane ». */
+export const PENNYLANE_PAYMENT: Labels = {
+  paid: { text: 'Payée', tone: 'green', icon: Check },
+  partially_paid: { text: 'Partiel', tone: 'gold', icon: Clock },
+  upcoming: { text: 'À venir', tone: 'neutral', icon: Clock },
+  late: { text: 'En retard', tone: 'gold', icon: Clock },
+  cancelled: { text: 'Annulée', tone: 'neutral', icon: X },
+  missing: { text: 'Introuvable', tone: 'gold', icon: TriangleAlert },
+};
 export const ALERT_TYPE: Record<string, string> = {
   SOS: 'SOS',
   DRIVER_DOCUMENT: 'Document conducteur',
@@ -205,7 +222,7 @@ export const AUDIT_ENTITY: Record<string, string> = {
   Truck: 'Camion', Trailer: 'Remorque', VehicleDocument: 'Document véhicule', VehicleCostSheet: 'Fiche coûts véhicule',
   Assignment: 'Affectation', Inspection: 'État des lieux', Breakdown: 'Panne', MaintenanceRequest: 'Demande de maintenance',
   Mission: 'Mission', LoadGroup: 'Chargement groupé', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement', InvoiceReminder: 'Relance de facture',
-  Expense: 'Note de frais', Charge: 'Charge de la société', ChargeNature: 'Nature de charge', Leave: 'Congé', LeaveAdjustment: 'Ajustement de congés', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
+  Expense: 'Note de frais', Charge: 'Charge de la société', ChargeNature: 'Nature de charge', PennylaneItem: 'Envoi vers Pennylane', AccountingExport: 'Export comptable', Leave: 'Congé', LeaveAdjustment: 'Ajustement de congés', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
   AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', AuditLog: "Journal d'audit",
 };
 

@@ -37,6 +37,7 @@ import { EquipmentModule } from './modules/equipment/equipment.module';
 import { ProfitabilityModule } from './modules/profitability/profitability.module';
 import { RatingsModule } from './modules/ratings/ratings.module';
 import { RemindersModule } from './modules/reminders/reminders.module';
+import { PennylaneModule } from './modules/pennylane/pennylane.module';
 
 @Module({
   imports: [
@@ -75,6 +76,7 @@ import { RemindersModule } from './modules/reminders/reminders.module';
     EquipmentModule,
     ProfitabilityModule,
     RemindersModule,
+    PennylaneModule,
     DemoModule,
   ],
   controllers: [HealthController],

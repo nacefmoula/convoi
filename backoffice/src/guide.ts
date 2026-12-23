@@ -182,6 +182,11 @@ export const GUIDES: Record<string, Guide> = {
     steps: ['Ajoutez la charge et la photo (ou le PDF) du ticket.', '« À vérifier » montre les justificatifs manquants et les doublons probables.', 'Lisez les totaux par mois et par nature, ou exportez la liste.'],
     tip: 'Une charge « comprise dans les frais de structure » est suivie ici, mais pas ajoutée au résultat de gestion : elle y est déjà. Les dépenses des conducteurs restent dans « Notes de frais ».',
   },
+  '/comptabilite': {
+    purpose: 'Transmettre les factures, les avoirs et les charges à l’expert-comptable.',
+    steps: ['Choisissez le mois.', 'Vérifiez les totaux affichés.', 'Téléchargez le ZIP : des tableaux et tous les PDF.'],
+    tip: 'Rien n’est modifié ici : c’est une copie pour la comptabilité. Avec Pennylane, un document déjà envoyé n’est jamais envoyé une deuxième fois.',
+  },
   '/prix-de-revient': {
     purpose: 'Savoir ce que coûte vraiment un transport, pour le vendre au bon prix.',
     steps: ['Répondez aux 4 questions du calculateur.', 'Lisez le prix de revient, mis à jour à chaque réponse.', 'Choisissez une marge : le prix à proposer s’affiche.'],

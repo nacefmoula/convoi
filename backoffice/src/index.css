@@ -508,7 +508,8 @@ b {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* « none », et pas une durée minuscule : elle s'appliquerait à tout changement de style, et Ant Design mesurerait mal la place des listes */
+    transition: none !important;
   }
 }
 .icon-badge {

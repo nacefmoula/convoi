@@ -617,6 +617,7 @@ model Client {
   waybills  Waybill[]
   quotes    Quote[]
   invoices  Invoice[]
+  pennylane PennylaneContact?
 }
 
 model Contract {
@@ -828,6 +829,7 @@ model Invoice {
   payments  Payment[]
   reminders InvoiceReminder[]
   alerts    Alert[]
+  pennylane PennylaneItem?
 
   @@index([clientId, issueDate])
 }
@@ -956,8 +958,56 @@ model Charge {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
+  pennylane PennylaneItem?
+
   @@index([spentOn])
   @@index([spentOn, amountTtcCents, supplierKey])
+}
+
+// ---------- Liaison Pennylane (sens unique : logiciel vers Pennylane) ----------
+enum PennylaneStatus {
+  PENDING // dans la file, partira à partir de nextAttemptAt
+  SENDING // en cours ; interrompu par un arrêt du serveur, il est repris après recherche de l'existant
+  SENT
+  ERROR // attend une correction, puis « Renvoyer »
+}
+
+/// Une facture, un avoir ou une charge à envoyer, puis son identifiant dans Pennylane. Une seule ligne par document : jamais deux envois.
+model PennylaneItem {
+  id             String          @id @default(uuid())
+  invoiceId      String?         @unique
+  invoice        Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  chargeId       String?         @unique
+  charge         Charge?         @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  status         PennylaneStatus @default(PENDING)
+  attempts       Int             @default(0)
+  nextAttemptAt  DateTime        @default(now())
+  claimedAt      DateTime?
+  error          String? // message en clair, jamais de jeton
+  fileRemoteId   String? // PDF déjà déposé : pas redéposé après une coupure
+  remoteId       String? // facture dans Pennylane
+  sentAt         DateTime?
+  sentDigest     String? // charge : ce qui a été envoyé, pour signaler une modification faite ensuite
+  remoteStatus   String? // statut de paiement lu dans Pennylane (affichage seul)
+  remotePaid     Boolean?
+  remoteDueCents Int?
+  remoteReadAt   DateTime?
+  requestedById  String? // vide : envoi automatique
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([status, nextAttemptAt])
+}
+
+/// Correspondance d'un client ou d'un fournisseur avec sa fiche Pennylane.
+model PennylaneContact {
+  id          String   @id @default(uuid())
+  clientId    String?  @unique
+  client      Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  supplierKey String?  @unique
+  remoteId    String
+  created     Boolean // fiche créée par le logiciel ; sinon retrouvée
+  createdAt   DateTime @default(now())
 }
 
 // ---------- RH ----------

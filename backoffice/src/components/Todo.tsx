@@ -1,6 +1,6 @@
 import { Button, Skeleton } from 'antd';
 
-import { CalendarClock, Euro, Gauge, HandCoins, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+import { BookUp, CalendarClock, Euro, Gauge, HandCoins, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -11,7 +11,7 @@ import { APPOINTMENT_KIND, EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../l
 import { lateDays } from '../invoices';
 import { currentMonth, monthName, shiftMonth } from '../rating';
 import type { Tone } from '../tokens';
-import type { Alert, Appointment, ChargeChecks, ExpensePage, ExpiringDocument, Leave, Mission, Page, RatingMonth, ReminderList, Waybill } from '../types';
+import type { Alert, Appointment, ChargeChecks, ExpensePage, ExpiringDocument, Leave, Mission, Page, PennylaneState, RatingMonth, ReminderList, Waybill } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import { dueLabel } from './DriverCells';
 import { EmptyState, IconBadge, Section } from './ui';
@@ -61,6 +61,9 @@ export default function Todo() {
   const reminders = useApi<ReminderList>('/reminders', { params: { view: 'ALL' }, enabled: compta, every: 60 });
   // Charges de la société sans justificatif, ou saisies deux fois
   const charges = useApi<ChargeChecks>('/charges/checks', { enabled: compta, every: 60 });
+  // Documents que Pennylane a refusés (rien sans jeton)
+  const pennylane = useApi<PennylaneState>('/pennylane/status', { enabled: compta, every: 60 });
+  const refused = pennylane.data?.available ? pennylane.data.counts.ERROR : 0;
   const reminderOf = (id: string) => reminders.data?.items.find((r) => r.id === id);
 
   const go = (to: string, label: string) => <Link to={to}><Button size="small">{label}</Button></Link>;
@@ -212,6 +215,14 @@ export default function Todo() {
       title: `${count(approved.data.total, 'note')} de frais à rembourser`,
       detail: `${euros(approved.data.totalTtc)} au total`,
       action: go('/notes-de-frais?vue=APPROVED', 'Rembourser'),
+    }] : []),
+    ...(refused ? [{
+      key: 'pennylane',
+      icon: <BookUp />,
+      tone: 'gold' as const,
+      title: `${count(refused, 'document')} non envoyé${refused > 1 ? 's' : ''} dans Pennylane`,
+      detail: 'Lisez le message, corrigez, puis renvoyez',
+      action: go('/comptabilite?vue=ERROR', 'Voir'),
     }] : []),
     ...(charges.data?.total ? [{
       key: 'charges',

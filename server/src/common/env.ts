@@ -14,6 +14,11 @@ export function validateEnv(env: Record<string, unknown>) {
   if (!['127.0.0.1', 'localhost'].includes(String(env.SMTP_HOST ?? '127.0.0.1'))) {
     throw new Error('SMTP_HOST : seul Mailpit en local est autorisé dans la version de démonstration');
   }
+  // Le jeton Pennylane ne part que chez Pennylane, en HTTPS ; une adresse locale sert aux tests avec une API simulée
+  const pennylane = String(env.PENNYLANE_API_URL ?? '');
+  if (pennylane && !/^https:\/\/([a-z0-9-]+\.)*pennylane\.com\//.test(pennylane) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(pennylane)) {
+    throw new Error('PENNYLANE_API_URL : adresse HTTPS de pennylane.com attendue');
+  }
   // Démo en ligne : le mot de passe public ne doit jamais être celui du dépôt, ni un mot de passe faible
   if (env.DEMO_ONLINE === 'true') {
     const password = String(env.DEMO_PASSWORD ?? '');

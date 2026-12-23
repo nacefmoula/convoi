@@ -584,6 +584,54 @@ export interface ReminderSettings {
   levels: { level: number; days: number; name: string; subject: string; body: string }[];
 }
 
+/** Liaison Pennylane ; `available: false` : aucun jeton sur le serveur, tout le module est masqué. */
+export type PennylaneView = 'TODO' | 'QUEUE' | 'ERROR' | 'SENT';
+export type PennylaneState = { available: false } | {
+  available: true;
+  enabled: boolean;
+  automatic: boolean;
+  charges: boolean;
+  startOn: string | null;
+  companyName: string | null;
+  counts: Record<PennylaneView, number>;
+  chargesWithoutReceipt: number;
+  /** Statuts de paiement qui restent à relire. */
+  reading: number;
+  busy: boolean;
+  problem: { message: string; at: string } | null;
+};
+export interface PennylaneDocument {
+  /** Identifiant de la facture ou de la charge. */
+  id: string;
+  itemId: string | null;
+  kind: 'INVOICE' | 'CREDIT_NOTE' | 'CHARGE';
+  label: string;
+  party: string;
+  date: string;
+  amountTtcCents: number;
+  status?: 'PENDING' | 'SENDING' | 'SENT' | 'ERROR';
+  error?: string | null;
+  attempts?: number;
+  nextAttemptAt?: string;
+  sentAt?: string | null;
+  automatic?: boolean;
+  changed?: 'CANCELLED' | 'MODIFIED' | null;
+  remote?: { status: string | null; paid: boolean | null; dueCents: number | null; readAt: string | null } | null;
+  localPaymentStatus?: string | null;
+}
+export interface AccountingSummary {
+  month: string;
+  invoices: number;
+  invoicesTtcCents: number;
+  creditNotes: number;
+  creditNotesTtcCents: number;
+  charges: number;
+  chargesTtcCents: number;
+  chargesWithoutReceipt: number;
+  payments: number;
+  paymentsCents: number;
+}
+
 /** Ligne du journal d'audit (SUPER_ADMIN). Les positions GPS n'y figurent jamais. */
 export interface AuditEntry {
   id: string;

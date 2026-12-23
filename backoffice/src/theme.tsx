@@ -8,15 +8,19 @@ export type ThemeChoice = 'auto' | Mode;
 const KEY = 'convoi.theme';
 const EVENT = 'convoi:theme';
 const system = window.matchMedia('(prefers-color-scheme: dark)');
+/** « Réduire les animations » : Ant Design s'en passe tout à fait (voir aussi index.css). */
+const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const subscribe = (notify: () => void) => {
   window.addEventListener(EVENT, notify);
   window.addEventListener('storage', notify);
   system.addEventListener('change', notify);
+  still.addEventListener('change', notify);
   return () => {
     window.removeEventListener(EVENT, notify);
     window.removeEventListener('storage', notify);
     system.removeEventListener('change', notify);
+    still.removeEventListener('change', notify);
   };
 };
 const readChoice = (): ThemeChoice => {
@@ -46,7 +50,7 @@ function paint(mode: Mode) {
 }
 paint(readMode()); // avant le premier affichage : pas d'éclair blanc en sombre
 
-const config = (mode: Mode): ThemeConfig => {
+const config = (mode: Mode, motion: boolean): ThemeConfig => {
   const c = PALETTE[mode];
   // En sombre, Ant Design ternit les couleurs de base : on remet les nôtres, dont le contraste est vérifié.
   const exact = { colorPrimary: c.blue, colorInfo: c.blue, colorLink: c.blueText, colorError: c.red, colorWarning: c.gold, colorSuccess: c.green };
@@ -63,7 +67,7 @@ const config = (mode: Mode): ThemeConfig => {
       controlItemBgActive: c.blueSoft, controlItemBgHover: c.hover,
       fontFamily: "'Inter Variable', Inter, system-ui, sans-serif", fontSize: 14, fontWeightStrong: 550,
       borderRadius: 10, borderRadiusLG: 14, borderRadiusSM: 8, controlHeight: 36, controlHeightSM: 28,
-      motionDurationFast: '0.15s', motionDurationMid: '0.15s', motionDurationSlow: '0.2s',
+      motion, motionDurationFast: '0.15s', motionDurationMid: '0.15s', motionDurationSlow: '0.2s',
       boxShadowSecondary: c.shadowRaised,
     },
     components: {
@@ -89,14 +93,16 @@ const config = (mode: Mode): ThemeConfig => {
     },
   };
 };
-const CONFIG = { light: config('light'), dark: config('dark') };
+const CONFIG = { light: config('light', true), dark: config('dark', true) };
+const STILL = { light: config('light', false), dark: config('dark', false) };
 
 /** Thème d'Ant Design et langue, pour toute l'application. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const mode = useSyncExternalStore(subscribe, readMode);
+  const calm = useSyncExternalStore(subscribe, () => still.matches);
   useLayoutEffect(() => paint(mode), [mode]);
   return (
-    <ConfigProvider locale={frFR} theme={CONFIG[mode]}>
+    <ConfigProvider locale={frFR} theme={(calm ? STILL : CONFIG)[mode]}>
       <AntApp>{children}</AntApp>
     </ConfigProvider>
   );

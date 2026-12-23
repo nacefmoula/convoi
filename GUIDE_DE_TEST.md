@@ -441,6 +441,23 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 - compte `exploitation@`, `rh@` ou `parc@` : la rubrique n'existe pas ;
 - journal d'audit (compte `admin@`) : création, modification, annulation avec motif et export y figurent.
 
+### F6 ter. Comptabilité : export du mois et liaison Pennylane
+**Pourquoi** : transmettre à l'expert-comptable les factures, les avoirs et les charges, sans rien ressaisir.
+
+**Export du mois** (compte `compta@`, toujours disponible) : menu **Commerce → Comptabilité**.
+1. Choisissez le mois : les totaux s'affichent, avec le nombre de charges sans justificatif.
+2. **Télécharger le ZIP**. **Vous devez voir** : trois tableaux (`factures-et-avoirs.csv`, `reglements.csv`, `charges.csv`), un dossier `factures` avec chaque PDF, un dossier `charges` avec les justificatifs en PDF. Les avoirs sont en négatif.
+
+**Liaison Pennylane** (facultative) : sans jeton sur le serveur, rien ne s'affiche et tout le reste fonctionne. **En démonstration, elle est toujours masquée** : aucune donnée fictive ne peut entrer dans une vraie comptabilité.
+Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.example`) :
+1. Compte `admin@` → **Tester la connexion** : le nom et le SIREN du dossier s'affichent. Rien n'est envoyé. Un dossier d'une autre société est refusé.
+2. Activez la liaison, avec la date de début convenue avec l'expert-comptable. L'envoi automatique reste désactivé tant que vous ne le choisissez pas.
+3. Compte `compta@` → **À envoyer** : cochez des documents, **Envoyer la sélection**. Ils passent dans **En attente**, puis **Envoyés**.
+4. **Erreurs** : chaque ligne dit pourquoi. Corrigez, puis **Renvoyer**.
+5. **Relire les paiements** : le statut lu dans Pennylane s'affiche. Vos règlements ne changent jamais.
+**À vérifier** : la facture garde son numéro et son PDF ; une facture envoyée n'est plus proposée ; une charge annulée après l'envoi est signalée.
+**Pas encore essayé avec le vrai Pennylane** : les tests utilisent un faux service. Faites le premier essai sur un dossier de test, avec une facture, un avoir et une charge, et vérifiez-les avec l'expert-comptable.
+
 ### F7. Prix de revient
 **Pourquoi** : savoir combien coûte un transport et à quel prix le vendre (formule du Comité National Routier : coût kilométrique + conducteur + véhicule).
 **Faites** : menu **Commerce → Prix de revient** : trois onglets — **Calculateur de trajet** (saisissez un trajet et regardez le coût et le prix de vente conseillé), **Tableau de bord** et **Fiches coûts** (une par véhicule et par conducteur, aussi visibles dans l'onglet **Coûts** / **Coût employeur** de leur fiche). **Paramètres → Prix de revient** règle les taux généraux.
@@ -594,6 +611,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] F5 bis Relances
 - [ ] F6 Notes de frais
 - [ ] F6 bis Charges de la société
+- [ ] F6 ter Comptabilité : export du mois (et Pennylane si le jeton est posé)
 - [ ] F7 Prix de revient
 - [ ] F7 bis Kilomètres automatiques depuis les adresses
 - [ ] F8 Résultat de gestion (estimé)

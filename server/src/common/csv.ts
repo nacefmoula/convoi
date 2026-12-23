@@ -1,6 +1,6 @@
-/** Cellule CSV : guillemets doublés, et pas de formule (=, +, -, @) interprétée par le tableur. */
+/** Cellule CSV : guillemets doublés, et pas de formule (=, +, -, @) interprétée par le tableur. Un nombre négatif reste un nombre. */
 export function csvCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  const safe = /^[=+\-@\t\r]/.test(value) && !/^-\d+(,\d+)?$/.test(value) ? `'${value}` : value;
   return /[";\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 

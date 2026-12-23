@@ -5,6 +5,7 @@ import { AuthProvider, allowed, useUser } from './auth';
 import Shell from './components/Shell';
 import { MENU } from './menu';
 import AssignmentsPage from './pages/AssignmentsPage';
+import AccountingPage from './pages/AccountingPage';
 import AlertsPage from './pages/AlertsPage';
 import ChargesPage from './pages/ChargesPage';
 import ClientPage from './pages/ClientPage';
@@ -66,6 +67,7 @@ const PAGES: Record<string, ReactNode> = {
   '/relances': <RemindersPage />,
   '/notes-de-frais': <ExpensesPage />,
   '/charges': <ChargesPage />,
+  '/comptabilite': <AccountingPage />,
   '/prix-de-revient': <CostPage />,
   '/resultat-de-gestion': <ProfitabilityPage />,
   '/parametres': <SettingsPage />,
