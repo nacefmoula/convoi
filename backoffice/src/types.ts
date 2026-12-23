@@ -444,6 +444,49 @@ export interface Invoice extends Totals {
   lines: Line[];
 }
 
+// ---------- Charges de la société ----------
+export type ChargePayment = 'CARD' | 'TRANSFER' | 'DIRECT_DEBIT' | 'CHEQUE' | 'CASH' | 'OTHER';
+export interface ChargeNature {
+  id: string;
+  label: string;
+  active: boolean;
+  /** Déjà comprise dans les frais de structure : suivie, mais pas recomptée dans le résultat de gestion. */
+  inStructure: boolean;
+  requiresComment: boolean;
+  used: number;
+}
+export interface Charge {
+  id: string;
+  spentOn: string;
+  nature: { id: string; label: string; inStructure: boolean };
+  supplier: string;
+  amountTtcCents: number;
+  vatCents: number | null;
+  payment: ChargePayment;
+  paidBy: string;
+  comment: string | null;
+  receipt: { id: string; mimeType: string; originalName: string } | null;
+  missingReceipt: boolean;
+  duplicate: boolean;
+  /** Sur la fiche seulement : les autres charges de même date, montant et fournisseur. */
+  twins?: { id: string; comment: string | null; createdAt: string }[];
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  cancelledBy: { firstName: string; lastName: string } | null;
+  createdBy: { firstName: string; lastName: string } | null;
+  createdAt: string;
+}
+export interface ChargeChecks { noReceipt: number; duplicates: number; total: number }
+export interface ChargeTotals {
+  year: number;
+  /** Total TTC par mois, janvier en premier. */
+  months: number[];
+  totalCents: number;
+  vatCents: number;
+  count: number;
+  natures: { id: string; label: string; inStructure: boolean; months: number[]; totalCents: number; count: number }[];
+}
+
 export type ReminderStatus = 'SENDING' | 'SENT' | 'FAILED' | 'PREPARED';
 /** Relance d'une facture ; niveau 4 = projet de mise en demeure (PDF). */
 export interface Reminder {
@@ -726,6 +769,7 @@ export interface ProfitTruckRow extends ProfitFigures {
   missionCostCents: number;
   maintenanceCents: number;
   expensesCents: number;
+  chargesCents: number;
   idleCents: number;
   idleDays: number;
   costCents: number;
@@ -800,11 +844,12 @@ export interface Profitability extends ProfitFigures {
   invoicedCents: number;
   creditedCents: number;
   unlinkedCents: number;
-  costs: { missionsCents: number; maintenanceCents: number; expensesCents: number; idleCents: number; totalCents: number };
+  costs: { missionsCents: number; maintenanceCents: number; expensesCents: number; chargesCents: number; idleCents: number; totalCents: number };
   missionCount: number;
   unpricedMissions: number;
   cash: { collectedCents: number; outstandingCents: number; outstandingPeriodCents: number };
   includedExpensesCents: number;
+  includedChargesCents: number;
   estimatedHtExpenses: number;
   idle: { workingDays: number; days: number; cents: number };
   byTruck: ProfitTruckRow[];

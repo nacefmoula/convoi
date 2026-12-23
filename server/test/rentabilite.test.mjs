@@ -95,7 +95,7 @@ describe('cohérence sur les données de démonstration', () => {
       assert.equal(sum(r.byClient, 'revenueCents'), r.revenueCents, 'chiffre d’affaires par client');
       assert.equal(sum(r.byMission, 'revenueCents') + r.unlinkedCents, r.revenueCents, 'par mission + non rattaché');
       assert.equal(sum(r.byTruck, 'costCents'), r.costs.totalCents, 'coûts par camion');
-      assert.equal(r.costs.totalCents, r.costs.missionsCents + r.costs.maintenanceCents + r.costs.expensesCents + r.costs.idleCents);
+      assert.equal(r.costs.totalCents, r.costs.missionsCents + r.costs.maintenanceCents + r.costs.expensesCents + r.costs.chargesCents + r.costs.idleCents);
       assert.equal(sum(r.byMission, 'costCents'), r.costs.missionsCents);
       assert.equal(r.resultCents, r.revenueCents - r.costs.totalCents);
       assert.ok(r.revenueCents > 0 && r.costs.missionsCents > 0, 'la démonstration donne un écran parlant');

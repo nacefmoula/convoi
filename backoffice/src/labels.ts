@@ -153,6 +153,14 @@ export const EXPENSE_STATUS: Labels = {
   REIMBURSED: { text: 'Remboursée', tone: 'green', icon: CircleCheck },
   REJECTED: { text: 'Refusée', tone: 'neutral', icon: X },
 };
+export const CHARGE_PAYMENT: Record<string, string> = {
+  CARD: 'Carte',
+  TRANSFER: 'Virement',
+  DIRECT_DEBIT: 'Prélèvement',
+  CHEQUE: 'Chèque',
+  CASH: 'Espèces',
+  OTHER: 'Autre',
+};
 export const LEAVE_TYPE: Record<string, string> = {
   CONGES_PAYES: 'Congés payés',
   RTT: 'RTT',
@@ -196,7 +204,7 @@ export const AUDIT_ENTITY: Record<string, string> = {
   Truck: 'Camion', Trailer: 'Remorque', VehicleDocument: 'Document véhicule', VehicleCostSheet: 'Fiche coûts véhicule',
   Assignment: 'Affectation', Inspection: 'État des lieux', Breakdown: 'Panne', MaintenanceRequest: 'Demande de maintenance',
   Mission: 'Mission', LoadGroup: 'Chargement groupé', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement', InvoiceReminder: 'Relance de facture',
-  Expense: 'Note de frais', Leave: 'Congé', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
+  Expense: 'Note de frais', Charge: 'Charge de la société', ChargeNature: 'Nature de charge', Leave: 'Congé', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
   AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', AuditLog: "Journal d'audit",
 };
 

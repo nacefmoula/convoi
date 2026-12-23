@@ -1,6 +1,6 @@
 import { Button, Skeleton } from 'antd';
 
-import { CalendarClock, Euro, Gauge, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+import { CalendarClock, Euro, Gauge, HandCoins, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -11,7 +11,7 @@ import { APPOINTMENT_KIND, EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../l
 import { lateDays } from '../invoices';
 import { currentMonth, monthName, shiftMonth } from '../rating';
 import type { Tone } from '../tokens';
-import type { Alert, Appointment, ExpensePage, ExpiringDocument, Leave, Mission, Page, RatingMonth, ReminderList, Waybill } from '../types';
+import type { Alert, Appointment, ChargeChecks, ExpensePage, ExpiringDocument, Leave, Mission, Page, RatingMonth, ReminderList, Waybill } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import { dueLabel } from './DriverCells';
 import { EmptyState, IconBadge, Section } from './ui';
@@ -59,6 +59,8 @@ export default function Todo() {
   const unpaid = useUnpaid(compta);
   // Relances qui peuvent partir aujourd'hui : même donnée que la page « Relances »
   const reminders = useApi<ReminderList>('/reminders', { params: { view: 'ALL' }, enabled: compta, every: 60 });
+  // Charges de la société sans justificatif, ou saisies deux fois
+  const charges = useApi<ChargeChecks>('/charges/checks', { enabled: compta, every: 60 });
   const reminderOf = (id: string) => reminders.data?.items.find((r) => r.id === id);
 
   const go = (to: string, label: string) => <Link to={to}><Button size="small">{label}</Button></Link>;
@@ -210,6 +212,14 @@ export default function Todo() {
       title: `${count(approved.data.total, 'note')} de frais à rembourser`,
       detail: `${euros(approved.data.totalTtc)} au total`,
       action: go('/notes-de-frais?vue=APPROVED', 'Rembourser'),
+    }] : []),
+    ...(charges.data?.total ? [{
+      key: 'charges',
+      icon: <HandCoins />,
+      tone: 'gold' as const,
+      title: `${count(charges.data.total, 'charge')} de la société à vérifier`,
+      detail: [charges.data.noReceipt && `${charges.data.noReceipt} sans justificatif`, charges.data.duplicates && count(charges.data.duplicates, 'doublon probable')].filter(Boolean).join(', '),
+      action: go('/charges?vue=ANY', 'Vérifier'),
     }] : []),
     ...(documents.data?.filter((d) => d.status === 'EXPIRING' && d.daysLeft! <= SOON).map(documentTask) ?? []),
     ...vehicles.filter((a) => a.daysLeft! >= 0).map(vehicleTask),

@@ -223,6 +223,8 @@ model User {
   messagesSent        Message[]
   waybillsAssigned    Waybill[]
   reminders           InvoiceReminder[]
+  chargesCreated      Charge[]              @relation("ChargeCreated")
+  chargesCancelled    Charge[]              @relation("ChargeCancelled")
   alertsHandled       Alert[]
   alertStates         AlertUserState[]
   leavesDecided       Leave[]
@@ -345,6 +347,7 @@ model FileAsset {
   contractFile        Contract?
   equipmentControl    EquipmentControl?
   reminderLetter      InvoiceReminder?
+  chargeReceipt       Charge?
 }
 
 // ---------- Parc ----------
@@ -893,6 +896,61 @@ model NumberSequence {
   lastValue Int    @default(0)
 
   @@id([prefix, year])
+}
+
+// ---------- Charges de la société (séparées des notes de frais des conducteurs) ----------
+enum ChargePayment {
+  CARD
+  TRANSFER
+  DIRECT_DEBIT
+  CHEQUE
+  CASH
+  OTHER
+}
+
+/// Nature d'une charge, modifiable. `inStructure` : déjà comprise dans les frais de structure du prix de revient,
+/// donc suivie ici mais jamais recomptée dans le résultat de gestion.
+model ChargeNature {
+  id              String   @id @default(uuid())
+  label           String
+  active          Boolean  @default(true)
+  inStructure     Boolean  @default(true)
+  requiresComment Boolean  @default(false) // « Autre »
+  position        Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  charges Charge[]
+}
+
+/// Dépense de la société. Jamais supprimée : annulée avec un motif.
+model Charge {
+  id               String        @id @default(uuid())
+  spentOn          DateTime      @db.Date
+  natureId         String
+  nature           ChargeNature  @relation(fields: [natureId], references: [id])
+  supplier         String
+  supplierKey      String // nom sans accents, majuscules ni ponctuation : recherche des doublons
+  amountTtcCents   Int
+  vatCents         Int? // TVA du justificatif, si connue
+  payment          ChargePayment
+  paidBy           String // qui a payé : la société, le dirigeant, une personne...
+  comment          String?
+  receiptId        String?       @unique
+  receipt          FileAsset?    @relation(fields: [receiptId], references: [id])
+  duplicateChecked Boolean       @default(false) // doublon probable vérifié : ce sont bien deux dépenses
+  requestId        String?       @unique // un renvoi après coupure ne crée pas de doublon
+  cancelledAt      DateTime?
+  cancelReason     String?
+  cancelledById    String?
+  cancelledBy      User?         @relation("ChargeCancelled", fields: [cancelledById], references: [id])
+  createdById      String
+  createdBy        User          @relation("ChargeCreated", fields: [createdById], references: [id])
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([spentOn])
+  @@index([spentOn, amountTtcCents, supplierKey])
 }
 
 // ---------- RH ----------

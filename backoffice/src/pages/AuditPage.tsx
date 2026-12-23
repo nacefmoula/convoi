@@ -1,8 +1,9 @@
-import { App, Button, DatePicker, Descriptions, Drawer, Flex, Select, Table } from 'antd';
+import { Button, DatePicker, Descriptions, Drawer, Flex, Select, Table } from 'antd';
 import dayjs from 'dayjs';
 import { Download, History } from 'lucide-react';
 import { useState } from 'react';
-import { api, useApi, withParams } from '../api';
+import { useApi, withParams } from '../api';
+import { useDownload } from '../components/files';
 import { SearchField, useFilters } from '../components/filters';
 import { ObjectCell, PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
 import { fullName } from '../format';
@@ -28,29 +29,13 @@ export default function AuditPage() {
   const { from, to, userId, entity, action, entityId } = filters.values;
   const options = useApi<AuditFilterValues>('/audit-logs/filters');
   const [opened, setOpened] = useState<AuditEntry | null>(null);
-  const [exporting, setExporting] = useState(false);
-  const { message } = App.useApp();
+  const { download, pending: exporting } = useDownload();
   const params = { from, to, userId, entity, action, entityId };
-
-  /** Télécharge le CSV des lignes qui correspondent aux filtres affichés. */
-  const download = async () => {
-    setExporting(true);
-    try {
-      const url = URL.createObjectURL(await api.blob(withParams('/audit-logs/export', params)));
-      const link = Object.assign(document.createElement('a'), { href: url, download: `journal-audit-${dayjs().format(DAY)}.csv` });
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      void message.error((error as Error).message, 8);
-    } finally {
-      setExporting(false);
-    }
-  };
 
   return (
     <>
       <PageHeader title="Journal d'audit" subtitle="Chaque création, modification, suppression, connexion et export, avec son auteur. Les positions GPS n'y figurent jamais.">
-        <Button icon={<Download />} loading={exporting} onClick={() => void download()}>Exporter en CSV</Button>
+        <Button icon={<Download />} loading={exporting} onClick={() => void download(withParams('/audit-logs/export', params), `journal-audit-${dayjs().format(DAY)}.csv`)}>Exporter en CSV</Button>
       </PageHeader>
       <PagedTable<AuditEntry>
         path="/audit-logs"

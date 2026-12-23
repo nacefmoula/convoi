@@ -177,6 +177,11 @@ export const GUIDES: Record<string, Guide> = {
     purpose: 'Vérifier les dépenses des conducteurs et les rembourser.',
     steps: ['Ouvrez une note et regardez le justificatif.', 'Validez-la, ou refusez-la avec un motif.', 'Marquez-la remboursée une fois payée.'],
   },
+  '/charges': {
+    purpose: 'Suivre les dépenses payées par la société, avec leurs justificatifs.',
+    steps: ['Ajoutez la charge et la photo (ou le PDF) du ticket.', '« À vérifier » montre les justificatifs manquants et les doublons probables.', 'Lisez les totaux par mois et par nature, ou exportez la liste.'],
+    tip: 'Une charge « comprise dans les frais de structure » est suivie ici, mais pas ajoutée au résultat de gestion : elle y est déjà. Les dépenses des conducteurs restent dans « Notes de frais ».',
+  },
   '/prix-de-revient': {
     purpose: 'Savoir ce que coûte vraiment un transport, pour le vendre au bon prix.',
     steps: ['Répondez aux 4 questions du calculateur.', 'Lisez le prix de revient, mis à jour à chaque réponse.', 'Choisissez une marge : le prix à proposer s’affiche.'],

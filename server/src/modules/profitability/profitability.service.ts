@@ -47,6 +47,7 @@ type Row = {
   missionCostCents: number;
   maintenanceCents: number;
   expensesCents: number;
+  chargesCents: number;
   idleCents: number;
   idleDays: number;
   missions: number;
@@ -303,6 +304,25 @@ export class ProfitabilityService {
       }
     }
 
+    // ---------- 6 bis. Charges de la société ----------
+    // Une nature « déjà comprise dans les frais de structure » est dans le coût journalier des camions : la recompter ferait un doublon.
+    // Montant HT = TTC - TVA ; sans TVA saisie, la charge compte pour son TTC (rien à récupérer sans justificatif de TVA).
+    const charges = await this.prisma.charge.findMany({
+      where: { cancelledAt: null, spentOn: { gte: period.from, lte: period.to } },
+      select: { amountTtcCents: true, vatCents: true, nature: { select: { inStructure: true } } },
+    });
+    let addedChargesCents = 0;
+    let includedChargesCents = 0;
+    let chargesWithoutVat = 0;
+    for (const c of charges) {
+      const cents = c.amountTtcCents - (c.vatCents ?? 0);
+      if (c.nature.inStructure) includedChargesCents += cents;
+      else {
+        addedChargesCents += cents;
+        if (c.vatCents === null) chargesWithoutVat++;
+      }
+    }
+
     // ---------- 7. Camions à l'arrêt : jours ouvrés sans mission ni service ----------
     const trucks = await this.prisma.truck.findMany({ where: { status: { not: 'RETIRED' } }, select: { id: true, code: true, plate: true }, orderBy: { code: 'asc' } });
     const allTrucks = await this.prisma.truck.findMany({ select: { id: true, code: true, plate: true } });
@@ -353,7 +373,7 @@ export class ProfitabilityService {
     const idleCents = [...idle.values()].reduce((s, v) => s + v.cents, 0);
 
     // ---------- 8. Tableaux : par camion, par client, par mission ----------
-    const row = (key: string | null, code: string, plate: string | null): Row => ({ key, code, plate, revenueCents: 0, missionCostCents: 0, maintenanceCents: 0, expensesCents: 0, idleCents: 0, idleDays: 0, missions: 0 });
+    const row = (key: string | null, code: string, plate: string | null): Row => ({ key, code, plate, revenueCents: 0, missionCostCents: 0, maintenanceCents: 0, expensesCents: 0, chargesCents: 0, idleCents: 0, idleDays: 0, missions: 0 });
     const rows = new Map<string | null, Row>();
     for (const t of trucks) rows.set(t.id, row(t.id, t.code, t.plate));
     const rowFor = (truckId: string | null) => {
@@ -396,19 +416,20 @@ export class ProfitabilityService {
       rowFor(kind === 'truck' ? id : null).maintenanceCents += adjustment;
     }
     for (const [truckId, cents] of expenseByTruck) rowFor(truckId).expensesCents += cents;
+    if (addedChargesCents) rowFor(null).chargesCents += addedChargesCents; // elles ne se rattachent pas à un camion
     for (const [truckId, v] of idle) {
       const r = rowFor(truckId);
       r.idleCents += v.cents;
       r.idleDays += v.days;
     }
     const byTruck = [...rows.values()]
-      .filter((r) => r.key !== null || r.revenueCents || r.maintenanceCents || r.expensesCents || r.missionCostCents)
+      .filter((r) => r.key !== null || r.revenueCents || r.maintenanceCents || r.expensesCents || r.chargesCents || r.missionCostCents)
       .map((r) => {
-        const costCents = r.missionCostCents + r.maintenanceCents + r.expensesCents + r.idleCents;
+        const costCents = r.missionCostCents + r.maintenanceCents + r.expensesCents + r.chargesCents + r.idleCents;
         // Ligne « Non rattaché » : du chiffre d'affaires sans camion ni coût, une marge n'aurait aucun sens
         const figures = r.key === null ? { resultCents: r.revenueCents - costCents, resultPercent: null, level: null } : result(r.revenueCents, costCents, alertPpm);
         return { truckId: r.key, code: r.code, plate: r.plate, missions: r.missions, revenueCents: r.revenueCents, missionCostCents: r.missionCostCents,
-          maintenanceCents: r.maintenanceCents, expensesCents: r.expensesCents, idleCents: r.idleCents, idleDays: r.idleDays, costCents, ...figures };
+          maintenanceCents: r.maintenanceCents, expensesCents: r.expensesCents, chargesCents: r.chargesCents, idleCents: r.idleCents, idleDays: r.idleDays, costCents, ...figures };
       })
       .sort((a, b) => (a.truckId === null ? 1 : b.truckId === null ? -1 : a.code.localeCompare(b.code, 'fr')));
 
@@ -442,9 +463,11 @@ export class ProfitabilityService {
 
     if (estimatedHtExpenses) warnings.push(`${estimatedHtExpenses} note(s) de frais sans TVA saisie : montant HT estimé (TTC / 1,2)`);
 
+    if (chargesWithoutVat) warnings.push(chargesWithoutVat > 1 ? `${chargesWithoutVat} charges de la société sans TVA saisie : comptées pour leur montant TTC` : '1 charge de la société sans TVA saisie : comptée pour son montant TTC');
+
     // ---------- 11. Total ----------
     const maintenanceCents = [...maintenanceAdjustment.values()].reduce((s, v) => s + v, 0);
-    const totalCostCents = missionsCostCents + maintenanceCents + addedExpensesCents + idleCents;
+    const totalCostCents = missionsCostCents + maintenanceCents + addedExpensesCents + addedChargesCents + idleCents;
     const pack = await this.settings.packOrNull(last.getUTCFullYear());
     const unpriced = countedMissions.filter((m) => costOf.get(m.id)!.status === 'MISSING').length;
 
@@ -456,12 +479,13 @@ export class ProfitabilityService {
       toVerify: !pack || pack.settings.toVerify || pack.contributions.some((c) => c.toVerify) || pack.travelRates.some((r) => r.toVerify),
       alertPpm,
       revenueCents, invoicedCents, creditedCents, unlinkedCents,
-      costs: { missionsCents: missionsCostCents, maintenanceCents, expensesCents: addedExpensesCents, idleCents, totalCents: totalCostCents },
+      costs: { missionsCents: missionsCostCents, maintenanceCents, expensesCents: addedExpensesCents, chargesCents: addedChargesCents, idleCents, totalCents: totalCostCents },
       ...result(revenueCents, totalCostCents, alertPpm),
       missionCount: countedMissions.length,
       unpricedMissions: unpriced,
       cash: { collectedCents, outstandingCents, outstandingPeriodCents },
       includedExpensesCents,
+      includedChargesCents,
       estimatedHtExpenses,
       idle: { workingDays: workable.length, days: [...idle.values()].reduce((s, v) => s + v.days, 0), cents: idleCents },
       byTruck, byClient, byMission,

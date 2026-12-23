@@ -6,6 +6,7 @@ import { AlertsModule } from './modules/alerts/alerts.module';
 import { AssignmentsModule } from './modules/assignments/assignments.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { ChargesModule } from './modules/charges/charges.module';
 import { ClientsModule } from './modules/clients/clients.module';
 import { DemoModule } from './modules/demo/demo.module';
 import { DevicesModule } from './modules/devices/devices.module';
@@ -57,6 +58,7 @@ import { RemindersModule } from './modules/reminders/reminders.module';
     InspectionsModule,
     GpsModule,
     ExpensesModule,
+    ChargesModule,
     RepairsModule,
     LeavesModule,
     MessagesModule,

@@ -50,6 +50,25 @@ export function useOpenFile() {
   };
 }
 
+/** Télécharge un fichier produit par l'API (export CSV, archive) ; `name` : nom proposé à l'enregistrement. */
+export function useDownload() {
+  const { message } = App.useApp();
+  const [pending, setPending] = useState(false);
+  const download = async (path: string, name: string) => {
+    setPending(true);
+    try {
+      const url = URL.createObjectURL(await api.blob(path));
+      Object.assign(document.createElement('a'), { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      void message.error((error as Error).message, 8);
+    } finally {
+      setPending(false);
+    }
+  };
+  return { download, pending };
+}
+
 export function CopyLink({ fileId, children = 'Voir' }: { fileId: string | null; children?: ReactNode }) {
   const open = useOpenFile();
   if (!fileId) return <>-</>;

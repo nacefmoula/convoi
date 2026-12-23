@@ -5,6 +5,7 @@ import { IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validato
 import type { Response } from 'express';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { csvFile } from '../../common/csv';
 import { addDays, parisMidnight, toDate } from '../../common/dates';
 import { PaginationDto } from '../../common/pagination.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -130,7 +131,7 @@ export class AuditController {
         compact(row.after),
       ]),
     ];
-    return `﻿${lines.map((line) => line.map(csvCell).join(';')).join('\r\n')}\r\n`;
+    return csvFile(lines);
   }
 }
 
@@ -142,9 +143,3 @@ const compact = (value: unknown) => {
   const clean = forDisplay(value);
   return clean === null ? '' : JSON.stringify(clean);
 };
-
-/** Cellule CSV : guillemets doublés, et pas de formule (=, +, -, @) interprétée par le tableur. */
-function csvCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[";\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-}

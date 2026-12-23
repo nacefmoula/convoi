@@ -413,6 +413,22 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 **Faites** : **Notes de frais** → ouvrez la note de Karim (justificatif photo) → **Valider la note** ou **Refuser** (motif obligatoire) ; puis **Marquer comme remboursées**.
 **Vous devez voir** : on ne revient pas en arrière après la décision ; les notes validées attendent leur remboursement dans « À traiter ».
 
+### F6 bis. Charges de la société
+**Pourquoi** : garder les dépenses payées par l'entreprise (repas, téléphone, fournitures...) avec leurs justificatifs. Elles sont séparées des notes de frais des conducteurs.
+**Faites** (compte `compta@`) : menu **Commerce → Charges** → **Ajouter une charge**.
+1. Date, nature, fournisseur, montant TTC, moyen de paiement, « payé par ». La TVA et le commentaire sont facultatifs. Joignez une photo ou un PDF du ticket. **Enregistrer**.
+2. Recommencez avec la nature **Autre** sans commentaire : l'écran refuse, le commentaire est obligatoire.
+3. Ajoutez une charge **sans justificatif** : elle porte l'étiquette « Justificatif manquant » et arrive dans **À vérifier** et dans « À traiter » du tableau de bord.
+4. Ressaisissez la première charge (même date, même montant, même fournisseur, même écrit en majuscules) : l'écran signale un **doublon probable** et demande une confirmation.
+5. Ouvrez une charge → **Annuler la charge** : un motif est obligatoire. Elle sort des totaux et reste visible dans **Annulées**. Aucun bouton ne supprime.
+**Vous devez voir** :
+- onglet **Totaux** : une ligne par nature, une colonne par mois, un total juste ;
+- **Exporter en CSV** : un fichier qui s'ouvre dans un tableur, avec les filtres affichés ;
+- onglet **Natures** : renommer, ajouter, ne plus proposer ; interrupteur « Comprise dans les frais de structure », sur **oui** au départ ;
+- **Résultat de gestion** : une charge d'une nature « comprise » ne change **rien** au résultat (elle est déjà dans les frais de structure). Passez une nature sur **non** : le montant HT de ses charges s'ajoute, une seule fois, sur la ligne « Charges de la société » ;
+- compte `exploitation@`, `rh@` ou `parc@` : la rubrique n'existe pas ;
+- journal d'audit (compte `admin@`) : création, modification, annulation avec motif et export y figurent.
+
 ### F7. Prix de revient
 **Pourquoi** : savoir combien coûte un transport et à quel prix le vendre (formule du Comité National Routier : coût kilométrique + conducteur + véhicule).
 **Faites** : menu **Commerce → Prix de revient** : trois onglets — **Calculateur de trajet** (saisissez un trajet et regardez le coût et le prix de vente conseillé), **Tableau de bord** et **Fiches coûts** (une par véhicule et par conducteur, aussi visibles dans l'onglet **Coûts** / **Coût employeur** de leur fiche). **Paramètres → Prix de revient** règle les taux généraux.
@@ -564,6 +580,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] F5 Paiements et avoirs
 - [ ] F5 bis Relances
 - [ ] F6 Notes de frais
+- [ ] F6 bis Charges de la société
 - [ ] F7 Prix de revient
 - [ ] F7 bis Kilomètres automatiques depuis les adresses
 - [ ] F8 Résultat de gestion (estimé)

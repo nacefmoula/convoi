@@ -16,13 +16,14 @@ const signed = (cents: number) => `${cents > 0 ? '+' : cents < 0 ? '−' : ''}${
 /** Libellé court d'une période sous la courbe. */
 const weekLabel = (iso: string) => `sem. ${dayjs(iso).format('DD/MM')}`;
 
-// ---------- Où va le chiffre d'affaires : les quatre postes de coûts, en parts de leur total ----------
+// ---------- Où va le chiffre d'affaires : les postes de coûts, en parts de leur total ----------
 function CostBar({ data }: { data: Profitability }) {
   const { costs } = data;
   const parts: BarPart[] = [
     { key: 'missions', label: 'Missions facturées', color: CHART.fuel, value: costs.missionsCents, display: eur(costs.missionsCents) },
     { key: 'maintenance', label: 'Entretien réel', color: CHART.vehicle, value: Math.max(0, costs.maintenanceCents), display: eur(costs.maintenanceCents) },
     { key: 'expenses', label: 'Frais réels', color: CHART.structure, value: costs.expensesCents, display: eur(costs.expensesCents) },
+    ...(costs.chargesCents ? [{ key: 'charges', label: 'Charges de la société', color: CHART.tolls, value: costs.chargesCents, display: eur(costs.chargesCents) }] : []),
     { key: 'idle', label: 'Camions à l’arrêt', color: CHART.driver, value: costs.idleCents, display: eur(costs.idleCents) },
   ];
   return (

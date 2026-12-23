@@ -14,6 +14,7 @@ const FIELDS: Record<string, string> = {
   origin: 'Le lieu de départ', destination: 'Le lieu d’arrivée', outKm: 'Le nombre de km de l’aller', returnKm: 'Le nombre de km du retour', otherKm: 'Le nombre de km de l’autre mission',
   outDays: 'Le nombre de jours de l’aller', returnDays: 'Le nombre de jours du retour', otherDays: 'Le nombre de jours de l’autre mission',
   tollsCents: 'Le montant des péages', returnTollsCents: 'Le montant des péages du retour', extraFeesCents: 'Le montant des frais', priceCents: 'Le prix proposé', fuelPriceTtcMc: 'Le prix du gazole',
+  spentOn: 'La date', natureId: 'La nature', supplier: 'Le fournisseur', amountTtcCents: 'Le montant TTC', vatCents: 'La TVA', payment: 'Le moyen de paiement', paidBy: 'Le champ Payé par',
   amount: 'Le montant', vatAmount: 'La TVA', quantity: 'La quantité', unitPrice: 'Le prix unitaire', unitPriceHt: 'Le prix unitaire', designation: 'La désignation', vatRate: 'Le taux de TVA', lines: 'Les lignes',
   reason: 'Le motif', comment: 'Le commentaire', body: 'Le message', subject: 'L’objet', label: 'Le nom', description: 'La description', status: 'Le statut', type: 'Le type',
   plannedKm: 'Les km prévus', plannedDays: 'Les jours prévus', plannedTollsCents: 'Les péages prévus', actualKm: 'Les km réels', actualDays: 'Les jours réels', actualTollsCents: 'Les péages réels',

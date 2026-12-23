@@ -1,7 +1,7 @@
 // Commerce › Résultat de gestion (estimé) : chiffre d'affaires, coûts estimés et résultat d'une période.
 // Outil de gestion : il ne remplace pas la comptabilité officielle (la mention reste affichée).
 import { Alert, Button, Flex, Tabs } from 'antd';
-import { Banknote, ChevronLeft, Pencil, ChevronRight, Euro, Inbox, Receipt, TrendingDown, TrendingUp, Truck, Wrench } from 'lucide-react';
+import { Banknote, ChevronLeft, Pencil, ChevronRight, Euro, HandCoins, Inbox, Receipt, TrendingDown, TrendingUp, Truck, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useApi } from '../api';
@@ -99,12 +99,14 @@ function Content({ data }: { data: Profitability }) {
             { id: 'missions', icon: Receipt, label: 'Missions facturées', detail: `${data.missionCount} mission${data.missionCount > 1 ? 's' : ''}, au prix de revient estimé (gazole du jour de la mission, km réels sinon prévus, retour compté)`, cents: costs.missionsCents },
             { id: 'maintenance', icon: Wrench, label: 'Entretien réel', detail: 'Interventions clôturées dans la période : leur coût remplace l’entretien estimé, jamais en plus', cents: costs.maintenanceCents },
             { id: 'expenses', icon: Banknote, label: 'Frais réels', detail: `Parking et autres notes de frais validées, en HT (carburant, péages, repas et hébergement, ${eur(data.includedExpensesCents)}, sont déjà dans l’estimation)`, cents: costs.expensesCents },
+            { id: 'charges', icon: HandCoins, label: 'Charges de la société', detail: `Seulement les natures qui ne sont pas dans les frais de structure, en HT. ${data.includedChargesCents ? `${eur(data.includedChargesCents)} de charges déjà comprises dans les frais de structure ne sont pas recomptées.` : 'Les autres ne sont jamais comptées deux fois.'}`, cents: costs.chargesCents },
             { id: 'idle', icon: Truck, label: 'Coût des camions à l’arrêt', detail: `${data.idle.days} jour${data.idle.days > 1 ? 's' : ''} sans mission ni service sur ${data.idle.workingDays} jour${data.idle.workingDays > 1 ? 's' : ''} ouvré${data.idle.workingDays > 1 ? 's' : ''} (depuis le début de l’activité enregistrée) : un camion coûte même à l’arrêt`, cents: costs.idleCents },
           ]}
           columns={[
             { title: 'Poste', render: (_, row) => <ObjectCell icon={row.icon} title={row.label} detail={row.detail} /> },
-            { title: 'Montant', align: 'right', render: (_, row) => eur(row.cents) },
+            { title: 'Montant', align: 'right', render: (_, row) => <span style={{ whiteSpace: 'nowrap' }}>{eur(row.cents)}</span> },
           ]}
+          scroll={{}}
         />
         <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>
           Les coûts fixes (loyer ou amortissement, assurance, conducteur) sont répartis sur les jours travaillés : chaque mission porte les jours qu’elle a mobilisés,
@@ -134,10 +136,10 @@ function ByTruck({ data }: { data: Profitability }) {
       empty="Aucune activité sur cette période."
       emptyIcon={Truck}
       columns={[
-        { title: 'Camion', render: (_, t) => <ObjectCell icon={Truck} title={t.code} detail={t.plate ? `${t.plate} · ${t.missions} mission${t.missions > 1 ? 's' : ''}` : 'Chiffre d’affaires sans camion identifié'} /> },
+        { title: 'Camion', render: (_, t) => <ObjectCell icon={Truck} title={t.code} detail={t.plate ? `${t.plate} · ${t.missions} mission${t.missions > 1 ? 's' : ''}` : 'Chiffre d’affaires et charges sans camion'} /> },
         { title: 'Chiffre d’affaires HT', align: 'right', sorter: (a, b) => a.revenueCents - b.revenueCents, render: (_, t) => eur(t.revenueCents) },
         { title: 'Coûts missions', align: 'right', render: (_, t) => eur(t.missionCostCents) },
-        { title: 'Entretien, frais réels', align: 'right', render: (_, t) => eur(t.maintenanceCents + t.expensesCents) },
+        { title: 'Entretien, frais, charges', align: 'right', render: (_, t) => eur(t.maintenanceCents + t.expensesCents + t.chargesCents) },
         { title: 'À l’arrêt', align: 'right', render: (_, t) => (t.idleDays ? <span style={{ display: 'inline-grid', justifyItems: 'end' }}>{eur(t.idleCents)}<span className="muted">{t.idleDays} j</span></span> : '-') },
         { title: 'Résultat', align: 'right', sorter: (a, b) => a.resultCents - b.resultCents, render: (_, t) => (t.truckId ? <Result cents={t.resultCents} percent={t.resultPercent} /> : '-') },
         { title: '', render: (_, t) => <LevelTag level={t.level} /> },
