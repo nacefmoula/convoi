@@ -157,23 +157,27 @@ export class WaybillsService {
   }
 
   /**
-   * Doublon possible : même numéro, et même mission ou même conducteur (la lettre rescannée au lieu d'être renvoyée).
+   * Doublon possible (la lettre rescannée au lieu d'être renvoyée) : même numéro, et même mission ou même conducteur. Le numéro est facultatif :
+   * s'il manque sur l'une des deux, même mission et même conducteur à moins de deux heures d'écart.
    * Simple avertissement pour le bureau, qui compare les scans : facturer les deux ferait payer le client deux fois.
    */
   private async twins(items: Numbered[]) {
     const numbers = [...new Set(items.flatMap((w) => w.number?.trim() || []))];
-    const same = numbers.length
+    const missions = [...new Set(items.flatMap((w) => w.missionId ?? []))];
+    const others: Numbered[] = numbers.length || missions.length
       ? await this.prisma.waybill.findMany({
-          where: { OR: numbers.map((number) => ({ number: { equals: number, mode: 'insensitive' as const } })) },
+          where: { OR: [{ missionId: { in: missions } }, ...numbers.map((number) => ({ number: { equals: number, mode: 'insensitive' as const } }))] },
           select: { id: true, number: true, driverId: true, missionId: true, scannedAt: true },
           orderBy: { scannedAt: 'asc' },
         })
       : [];
     const key = (number: string | null) => number?.trim().toLowerCase() || null;
-    return (waybill: Numbered) =>
-      same
-        .filter((o) => o.id !== waybill.id && key(o.number) === key(waybill.number) && (o.driverId === waybill.driverId || (o.missionId && o.missionId === waybill.missionId)))
-        .map(({ id, scannedAt }) => ({ id, scannedAt }));
+    const alike = (a: Numbered, b: Numbered) => {
+      const [sameDriver, sameMission] = [a.driverId === b.driverId, a.missionId !== null && a.missionId === b.missionId];
+      if (key(a.number) && key(b.number)) return key(a.number) === key(b.number) && (sameDriver || sameMission);
+      return sameDriver && sameMission && Math.abs(a.scannedAt.getTime() - b.scannedAt.getTime()) < RESCAN_MS;
+    };
+    return (waybill: Numbered) => others.filter((o) => o.id !== waybill.id && alike(o, waybill)).map(({ id, scannedAt }) => ({ id, scannedAt }));
   }
 
   /** Rattache (ou corrige le rattachement) tant que la lettre n'est pas facturée. */
@@ -223,7 +227,9 @@ export class WaybillsService {
   }
 }
 
-type Numbered = { id: string; number: string | null; driverId: string; missionId: string | null };
+type Numbered = { id: string; number: string | null; driverId: string; missionId: string | null; scannedAt: Date };
+/** Deux lettres sans numéro de la même mission : au-delà, ce sont sans doute deux documents différents. */
+const RESCAN_MS = 2 * 3_600_000;
 
 /** L'exploitation sait qu'une lettre est facturée, sans voir la facture. */
 const view = <T extends { invoiceLines: unknown[]; requestId: string | null; loadingMeters: Prisma.Decimal | null; mission: { loadingMeters: Prisma.Decimal | null } | null }>({ invoiceLines, requestId: _requestId, ...waybill }: T) => ({
