@@ -24,7 +24,7 @@ export default function UsersTab() {
   const [editing, setEditing] = useState<AppUser | 'new' | null>(null);
 
   const showCode = (title: string, activation: Activation) =>
-    modal.success({ title, width: 480, content: <ActivationCode {...activation} /> });
+    modal.success({ title, width: 480, content: <ActivationCode {...activation} office /> });
 
   const create = (values: object) =>
     run(async () => {

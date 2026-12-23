@@ -1,0 +1,16 @@
+# Seul ce qui sert à construire l'image entre dans Docker : ni secrets, ni fichiers envoyés, ni données de démonstration
+*
+!server
+!backoffice
+!deploiement
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.log
+**/tsconfig.tsbuildinfo
+server/uploads
+server/test
+server/prisma/demo
+server/prisma/*.ts
+deploiement/etat

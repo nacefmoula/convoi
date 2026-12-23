@@ -23,6 +23,13 @@ export const COMPANY_DEFAULTS = {
 };
 export type Company = Record<keyof typeof COMPANY_DEFAULTS, string>;
 
+const FIELD_NAMES: Partial<Record<keyof Company, string>> = {
+  capital: 'capital', siret: 'SIRET', vatNumber: 'numéro de TVA', iban: 'IBAN', bic: 'BIC', latePenalty: 'pénalités de retard', discountTerms: "conditions d'escompte",
+};
+/** Mentions encore inconnues : une facture émise garde son PDF pour toujours, elles doivent y être avant. */
+export const missingCompanyFields = (company: Company) =>
+  (Object.keys(company) as (keyof Company)[]).filter((key) => company[key] === TO_COMPLETE).map((key) => FIELD_NAMES[key] ?? key);
+
 /** Un champ vide ou laissé à « À COMPLÉTER » revient à sa valeur par défaut. */
 const clean = (value: unknown) => {
   if (typeof value !== 'string') return value;

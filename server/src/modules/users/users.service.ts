@@ -1,8 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
-import { randomInt } from 'node:crypto';
 import { AuthUser } from '../../common/auth/auth-user';
-import { hashPassword } from '../../common/password';
+import { newActivationCode } from '../../common/activation-code';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateUserDto, ListUsersDto, UpdateUserDto } from './users.dto';
@@ -20,9 +19,6 @@ const PUBLIC_FIELDS = {
   createdAt: true,
   driver: { select: { id: true } },
 } satisfies Prisma.UserSelect;
-
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sans 0/O ni 1/I
-const CODE_VALIDITY_DAYS = 7;
 
 @Injectable()
 export class UsersService {
@@ -58,7 +54,7 @@ export class UsersService {
 
   /** Crée le compte sans mot de passe ; le code d'activation n'est affiché qu'une fois. */
   async create(dto: CreateUserDto, actor: AuthUser, driverData: Prisma.DriverCreateWithoutUserInput = {}) {
-    const activation = await this.newActivationCode();
+    const activation = await newActivationCode();
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
@@ -104,7 +100,7 @@ export class UsersService {
   async resetActivation(id: string, actor: AuthUser) {
     if (id === actor.id) throw new BadRequestException('Vous ne pouvez pas réinitialiser votre propre compte');
     await this.get(id);
-    const activation = await this.newActivationCode();
+    const activation = await newActivationCode();
     await this.prisma.$transaction(async (tx) => {
       await this.closeSessions(tx, id);
       await tx.user.update({ where: { id }, data: { ...activation.data, passwordHash: null } });
@@ -119,16 +115,5 @@ export class UsersService {
   async closeSessions(tx: Prisma.TransactionClient, userId: string) {
     await tx.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } });
     await tx.device.updateMany({ where: { driver: { userId } }, data: { refreshTokenHash: null } });
-  }
-
-  private async newActivationCode() {
-    const code = Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
-    return {
-      code,
-      data: {
-        activationCodeHash: await hashPassword(code),
-        activationExpiresAt: new Date(Date.now() + CODE_VALIDITY_DAYS * 24 * 3600 * 1000),
-      },
-    };
   }
 }

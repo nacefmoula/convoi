@@ -1,9 +1,10 @@
 import { Body, Controller, Get, HttpCode, Ip, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { Authenticated, CurrentUser, Public } from '../../common/auth/decorators';
-import { ActivateDto, LoginDto, RefreshDto } from './auth.dto';
+import { Authenticated, CurrentUser, Public, Roles } from '../../common/auth/decorators';
+import { ActivateDto, ChangePasswordDto, LoginDto, RefreshDto } from './auth.dto';
 import { AuthService } from './auth.service';
 
 @ApiTags('auth')
@@ -32,6 +33,16 @@ export class AuthController {
   @HttpCode(200)
   refresh(@Body() dto: RefreshDto) {
     return this.auth.refresh(dto.refreshToken);
+  }
+
+  /** Comptes du bureau. Un conducteur qui a perdu son mot de passe reçoit un nouveau code d'activation. */
+  @Post('password')
+  @Roles(Role.EXPLOITATION, Role.RH, Role.PARC, Role.COMPTA)
+  @UseGuards(ThrottlerGuard)
+  @ApiBearerAuth()
+  @HttpCode(200)
+  changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto) {
+    return this.auth.changePassword(user, dto);
   }
 
   @Post('logout')

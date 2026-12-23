@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { PaymentStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, formatDay, toDate, today } from '../../common/dates';
+import { isProduction } from '../../common/env';
 import { lockRows } from '../../common/lock';
 import { nextNumber } from '../../common/numbering';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -11,6 +12,7 @@ import { MailService } from '../billing/mail.service';
 import { SendDocumentDto } from '../billing/send.dto';
 import { computeTotals } from '../billing/totals';
 import { FilesService } from '../files/files.service';
+import { missingCompanyFields } from '../settings/company';
 import { SettingsService } from '../settings/settings.service';
 import { activeInvoiceLine } from '../waybills/invoiced';
 import { fillTemplate } from '../settings/templates';
@@ -188,6 +190,9 @@ export class InvoicesService {
       if (lines.some((line) => line.vatRate.isZero()) && !before.vatExemptionNote?.trim()) {
         throw new BadRequestException('TVA à 0 % : indiquez la mention d’exonération (vatExemptionNote)');
       }
+      const company = await this.settings.company();
+      const missing = isProduction() ? missingCompanyFields(company) : []; // la démonstration garde « À COMPLÉTER » bien visible
+      if (missing.length) throw new ConflictException(`Informations de la société à compléter avant d'émettre (Paramètres › Société) : ${missing.join(', ')}`);
       if (isCredit) await this.applyCredit(tx, before.creditedInvoiceId!, before.totalTtc, actor);
 
       const { client, contract } = await tx.invoice.findUniqueOrThrow({
@@ -206,7 +211,7 @@ export class InvoicesService {
         },
         include: FOR_PDF,
       });
-      const pdf = await renderInvoice(invoice, await this.settings.company(), (key) => this.files.content(key), (await this.settings.templates()).invoiceFooter);
+      const pdf = await renderInvoice(invoice, company, (key) => this.files.content(key), (await this.settings.templates()).invoiceFooter);
       const pdfId = await files.add({ buffer: pdf, originalname: `${number}.pdf`, size: pdf.length });
       const after = await tx.invoice.update({ where: { id }, data: { pdfId }, include: { lines: true } });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Invoice', entityId: id, before, after }, tx);

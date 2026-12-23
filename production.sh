@@ -1,0 +1,225 @@
+#!/usr/bin/env bash
+# Pilotage de la production (voir docs/DEPLOIEMENT.md). À lancer sur le serveur, dans le dossier du projet.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+REGLAGES=.env.production
+ETAT=deploiement/etat
+
+aide() {
+  cat <<'AIDE'
+Usage : ./production.sh <commande>
+
+  preparer                  crée .env.production avec des secrets tirés au hasard
+  verifier                  contrôle les réglages, sans rien démarrer
+  demarrer                  construit et démarre le site
+  arreter                   arrête le site (aucune donnée n'est effacée)
+  etat                      ce qui tourne, la version, la place sur le disque, les sauvegardes
+  journaux [service]        derniers messages (api, caddy, postgres, sauvegarde)
+
+  admin creer --email … --prenom … --nom …     premier administrateur
+  admin reinitialiser --email …                nouveau code pour un administrateur bloqué
+
+  sauvegarder               fait une sauvegarde tout de suite
+  sauvegardes [--distant]   liste les sauvegardes (--distant : celles hors du serveur)
+  essai-restauration [--distant] [numéro]      contrôle une sauvegarde sans rien modifier
+  restaurer [--distant] [--forcer] [numéro]    remet une sauvegarde en place (--forcer : même si des fichiers y manquent)
+
+  mettre-a-jour [version]   sauvegarde, puis installe la dernière version (ou celle indiquée)
+  retour-arriere [--avec-base]   revient à la version d'avant (--avec-base : et aux données d'avant)
+AIDE
+}
+
+dire() { printf '\n== %s\n' "$*"; }
+erreur() { printf 'ERREUR : %s\n' "$*" >&2; exit 1; }
+
+compose() { docker compose --env-file "$REGLAGES" -f docker-compose.prod.yml "$@"; }
+valeur() { compose config --format json 2>/dev/null | sed -n "s/^ *\"$1\": \"\(.*\)\",\{0,1\}$/\1/p" | head -1; }
+version_du_code() { git rev-parse --short=10 HEAD 2>/dev/null || echo local; }
+lire() { cat "$ETAT/$1" 2>/dev/null || true; }
+# La version qui tourne vraiment (et non celle notée) : juste même si une mise à jour a été interrompue
+version_en_place() {
+  local image; image="$(docker inspect -f '{{.Config.Image}}' "$(compose ps -aq api 2>/dev/null)" 2>/dev/null || true)"
+  if [ -n "$image" ]; then echo "${image##*:}"; else lire version; fi
+}
+noter() { mkdir -p "$ETAT"; printf '%s\n' "$2" > "$ETAT/$1"; }
+
+exiger_reglages() {
+  [ -f "$REGLAGES" ] || erreur "$REGLAGES n'existe pas : lancez d'abord « ./production.sh preparer »."
+  CONVOI_VERSION="$(version_en_place)"
+  export CONVOI_VERSION="${CONVOI_VERSION:-$(version_du_code)}"
+}
+
+confirmer() {
+  [ "${CONVOI_OUI:-}" = 1 ] && return 0
+  read -r -p "$1 Tapez OUI pour continuer : " reponse
+  [ "$reponse" = OUI ] || erreur "Abandon, rien n'a été modifié."
+}
+
+preparer() {
+  [ ! -f "$REGLAGES" ] || erreur "$REGLAGES existe déjà : il contient vos secrets, il n'est pas remplacé."
+  (
+    umask 077
+    while IFS= read -r ligne; do
+      case "$ligne" in *=a_generer) echo "${ligne%a_generer}$(openssl rand -hex 32)" ;; *) echo "$ligne" ;; esac
+    done < .env.production.example > "$REGLAGES"
+  )
+  echo "$REGLAGES créé, avec quatre secrets tirés au hasard."
+  echo "Complétez maintenant les lignes « À REMPLIR » : nano $REGLAGES"
+  echo "Gardez-en une copie hors de ce serveur : sans BACKUP_PASSWORD, aucune sauvegarde ne peut être relue."
+}
+
+# L'image de l'API contrôle elle-même les réglages, avec les règles du démarrage
+verifier() {
+  compose config --quiet || erreur "Réglages incomplets (voir ci-dessus)."
+  [ "$(stat -c %a "$REGLAGES")" = 600 ] || { chmod 600 "$REGLAGES"; echo "Droits de $REGLAGES corrigés (lisible par vous seul)."; }
+  docker image inspect "Convoi-api:$CONVOI_VERSION" > /dev/null 2>&1 || construire
+  compose run --rm --no-deps -T api node -e "try { require('./dist/common/env.js').validateEnv(process.env); console.log('Réglages corrects.') } catch (error) { console.error(error.message); process.exit(1) }"
+}
+
+construire() {
+  dire "Construction de la version $CONVOI_VERSION (quelques minutes la première fois)"
+  # CONVOI_HORS_LIGNE=1 : réutilise les images de base déjà présentes, si le téléchargement est impossible ou trop lent
+  if [ "${CONVOI_HORS_LIGNE:-}" = 1 ]; then compose build; else compose build --pull; fi
+}
+
+# Attend que l'API réponde (2 minutes au plus, moins si elle s'arrête en boucle) ; en cas d'échec, montre pourquoi
+attendre() {
+  for _ in $(seq 60); do
+    case "$(docker inspect -f '{{.State.Health.Status}} {{.RestartCount}}' "$(compose ps -aq api)" 2>/dev/null)" in
+      healthy*) return 0 ;;
+      *" "[3-9]|*" "[1-9][0-9]) break ;;
+    esac
+    sleep 2
+  done
+  compose logs --tail 40 api >&2
+  return 1
+}
+
+demarrer() {
+  export CONVOI_VERSION="$(version_du_code)"
+  construire
+  verifier
+  noter version "$CONVOI_VERSION"
+  compose up -d --remove-orphans
+  attendre || erreur "L'API ne démarre pas (messages ci-dessus)."
+  dire "Le site est démarré : $(valeur PUBLIC_URL)"
+  local admins
+  admins="$(compose exec -T postgres psql -U convoi -d convoi -Atc "SELECT count(*) FROM \"User\" WHERE role = 'SUPER_ADMIN'")"
+  [ "$admins" != 0 ] || echo "Créez le premier administrateur : ./production.sh admin creer --email … --prenom … --nom …"
+}
+
+etat() {
+  dire "Version $CONVOI_VERSION"
+  compose ps --format 'table {{.Service}}\t{{.Status}}'
+  dire "Contrôle de santé (depuis le serveur)"
+  compose exec -T api node -e "fetch('http://127.0.0.1:3001/api/health').then(async (r) => console.log(r.status, await r.text()), (e) => console.log('pas de réponse', e.message))" || true
+  dire "Disque"
+  df -h --output=size,used,avail,pcent . | sed 's/^/  /'
+}
+
+restaurer() {
+  confirmer "Les données actuelles seront remplacées par celles de la sauvegarde."
+  dire "Arrêt de l'API"
+  compose up -d postgres
+  compose stop api
+  local resultat=0
+  compose --profile outils run --rm -T restauration /outils/restaurer.sh remise "$@" || resultat=$?
+  dire "Redémarrage de l'API"
+  compose up -d
+  attendre || erreur "L'API ne redémarre pas (messages ci-dessus)."
+  [ "$resultat" = 0 ] || erreur "La restauration a échoué : les données d'avant sont toujours en place."
+  echo "Restauration terminée. Chacun doit se reconnecter si son mot de passe a changé depuis cette sauvegarde."
+}
+
+# Passe à une version déjà récupérée par Git ; revient tout seul à la précédente si elle ne démarre pas
+installer() {
+  local cible="$1" avant="$CONVOI_VERSION"
+  git checkout --quiet --detach "$cible"
+  export CONVOI_VERSION="$(version_du_code)"
+  # Au retour arrière, l'image de l'ancienne version est encore là : pas besoin d'Internet ni d'attendre
+  if { docker image inspect "Convoi-api:$CONVOI_VERSION" "Convoi-sauvegarde:$CONVOI_VERSION" > /dev/null 2>&1 || construire; } && verifier && compose up -d --remove-orphans && attendre; then
+    noter version "$CONVOI_VERSION"
+    return 0
+  fi
+  dire "La version $CONVOI_VERSION ne démarre pas : retour à $avant"
+  git checkout --quiet --detach "$avant"
+  export CONVOI_VERSION="$avant"
+  compose up -d --remove-orphans
+  attendre || erreur "L'ancienne version ne redémarre pas non plus : voir docs/DEPLOIEMENT.md, « En cas de panne »."
+  return 1
+}
+
+mettre_a_jour() {
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || erreur "Des fichiers du projet ont été modifiés sur ce serveur (git status) : la mise à jour les écraserait."
+  local libre; libre="$(df --output=avail -k . | tail -1)"
+  [ "$libre" -gt 5000000 ] || erreur "Moins de 5 Go libres sur le disque : faites de la place avant de mettre à jour."
+  git fetch --quiet --tags origin
+  local branche cible avant="$CONVOI_VERSION"
+  branche="$(sed -n 's/^CONVOI_BRANCHE=//p' "$REGLAGES")"
+  cible="$(git rev-parse --verify --quiet "${1:-origin/${branche:-main}}^{commit}")" || erreur "Version introuvable : ${1:-origin/${branche:-main}}"
+  [ "$(git rev-parse --short=10 "$cible")" != "$avant" ] || { echo "Déjà à jour ($avant)."; return 0; }
+  dire "Sauvegarde avant la mise à jour"
+  compose exec -T sauvegarde /outils/sauvegarder.sh avant-mise-a-jour || erreur "La sauvegarde a échoué : la mise à jour n'est pas faite."
+  local plus_ancienne; plus_ancienne="$(lire precedente)"
+  noter precedente "$avant" # avant l'installation : le retour arrière reste possible si la connexion au serveur est coupée
+  installer "$cible" || { noter precedente "$plus_ancienne"; erreur "La mise à jour a échoué ; la version $avant est de nouveau en place."; }
+  menage
+  dire "Mise à jour terminée : $avant remplacée par $CONVOI_VERSION"
+}
+
+retour_arriere() {
+  local precedente; precedente="$(lire precedente)"
+  [ -n "$precedente" ] && [ "$precedente" != "$CONVOI_VERSION" ] || erreur "Aucune version précédente connue sur ce serveur."
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || erreur "Des fichiers du projet ont été modifiés sur ce serveur (git status)."
+  if [ "${1:-}" = --avec-base ]; then
+    confirmer "Retour à la version $precedente ET aux données d'avant la mise à jour : tout ce qui a été saisi depuis sera perdu."
+    local numero
+    numero="$(compose exec -T sauvegarde sh -c 'restic -r /sauvegardes/depot snapshots --host convoi --tag avant-mise-a-jour --latest 1 --json' | sed -n 's/.*"short_id":"\([0-9a-f]*\)".*/\1/p')"
+    [ -n "$numero" ] || erreur "La sauvegarde d'avant la mise à jour n'existe plus (gardée quelques jours) : utilisez « ./production.sh sauvegardes »."
+    installer "$precedente" || erreur "Le retour arrière a échoué."
+    CONVOI_OUI=1 restaurer "$numero"
+  else
+    confirmer "Retour à la version $precedente (les données ne changent pas)."
+    installer "$precedente" || erreur "Le retour arrière a échoué."
+  fi
+  rm -f "$ETAT/precedente"
+  dire "Version $CONVOI_VERSION en place. Une nouvelle mise à jour réinstallera la dernière version."
+}
+
+# Garde l'image en place et la précédente ; efface les autres versions de l'application, rien d'autre
+menage() {
+  local garder; garder=" $(lire version) $(lire precedente) "
+  for nom in Convoi-api Convoi-sauvegarde; do
+    docker image ls "$nom" --format '{{.Tag}}' | while read -r etiquette; do
+      case "$garder" in *" $etiquette "*) ;; *) docker image rm "$nom:$etiquette" > /dev/null 2>&1 || true ;; esac
+    done
+  done
+}
+
+principal() {
+  local commande="${1:-aide}"; shift || true
+  case "$commande" in
+    aide|-h|--help) aide; return ;;
+    preparer) preparer; return ;;
+  esac
+  exiger_reglages
+  case "$commande" in
+    verifier) verifier ;;
+    demarrer) demarrer ;;
+    arreter) compose down ;;
+    etat) etat ;;
+    journaux) compose logs --tail 200 --timestamps "$@" ;;
+    admin) compose exec -T api node dist/cli/administrateur.js "$@" ;;
+    sauvegarder) compose exec -T sauvegarde /outils/sauvegarder.sh manuelle ;;
+    sauvegardes) compose exec -T sauvegarde /outils/liste.sh "$@" ;;
+    essai-restauration) compose exec -T sauvegarde /outils/restaurer.sh essai "$@" ;;
+    restaurer) restaurer "$@" ;;
+    mettre-a-jour) mettre_a_jour "$@" ;;
+    retour-arriere) retour_arriere "$@" ;;
+    *) aide; erreur "Commande inconnue : $commande" ;;
+  esac
+}
+
+# Tout le fichier est lu avant d'être exécuté : une mise à jour peut le remplacer sans danger
+principal "$@"; exit

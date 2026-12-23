@@ -3,6 +3,7 @@
  * Relançable sans risque : chaque élément n'est créé que s'il n'existe pas,
  * et les modifications faites dans l'application ne sont jamais écrasées.
  */
+import './demo-only';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
@@ -19,6 +20,7 @@ import { computeTotals } from '../src/modules/billing/totals';
 import { FilesService } from '../src/modules/files/files.service';
 import { LocalStorageService } from '../src/modules/files/storage.service';
 import { InvoicesService } from '../src/modules/invoices/invoices.service';
+import { DEFAULT_CHECKLISTS } from '../src/modules/settings/checklists';
 import { COMPANY_DEFAULTS } from '../src/modules/settings/company';
 import { SettingsService } from '../src/modules/settings/settings.service';
 import { DEMO_SESSION_ID, DONE_SHARE, STEP_SECONDS, route } from '../src/modules/demo/trajet';
@@ -111,8 +113,6 @@ const CLIENTS = [
   { id: sid(104), name: 'Agro Alpes', address: '3 chemin des Silos', postalCode: '38000', city: 'Grenoble', contactName: 'Yann Morel', email: 'quai@agro-alpes.example' },
 ];
 
-const checklist = (items: string[]) => items.map((label, i) => ({ code: `C${i + 1}`, label }));
-
 const SETTINGS: Record<string, object> = {
   alertThresholds: [90, 60, 30, 7, 0],
   blockingDocuments: [], // aucun document ne bloque le démarrage par défaut
@@ -124,10 +124,7 @@ const SETTINGS: Record<string, object> = {
     COMMUNICATION_CLIENT: 1,
     RELATION_ENTREPRISE: 1,
   },
-  checklists: {
-    truck: checklist(['Pneus et feux OK', 'Cabine propre', 'Niveaux vérifiés', 'Extincteur et gilet présents']),
-    trailer: checklist(['Pneus et feux OK', 'Bâche et portes en bon état', 'Béquilles et attelage OK', 'Sangles présentes']),
-  },
+  checklists: DEFAULT_CHECKLISTS,
   company: COMPANY_DEFAULTS,
 };
 

@@ -36,8 +36,17 @@ export class ActivateDto {
   @IsString() @IsNotEmpty() @MaxLength(20)
   code: string;
 
-  @IsString() @MinLength(8) @MaxLength(200)
+  /** 8 caractères au moins, avec 3 des 4 familles (voir `passwordProblem`). */
+  @IsString() @IsNotEmpty() @MaxLength(200)
   password: string;
+}
+
+export class ChangePasswordDto {
+  @IsString() @IsNotEmpty() @MaxLength(200)
+  currentPassword: string;
+
+  @IsString() @IsNotEmpty() @MaxLength(200)
+  newPassword: string;
 }
 
 export class RefreshDto {

@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { PrismaClient } from '@prisma/client';
 
-const DATABASE_URL =
+export const DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgresql://convoi:convoi_dev_local@127.0.0.1:5432/convoi_test?schema=public';
 const PORT = process.env.TEST_PORT ?? '3999';
-const BASE = `http://127.0.0.1:${PORT}/api`;
+export const BASE = `http://127.0.0.1:${PORT}/api`;
 const cwd = fileURLToPath(new URL('..', import.meta.url));
 
 /** Boîte e-mail de test (Mailpit) : à changer avec SMTP_PORT si les ports habituels sont pris. */
@@ -26,12 +26,15 @@ let server;
 let uploads;
 let log = '';
 
-/** `extraEnv` : variables d'environnement propres à un test (par exemple l'adresse d'un service simulé). */
-export async function startApi(extraEnv = {}) {
+/**
+ * `extraEnv` : variables d'environnement propres à un test (par exemple l'adresse d'un service simulé).
+ * `seed: false` : base laissée vierge ; `databaseUrl` : autre base que celle des tests.
+ */
+export async function startApi(extraEnv = {}, { seed = true, databaseUrl = DATABASE_URL } = {}) {
   uploads = mkdtempSync(join(tmpdir(), 'convoi-test-'));
   const env = {
     ...process.env,
-    DATABASE_URL,
+    DATABASE_URL: databaseUrl,
     PORT,
     UPLOAD_DIR: uploads,
     JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
@@ -41,8 +44,8 @@ export async function startApi(extraEnv = {}) {
     ...extraEnv,
   };
   execSync('npx prisma migrate deploy', { cwd, env, stdio: 'pipe' });
-  execSync('npm run seed', { cwd, env, stdio: 'pipe' });
-  prisma = new PrismaClient({ datasourceUrl: DATABASE_URL });
+  if (seed) execSync('npm run seed', { cwd, env, stdio: 'pipe' });
+  prisma = new PrismaClient({ datasourceUrl: databaseUrl });
 
   server = spawn('node', ['dist/main.js'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
   server.stdout.on('data', (d) => (log += d));

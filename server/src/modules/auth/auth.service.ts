@@ -1,10 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { hashPassword, verifyPassword } from '../../common/password';
+import { hashPassword, passwordProblem, verifyPassword } from '../../common/password';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { ActivateDto, LoginDto } from './auth.dto';
+import { ActivateDto, ChangePasswordDto, LoginDto } from './auth.dto';
+import { LoginGuardService } from './login-guard.service';
 import { SessionService, sha256 } from './session.service';
 
 // Comparé quand le compte n'existe pas, pour que la durée de réponse ne le révèle pas
@@ -16,17 +17,19 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly guard: LoginGuardService,
   ) {}
 
   async login(dto: LoginDto, ip: string | null) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.trim().toLowerCase() },
-      include: { driver: { select: { id: true } } },
-    });
+    const email = dto.email.trim().toLowerCase();
+    this.guard.check(email);
+    const user = await this.prisma.user.findUnique({ where: { email }, include: { driver: { select: { id: true } } } });
     const passwordOk = await verifyPassword(dto.password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !user.passwordHash || !user.isActive || !passwordOk) {
+      this.guard.failed(email);
       throw new UnauthorizedException('Identifiant ou mot de passe incorrect');
     }
+    this.guard.succeeded(email);
 
     const deviceId = user.role === Role.CONDUCTEUR ? await this.registerDevice(user.driver?.id, dto) : null;
     const accessToken = await this.sessions.sign('access', user.id, user.tokenVersion, deviceId);
@@ -61,12 +64,18 @@ export class AuthService {
   }
 
   async activate(dto: ActivateDto, ip: string | null) {
-    const user = await this.prisma.user.findUnique({ where: { email: dto.email.trim().toLowerCase() } });
+    const email = dto.email.trim().toLowerCase();
+    this.guard.check(email);
+    const user = await this.prisma.user.findUnique({ where: { email } });
     const codeOk = await verifyPassword(dto.code.trim().toUpperCase(), user?.activationCodeHash ?? DUMMY_HASH);
     const expired = !user?.activationExpiresAt || user.activationExpiresAt < new Date();
     if (!user || !user.isActive || !codeOk || expired) {
+      this.guard.failed(email);
       throw new BadRequestException("Code d'activation invalide ou expiré");
     }
+    const problem = passwordProblem(dto.password);
+    if (problem) throw new BadRequestException(problem);
+    this.guard.succeeded(email);
 
     const passwordHash = await hashPassword(dto.password);
     await this.prisma.$transaction(async (tx) => {
@@ -76,6 +85,29 @@ export class AuthService {
       });
       await this.audit.log({ actor: { id: user.id, ip }, action: 'ACTIVATE', entity: 'User', entityId: user.id }, tx);
     });
+  }
+
+  /** Bureau : change son propre mot de passe. Les autres sessions du compte sont fermées, celle-ci continue avec les jetons renvoyés. */
+  async changePassword(actor: AuthUser, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: actor.id } });
+    this.guard.check(user.email);
+    if (!user.passwordHash || !(await verifyPassword(dto.currentPassword, user.passwordHash))) {
+      this.guard.failed(user.email);
+      throw new BadRequestException('Le mot de passe actuel est incorrect');
+    }
+    const problem = passwordProblem(dto.newPassword) ?? (dto.newPassword === dto.currentPassword ? 'Choisissez un mot de passe différent de l’actuel' : null);
+    if (problem) throw new BadRequestException(problem);
+
+    const passwordHash = await hashPassword(dto.newPassword);
+    const { tokenVersion } = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({ where: { id: user.id }, data: { passwordHash, tokenVersion: { increment: 1 } } });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'User', entityId: user.id, after: { passwordChanged: true } }, tx);
+      return updated;
+    });
+    return {
+      accessToken: await this.sessions.sign('access', user.id, tokenVersion, null),
+      refreshToken: await this.sessions.sign('refresh', user.id, tokenVersion, null),
+    };
   }
 
   async refresh(refreshToken: string) {

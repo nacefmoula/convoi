@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../access.dart';
+import '../api.dart';
 import '../adaptive.dart';
 import '../biometrics.dart';
 import '../data.dart';
@@ -129,6 +130,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       OutlinedButton.icon(onPressed: session.replayTraining, icon: const Icon(LucideIcons.graduationCap), label: const Text('Revoir la formation')),
       const SizedBox(height: 12),
       TextButton.icon(onPressed: logout, icon: const Icon(LucideIcons.logOut), label: const Text('Me déconnecter')),
+      if (appVersion.isNotEmpty) Text('Version $appVersion', style: text.bodySmall, textAlign: TextAlign.center),
     ]));
   }
 }

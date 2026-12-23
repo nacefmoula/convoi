@@ -1,6 +1,6 @@
 import { Button, Skeleton } from 'antd';
 
-import { BookUp, CalendarClock, Euro, Gauge, HandCoins, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
+import { BookUp, CalendarClock, DatabaseBackup, Euro, Gauge, HandCoins, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -11,7 +11,7 @@ import { APPOINTMENT_KIND, EXPENSE_CATEGORY, LEAVE_TYPE, SOS_NATURE } from '../l
 import { lateDays } from '../invoices';
 import { currentMonth, monthName, shiftMonth } from '../rating';
 import type { Tone } from '../tokens';
-import type { Alert, Appointment, ChargeChecks, ExpensePage, ExpiringDocument, Leave, Mission, Page, PennylaneState, RatingMonth, ReminderList, Waybill } from '../types';
+import type { Alert, Appointment, BackupHealth, ChargeChecks, ExpensePage, ExpiringDocument, Leave, Mission, Page, PennylaneState, RatingMonth, ReminderList, Waybill } from '../types';
 import AssignMissionModal from './AssignMissionModal';
 import { dueLabel } from './DriverCells';
 import { EmptyState, IconBadge, Section } from './ui';
@@ -64,6 +64,12 @@ export default function Todo() {
   // Documents que Pennylane a refusés (rien sans jeton)
   const pennylane = useApi<PennylaneState>('/pennylane/status', { enabled: compta, every: 60 });
   const refused = pennylane.data?.available ? pennylane.data.counts.ERROR : 0;
+  // Production : une sauvegarde manquée doit se voir (l'API ne renvoie rien en démonstration)
+  const backup = useApi<{ backup?: BackupHealth }>('/health', { enabled: role === 'SUPER_ADMIN', every: 300 }).data?.backup;
+  const backupProblem = !backup ? null
+    : backup.local !== 'ok' ? 'Aucune sauvegarde réussie depuis plus d’un jour'
+      : backup.remote === 'off' ? 'Aucune copie des sauvegardes hors du serveur'
+        : backup.remote !== 'ok' ? 'La copie des sauvegardes hors du serveur est en retard' : null;
   const reminderOf = (id: string) => reminders.data?.items.find((r) => r.id === id);
 
   const go = (to: string, label: string) => <Link to={to}><Button size="small">{label}</Button></Link>;
@@ -109,6 +115,14 @@ export default function Todo() {
       detail: `${driverName(a.driver)}, ${fromNow(a.createdAt)}`,
       action: go('/carte?vue=LOST', 'Voir sur la carte'),
     })),
+    ...(backupProblem ? [{
+      key: 'backup',
+      icon: <DatabaseBackup />,
+      tone: 'gold' as const,
+      title: backupProblem,
+      detail: 'Prévenez la personne qui gère le serveur : guide de déploiement, partie « Sauvegardes »',
+      action: null,
+    }] : []),
     ...(waybills.data?.items ?? []).map((w): Task => ({
       key: w.id,
       icon: <Inbox />,

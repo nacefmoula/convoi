@@ -88,7 +88,6 @@ const TECHNICAL = /\b(must|should|property|cannot|unauthorized|forbidden|not fou
 
 function translate(message: string, status: number): string {
   if (/uuid is expected/.test(message)) return 'Cette adresse ne correspond à aucun élément. Revenez à la liste.';
-  if (/Mailpit/.test(message)) return 'L’e-mail n’est pas parti : le service d’envoi ne répond pas. Réessayez plus tard ou prévenez votre administrateur.';
   if (message === 'Cette valeur existe déjà') return 'Déjà utilisé : cette adresse e-mail, ce numéro ou cette immatriculation existe déjà. Changez la valeur, puis réessayez.';
   if (message === 'Opération impossible : élément lié') return 'Action impossible : cet élément est utilisé ailleurs.';
   // Champ ou adresse que l'API ne connaît pas : elle est plus ancienne que ce back-office

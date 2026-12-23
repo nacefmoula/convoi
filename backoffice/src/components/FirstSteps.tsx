@@ -26,7 +26,7 @@ export default function FirstSteps() {
     <section className="first-steps" aria-label="Premiers pas">
       <header>
         <strong>Premiers pas</strong>
-        <Progress percent={Math.round((done / steps.length) * 100)} format={() => `${done} / ${steps.length}`} strokeColor={BLUE} status="normal" style={{ flex: 1, margin: 0, maxWidth: 320 }} />
+        <Progress percent={Math.round((done / steps.length) * 100)} format={() => `${done} / ${steps.length}`} strokeColor={BLUE} status="normal" aria-label="Avancement des premiers pas" style={{ flex: 1, margin: 0, maxWidth: 320 }} />
         <Button type="text" icon={folded ? <ChevronDown /> : <ChevronUp />} aria-expanded={!folded} onClick={() => save({ folded: !folded })}>{folded ? 'Afficher' : 'Replier'}</Button>
       </header>
       {!folded && (

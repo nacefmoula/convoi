@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
 import { humanMessage } from './errors';
+import { lightenForm } from './photos';
 import type { SessionUser } from './types';
 
 /** Jetons conservés dans le navigateur : la session survit à un rechargement et vaut pour tous les onglets. */
@@ -73,25 +74,26 @@ async function renew(): Promise<boolean> {
   throw await toError(response);
 }
 
-async function send(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
+async function send(method: string, path: string, content?: unknown, retry = true): Promise<Response> {
+  // Photos allégées avant l'envoi ; un fichier part tel quel, le reste en JSON
+  const form = content instanceof FormData ? await lightenForm(content) : undefined;
   const token = session.get()?.accessToken;
-  const isForm = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
+        ...(content !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+      body: form ?? (content === undefined ? undefined : JSON.stringify(content)),
     });
   } catch {
     throw new ApiError(0, 'Connexion impossible. Vérifiez votre accès à Internet, puis réessayez.');
   }
   if (response.status === 401 && token && retry) {
     refreshing ??= renew().finally(() => (refreshing = null));
-    if (await refreshing) return send(method, path, body, false);
+    if (await refreshing) return send(method, path, content, false);
     throw new ApiError(401, 'Session expirée, reconnectez-vous');
   }
   if (!response.ok) throw await toError(response);
@@ -120,6 +122,16 @@ export const api = {
 
 export async function login(email: string, password: string) {
   session.set(await parse<Session>(await send('POST', '/auth/login', { email, password }, false)));
+}
+
+/** Première connexion : le code remis par l'administrateur sert une seule fois, pour choisir son mot de passe. */
+export const activate = (email: string, code: string, password: string) => send('POST', '/auth/activate', { email, code, password }, false);
+
+/** Change son mot de passe : les autres sessions du compte se ferment, celle-ci continue. */
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const tokens = await api.post<Pick<Session, 'accessToken' | 'refreshToken'>>('/auth/password', { currentPassword, newPassword });
+  const current = session.get();
+  if (current) session.set({ ...current, ...tokens });
 }
 
 export async function logout() {

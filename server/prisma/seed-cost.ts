@@ -5,9 +5,10 @@
 // Séparé de seed.ts et sans danger sur une base existante : uniquement des upsert avec `update: {}`,
 // donc rien de ce qui a été modifié depuis n'est écrasé, et on peut le relancer à volonté.
 //   npm run seed:cost   (./demarrer.sh l'appelle après seed.ts)
+import './demo-only';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CostBase, CostTravelCode, Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { addDays, today } from '../src/common/dates';
 import { leaseEnd } from '../src/common/lease';
 import { nextNumber } from '../src/common/numbering';
@@ -18,60 +19,17 @@ import { CostFuelService } from '../src/modules/cost/cost-fuel.service';
 import { CostSettingsService } from '../src/modules/cost/cost-settings.service';
 import { CostSheetsService } from '../src/modules/cost/cost-sheets.service';
 import { CostTripsService } from '../src/modules/cost/cost-trips.service';
+import { COST_YEAR, addCostReference, eur, pct } from '../src/modules/cost/cost-reference';
 import { FuelSourceService } from '../src/modules/cost/fuel-source.service';
 
 const prisma = new PrismaClient();
-const YEAR = 2026;
-const SOURCE = 'relevé 17/12/2026';
-const pct = (value: number) => Math.round(value * 10_000); // 13 -> 130 000 (millionièmes)
-const eur = (value: number) => Math.round(value * 100); // 12,5 -> 1 250 (centimes)
+const YEAR = COST_YEAR;
 
-const SETTINGS = {
-  year: YEAR,
-  workedDays: 220,
-  annualHours: 1607,
-  pmssMonthlyCents: eur(4005),
-  structureCostCents: eur(36_000), // fictif : bureau, logiciel, comptable...
-  emptyKmRatePpm: pct(15),
-  marginAlertPpm: pct(5),
-  fuelMode: 'LIVE' as const,
-  fuelZone: '38,69',
-  manualFuelPriceTtcMc: 174_500, // 1,745 €/L : prix de repli (fictif) tant qu'aucun prix n'est relevé
-  fuelVatRecoverable: true,
-  fuelVatRatePpm: pct(20),
-  ticpeRefundCentsPerHl: 1525, // valeur indicative : À VÉRIFIER avec l'expert-comptable
-  fuelCardDiscountPpm: 0,
-  source: SOURCE,
-  toVerify: true,
+/** En plus des taux publics (`cost-reference.ts`) : valeurs fictives de l'entreprise. */
+const DEMO_SETTINGS = {
+  structureCostCents: eur(36_000), // bureau, logiciel, comptable...
+  manualFuelPriceTtcMc: 174_500, // 1,745 €/L : prix de repli tant qu'aucun prix n'est relevé
 };
-
-// [code, libellé, taux %, assiette, plafond (millièmes de PMSS), seulement si brut > PMSS, taux du conducteur]
-type Rule = [string, string, number, CostBase, number?, boolean?, boolean?];
-const CONTRIBUTIONS: Rule[] = [
-  ['MALADIE', 'Maladie, maternité, invalidité, décès', 13, 'TOTAL'],
-  ['VIEILLESSE_PLAFONNEE', 'Vieillesse plafonnée', 8.55, 'PLAFONNEE_PMSS'],
-  ['VIEILLESSE_DEPLAFONNEE', 'Vieillesse déplafonnée', 2.11, 'TOTAL'],
-  ['ALLOCATIONS_FAMILIALES', 'Allocations familiales', 5.25, 'TOTAL'],
-  ['AT_MP', 'Accidents du travail / maladies professionnelles (taux de la fiche conducteur)', 0, 'TOTAL', undefined, false, true],
-  ['FNAL', 'FNAL (moins de 50 salariés)', 0.1, 'PLAFONNEE_PMSS'],
-  ['CSA', 'Contribution solidarité autonomie', 0.3, 'TOTAL'],
-  ['CHOMAGE', 'Assurance chômage', 4, 'TOTAL', 4000],
-  ['AGS', 'AGS', 0.25, 'TOTAL', 4000],
-  ['AGIRC_ARRCO_T1', 'Agirc-Arrco tranche 1', 4.72, 'TRANCHE_1'],
-  ['AGIRC_ARRCO_T2', 'Agirc-Arrco tranche 2', 12.95, 'TRANCHE_2'],
-  ['CEG_T1', 'CEG tranche 1', 1.29, 'TRANCHE_1'],
-  ['CEG_T2', 'CEG tranche 2', 1.62, 'TRANCHE_2'],
-  ['CET', 'CET (si brut au-dessus du PMSS)', 0.21, 'TRANCHES_1_2', undefined, true],
-  ['FORMATION', 'Formation professionnelle (moins de 11 salariés ; 1 % au-delà)', 0.55, 'TOTAL'],
-  ['TAXE_APPRENTISSAGE', 'Taxe d’apprentissage', 0.68, 'TOTAL'],
-];
-
-const TRAVEL_RATES: [CostTravelCode, string, number][] = [
-  ['REPAS', 'Repas', 16.36],
-  ['CASSE_CROUTE', 'Casse-croûte', 8.87],
-  ['DECOUCHER', 'Découcher', 35.95],
-  ['GRAND_DEPLACEMENT', 'Grand déplacement (journée complète)', 68.67],
-];
 
 // ---------- Fiches fictives ----------
 type Sheet = Prisma.VehicleCostSheetUncheckedCreateInput;
@@ -353,26 +311,7 @@ async function main() {
   ];
   const before = await count();
 
-  if (!(await prisma.costYearSettings.findUnique({ where: { year: YEAR } }))) {
-    await prisma.costYearSettings.create({ data: SETTINGS });
-  }
-  for (const [order, [code, label, rate, base, ceiling, onlyAbovePmss, driverRate]] of CONTRIBUTIONS.entries()) {
-    await prisma.costContribution.upsert({
-      where: { year_code: { year: YEAR, code } },
-      update: {},
-      create: {
-        year: YEAR, code, label, ratePpm: pct(rate), base, ceilingPmssMilli: ceiling ?? null,
-        onlyAbovePmss: onlyAbovePmss ?? false, useDriverAtmpRate: driverRate ?? false, sortOrder: order, source: SOURCE, toVerify: true,
-      },
-    });
-  }
-  for (const [code, label, amount] of TRAVEL_RATES) {
-    await prisma.costTravelRate.upsert({
-      where: { year_code: { year: YEAR, code } },
-      update: {},
-      create: { year: YEAR, code, label, amountCents: eur(amount), source: `barème CCN transport routier (IDCC 16), ${SOURCE}`, toVerify: true },
-    });
-  }
+  await addCostReference(prisma, DEMO_SETTINGS);
 
   const sheetFor = async (kind: 'truck' | 'trailer', code: string, data: Omit<Sheet, 'truckId' | 'trailerId'>) => {
     const vehicle = kind === 'truck' ? await prisma.truck.findUnique({ where: { code } }) : await prisma.trailer.findUnique({ where: { code } });

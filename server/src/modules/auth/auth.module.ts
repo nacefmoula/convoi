@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../../common/auth/jwt-auth.guard';
 import { RolesGuard } from '../../common/auth/roles.guard';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { LoginGuardService } from './login-guard.service';
 import { SessionService } from './session.service';
 
 @Module({
@@ -24,6 +25,7 @@ import { SessionService } from './session.service';
   providers: [
     AuthService,
     SessionService,
+    LoginGuardService,
     // Appliqués à toutes les routes, dans cet ordre : identité puis droits
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

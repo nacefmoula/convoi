@@ -7,6 +7,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Adresse de l'API. Vrai téléphone : flutter run --dart-define=API_URL=http://ADRESSE-DU-PC:3001/api
 const _configured = String.fromEnvironment('API_URL');
+
+/// Application de production (`construire-apk.sh`) : une seule adresse, en HTTPS, fixée à la fabrication. Elle ne se change pas sur le téléphone,
+/// et Android refuse toute connexion non chiffrée. Sans adresse HTTPS : version d'essai, réglable sur l'écran « Adresse du serveur ».
+const production = bool.fromEnvironment('PRODUCTION');
+
+/// Version affichée dans le profil (absente d'une version d'essai).
+const appVersion = String.fromEnvironment('APP_VERSION');
+
 String get apiUrl {
   if (_configured.isNotEmpty) return _configured;
   // 10.0.2.2 : le PC, vu de l'émulateur Android
@@ -121,7 +129,7 @@ class Api {
   String? _server;
 
   /// Adresse utilisée : celle réglée sur ce téléphone, sinon celle de l'application.
-  Future<String> server() async => _server ??= await _store.read('server') ?? apiUrl;
+  Future<String> server() async => _server ??= production ? apiUrl : await _store.read('server') ?? apiUrl;
 
   /// Change l'adresse, seulement si le serveur Convoi y répond. `null` : revenir à l'adresse d'origine, sans vérification.
   Future<void> setServer(String? address) async {

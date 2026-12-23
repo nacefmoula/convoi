@@ -5,6 +5,7 @@
 // À lancer APRÈS seed.ts et seed-cost.ts (il a besoin des fiches coûts et du prix du gazole) : `npm run seed:rentabilite`.
 // Rejouable sans risque : s'il existe déjà des missions de démonstration (repère dans `instructions`), il ne fait rien.
 // Les dates sont relatives à aujourd'hui : l'écran reste parlant le jour de la démo.
+import './demo-only';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { addDays, parisMidnight, today } from '../src/common/dates';

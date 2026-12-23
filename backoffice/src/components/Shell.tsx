@@ -1,5 +1,5 @@
 import { Avatar, Badge, Breadcrumb, Button, Drawer, Dropdown, Layout, Menu, type MenuProps } from 'antd';
-import { Bell, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp, Clock, LogOut, Monitor, Moon, PanelLeft, Sun } from 'lucide-react';
+import { Bell, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp, Clock, KeyRound, LogOut, Monitor, Moon, PanelLeft, Sun } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { logout, useAction } from '../api';
@@ -13,6 +13,7 @@ import AlertList from './AlertList';
 import AlertSound, { SoundButton } from './AlertSound';
 import GlobalSearch from './GlobalSearch';
 import { ToolsGuide } from './PageGuide';
+import PasswordModal from './PasswordModal';
 import SosBanner from './SosBanner';
 import { useAlertCenter } from './useAlertCenter';
 import { useCounts } from './useCounts';
@@ -51,6 +52,7 @@ export default function Shell() {
   const root = `/${pathname.split('/')[1]}`;
   const { choice, choose } = useThemeChoice();
 
+  const [password, setPassword] = useState(false);
   const [folded, setFolded] = useState(readFolded);
   const fold = (titles: string[]) => {
     localStorage.setItem(FOLDED, JSON.stringify(titles));
@@ -130,6 +132,7 @@ export default function Shell() {
                   })),
                 },
                 { type: 'divider' },
+                { key: 'password', label: 'Changer mon mot de passe', icon: <KeyRound />, onClick: () => setPassword(true) },
                 { key: 'logout', label: 'Se déconnecter', icon: <LogOut />, onClick: () => void run(logout) },
               ],
             }}
@@ -144,6 +147,7 @@ export default function Shell() {
             </Button>
           </Dropdown>
         </Layout.Header>
+        <PasswordModal open={password} onClose={() => setPassword(false)} />
         <SosBanner />
         <AlertSound />
         <Welcome />

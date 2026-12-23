@@ -79,7 +79,7 @@ docker compose down -v && ./demarrer.sh
 ### 2.3 L'application conducteur (mobile)
 
 - **Émulateur Android** : `cd mobile && flutter pub get && flutter run` (l'API est vue à l'adresse `10.0.2.2:3001`).
-- **Vrai téléphone** : installez l'APK de démonstration (`mobile/build/app/outputs/flutter-apk/app-release.apk`) ou lancez
+- **Vrai téléphone** : installez l'APK d'essai (`flutter build apk --release`, puis `mobile/build/app/outputs/flutter-apk/app-release.apk` ; l'adresse se règle sur l'écran « Adresse du serveur ») ou lancez
   `flutter run --dart-define=API_URL=http://<adresse de l'ordinateur>:3001/api` ; le téléphone et l'ordinateur doivent être sur le même Wi-Fi.
 - Si vous n'avez pas de téléphone, vous pouvez quand même tester **tout le back-office** (parties C à H) : les données de démonstration
   contiennent déjà un conducteur en service, des missions, des lettres de voiture, une panne, etc.
@@ -107,6 +107,16 @@ docker compose down -v && ./demarrer.sh
 **Faites** : sur `http://localhost:5173`, saisissez `admin@convoi.example` / `Demo1234!`.
 **Vous devez voir** : l'écran « **Ma journée** » (tableau de bord) et, à gauche, le menu noir avec toutes les rubriques.
 *Tentez aussi un mauvais mot de passe : un message d'erreur clair doit apparaître (et après 10 essais en une minute, le blocage temporaire).*
+
+### A1 bis. Première connexion et mot de passe
+**Pourquoi** : personne ne choisit le mot de passe à la place de quelqu'un d'autre ; le code remis ne sert qu'une fois.
+**Faites** :
+1. Connecté en `admin@`, créez un utilisateur (**Paramètres → Utilisateurs et rôles**) et notez son **code d'activation**.
+2. Déconnectez-vous. Sur la page de connexion, cliquez sur « **Première connexion : j'ai un code d'activation** ». Saisissez l'e-mail, le code (en minuscules si vous voulez) et le mot de passe `simple` : il est refusé. Choisissez ensuite un vrai mot de passe, deux fois.
+3. Une fois connecté, ouvrez le menu à votre nom → **Changer mon mot de passe**.
+**Vous devez voir** : après l'étape 2, vous êtes connecté directement ; le même code ne marche plus une seconde fois. Après l'étape 3, l'ancien mot de passe est refusé, vous restez connecté ici, et vos autres navigateurs sont déconnectés.
+**Règle du mot de passe** : 8 caractères au moins, avec trois de ces quatre sortes : minuscule, majuscule, chiffre, signe. La même règle vaut dans l'application mobile.
+**Essais ratés** : après 10 erreurs sur le **même compte**, il faut attendre 15 minutes, même depuis un autre ordinateur (en plus de la limite de 10 essais par minute).
 
 ### A2. La formation de première ouverture
 **Pourquoi** : un nouvel employé doit se débrouiller sans formation en salle.
@@ -527,6 +537,20 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 
 ---
 
+### G4. Mode production (pour la personne qui installe le site)
+**Pourquoi** : la version en ligne ne doit contenir ni donnée ni mot de passe de démonstration, et doit survivre à une panne.
+**Faites** : suivez `docs/DEPLOIEMENT.md` sur le serveur, puis cochez sa dernière partie, « À vérifier avant l'ouverture ».
+**Vous devez voir** :
+- le site refuse de démarrer si un secret manque, est resté à sa valeur d'exemple, ou si un réglage de démonstration est actif ; le message cite la ligne à corriger, jamais sa valeur ;
+- la base est vide : aucun conducteur, aucune facture ; seuls les points de contrôle des états des lieux et les taux publics 2026 (« à vérifier ») sont déjà là ;
+- une facture ne peut pas être émise tant qu'une mention légale est « À COMPLÉTER » (en démonstration, la mention reste visible sur le PDF) ;
+- `./production.sh essai-restauration` se termine par « Essai réussi » ;
+- si une sauvegarde manque, l'administrateur le lit sur son tableau de bord, dans « À traiter » ;
+- l'application Android de production n'a plus le lien « Adresse du serveur », et refuse toute connexion sans HTTPS ; sa version est écrite en bas du profil.
+**Photos** : ajoutez une grande photo (plus de 2 Mo) à un camion ou à une charge : elle est réduite à 1 600 pixels avant l'envoi. Un PDF part tel quel.
+
+---
+
 ## 10. PARTIE H – Vérifier les droits (très important)
 
 Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de la page. Testez en vous connectant tour à tour avec chaque compte :
@@ -558,6 +582,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 
 **Partie A – Premiers pas**
 - [ ] A1 Connexion
+- [ ] A1 bis Première connexion et mot de passe
 - [ ] A2 Formation
 - [ ] A3 Tableau de bord et « À traiter »
 - [ ] A4 Cloche, son, recherche
@@ -621,6 +646,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] G2 Notation (paramètres)
 - [ ] G2 bis à sexies Utilisateurs, documents, frais, états des lieux, modèles (paramètres)
 - [ ] G3 Journal d'audit
+- [ ] G4 Mode production (à l'installation du site)
 - [ ] H1 à H8 Droits par rôle
 
 ---
@@ -635,6 +661,6 @@ Pour chaque problème, notez :
 
 ## 14. Ce qui n'est pas encore dans cette version (prévu plus tard)
 
-Notifications « push » sonores sur téléphone fermé, mode hors ligne complet, envoi réel d'e-mails, facturation électronique, double authentification,
+Notifications « push » sonores sur téléphone fermé, mode hors ligne complet, facturation électronique, double authentification,
 publication sur les stores (App Store / Google Play), exports CSV (sauf le journal d'audit), archivage automatique des notifications lues après 30 jours.
 L'application iPhone est prévue (code compatible) mais **n'a pas été testée**.

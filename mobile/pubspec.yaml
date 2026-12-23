@@ -1,7 +1,7 @@
 name: convoi_conducteur
 description: "Convoi : application des conducteurs."
 publish_to: 'none'
-version: 0.2.0+2
+version: 1.0.0+10
 
 environment:
   sdk: ^3.14.3

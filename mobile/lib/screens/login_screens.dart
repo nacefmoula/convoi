@@ -8,6 +8,13 @@ import '../session.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
+/// Même règle que le bureau (`passwordProblem` dans l'API) : 8 signes au moins, avec trois des quatre sortes.
+const passwordHint = '8 caractères au moins, avec trois de ces quatre sortes : minuscule, majuscule, chiffre, signe';
+bool strongPassword(String value) {
+  final families = [RegExp(r'\p{Ll}', unicode: true), RegExp(r'\p{Lu}', unicode: true), RegExp(r'\d'), RegExp(r'[^\p{L}\d]', unicode: true)];
+  return value.length >= 8 && families.where((family) => family.hasMatch(value)).length >= 3;
+}
+
 /// Connexion, ou activation du compte avec le code remis par le bureau.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.activation = false});
@@ -81,7 +88,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: 24),
                     if (_error != null) ...[Notice(_error!, tone: NoticeTone.red), const SizedBox(height: 16)],
                     if (_unreachable) ...[
-                      OutlinedButton.icon(onPressed: () => context.push('/serveur'), icon: const Icon(LucideIcons.server), label: const Text("Vérifier l'adresse du serveur", textAlign: TextAlign.center)),
+                      if (!production) OutlinedButton.icon(onPressed: () => context.push('/serveur'), icon: const Icon(LucideIcons.server), label: const Text("Vérifier l'adresse du serveur", textAlign: TextAlign.center)),
                       const SizedBox(height: 16),
                     ],
                     TextFormField(
@@ -112,7 +119,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
                         labelText: activation ? 'Nouveau mot de passe' : 'Mot de passe',
-                        helperText: activation ? '8 caractères au minimum' : null,
+                        helperText: activation ? passwordHint : null, helperMaxLines: 5, errorMaxLines: 5,
                         suffixIcon: IconButton(
                           tooltip: _hidden ? 'Afficher le mot de passe' : 'Masquer le mot de passe',
                           constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
@@ -122,7 +129,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       validator: (v) => v!.isEmpty
                           ? 'Saisissez votre mot de passe'
-                          : activation && v.length < 8 ? 'Choisissez au moins 8 caractères' : null,
+                          : activation && !strongPassword(v) ? passwordHint : null,
                     ),
                     const SizedBox(height: 24),
                     ActionButton(activation ? 'Activer mon compte' : 'Me connecter', onPressed: _submit, pending: _pending),
@@ -131,7 +138,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onPressed: () => context.go(activation ? '/connexion' : '/activation'),
                       child: Text(activation ? "J'ai déjà un mot de passe" : 'Première connexion ? Activer mon compte', textAlign: TextAlign.center),
                     ),
-                    if (!_unreachable) TextButton(onPressed: () => context.push('/serveur'), child: Text('Adresse du serveur', style: text.bodySmall, textAlign: TextAlign.center)),
+                    if (!_unreachable && !production) TextButton(onPressed: () => context.push('/serveur'), child: Text('Adresse du serveur', style: text.bodySmall, textAlign: TextAlign.center)),
                   ]),
                 ),
               ),

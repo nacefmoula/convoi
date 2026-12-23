@@ -1,0 +1,41 @@
+# Entrée du site : HTTPS automatique (certificat Let's Encrypt demandé et renouvelé tout seul), puis relais vers l'API.
+{
+	admin off
+	email {$ACME_EMAIL}
+	http_port {$HTTP_PORT:80}
+	https_port {$HTTPS_PORT:443}
+	servers {
+		timeouts {
+			read_header 10s
+			# Une photo envoyée depuis une zone mal couverte peut prendre plusieurs minutes
+			read_body 5m
+			idle 2m
+		}
+	}
+}
+
+{$DOMAINE} {
+	encode zstd gzip
+	request_body {
+		max_size 12MB
+	}
+	reverse_proxy 127.0.0.1:{$API_PORT:3001}
+
+	# Journal des visites, gardé 30 jours au plus (il contient des adresses IP). Les jetons y sont masqués par Caddy ;
+	# le texte cherché (« q », souvent un nom) en est retiré.
+	log {
+		output file /journaux/visites.log {
+			roll_size 20MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete q
+				}
+			}
+		}
+	}
+}

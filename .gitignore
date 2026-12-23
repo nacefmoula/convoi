@@ -1,8 +1,19 @@
 node_modules/
 dist/
 .env
+.env.production
 *.log
 server/uploads/
 
 # Dossier docs/ : documents confidentiels (PDF) et captures d'écran, restent sur le poste
-docs/
+docs/*
+!docs/DEPLOIEMENT.md
+!docs/AUDIT.md
+
+# Version en place sur un serveur (production.sh)
+deploiement/etat/
+
+# Clé de signature Android : jamais dans Git
+*.jks
+*.keystore
+key.properties
