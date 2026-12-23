@@ -14,6 +14,7 @@ import AlertSound, { SoundButton } from './AlertSound';
 import GlobalSearch from './GlobalSearch';
 import { ToolsGuide } from './PageGuide';
 import PasswordModal from './PasswordModal';
+import ConnectionBanner from './ConnectionBanner';
 import SosBanner from './SosBanner';
 import { useAlertCenter } from './useAlertCenter';
 import { useCounts } from './useCounts';
@@ -148,6 +149,7 @@ export default function Shell() {
           </Dropdown>
         </Layout.Header>
         <PasswordModal open={password} onClose={() => setPassword(false)} />
+        <ConnectionBanner />
         <SosBanner />
         <AlertSound />
         <Welcome />

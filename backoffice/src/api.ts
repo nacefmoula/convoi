@@ -74,7 +74,7 @@ async function renew(): Promise<boolean> {
   throw await toError(response);
 }
 
-async function send(method: string, path: string, content?: unknown, retry = true): Promise<Response> {
+async function send(method: string, path: string, content?: unknown, retry = true, signal?: AbortSignal): Promise<Response> {
   // Photos allégées avant l'envoi ; un fichier part tel quel, le reste en JSON
   const form = content instanceof FormData ? await lightenForm(content) : undefined;
   const token = session.get()?.accessToken;
@@ -87,13 +87,14 @@ async function send(method: string, path: string, content?: unknown, retry = tru
         ...(content !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
       },
       body: form ?? (content === undefined ? undefined : JSON.stringify(content)),
+      signal,
     });
   } catch {
     throw new ApiError(0, 'Connexion impossible. Vérifiez votre accès à Internet, puis réessayez.');
   }
   if (response.status === 401 && token && retry) {
     refreshing ??= renew().finally(() => (refreshing = null));
-    if (await refreshing) return send(method, path, content, false);
+    if (await refreshing) return send(method, path, content, false, signal);
     throw new ApiError(401, 'Session expirée, reconnectez-vous');
   }
   if (!response.ok) throw await toError(response);
@@ -112,7 +113,7 @@ export function withParams(path: string, params: Params = {}): string {
 }
 
 export const api = {
-  get: async <T>(path: string, params?: Params) => parse<T>(await send('GET', withParams(path, params))),
+  get: async <T>(path: string, params?: Params, signal?: AbortSignal) => parse<T>(await send('GET', withParams(path, params), undefined, true, signal)),
   post: async <T>(path: string, body?: unknown) => parse<T>(await send('POST', path, body)),
   put: async <T>(path: string, body: unknown) => parse<T>(await send('PUT', path, body)),
   patch: async <T>(path: string, body: unknown) => parse<T>(await send('PATCH', path, body)),
@@ -149,11 +150,30 @@ interface QueryOptions {
   every?: number;
 }
 
+/** Une lecture abandonne au bout de ce délai : bloquée par une coupure, elle empêcherait les suivantes, même au retour du réseau. */
+const READ_TIMEOUT = 30_000;
+
+/** Lecture coupée au bout du délai, ou dès qu'elle ne sert plus. Écrit à la main : `AbortSignal.any` manque aux navigateurs d'avant 2024. */
+async function limited<T>(signal: AbortSignal, read: (stop: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timer = setTimeout(stop, READ_TIMEOUT);
+  if (signal.aborted) stop();
+  signal.addEventListener('abort', stop);
+  try {
+    return await read(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  }
+}
+
 /** Lecture d'une route de l'API. */
 export const useApi = <T>(path: string, { params, enabled, every }: QueryOptions = {}) =>
   useQuery({
     queryKey: [path, params ?? {}],
-    queryFn: () => api.get<T>(path, params),
+    // Une lecture remplacée ou devenue inutile est coupée : sinon les demandes sans réponse s'empileraient et bloqueraient le navigateur
+    queryFn: ({ signal }) => limited(signal, (stop) => api.get<T>(path, params, stop)),
     enabled,
     refetchInterval: every ? every * 1000 : false,
   });

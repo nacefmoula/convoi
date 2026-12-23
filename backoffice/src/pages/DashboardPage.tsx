@@ -34,16 +34,18 @@ export default function DashboardPage() {
 
   const expired = documents.data?.filter((d) => d.status === 'EXPIRED').length;
   const lost = live.data?.filter((s) => s.gpsLost).length;
+  /** Précision d'une tuile : jamais une affirmation tant que la donnée n'est pas arrivée. */
+  const known = (query: { data?: unknown; isError: boolean }, note: string) => (query.data !== undefined ? note : query.isError ? 'Donnée indisponible' : undefined);
 
   return (
     <>
       <PageHeader title="Ma journée" subtitle={`Bonjour ${user.firstName}, nous sommes le ${dayjs().format('dddd D MMMM')}.`} />
       <FirstSteps />
       <div className="figures">
-        {exploitation && <FigureTile icon={<Truck />} title="Conducteurs en service" value={live.data?.length} to="/carte" tone="blue" note={lost ? `${lost} hors GPS` : 'GPS actif pour tous'} />}
+        {exploitation && <FigureTile icon={<Truck />} title="Conducteurs en service" value={live.data?.length} to="/carte" tone="blue" note={known(live, lost ? `${lost} hors GPS` : 'GPS actif pour tous')} />}
         {canAlerts && <FigureTile icon={<Bell />} title="Points d'attention" value={alerts.data?.total} to="/#alertes" tone="neutral" note="Ouvrir la liste" />}
-        {parc && <FigureTile icon={<Wrench />} title="Camions à l'arrêt" value={stopped} to="/camions" tone="gold" note={`sur ${trucks.data?.total ?? '-'} camions`} />}
-        {canDocuments && <FigureTile icon={<IdCard />} title="Documents à échéance" value={documents.data?.length} to="/alertes-documents" tone="gold" note={`dont ${expired ?? 0} expiré${(expired ?? 0) > 1 ? 's' : ''}`} />}
+        {parc && <FigureTile icon={<Wrench />} title="Camions à l'arrêt" value={stopped} to="/camions" tone="gold" note={known(trucks, `sur ${trucks.data?.total} camions`)} />}
+        {canDocuments && <FigureTile icon={<IdCard />} title="Documents à échéance" value={documents.data?.length} to="/alertes-documents" tone="gold" note={known(documents, `dont ${expired} expiré${expired! > 1 ? 's' : ''}`)} />}
         {canInvoices && <FigureTile icon={<Euro />} title="Factures impayées" value={unpaid?.length} to="/factures?impayees=1" tone="gold" note={unpaid && `${euros(unpaid.reduce((sum, i) => sum + Number(i.balanceDue), 0))} à encaisser`} />}
         {canWaybills && <FigureTile icon={<Inbox />} title={`Lettres de voiture à ${exploitation ? 'affecter' : 'facturer'}`} value={waybills.data?.total} to="/lettres-de-voiture" tone="gold" note={exploitation ? 'Reçues des conducteurs' : 'Déjà rattachées à un client'} />}
       </div>

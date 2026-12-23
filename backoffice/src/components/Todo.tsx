@@ -1,4 +1,4 @@
-import { Button, Skeleton } from 'antd';
+import { Alert as Notice, Button, Skeleton } from 'antd';
 
 import { BookUp, CalendarClock, DatabaseBackup, Euro, Gauge, HandCoins, Hourglass, Package, Star, IdCard, Inbox, KeyRound, LocateOff, Navigation, Palmtree, ReceiptEuro, Siren, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -249,13 +249,17 @@ export default function Todo() {
     ...(documents.data?.filter((d) => d.status === 'EXPIRING' && d.daysLeft! <= SOON).map(documentTask) ?? []),
     ...vehicles.filter((a) => a.daysLeft! >= 0).map(vehicleTask),
   ];
-  const loading = [alerts, waybills, documents, missions, leaves, expenses, overdue, toRate].some((q) => q.isLoading) || (compta && !unpaid);
+  const sources = [alerts, waybills, documents, missions, leaves, expenses, overdue, toRate, approved, reminders, charges];
+  // Une lecture en échec : la liste est peut-être incomplète, on ne dit surtout pas « tout est à jour »
+  const failed = sources.some((q) => q.isError && q.data === undefined);
+  const loading = !failed && (sources.some((q) => q.isLoading) || (compta && !unpaid));
 
   return (
-    <Section title={loading ? 'À traiter' : `À traiter (${tasks.length})`}>
+    <Section title={loading || failed ? 'À traiter' : `À traiter (${tasks.length})`}>
       {loading ? <Skeleton active avatar paragraph={{ rows: 3 }} /> : (
         <>
-          {!tasks.length && <EmptyState text="Rien à traiter. Tout est à jour." />}
+          {failed && <Notice type="warning" showIcon style={{ marginBottom: tasks.length ? 12 : 0 }} title="Liste incomplète : certaines données n’ont pas pu être lues" action={<Button size="small" onClick={() => sources.forEach((q) => q.isError && void q.refetch())}>Réessayer</Button>} />}
+          {!failed && !tasks.length && <EmptyState text="Rien à traiter. Tout est à jour." />}
           {tasks.slice(0, all ? undefined : SHOWN).map(({ key, icon, tone, title, detail, action }) => (
             <div key={key} className={tone === 'sos' ? 'todo todo-sos' : 'todo'}>
               <IconBadge tone={tone} small>{icon}</IconBadge>

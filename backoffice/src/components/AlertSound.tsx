@@ -6,26 +6,9 @@ import { useApi } from '../api';
 import { useCan } from '../auth';
 import { enableSound, muteSound, play, useSound } from '../sound';
 import type { Alert, Page } from '../types';
+import { useBeat } from './useBeat';
 
-const BEAT = 5; // secondes
 const SOS_EVERY = 3; // battements entre deux rappels d'un SOS
-
-/** Battement donné par un « worker » : dans un onglet caché, le navigateur ralentirait un minuteur ordinaire à un par minute. */
-function useBeat(onBeat: () => void) {
-  const latest = useRef(onBeat);
-  useEffect(() => {
-    latest.current = onBeat;
-  });
-  useEffect(() => {
-    const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${BEAT * 1000})`], { type: 'text/javascript' }));
-    const worker = new Worker(url);
-    worker.onmessage = () => latest.current();
-    return () => {
-      worker.terminate();
-      URL.revokeObjectURL(url);
-    };
-  }, []);
-}
 
 /** Son à chaque nouvelle alerte, répété tant qu'un SOS attend. Affiche la demande d'activation à la connexion. */
 export default function AlertSound() {

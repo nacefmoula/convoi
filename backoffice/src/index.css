@@ -769,6 +769,20 @@ b {
 .sos-banner :focus-visible {
   outline-color: #fff;
 }
+/* Connexion perdue : avertissement, bien visible mais distinct du rouge des SOS */
+.lost-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 24px;
+  background: #f2c14e;
+  color: #111;
+}
+.lost-banner > .lucide {
+  width: 24px;
+  height: 24px;
+}
 /* Demande d'activation du son, à la connexion */
 .sound-ask {
   display: flex;
