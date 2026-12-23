@@ -255,6 +255,7 @@ class FakeApi implements Api {
     if (path == '/me/breakdowns') breakdowns.insert(0, _repair(fields));
     if (path == '/me/inspections') inspected.add(fields['target']! as String);
     if (path == '/me/waybills') {
+      if (offline) throw ApiException('Pas de connexion avec le bureau.');
       letters.add({
         'id': 'w${letters.length}', 'number': fields['number'], 'missionId': fields['missionId'], 'hasReserve': fields['hasReserve'],
         'reserveReason': fields['reserveReason'], 'scannedAt': DateTime.now().toIso8601String(), 'pages': [{'kind': 'DOCUMENT'}],

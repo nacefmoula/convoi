@@ -689,6 +689,8 @@ model Mission {
   actualDays           Int?
   actualTollsCents     Int?
   actualsFrozenAt      DateTime?
+  // GPS coupé en route : km relevés, trop faibles pour servir de réel (`actualKm` reste vide, le prévu compte). Effacé dès que le bureau saisit les km réels.
+  gpsPartialKm         Int?
   // Camion et remorque de la livraison, figés (sinon on les déduit de l'affectation du conducteur)
   truckId              String?
   truck                Truck?           @relation(fields: [truckId], references: [id])
@@ -734,6 +736,7 @@ model Waybill {
   assignedBy    User?         @relation(fields: [assignedById], references: [id])
   assignedAt    DateTime?
   scannedAt     DateTime      @default(now())
+  requestId     String?       @unique // choisi par l'application : un renvoi après coupure ne crée pas une seconde lettre
 
   pages        WaybillPage[]
   invoiceLines InvoiceLine[] // « facturée » se déduit de ce lien

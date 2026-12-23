@@ -203,6 +203,8 @@ export interface Mission {
   actualDays?: number | null;
   actualTollsCents?: number | null;
   actualsFrozenAt?: string | null;
+  /** GPS coupé en route : km relevés, trop faibles ; le prévu est compté tant que le réel n'est pas saisi. */
+  gpsPartialKm?: number | null;
   client: NameRef;
   driver: DriverRef | null;
 }
@@ -411,6 +413,8 @@ export interface Waybill {
   loadingMeters?: string | null;
   pages: { id: string; kind: 'DOCUMENT' | 'CARGO' | 'RESERVE'; position: number; fileId: string }[];
   invoiced: boolean;
+  /** Autres lettres de même numéro (même mission ou même conducteur) : doublon possible. */
+  twins: { id: string; scannedAt: string }[];
 }
 
 export interface Line {
@@ -893,7 +897,7 @@ export interface ProfitMissionRow extends ProfitFigures {
   tollsCents: number;
   transport: ProfitTransport;
   /** Chargement groupé : part de cette mission dans le coût du trajet. */
-  group?: { reference: string; missions: number; totalCostCents: number; basis: 'MPL' | 'EQUAL'; sharePercent: number } | null;
+  group?: { reference: string; missions: number; totalCostCents: number; basis: 'MPL' | 'EQUAL'; sharePercent: number; severalTrucks: boolean } | null;
 }
 /** Transport prévu et réel d'une mission, tel que la compta peut le corriger. */
 export interface ProfitTransport {
@@ -907,6 +911,8 @@ export interface ProfitTransport {
   costCalculationId: string | null;
   returnMode: ReturnMode;
   returnLoadedKm: number | null;
+  /** GPS coupé en route : km relevés, trop faibles pour servir de réel. */
+  gpsPartialKm: number | null;
 }
 export interface ProfitTrend {
   kind: ProfitPeriod;

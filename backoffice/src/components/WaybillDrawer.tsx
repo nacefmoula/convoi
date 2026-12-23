@@ -90,6 +90,10 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
         ]}
       />
       {waybill.hasReserve && <Alert type="warning" showIcon title="Réserve" description={waybill.reserveReason} style={{ marginBottom: 16 }} />}
+      {waybill.twins.length > 0 && (
+        <Alert type="warning" showIcon title="Doublon possible" style={{ marginBottom: 16 }}
+          description={`Une lettre du même numéro a aussi été reçue le ${waybill.twins.map((t) => dateTime(t.scannedAt)).join(', puis le ')}. Comparez les deux scans : si c'est la même, n'en facturez qu'une.`} />
+      )}
       {waybill.status === 'ASSIGNED' && <StatusTag tone="green" style={{ marginBottom: 16 }}>Affectée</StatusTag>}
       {waybill.invoiced && <StatusTag style={{ marginBottom: 16 }}>Facturée : rattachement figé</StatusTag>}
       {canAssign && (

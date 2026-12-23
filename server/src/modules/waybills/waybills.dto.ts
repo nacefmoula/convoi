@@ -27,6 +27,10 @@ export class CreateWaybillDto {
   @EmptyAsNull() @IsOptional() @IsString() @MaxLength(1000)
   reserveReason?: string | null;
 
+  /** Identifiant choisi par l'application : renvoyer la même lettre après une coupure ne la crée pas deux fois. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
+
   /** Pages dans l'ordre (JPEG ou PDF). */
   @Allow() @ApiProperty(files) pages?: unknown;
   /** Photos du chargement. */

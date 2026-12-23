@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:convoi_conducteur/access.dart';
 import 'package:convoi_conducteur/api.dart';
 import 'package:convoi_conducteur/data.dart';
@@ -390,6 +391,36 @@ void main() {
     await refresh();
     expect(find.text('Solde de congés payés'), findsOneWidget);
     expect(find.text('14 jours'), findsOneWidget);
+  });
+
+  testWidgets('lettre de voiture : envoi repris sans doublon, sauf si le conducteur la corrige entre-temps', (tester) async {
+    await start(tester);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/lettre');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Photographier la lettre');
+    if (find.text("Autoriser l'appareil photo").evaluate().isNotEmpty) await tap(tester, "Autoriser l'appareil photo");
+    await tester.enterText(find.widgetWithText(TextField, 'Nom du client'), 'Durand');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Continuer');
+    await tap(tester, 'Passer');
+    await tap(tester, 'Non');
+    api.offline = true;
+    await tap(tester, 'Envoyer la lettre');
+    await tap(tester, 'Envoyer la lettre');
+    await tester.pump(const Duration(seconds: 15)); // le message d'erreur s'efface
+    await tester.pumpAndSettle();
+    expect(api.uploads.map((u) => u.$2['requestId']).toSet(), hasLength(1));
+    await tap(tester, 'Oui, réserve');
+    await tester.scrollUntilVisible(find.byType(TextField), 100, scrollable: find.byType(Scrollable).first);
+    await tester.enterText(find.byType(TextField), '2 palettes abîmées');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Photographier le dégât');
+    api.offline = false;
+    await tap(tester, 'Envoyer la lettre');
+    expect(api.letters.last['reserveReason'], '2 palettes abîmées');
+    final sent = api.uploads.map((u) => u.$2['requestId']).toList();
+    expect(sent, hasLength(3));
+    expect(sent[2], isNot(sent[0]), reason: 'la réserve ajoutée ne doit pas être ignorée par le bureau');
   });
 
   testWidgets('note de frais : photo d\'abord, envoi repris sans doublon', (tester) async {

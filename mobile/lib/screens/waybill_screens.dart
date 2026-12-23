@@ -55,6 +55,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   final _number = TextEditingController(), _client = TextEditingController(), _reason = TextEditingController();
   bool? _hasReserve;
   bool _pending = false;
+  // Le même identifiant pour réessayer après une coupure : le bureau ne crée pas une seconde lettre.
+  // Si le conducteur change quelque chose entre deux essais, c'est une autre lettre : sa correction ne doit pas être ignorée.
+  String _requestId = newRequestId();
+  int? _tried;
 
   @override
   void dispose() {
@@ -82,12 +86,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Future<void> _send() async {
     setState(() => _pending = true);
     final reserve = _hasReserve!;
+    final content = Object.hashAll([_number.text, _client.text, reserve, _reason.text, for (final list in [_pages, _cargo, _reserve]) ...[list.length, ...list.map(identityHashCode)]]);
+    if (_tried != null && _tried != content) _requestId = newRequestId();
+    _tried = content;
     final ok = await attempt(context, () => ref.read(apiProvider).upload('/me/waybills', {
           'missionId': widget.missionId,
           'number': _number.text.trim(),
           'clientHint': _client.text.trim(),
           'hasReserve': reserve,
           if (reserve) 'reserveReason': _reason.text.trim(),
+          'requestId': _requestId,
         }, [
           for (final photo in _pages) Upload('pages', photo),
           for (final photo in _cargo) Upload('cargo', photo),

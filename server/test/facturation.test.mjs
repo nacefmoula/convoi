@@ -50,6 +50,33 @@ describe('facturation', () => {
 
   after(stopApi);
 
+  test('lettre de voiture renvoyée après une coupure : une seule au bureau ; rescannée, elle est signalée', async () => {
+    const boxes = async () => ok(await api('GET', '/waybills?status=TO_ASSIGN&pageSize=200', { token: exploitation }), 200).items;
+    const number = `LV-${run}`;
+    const fields = { number, clientHint: 'Client', hasReserve: 'false', requestId: crypto.randomUUID() };
+    const first = ok(await sendWaybill(alice, fields));
+    const again = ok(await sendWaybill(alice, fields));
+    assert.equal(again.id, first.id, 'le renvoi rend la lettre déjà reçue');
+    assert.ok(!('requestId' in first));
+    // Cinq envois au même instant : une seule lettre, et aucun conducteur n'obtient celle d'un autre
+    const burst = { ...fields, number: `LV2-${run}`, requestId: crypto.randomUUID() };
+    const ids = (await Promise.all(Array.from({ length: 5 }, () => sendWaybill(alice, burst)))).map((r) => ok(r).id);
+    assert.equal(new Set(ids).size, 1);
+    assert.notEqual(ok(await sendWaybill(bruno, { ...burst, number: `LV3-${run}` })).id, ids[0]);
+    assert.equal((await boxes()).filter((w) => w.number === number).length, 1);
+    assert.deepEqual((await boxes()).find((w) => w.id === first.id).twins, []);
+    assert.equal((await sendWaybill(alice, { ...fields, requestId: 'x' })).status, 400);
+
+    // Rescannée au lieu d'être renvoyée : deux lettres, signalées au bureau des deux côtés
+    const twin = ok(await sendWaybill(alice, { ...fields, number: ` ${number.toLowerCase()} `, requestId: crypto.randomUUID() }));
+    const list = await boxes();
+    assert.deepEqual(list.find((w) => w.id === first.id).twins.map((t) => t.id), [twin.id]);
+    assert.deepEqual(ok(await api('GET', `/waybills/${twin.id}`, { token: compta }), 200).twins.map((t) => t.id), [first.id]);
+    // Même numéro chez un autre conducteur, sans mission commune : ce n'est pas un doublon
+    const other = ok(await sendWaybill(bruno, { number, clientHint: 'Autre' }));
+    assert.deepEqual(ok(await api('GET', `/waybills/${other.id}`, { token: exploitation }), 200).twins, []);
+  });
+
   test('le numéro est attribué à l’émission, sans trou, même en simultané et après des échecs', async () => {
     const first = ok(await issue((await draft()).id), 200);
     assert.match(first.number, /^F-\d{4}-\d{4,}$/);

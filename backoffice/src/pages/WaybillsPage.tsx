@@ -1,5 +1,5 @@
 import { Button, Tooltip } from 'antd';
-import { Euro, Inbox, OctagonAlert } from 'lucide-react';
+import { Copy, Euro, Inbox, OctagonAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api, useAction } from '../api';
@@ -73,6 +73,7 @@ export default function WaybillsPage() {
               <>
                 <StatusTag labels={WAYBILL_STATUS} value={w.status} />
                 {w.hasReserve && <StatusTag tone="gold" icon={OctagonAlert}>Réserve</StatusTag>}
+                {w.twins.length > 0 && <StatusTag tone="gold" icon={Copy}>Doublon possible</StatusTag>}
                 {w.invoiced && <StatusTag icon={Euro}>Facturée</StatusTag>}
               </>
             ),

@@ -31,6 +31,7 @@ const FOR_DRIVER = {
   mission: { select: { id: true, reference: true } },
   pages: PAGES,
 } satisfies Prisma.WaybillInclude;
+const HIDDEN = { assignedById: true, clientId: true, contractId: true, requestId: true } satisfies Prisma.WaybillOmit;
 
 @Injectable()
 export class WaybillsService {
@@ -45,6 +46,12 @@ export class WaybillsService {
   /** Possible aussi après la fin du service. */
   async create(dto: CreateWaybillDto, uploads: WaybillFiles, user: AuthUser) {
     const driverId = user.driverId!;
+    // Renvoi après une coupure : la lettre est déjà au bureau
+    const key = dto.requestId && `${driverId}:${dto.requestId}`;
+    const known = () => this.prisma.waybill.findUnique({ where: { requestId: key }, select: { id: true } });
+    const sent = key && (await known());
+    if (sent) return this.getMine(sent.id, driverId);
+
     const { pages = [], reserve = [] } = uploads;
     if (!pages.length) throw new BadRequestException('Scannez au moins une page de la lettre de voiture');
     if (dto.hasReserve) {
@@ -61,7 +68,7 @@ export class WaybillsService {
       : null;
     if (dto.missionId && !mission) throw new NotFoundException('Mission introuvable');
 
-    const id = await this.files.transaction(user, async (tx, files) => {
+    const save = this.files.transaction(user, async (tx, files) => {
       const saved: { kind: WaybillPageKind; position: number; fileId: string }[] = [];
       for (const [field, { kind }] of Object.entries(PAGE_FIELDS)) {
         for (const [i, upload] of (uploads[field as PageField] ?? []).entries()) {
@@ -75,16 +82,22 @@ export class WaybillsService {
           missionId: mission?.id,
           clientId: mission?.clientId,
           loadingMeters: mission?.loadingMeters,
-          number: dto.number,
+          number: dto.number?.trim() || null,
           clientHint: dto.clientHint,
           hasReserve: dto.hasReserve ?? false,
           reserveReason: dto.reserveReason,
+          requestId: key,
           pages: { create: saved },
         },
       });
       const entry = { entity: 'Waybill', entityId: waybill.id, after: { ...waybill, pages: saved } };
       await this.audit.log({ actor: user, action: 'CREATE', ...entry }, tx);
       return waybill.id;
+    });
+    const id = await save.catch(async (error: unknown) => {
+      // Deux envois de la même lettre en même temps
+      if (key && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return (await known())!.id;
+      throw error;
     });
     return this.getMine(id, driverId);
   }
@@ -95,7 +108,7 @@ export class WaybillsService {
       this.prisma.waybill.findMany({
         where,
         include: FOR_DRIVER,
-        omit: { assignedById: true, clientId: true, contractId: true },
+        omit: HIDDEN,
         orderBy: { scannedAt: 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -109,7 +122,7 @@ export class WaybillsService {
     const waybill = await this.prisma.waybill.findFirst({
       where: { id, driverId },
       include: FOR_DRIVER,
-      omit: { assignedById: true, clientId: true, contractId: true },
+      omit: HIDDEN,
     });
     if (!waybill) throw new NotFoundException('Lettre de voiture introuvable');
     return waybill;
@@ -133,13 +146,34 @@ export class WaybillsService {
       }),
       this.prisma.waybill.count({ where }),
     ]);
-    return { items: items.map(view), total, page, pageSize };
+    const twins = await this.twins(items);
+    return { items: items.map((w) => ({ ...view(w), twins: twins(w) })), total, page, pageSize };
   }
 
   async get(id: string) {
     const waybill = await this.prisma.waybill.findUnique({ where: { id }, include: this.include() });
     if (!waybill) throw new NotFoundException('Lettre de voiture introuvable');
-    return view(waybill);
+    return { ...view(waybill), twins: (await this.twins([waybill]))(waybill) };
+  }
+
+  /**
+   * Doublon possible : même numéro, et même mission ou même conducteur (la lettre rescannée au lieu d'être renvoyée).
+   * Simple avertissement pour le bureau, qui compare les scans : facturer les deux ferait payer le client deux fois.
+   */
+  private async twins(items: Numbered[]) {
+    const numbers = [...new Set(items.flatMap((w) => w.number?.trim() || []))];
+    const same = numbers.length
+      ? await this.prisma.waybill.findMany({
+          where: { OR: numbers.map((number) => ({ number: { equals: number, mode: 'insensitive' as const } })) },
+          select: { id: true, number: true, driverId: true, missionId: true, scannedAt: true },
+          orderBy: { scannedAt: 'asc' },
+        })
+      : [];
+    const key = (number: string | null) => number?.trim().toLowerCase() || null;
+    return (waybill: Numbered) =>
+      same
+        .filter((o) => o.id !== waybill.id && key(o.number) === key(waybill.number) && (o.driverId === waybill.driverId || (o.missionId && o.missionId === waybill.missionId)))
+        .map(({ id, scannedAt }) => ({ id, scannedAt }));
   }
 
   /** Rattache (ou corrige le rattachement) tant que la lettre n'est pas facturée. */
@@ -152,7 +186,8 @@ export class WaybillsService {
         throw new ConflictException('Cette lettre de voiture figure déjà sur une facture');
       }
 
-      const { clientId, contractId = null, number } = dto;
+      const { clientId, contractId = null } = dto;
+      const number = dto.number === undefined ? undefined : dto.number?.trim() || null;
       const missionId = dto.missionId === undefined ? before.missionId : dto.missionId;
       if (!(await tx.client.count({ where: { id: clientId, isActive: true } }))) {
         throw new NotFoundException('Client introuvable');
@@ -188,8 +223,10 @@ export class WaybillsService {
   }
 }
 
+type Numbered = { id: string; number: string | null; driverId: string; missionId: string | null };
+
 /** L'exploitation sait qu'une lettre est facturée, sans voir la facture. */
-const view = <T extends { invoiceLines: unknown[]; loadingMeters: Prisma.Decimal | null; mission: { loadingMeters: Prisma.Decimal | null } | null }>({ invoiceLines, ...waybill }: T) => ({
+const view = <T extends { invoiceLines: unknown[]; requestId: string | null; loadingMeters: Prisma.Decimal | null; mission: { loadingMeters: Prisma.Decimal | null } | null }>({ invoiceLines, requestId: _requestId, ...waybill }: T) => ({
   ...waybill,
   // Mission renseignée après l'envoi de la lettre : ses mètres de plancher sont repris
   loadingMeters: waybill.loadingMeters ?? waybill.mission?.loadingMeters ?? null,
