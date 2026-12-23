@@ -2,6 +2,7 @@
 // et surtout le résultat de gestion : une charge déjà comprise dans les frais de structure n'est jamais comptée deux fois.
 // Les essais se font sur des jours de 2019 : aucune autre donnée n'y existe.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { describe, test, before, after } from 'node:test';
 import { api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
 
@@ -9,6 +10,7 @@ const ok = (response, status = 200) => {
   assert.equal(response.status, status, JSON.stringify(response.body));
   return response.body;
 };
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
 const tokens = {};
@@ -99,6 +101,12 @@ describe('saisie', () => {
 
   test('le même envoi répété ne crée qu’une charge', async () => {
     const requestId = '3f0c6a4e-7b1d-4c43-9f1e-0d8a5b2c7e11';
+    // Plusieurs séries : selon l'instant, le second envoi bute sur l'identifiant ou sur le contrôle des doublons
+    for (let i = 0; i < 12; i++) {
+      const twice = { requestId: randomUUID(), supplier: 'Double clic', amountTtcCents: 5_000 + i };
+      const [first, second] = await Promise.all([send(twice), wait(i).then(() => send(twice))]);
+      assert.equal(ok(first, 201).id, ok(second, 201).id);
+    }
     const [a, b] = await Promise.all([send({ requestId, supplier: 'Rejeu', amountTtcCents: 777 }), send({ requestId, supplier: 'Rejeu', amountTtcCents: 777 })]);
     const c = await create({ requestId, supplier: 'Rejeu', amountTtcCents: 777 });
     assert.equal(ok(a, 201).id, ok(b, 201).id);

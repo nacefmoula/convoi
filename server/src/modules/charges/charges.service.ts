@@ -145,8 +145,9 @@ export class ChargesService {
       });
       return await this.get(id);
     } catch (error) {
-      // Deux envois de la même charge en même temps
-      if (key && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return this.get((await known())!.id);
+      // Deux envois de la même charge en même temps : le second trouve la première, dans la base ou comme « doublon probable » d'elle-même
+      const first = key && (error instanceof ConflictException || (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) && (await known());
+      if (first) return this.get(first.id);
       throw error;
     }
   }
