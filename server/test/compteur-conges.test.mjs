@@ -102,13 +102,15 @@ describe('solde', () => {
   });
 
   test('solde initial : l’année entière reste plafonnée à 30 jours, quelle que soit sa date', () => {
-    const after = (opening, unit = 'OUVRABLES') => count({ hiredAt: d('2020-01-06'), opening: { ...opening, on: d(opening.on), unit } }, '2027-06-15', { unit });
+    const after = (opening, unit = 'OUVRABLES', hiredAt = d('2020-01-06')) => count({ hiredAt, opening: { ...opening, on: d(opening.on), unit } }, '2027-06-15', { unit });
     // Sept mois (17,5 j) ou six mois (15 j) au bulletin : les mois suivants complètent l'année à 30, jamais 30,5 ni 31
     for (const on of ['2026-12-31', '2027-01-01', '2027-01-15']) assert.deepEqual([after({ days: 17.5, on }).acquired, after({ days: 17.5, on }).periods[0].acquired], [30, 12.5], on);
     for (const on of ['2026-11-30', '2026-12-01']) assert.equal(after({ days: 15, on }).acquired, 30, on);
     assert.equal(after({ days: 14.58, on: '2026-12-31' }, 'OUVRES').acquired, 25);
     // Solde au dernier jour de l'année de référence : l'année suivante commence à zéro
     assert.deepEqual(after({ days: 30, on: '2026-05-31' }).periods.map((p) => [p.label, p.acquired]), [['2026-2027', 30]]);
+    // Date d'entrée inconnue : le plafond tient quand même
+    for (const on of ['2026-12-31', '2027-01-01']) assert.equal(after({ days: 17.5, on }, 'OUVRABLES', null).acquired, 30, on);
     // Des jours restants de l'année d'avant ne sont pas rabotés par le plafond
     assert.equal(after({ days: 25, on: '2026-11-30' }).acquired, 40);
   });

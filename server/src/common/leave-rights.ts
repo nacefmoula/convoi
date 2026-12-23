@@ -167,9 +167,11 @@ export function leaveCounter({ hiredAt, leftOn, opening, adjustments, approved, 
   // Premier jour dont les droits s'ajoutent : l'entrée, ou le mois qui suit le dernier mois terminé compris dans le solde initial
   const afterOpening = monthEnd ? since! : opening ? utc(opening.on.getUTCFullYear(), opening.on.getUTCMonth(), 1) : null;
   const first = afterOpening && hiredAt ? max(afterOpening, hiredAt) : (afterOpening ?? start);
-  // Droits de la même année déjà dans le solde initial : ils comptent pour le plafond et l'arrondi, pas une seconde fois dans le total
+  // Droits de la même année déjà dans le solde initial : ils comptent pour le plafond et l'arrondi, pas une seconde fois dans le total.
+  // Date d'entrée inconnue : la personne est supposée présente depuis le début de l'année de référence, pour ne jamais dépasser le plafond
   const firstYear = periodYear(first, startMonth);
-  const included = afterOpening ? (monthly(max(hiredAt ?? first, utc(firstYear, startMonth - 1, 1)), addDays(first, -1)).get(firstYear) ?? 0) : 0;
+  const yearStart = utc(firstYear, startMonth - 1, 1);
+  const included = afterOpening ? (monthly(max(hiredAt ?? yearStart, yearStart), addDays(first, -1)).get(firstYear) ?? 0) : 0;
   const exact = (value: number) => (unit === 'OUVRABLES' ? Math.round((value * 100) / PER_DAY) : Math.round((value * 500) / (PER_DAY * 6)));
   const periods = [...monthly(first, until)].map(([year, value]) => {
     const end = periodEnd(year, startMonth);
