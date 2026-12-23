@@ -26,7 +26,10 @@ String isoDay(DateTime day) => '${day.year}-${_two(day.month)}-${_two(day.day)}'
 String fullDay(DateTime day) => '${const ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'][day.weekday - 1]} ${_two(day.day)}/${_two(day.month)}/${day.year}';
 
 /// « 7 jours », « 1 jour », « 2,5 jours »
-String dayCount(num n) => '${n == n.roundToDouble() ? n.toInt() : n.toString().replaceAll('.', ',')} jour${n >= 2 ? 's' : ''}';
+String dayCount(num n) => '${n == n.roundToDouble() ? n.toInt() : n.toString().replaceAll('.', ',')} jour${n.abs() >= 2 ? 's' : ''}';
+
+/// « 30/11/2026 »
+String numericDay(DateTime day) => '${_two(day.day)}/${_two(day.month)}/${day.year}';
 
 /// « 2 646,00 € »
 String euros(double amount) {

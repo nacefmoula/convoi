@@ -186,7 +186,7 @@ Sans réseau, l'écran SOS réessaie seul toutes les 5 s et n'annonce « envoyé
 **Explication** : « **Reçu** » (le téléphone l'a) est différent de « **Lu et compris** » (le conducteur a confirmé). Au-delà de 10 km/h, les messages ne s'affichent en entier qu'à l'arrêt.
 
 ### B8. Congés, notes de frais, panne
-- **Congé** : Profil → *Mes démarches* → demander un congé. Le solde est calculé en **jours ouvrés** (hors week-ends et fériés). Voir la validation en E1.
+- **Congé** : Profil → *Mes démarches* → demander un congé. L'écran montre les jours **acquis, pris, en attente et restants**, avec la mention « Estimation, le bulletin de paie fait foi ». Une demande qui dépasse le solde affiche un avertissement mais **part quand même**. Validation en D4.
 - **Note de frais** : Profil → note de frais → **photo du justificatif d'abord**, puis catégorie, montant (5 000 € au plus), date. Validation en F6.
 - **Panne** : Accueil → **Déclarer une panne** (sur le camion ou la remorque de l'affectation en cours, photos facultatives). Suite en E4.
 **Vous devez voir** : chaque demande part avec un message de confirmation. Un renvoi après coupure **ne crée pas de doublon**.
@@ -288,7 +288,19 @@ Vous pouvez **lire** (pas modifier) les clients pour rattacher les lettres de vo
 
 ### D4. Congés
 **Faites** : **Congés** → ouvrez la demande « à valider » (ou celle de B8) → **Valider** ou **Refuser** (motif obligatoire pour refuser/annuler). Essayez le calendrier des congés.
-**Vous devez voir** : le solde est **débité à la validation** et **recrédité à l'annulation** ; les demandes en attente réservent des jours.
+**Vous devez voir** : un congé validé passe dans les jours **pris** ; annulé, il est rendu au conducteur ; les demandes en attente sont déjà déduites du **restant**. Une demande qui dépasse le solde porte l'étiquette « Dépasse le solde » ; elle peut être validée quand même.
+
+### D4 bis. Compteur de congés
+**Pourquoi** : savoir combien de jours il reste à chacun, sans attendre le bulletin de paie. C'est une **estimation** : le bulletin de paie fait foi.
+**Faites** (compte `rh@`) : **Congés → Compteurs**, puis ouvrez Marc Martin (onglet **Congés** de sa fiche).
+1. Lisez le **détail du calcul** : solde initial, droits de chaque période, ajustements. 2,5 jours sont ajoutés à la fin de chaque mois travaillé, 30 par an au plus, du 1er juin au 31 mai.
+2. **Ajuster** : essayez sans motif (refusé), puis avec un motif : la ligne reste dans l'historique et ne se supprime pas.
+3. **Solde initial** : reprenez le solde et la date du dernier bulletin de paie. Sans lui, un conducteur embauché depuis plus d'un an porte l'étiquette « Solde initial à saisir ».
+4. Ouvrez un arrêt **Maladie** : 2 jours acquis par mois au lieu de 2,5. Cochez « Accident du travail ou maladie professionnelle » : 2,5 de nouveau.
+5. **Congés → Règles** : jours ouvrables ou ouvrés, début de la période, jours non pris (gardés par défaut).
+6. **Modifier** la fiche → **Date de sortie** : les droits s'arrêtent ce jour-là et le total est arrondi au jour supérieur.
+**À vérifier à la main** : une absence du lundi au vendredi compte **6 jours ouvrables** (le samedi compte) ; dimanches et jours fériés ne comptent jamais ; un mois complet = 24 jours du lundi au samedi.
+**Droits** : l'exploitation, la comptabilité et le parc ne voient aucun compteur ; chaque conducteur ne voit que le sien.
 
 ### D5. Planification FCO
 **Pourquoi** : la formation continue (FCO) est obligatoire et ses sessions doivent être planifiées avant l'échéance.
@@ -560,6 +572,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] D2 Fiche conducteur
 - [ ] D3 Documents et alertes
 - [ ] D4 Congés
+- [ ] D4 bis Compteur de congés
 - [ ] D5 Planification FCO
 - [ ] D6 Rendez-vous
 - [ ] D7 Avertissements

@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { toDate } from '../../common/dates';
+import { toDate, today } from '../../common/dates';
 import { Thresholds, expiryStatus, worstStatus } from '../../common/expiry';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
@@ -67,8 +67,16 @@ export class DriversService {
 
   async update(id: string, dto: UpdateDriverDto, actor: AuthUser) {
     const before = await this.find(id);
-    const { email, firstName, lastName, phone, birthDate, hiredAt, status, ...rest } = dto;
+    const { email, firstName, lastName, phone, birthDate, hiredAt, leftOn, status, ...rest } = dto;
     const statusChanges = status !== undefined && status !== before.status;
+
+    // Sorti sans date : le dernier jour est aujourd'hui. De retour : l'ancienne date de sortie s'efface.
+    let lastDay = toDate(leftOn);
+    const known = lastDay === undefined ? before.leftOn : lastDay;
+    if (statusChanges && status === 'LEFT' && !known) lastDay = today();
+    if (statusChanges && before.status === 'LEFT' && known && known <= today()) lastDay = null;
+    const [entry, exit] = [hiredAt === undefined ? before.hiredAt : toDate(hiredAt), lastDay === undefined ? before.leftOn : lastDay];
+    if (entry && exit && exit < entry) throw new BadRequestException('La date de sortie précède la date d’entrée');
 
     await this.prisma.$transaction(async (tx) => {
       if (statusChanges && status !== 'ACTIVE') await this.users.closeSessions(tx, before.userId);
@@ -79,6 +87,7 @@ export class DriversService {
           status,
           birthDate: toDate(birthDate),
           hiredAt: toDate(hiredAt),
+          leftOn: lastDay,
           user: {
             update: {
               email: email?.trim().toLowerCase(),
@@ -120,8 +129,8 @@ export class DriversService {
   }
 }
 
-/** Met le compte à plat et ajoute le statut de chaque document. */
-function present({ user, documents, ...driver }: DriverRow, thresholds: Thresholds) {
+/** Met le compte à plat et ajoute le statut de chaque document. Le compteur de congés a sa propre route, réservée à la RH. */
+function present({ user, documents, leaveBalance: _old, leaveOpeningDays: _days, leaveOpeningOn: _on, leaveOpeningUnit: _unit, ...driver }: DriverRow, thresholds: Thresholds) {
   const withStatus = documents.map((doc) => ({ ...doc, ...expiryStatus(doc.expiresAt, thresholds, undefined, doc.type) }));
   return { ...driver, ...user, documentStatus: worstStatus(withStatus.map((d) => d.status)), documents: withStatus };
 }

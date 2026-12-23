@@ -74,9 +74,9 @@ export const GUIDES: Record<string, Guide> = {
     steps: ['Repérez les conducteurs « À planifier ».', 'Fixez une session et envoyez-la au conducteur.', 'Après la formation, déposez le nouveau document.'],
   },
   '/conges': {
-    purpose: 'Répondre aux demandes de congés et suivre les soldes.',
-    steps: ['Ouvrez une demande « En attente ».', 'Validez-la, ou refusez-la avec un motif.', '« Calendrier » montre qui est absent, et quand.'],
-    tip: 'Seuls les congés payés sont retirés du solde.',
+    purpose: 'Répondre aux demandes de congés et suivre les compteurs.',
+    steps: ['Ouvrez une demande « En attente ».', 'Validez-la, ou refusez-la avec un motif.', '« Compteurs » montre les jours acquis, pris, en attente et restants.'],
+    tip: 'Une demande qui dépasse le solde est signalée, jamais bloquée. Le compteur est une estimation : le bulletin de paie fait foi.',
   },
   '/notation': {
     purpose: 'Noter chaque conducteur une fois par mois, sur six critères.',

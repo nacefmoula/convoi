@@ -1,7 +1,9 @@
-import { LeaveStatus, LeaveType } from '@prisma/client';
-import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { LeaveStatus, LeaveType, LeaveUnit } from '@prisma/client';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsEnum, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { LeaveRules } from '../../common/leave-rights';
 import { PaginationDto } from '../../common/pagination.dto';
-import { IsDay } from '../../common/validation';
+import { IsDay, Optional } from '../../common/validation';
 
 export class LeavePeriodDto {
   /** Premier jour d'absence. */
@@ -11,6 +13,12 @@ export class LeavePeriodDto {
   /** Dernier jour d'absence, inclus. */
   @IsDay()
   endDate: string;
+}
+
+export class CountLeaveDto extends LeavePeriodDto {
+  /** Congés payés : unité choisie par le bureau, et dépassement éventuel du solde. */
+  @Optional() @IsEnum(LeaveType)
+  type?: LeaveType;
 }
 
 export class CreateLeaveDto extends LeavePeriodDto {
@@ -24,6 +32,15 @@ export class CreateLeaveDto extends LeavePeriodDto {
 export class ApproveLeaveDto {
   @IsOptional() @IsString() @MaxLength(500)
   note?: string;
+
+  /** Arrêt maladie seulement : accident du travail ou maladie professionnelle (2,5 jours par mois au lieu de 2). */
+  @Optional() @IsBoolean()
+  workRelated?: boolean;
+}
+
+export class WorkRelatedDto {
+  @IsBoolean()
+  workRelated: boolean;
 }
 
 /** Refus ou annulation : le conducteur doit savoir pourquoi. */
@@ -40,8 +57,38 @@ export class ListLeavesDto extends PaginationDto {
   driverId?: string;
 }
 
-export class LeaveBalanceDto {
-  /** Nouveau solde de congés payés, en jours ouvrés. */
-  @IsNumber({ maxDecimalPlaces: 1 }) @Min(0) @Max(99)
-  balance: number;
+/** Solde repris du bulletin de paie, dans l'unité des règles de congés. Les deux champs vides : calcul depuis la date d'entrée. */
+export class LeaveOpeningDto {
+  @ValidateIf((_, value) => value !== null) @IsNumber({ maxDecimalPlaces: 2 }) @Min(-60) @Max(200)
+  days: number | null;
+
+  @ValidateIf((_, value) => value !== null) @IsDay()
+  on: string | null;
+}
+
+export class LeaveAdjustmentDto {
+  /** Positif : jours ajoutés ; négatif : jours retirés. */
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(-99) @Max(99)
+  days: number;
+
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)) @IsString() @IsNotEmpty({ message: 'Indiquez le motif de l’ajustement' }) @MaxLength(300)
+  reason: string;
+
+  /** Aujourd'hui par défaut. */
+  @Optional() @IsDay()
+  on?: string;
+}
+
+export class LeaveRulesDto implements LeaveRules {
+  @IsEnum(LeaveUnit)
+  unit: LeaveUnit;
+
+  @IsInt() @Min(1) @Max(12)
+  periodStartMonth: number;
+
+  @IsIn(['KEEP', 'EXPIRE'])
+  carryOver: 'KEEP' | 'EXPIRE';
+
+  @IsInt() @Min(0) @Max(36)
+  carryOverMonths: number;
 }

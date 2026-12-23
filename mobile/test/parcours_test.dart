@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:convoi_conducteur/access.dart';
 import 'package:convoi_conducteur/api.dart';
+import 'package:convoi_conducteur/data.dart';
 import 'package:convoi_conducteur/external.dart';
 import 'package:convoi_conducteur/format.dart';
 import 'package:convoi_conducteur/location.dart';
@@ -330,6 +331,10 @@ void main() {
     await tap(tester, 'Profil');
     await tap(tester, 'Mes congés');
     expect(find.text('14 jours'), findsOneWidget);
+    expect(find.text('Acquis au 30/11/2026'), findsOneWidget);
+    expect(find.text('26,5 jours'), findsOneWidget);
+    expect(find.text('12,5 jours'), findsOneWidget);
+    expect(find.text('Jours ouvrables. Estimation, le bulletin de paie fait foi.'), findsOneWidget);
     expect(find.textContaining('Trop de conducteurs absents'), findsOneWidget);
 
     await tap(tester, 'Demander un congé');
@@ -338,7 +343,8 @@ void main() {
       await tap(tester, label);
       await tap(tester, 'OK');
     }
-    expect(find.textContaining('4 jours ouvrés'), findsOneWidget);
+    expect(find.textContaining('4 jours ouvrables'), findsOneWidget);
+    expect(find.textContaining('dépasse votre solde'), findsNothing);
     await tap(tester, 'Envoyer la demande');
     final sent = api.leaves.first;
     expect((sent['type'], sent['startDate'], sent['endDate']), ('CONGES_PAYES', isoDay(DateTime.now()), isoDay(DateTime.now())));
@@ -346,6 +352,44 @@ void main() {
     await tap(tester, 'Retirer ma demande');
     await tap(tester, 'Retirer');
     expect(sent['status'], 'CANCELLED');
+  });
+
+  testWidgets('congés : au-delà du solde, la demande est signalée mais part quand même', (tester) async {
+    api.excess = 2.5;
+    await start(tester);
+    await tap(tester, 'Profil');
+    await tap(tester, 'Mes congés');
+    await tap(tester, 'Demander un congé');
+    await tap(tester, 'Congés payés');
+    for (final label in ['Premier jour : choisir', 'Dernier jour : choisir']) {
+      await tap(tester, label);
+      await tap(tester, 'OK');
+    }
+    expect(find.textContaining('dépasse votre solde de 2,5 jours'), findsOneWidget);
+    await tap(tester, 'Envoyer la demande');
+    expect(api.leaves.single['status'], 'PENDING');
+    expect(find.text('10 jours'), findsOneWidget, reason: 'la demande en attente est déduite du restant');
+  });
+
+  testWidgets('congés : compteur à confirmer, sans date d\'entrée, ou ancien serveur', (tester) async {
+    api.toVerify = true;
+    await start(tester);
+    await tap(tester, 'Profil');
+    await tap(tester, 'Mes congés');
+    expect(find.textContaining('Compteur à confirmer par le bureau'), findsOneWidget);
+    Future<void> refresh() async {
+      ProviderScope.containerOf(tester.element(find.text('Mes congés').first)).invalidate(leavesProvider);
+      await tester.pumpAndSettle();
+    }
+
+    api.hired = false;
+    await refresh();
+    expect(find.textContaining("n'est pas disponible"), findsOneWidget);
+    expect(find.text('Demander un congé'), findsOneWidget);
+    api.counter = false;
+    await refresh();
+    expect(find.text('Solde de congés payés'), findsOneWidget);
+    expect(find.text('14 jours'), findsOneWidget);
   });
 
   testWidgets('note de frais : photo d\'abord, envoi repris sans doublon', (tester) async {

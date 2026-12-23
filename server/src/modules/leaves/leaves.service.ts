@@ -2,11 +2,14 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Leave, LeaveStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, daysBetween, formatDay, parisMidnight, toDate, today } from '../../common/dates';
+import { LEAVE_NOTE } from '../../common/leave-rights';
 import { lockRows } from '../../common/lock';
 import { daysOff, workingDays } from '../../common/working-days';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { CreateLeaveDto, LeavePeriodDto, ListLeavesDto } from './leaves.dto';
+import { SettingsService } from '../settings/settings.service';
+import { LeaveCountersService } from './leave-counters.service';
+import { ApproveLeaveDto, CountLeaveDto, CreateLeaveDto, LeavePeriodDto, ListLeavesDto } from './leaves.dto';
 
 const ENTITY = 'Leave';
 const MAX_DAYS = 366;
@@ -15,35 +18,46 @@ const SICK_LEAVE_BACK = 30;
 const HELD: LeaveStatus[] = ['PENDING', 'APPROVED'];
 
 const INCLUDE = {
-  driver: { select: { id: true, leaveBalance: true, user: { select: { firstName: true, lastName: true } } } },
+  driver: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
   decidedBy: { select: { firstName: true, lastName: true } },
 } satisfies Prisma.LeaveInclude;
 
 /**
- * Congés. Le solde (`Driver.leaveBalance`) ne compte que les congés payés, en jours ouvrés ; il est débité à la
- * validation et recrédité à l'annulation. Toute écriture verrouille d'abord la fiche du conducteur.
+ * Congés. Le compteur (`LeaveCountersService`) est recalculé à chaque lecture d'après les congés validés : rien à débiter ni à
+ * recréditer. Une demande qui dépasse le solde est signalée, jamais bloquée. Toute écriture verrouille d'abord la fiche du conducteur.
  */
 @Injectable()
 export class LeavesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
+    private readonly counters: LeaveCountersService,
   ) {}
 
   // ---------- conducteur ----------
 
   async mine(driverId: string) {
-    const [driver, items] = await this.prisma.$transaction([
-      this.prisma.driver.findUniqueOrThrow({ where: { id: driverId }, select: { leaveBalance: true } }),
+    const [rules, counter, items] = await Promise.all([
+      this.settings.leaveRules(),
+      this.counters.one(driverId),
       this.prisma.leave.findMany({ where: { driverId }, omit: { decidedById: true }, orderBy: { startDate: 'desc' }, take: 100 }),
     ]);
-    return { balance: driver.leaveBalance, pendingDays: pendingPaidDays(items), items };
+    return {
+      // `balance` et `pendingDays` : lus par les applications déjà installées (solde avant les demandes en attente)
+      balance: Math.round((counter.remaining + counter.pending) * 100) / 100,
+      pendingDays: counter.pending,
+      counter,
+      note: LEAVE_NOTE,
+      items: items.map((leave) => ({ ...leave, days: this.counters.daysOf(leave, rules) })),
+    };
   }
 
   /** Pour l'afficher avant l'envoi : le décompte reste fait par le serveur. */
-  count(dto: LeavePeriodDto) {
+  async count({ type, ...dto }: CountLeaveDto, driverId: string) {
     const { startDate, endDate } = this.period(dto);
-    return { days: workingDays(startDate, endDate) };
+    if (type === 'CONGES_PAYES') return this.counters.preview(driverId, startDate, endDate);
+    return { days: workingDays(startDate, endDate), unit: 'OUVRES', excess: null };
   }
 
   async request({ type, comment, ...dto }: CreateLeaveDto, user: AuthUser) {
@@ -53,7 +67,7 @@ export class LeavesService {
     if (startDate < oldest) {
       throw new BadRequestException(type === 'MALADIE' ? `Un arrêt se déclare dans les ${SICK_LEAVE_BACK} jours` : 'La période ne peut pas commencer dans le passé');
     }
-    const days = workingDays(startDate, endDate);
+    const days = this.counters.daysOf({ type, startDate, endDate }, await this.settings.leaveRules());
     if (!days) throw new BadRequestException('Cette période ne contient que des week-ends ou des jours fériés');
 
     await this.prisma.$transaction(async (tx) => {
@@ -63,13 +77,6 @@ export class LeavesService {
       if (overlap) {
         const state = overlap.status === 'PENDING' ? 'en attente' : 'validé';
         throw new ConflictException(`Vous avez déjà un congé ${state} du ${formatDay(overlap.startDate)} au ${formatDay(overlap.endDate)}`);
-      }
-      if (type === 'CONGES_PAYES') {
-        const { leaveBalance } = await tx.driver.findUniqueOrThrow({ where: { id: driverId } });
-        const available = Number(leaveBalance) - pendingPaidDays(held);
-        if (days > available) {
-          throw new ConflictException(`Solde insuffisant : ${inDays(days)} demandés, ${inDays(Math.max(0, available))} disponibles (demandes en attente déduites)`);
-        }
       }
       const after = await tx.leave.create({ data: { driverId, type, startDate, endDate, days, comment: comment?.trim() || null } });
       await this.audit.log({ actor: user, action: 'CREATE', entity: ENTITY, entityId: after.id, after }, tx);
@@ -102,13 +109,13 @@ export class LeavesService {
       }),
       this.prisma.leave.count({ where }),
     ]);
-    return { items: await Promise.all(items.map((leave) => this.withImpact(leave))), total, page, pageSize };
+    return { items: await this.present(items), total, page, pageSize };
   }
 
   async get(id: string) {
     const leave = await this.prisma.leave.findUnique({ where: { id }, include: INCLUDE });
     if (!leave) throw new NotFoundException('Demande introuvable');
-    return this.withImpact(leave);
+    return (await this.present([leave]))[0];
   }
 
   /** Congés validés et en attente de la période, avec les jours non ouvrés à griser. */
@@ -119,14 +126,15 @@ export class LeavesService {
       include: INCLUDE,
       orderBy: { startDate: 'asc' },
     });
-    return { daysOff: daysOff(startDate, endDate), items };
+    const rules = await this.settings.leaveRules();
+    return { daysOff: daysOff(startDate, endDate), items: items.map((leave) => ({ ...leave, days: this.counters.daysOf(leave, rules) })) };
   }
 
-  async approve(id: string, note: string | undefined, actor: AuthUser) {
-    await this.change(id, actor, async (leave, tx) => {
+  /** Même au-delà du solde : la RH voit le dépassement et décide. */
+  async approve(id: string, { note, workRelated }: ApproveLeaveDto, actor: AuthUser) {
+    await this.change(id, actor, (leave) => {
       if (leave.status !== 'PENDING') throw new ConflictException('Cette demande a déjà été traitée');
-      if (leave.type === 'CONGES_PAYES') await this.moveBalance(tx, leave, -Number(leave.days), actor);
-      return { status: 'APPROVED', decisionNote: note };
+      return { status: 'APPROVED', decisionNote: note, workRelated: leave.type === 'MALADIE' && (workRelated ?? leave.workRelated) };
     });
     return this.get(id);
   }
@@ -139,24 +147,25 @@ export class LeavesService {
     return this.get(id);
   }
 
-  /** Annule un congé validé : les jours reviennent au solde. */
-  async cancel(id: string, note: string, actor: AuthUser) {
-    await this.change(id, actor, async (leave, tx) => {
-      if (leave.status !== 'APPROVED') throw new ConflictException('Seul un congé validé peut être annulé');
-      if (leave.type === 'CONGES_PAYES') await this.moveBalance(tx, leave, Number(leave.days), actor);
-      return { status: 'CANCELLED', decisionNote: note };
+  /** Arrêt lié au travail ou non : change les droits acquis pendant l'arrêt, pas la décision. */
+  async setWorkRelated(id: string, workRelated: boolean, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.leave.findUnique({ where: { id } });
+      if (!before) throw new NotFoundException('Demande introuvable');
+      if (before.type !== 'MALADIE') throw new BadRequestException('Seul un arrêt maladie peut être lié au travail');
+      const after = await tx.leave.update({ where: { id }, data: { workRelated } });
+      await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: id, before, after }, tx);
     });
     return this.get(id);
   }
 
-  async setBalance(driverId: string, balance: number, actor: AuthUser) {
-    await this.prisma.$transaction(async (tx) => {
-      await lockRows(tx, 'Driver', [driverId]);
-      const before = await tx.driver.findUnique({ where: { id: driverId }, select: { leaveBalance: true } });
-      if (!before) throw new NotFoundException('Conducteur introuvable');
-      await this.saveBalance(tx, driverId, before.leaveBalance, balance, actor);
+  /** Annule un congé validé : il ne compte plus dans les jours pris. */
+  async cancel(id: string, note: string, actor: AuthUser) {
+    await this.change(id, actor, (leave) => {
+      if (leave.status !== 'APPROVED') throw new ConflictException('Seul un congé validé peut être annulé');
+      return { status: 'CANCELLED', decisionNote: note };
     });
-    return { balance };
+    return this.get(id);
   }
 
   // ---------- règles ----------
@@ -172,30 +181,33 @@ export class LeavesService {
   private async change(
     id: string,
     actor: AuthUser,
-    decide: (leave: Leave, tx: Prisma.TransactionClient) => Prisma.LeaveUncheckedUpdateInput | Promise<Prisma.LeaveUncheckedUpdateInput>,
+    decide: (leave: Leave) => Prisma.LeaveUncheckedUpdateInput,
   ) {
     await this.prisma.$transaction(async (tx) => {
       const found = await tx.leave.findUnique({ where: { id }, select: { driverId: true } });
       if (!found) throw new NotFoundException('Demande introuvable');
       await lockRows(tx, 'Driver', [found.driverId]);
       const before = await tx.leave.findUniqueOrThrow({ where: { id } });
-      const data = { ...(await decide(before, tx)), decidedAt: new Date(), decidedById: actor.id };
+      const data = { ...decide(before), decidedAt: new Date(), decidedById: actor.id };
       const after = await tx.leave.update({ where: { id }, data });
       await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: id, before, after }, tx);
     });
   }
 
-  private async moveBalance(tx: Prisma.TransactionClient, { driverId }: Leave, change: number, actor: AuthUser) {
-    const { leaveBalance } = await tx.driver.findUniqueOrThrow({ where: { id: driverId } });
-    const balance = Number(leaveBalance) + change;
-    if (balance < 0) throw new ConflictException(`Solde insuffisant : il reste ${inDays(Number(leaveBalance))}. Corrigez le solde ou refusez la demande`);
-    await this.saveBalance(tx, driverId, leaveBalance, balance, actor);
-  }
-
-  private async saveBalance(tx: Prisma.TransactionClient, driverId: string, before: Prisma.Decimal, balance: number, actor: AuthUser) {
-    await tx.driver.update({ where: { id: driverId }, data: { leaveBalance: balance } });
-    const entry = { entity: 'Driver', entityId: driverId, before: { leaveBalance: before }, after: { leaveBalance: balance } };
-    await this.audit.log({ actor, action: 'UPDATE', ...entry }, tx);
+  /** Jours dans l'unité choisie, compteur du conducteur, dépassement du solde et conséquences d'une demande en attente. */
+  private async present(leaves: Prisma.LeaveGetPayload<{ include: typeof INCLUDE }>[]) {
+    const [rules, counters] = await Promise.all([this.settings.leaveRules(), this.counters.many([...new Set(leaves.map((l) => l.driverId))])]);
+    return Promise.all(leaves.map(async (leave) => {
+      const found = counters.get(leave.driverId)!;
+      const paid = leave.type === 'CONGES_PAYES';
+      return {
+        ...(await this.withImpact(leave)),
+        days: this.counters.daysOf(leave, rules),
+        unit: paid ? rules.unit : 'OUVRES',
+        counter: paid ? found.counter : null,
+        excess: paid && leave.status === 'PENDING' ? found.excess(leave.id) : null,
+      };
+    }));
   }
 
   /** Ce que la RH doit savoir avant de décider : autres absents et missions déjà données sur la période. */
@@ -220,8 +232,3 @@ export class LeavesService {
     return { ...leave, impact: { absent: absent.length, missions } };
   }
 }
-
-const pendingPaidDays = (leaves: Pick<Leave, 'type' | 'status' | 'days'>[]) =>
-  leaves.filter((l) => l.type === 'CONGES_PAYES' && l.status === 'PENDING').reduce((sum, l) => sum + Number(l.days), 0);
-
-const inDays = (n: number) => `${n.toLocaleString('fr-FR')} jour${n >= 2 ? 's' : ''}`;

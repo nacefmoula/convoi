@@ -14,6 +14,7 @@ import DriverNotes from '../components/DriverNotes';
 import WarningsPanel from '../components/WarningsPanel';
 import DriverFields from '../components/DriverFields';
 import { MissionTable } from '../components/MissionTable';
+import LeaveCounterPanel from '../components/LeaveCounterPanel';
 import LeaveTable, { LeaveDrawer } from '../components/LeaveTable';
 import PhotoCard from '../components/PhotoCard';
 import { DriverDocumentsTag, dueDocuments, dueLabel } from '../components/DriverCells';
@@ -85,7 +86,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
                     { label: 'Date de naissance', children: day(driver.birthDate) },
                     { label: "Date d'entrée", children: day(driver.hiredAt) },
                     { label: 'Type de contrat', children: driver.contractType || '-' },
-                    { label: 'Solde de congés', children: `${Number(driver.leaveBalance)} jours` },
+                    ...(driver.leftOn ? [{ label: 'Date de sortie', children: day(driver.leftOn) }] : []),
                   ]}
                 />
               </Flex>
@@ -107,7 +108,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
           ...(rh ? [{ key: 'notes', label: 'Notes', children: <DriverNotes driverId={driver.id} /> }] : []),
           ...(rh ? [{ key: 'avertissements', label: 'Avertissements', children: <WarningsPanel driverId={driver.id} /> }, { key: 'rdv', label: 'RDV', children: <AppointmentsPanel driverId={driver.id} /> }] : []),
           ...(rh ? [{ key: 'notation', label: 'Notation', children: <RatingHistory driverId={driver.id} /> }] : []),
-          ...(rh ? [{ key: 'conges', label: 'Congés', children: <><LeaveTable params={{ driverId: driver.id }} /><LeaveDrawer /></> }] : []),
+          ...(rh ? [{ key: 'conges', label: 'Congés', children: <><LeaveCounterPanel driverId={driver.id} /><Section title="Congés et absences"><LeaveTable params={{ driverId: driver.id }} /></Section><LeaveDrawer /></> }] : []),
         ]}
       />
       <FormModal
@@ -116,7 +117,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
         onClose={() => setEditing(false)}
         pending={pending}
         width={640}
-        initialValues={{ ...driver, birthDate: toDay(driver.birthDate), hiredAt: toDay(driver.hiredAt) }}
+        initialValues={{ ...driver, birthDate: toDay(driver.birthDate), hiredAt: toDay(driver.hiredAt), leftOn: toDay(driver.leftOn) }}
         onSubmit={(values) => run(() => api.patch(`/drivers/${driver.id}`, emptyToNull(values)), 'Conducteur modifié')}
       >
         <DriverFields withStatus />

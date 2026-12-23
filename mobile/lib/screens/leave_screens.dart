@@ -31,11 +31,7 @@ class LeavesScreen extends ConsumerWidget {
       actions: [if (ref.watch(leavesProvider).value?.items.isNotEmpty ?? true) FilledButton(onPressed: () => context.push('/conge'), child: const Text('Demander un congé'))],
       children: [
         Loaded(ref.watch(leavesProvider), retry: () => ref.invalidate(leavesProvider), builder: (leaves) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              AppCard(children: [
-                Text('Solde de congés payés', style: text.bodySmall),
-                Text(dayCount(leaves.balance), style: text.headlineMedium!.copyWith(fontSize: 40)),
-                if (leaves.pendingDays > 0) Text('dont ${dayCount(leaves.pendingDays)} en attente de réponse', style: text.bodySmall),
-              ]),
+              _Balance(leaves),
               const SizedBox(height: 24),
               Text('Mes demandes', style: text.titleLarge),
               const SizedBox(height: 12),
@@ -69,6 +65,50 @@ class LeavesScreen extends ConsumerWidget {
       };
 }
 
+/// Compteur de congés payés : acquis, pris, en attente, restant.
+class _Balance extends StatelessWidget {
+  const _Balance(this.leaves);
+  final Leaves leaves;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final counter = leaves.counter;
+    if (counter != null && !counter.known) {
+      return AppCard(children: [
+        Text('Congés payés', style: text.titleMedium),
+        const SizedBox(height: 4),
+        const Text("Le bureau n'a pas encore rempli votre date d'entrée : le compteur n'est pas disponible. Vous pouvez quand même demander un congé."),
+      ]);
+    }
+    Widget line(String label, double days) => MergeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            // Texte agrandi : le nombre passe sous le libellé au lieu de déborder
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [Text(label), Text(dayCount(days), style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w600))]),
+            ),
+          ),
+        );
+    return AppCard(children: [
+      Text(counter == null ? 'Solde de congés payés' : 'Congés payés restants', style: text.bodySmall),
+      Text(dayCount(counter?.remaining ?? leaves.balance), style: text.headlineMedium!.copyWith(fontSize: 40)),
+      if (counter == null) ...[
+        if (leaves.pendingDays > 0) Text('dont ${dayCount(leaves.pendingDays)} en attente de réponse', style: text.bodySmall),
+      ] else ...[
+        const SizedBox(height: 8),
+        line(counter.countedUntil == null ? 'Acquis' : 'Acquis au ${numericDay(counter.countedUntil!)}', counter.acquired),
+        line('Pris ou validés', counter.taken),
+        line('En attente de réponse', counter.pending),
+        const SizedBox(height: 8),
+        if (counter.toVerify) const Padding(padding: EdgeInsets.only(bottom: 8), child: Notice('Compteur à confirmer par le bureau : les congés pris avant cette application ne sont pas encore repris.')),
+        Text('Jours ${counter.unit}. Estimation, le bulletin de paie fait foi.', style: text.bodySmall),
+      ],
+    ]);
+  }
+}
+
 /// Demande : type, dates, et le nombre de jours compté par le bureau avant l'envoi.
 class AskLeaveScreen extends ConsumerStatefulWidget {
   const AskLeaveScreen({super.key});
@@ -81,6 +121,10 @@ class _AskLeaveScreenState extends ConsumerState<AskLeaveScreen> {
   LeaveType? _type;
   DateTime? _from, _to;
   num? _days;
+
+  /// Unité du décompte, et jours au-delà du solde : signalés, jamais bloquants.
+  String _unit = 'ouvrés';
+  num? _excess;
   bool _pending = false;
   final _comment = TextEditingController();
 
@@ -102,14 +146,20 @@ class _AskLeaveScreenState extends ConsumerState<AskLeaveScreen> {
       change();
       if (_from != null && _from!.isBefore(_first)) _from = null;
       if (_from == null || (_to != null && _to!.isBefore(_from!))) _to = null;
-      _days = null;
+      _days = _excess = null;
     });
     if (_from == null || _to == null) return;
-    final asked = _period;
+    final asked = {..._period, if (_type != null) 'type': _type!.code};
     try {
       final answer = await ref.read(apiProvider).get('/me/leaves/days', query: asked) as Json;
       // Les dates ont pu changer pendant la réponse
-      if (mounted && _from != null && _to != null && '$asked' == '$_period') setState(() => _days = answer['days'] as num);
+      final current = _from == null || _to == null ? null : {..._period, if (_type != null) 'type': _type!.code};
+      if (!mounted || '$asked' != '$current') return;
+      setState(() {
+        _days = answer['days'] as num;
+        _unit = LeaveCounter.unitLabel(answer['unit']);
+        _excess = (answer['excess'] as Json?)?['days'] as num?;
+      });
     } on ApiException {
       // Simple indication : l'envoi dira ce qui ne va pas
     }
@@ -129,10 +179,7 @@ class _AskLeaveScreenState extends ConsumerState<AskLeaveScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final leaves = ref.watch(leavesProvider).value;
-    final available = leaves == null ? null : leaves.balance - leaves.pendingDays;
-    final tooMany = _type == LeaveType.paid && _days != null && available != null && _days! > available;
-    final ready = _type != null && _from != null && _to != null && _days != 0 && !tooMany;
+    final ready = _type != null && _from != null && _to != null && _days != 0;
     final last = DateUtils.addMonthsToMonthDate(_today, 18);
     return StepPage(
       title: 'Demander un congé',
@@ -151,10 +198,15 @@ class _AskLeaveScreenState extends ConsumerState<AskLeaveScreen> {
           const SizedBox(height: 16),
           if (days == 0)
             const Notice('Ces jours ne sont pas travaillés : rien à demander.')
-          else if (tooMany)
-            Notice('${dayCount(days)} demandés, ${dayCount(available.clamp(0, double.infinity))} disponibles. Réduisez la période ou choisissez « Sans solde ».', tone: NoticeTone.red)
           else
-            Text('${dayCount(days)} ouvrés, week-ends et jours fériés non comptés.', style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+            Text(
+              _unit == 'ouvrables' ? '${dayCount(days)} ouvrables : le samedi compte, pas les dimanches ni les jours fériés.' : '${dayCount(days)} ouvrés, week-ends et jours fériés non comptés.',
+              style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
+            ),
+          if (_excess case final excess?) ...[
+            const SizedBox(height: 12),
+            Notice('Cette demande dépasse votre solde de ${dayCount(excess)}. Vous pouvez l\'envoyer : le bureau décidera.'),
+          ],
         ],
         const SizedBox(height: 24),
         TextField(controller: _comment, maxLength: 500, minLines: 2, maxLines: 4, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Commentaire (facultatif)', alignLabelWithHint: true)),

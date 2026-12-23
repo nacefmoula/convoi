@@ -225,6 +225,7 @@ model User {
   reminders           InvoiceReminder[]
   chargesCreated      Charge[]              @relation("ChargeCreated")
   chargesCancelled    Charge[]              @relation("ChargeCancelled")
+  leaveAdjustments    LeaveAdjustment[]     @relation("LeaveAdjustmentCreatedBy")
   alertsHandled       Alert[]
   alertStates         AlertUserState[]
   leavesDecided       Leave[]
@@ -242,20 +243,25 @@ model User {
 }
 
 model Driver {
-  id           String       @id @default(uuid())
-  userId       String       @unique
-  user         User         @relation(fields: [userId], references: [id])
-  employeeNo   String?      @unique
-  birthDate    DateTime?    @db.Date
-  hiredAt      DateTime?    @db.Date
-  contractType String?
-  address      String?
-  photoId      String?      @unique
-  photo        FileAsset?   @relation("DriverPhoto", fields: [photoId], references: [id])
-  status       DriverStatus @default(ACTIVE)
-  leaveBalance Decimal      @default(0) @db.Decimal(5, 2) // en jours ouvrés
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id               String       @id @default(uuid())
+  userId           String       @unique
+  user             User         @relation(fields: [userId], references: [id])
+  employeeNo       String?      @unique
+  birthDate        DateTime?    @db.Date
+  hiredAt          DateTime?    @db.Date
+  contractType     String?
+  address          String?
+  photoId          String?      @unique
+  photo            FileAsset?   @relation("DriverPhoto", fields: [photoId], references: [id])
+  status           DriverStatus @default(ACTIVE)
+  leaveBalance     Decimal      @default(0) @db.Decimal(5, 2) // ancien solde saisi à la main : plus lu ni écrit, repris en solde initial par la migration « compteur_conges »
+  leftOn           DateTime?    @db.Date // dernier jour travaillé (sortie)
+  /// Reprise du bulletin de paie : jours restants à cette date. Le calcul repart de là ; vide : il part de la date d'entrée.
+  leaveOpeningDays Decimal?     @db.Decimal(5, 2)
+  leaveOpeningOn   DateTime?    @db.Date
+  leaveOpeningUnit LeaveUnit?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   documents           DriverDocument[]
   devices             Device[]
@@ -268,6 +274,7 @@ model Driver {
   waybills            Waybill[]
   expenses            Expense[]
   leaves              Leave[]
+  leaveAdjustments    LeaveAdjustment[]
   receipts            MessageReceipt[]
   alerts              Alert[]
   appointments        Appointment[]
@@ -996,6 +1003,28 @@ model ExpenseCategoryOption {
   expenses  Expense[]
 }
 
+/// Unité de décompte des congés payés : 30 jours ouvrables (lundi au samedi) ou 25 jours ouvrés (lundi au vendredi) par an.
+enum LeaveUnit {
+  OUVRABLES
+  OUVRES
+}
+
+/// Correction du compteur de congés par la RH. Jamais modifiée ni supprimée : une erreur se corrige par un ajustement inverse.
+model LeaveAdjustment {
+  id          String    @id @default(uuid())
+  driverId    String
+  driver      Driver    @relation(fields: [driverId], references: [id])
+  effectiveOn DateTime  @db.Date
+  days        Decimal   @db.Decimal(5, 2) // positif : jours ajoutés ; négatif : jours retirés
+  unit        LeaveUnit
+  reason      String
+  createdById String
+  createdBy   User      @relation("LeaveAdjustmentCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+
+  @@index([driverId, effectiveOn])
+}
+
 model Leave {
   id           String      @id @default(uuid())
   driverId     String
@@ -1003,7 +1032,8 @@ model Leave {
   type         LeaveType
   startDate    DateTime    @db.Date
   endDate      DateTime    @db.Date
-  days         Decimal     @db.Decimal(5, 2) // calculé par le serveur
+  days         Decimal     @db.Decimal(5, 2) // calculé par le serveur à la demande ; relu d'après les dates si l'unité change
+  workRelated  Boolean     @default(false) // arrêt lié au travail (accident, maladie professionnelle) : 2,5 jours par mois au lieu de 2
   status       LeaveStatus @default(PENDING)
   comment      String?
   decisionNote String? // motif du refus ou de l'annulation, montré au conducteur

@@ -61,6 +61,10 @@ export class UpdateDriverDto {
   @IsOptional() @IsString() @MaxLength(300)
   address?: string;
 
+  /** Dernier jour travaillé. */
+  @IsOptional() @IsDay()
+  leftOn?: string | null;
+
   /** Un conducteur suspendu ou sorti ne peut plus se connecter. */
   @Optional() @IsEnum(DriverStatus)
   status?: DriverStatus;

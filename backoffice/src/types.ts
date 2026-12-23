@@ -64,7 +64,8 @@ export interface Driver {
   address: string | null;
   photoId: string | null;
   status: 'ACTIVE' | 'SUSPENDED' | 'LEFT';
-  leaveBalance: string;
+  /** Dernier jour travaillé, si la personne est sortie ou va partir. */
+  leftOn: string | null;
   documentStatus: DocumentState | null;
   documents: DocumentItem[];
 }
@@ -251,20 +252,60 @@ export interface Alert {
   readAt?: string | null;
 }
 
+export type LeaveUnit = 'OUVRABLES' | 'OUVRES';
+/** Compteur de congés payés, recalculé à chaque lecture (estimation). acquis - pris - en attente = restant. */
+export interface LeaveCounter {
+  unit: LeaveUnit;
+  /** Début du calcul ; null : date d'entrée inconnue. */
+  from: string | null;
+  countedUntil: string | null;
+  opening: number;
+  adjustments: number;
+  periods: { label: string; from: string; to: string; acquired: number; closed: boolean }[];
+  lost: number;
+  acquired: number;
+  taken: number;
+  pending: number;
+  remaining: number;
+  /** Jours de périodes dont l'année de prise est finie : à reporter ou à solder. */
+  overdue: number;
+  /** Solde initial à saisir ou date d'entrée manquante. */
+  toVerify: boolean;
+}
+export interface LeaveCounterDetail {
+  note: string;
+  rounding: string;
+  counter: LeaveCounter;
+  hiredAt: string | null;
+  leftOn: string | null;
+  opening: { days: number; on: string; unit: LeaveUnit } | null;
+  adjustments: { id: string; effectiveOn: string; days: number; unit: LeaveUnit; reason: string; createdAt: string; createdBy: { firstName: string; lastName: string } }[];
+}
+export interface LeaveCounterRow { id: string; employeeNo: string | null; hiredAt: string | null; user: { firstName: string; lastName: string }; counter: LeaveCounter }
+export interface LeaveRules { unit: LeaveUnit; periodStartMonth: number; carryOver: 'KEEP' | 'EXPIRE'; carryOverMonths: number }
+
 export interface Leave {
   id: string;
   type: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
   startDate: string;
   endDate: string;
-  days: string;
+  days: number;
   comment: string | null;
   decisionNote: string | null;
   decidedAt: string | null;
   createdAt: string;
   driverId: string;
-  driver: DriverRef & { leaveBalance: string };
+  driver: DriverRef;
   decidedBy: { firstName: string; lastName: string } | null;
+  /** Congés payés : unité choisie ; autres absences : jours ouvrés. */
+  unit?: LeaveUnit;
+  /** Arrêt maladie lié au travail (accident, maladie professionnelle). */
+  workRelated: boolean;
+  /** Compteur du conducteur, pour un congé payé. */
+  counter?: LeaveCounter | null;
+  /** Demande en attente qui dépasse le solde : signalé, jamais bloquant. */
+  excess?: { days: number; available: number; projected: number } | null;
   /** Demande en attente : autres conducteurs absents et missions déjà données sur la période. */
   impact: { absent: number; missions: number } | null;
 }

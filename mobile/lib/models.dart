@@ -339,11 +339,46 @@ class Repair {
 }
 
 class Leaves {
-  Leaves.fromJson(Json json) : balance = _number(json['balance']), pendingDays = _number(json['pendingDays']), items = listOf(json['items'], Leave.fromJson);
+  Leaves.fromJson(Json json)
+      : balance = _number(json['balance']),
+        pendingDays = _number(json['pendingDays']),
+        counter = json['counter'] == null ? null : LeaveCounter.fromJson(json['counter'] as Json),
+        items = listOf(json['items'], Leave.fromJson);
 
-  /// Jours ouvrés de congés payés ; les demandes en attente n'en sont pas encore déduites.
+  /// Congés payés restants ; les demandes en attente n'en sont pas encore déduites.
   final double balance, pendingDays;
+
+  /// Absent si le bureau utilise encore une ancienne version.
+  final LeaveCounter? counter;
   final List<Leave> items;
+}
+
+/// Compteur de congés payés, calculé par le bureau (estimation) : acquis - pris - en attente = restant.
+class LeaveCounter {
+  LeaveCounter.fromJson(Json json)
+      : acquired = _number(json['acquired']),
+        taken = _number(json['taken']),
+        pending = _number(json['pending']),
+        remaining = _number(json['remaining']),
+        workingDaysOnly = json['unit'] == 'OUVRES',
+        countedUntil = json['countedUntil'] == null ? null : Leave._day(json['countedUntil']),
+        known = json['from'] != null,
+        toVerify = json['toVerify'] == true;
+
+  final double acquired, taken, pending, remaining;
+
+  /// Jours ouvrés (lundi au vendredi) ; sinon jours ouvrables (lundi au samedi).
+  final bool workingDaysOnly;
+  final DateTime? countedUntil;
+
+  /// Faux : date d'entrée inconnue du bureau, pas de compteur.
+  final bool known;
+
+  /// Le bureau doit encore reprendre le solde du bulletin de paie.
+  final bool toVerify;
+
+  String get unit => unitLabel(workingDaysOnly ? 'OUVRES' : 'OUVRABLES');
+  static String unitLabel(Object? unit) => unit == 'OUVRABLES' ? 'ouvrables' : 'ouvrés';
 }
 
 /// Message du bureau.

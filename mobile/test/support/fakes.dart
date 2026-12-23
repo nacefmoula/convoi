@@ -95,8 +95,20 @@ class FakeApi implements Api {
   final leaves = <Map<String, dynamic>>[];
   Map<String, dynamic> get _leaves => {
         'balance': '$balance', 'items': leaves,
-        'pendingDays': leaves.where((l) => l['status'] == 'PENDING').length * 4,
+        'pendingDays': _waiting,
+        if (counter)
+          'counter': {
+            'unit': 'OUVRABLES', 'from': hired ? '2025-03-03' : null, 'countedUntil': '2026-11-30', 'toVerify': toVerify,
+            'acquired': 26.5, 'taken': 12.5, 'pending': _waiting, 'remaining': 14 - _waiting,
+          },
       };
+  int get _waiting => leaves.where((l) => l['status'] == 'PENDING').length * 4;
+
+  /// Compteur renvoyé par le bureau (faux : ancienne version du serveur), date d'entrée connue, solde initial à reprendre.
+  bool counter = true, hired = true, toVerify = false;
+
+  /// Jours au-delà du solde, pour la prochaine demande.
+  num? excess;
 
   final expenses = <Map<String, dynamic>>[];
 
@@ -169,7 +181,7 @@ class FakeApi implements Api {
         ],
       '/me/waybills' => {'items': letters},
       '/me/leaves' => _leaves,
-      '/me/leaves/days' => {'days': 4},
+      '/me/leaves/days' => {'days': 4, 'unit': 'OUVRABLES', 'excess': excess == null ? null : {'days': excess, 'available': 1, 'projected': 6}},
       '/me/expenses' => expenses,
       '/me/expense-categories' => expenseCategories ?? (throw ApiException('Route inconnue : $path', status: 404)),
       '/me/repairs' => {'breakdowns': breakdowns, 'requests': requests},

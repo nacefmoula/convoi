@@ -46,7 +46,7 @@ const FIELDS: Record<string, string> = {
   number: 'Le numéro', startDate: 'La date de début', endDate: 'La date de fin', issuedAt: 'La date de délivrance', hiredAt: 'La date d’embauche', contractType: 'Le type de contrat',
   brand: 'La marque', model: 'Le modèle', nextMaintenanceKm: 'Le kilométrage du prochain entretien', kind: 'Le type', category: 'La catégorie',
   purchasedAt: 'La date d’achat', valueCents: 'La valeur', condition: 'L’état', controlEveryMonths: 'La périodicité du contrôle', nextControlAt: 'La date du prochain contrôle', performedAt: 'La date du contrôle',
-  resolution: 'Le travail effectué', costHtCents: 'Le coût HT', amountTtc: 'Le montant TTC', spentAt: 'La date de la dépense', balance: 'Le solde de congés',
+  resolution: 'Le travail effectué', costHtCents: 'Le coût HT', amountTtc: 'Le montant TTC', spentAt: 'La date de la dépense', leftOn: 'La date de sortie', on: 'La date', periodStartMonth: 'Le début de période', carryOverMonths: 'Le délai de report',
   scheduledAt: 'La date du rendez-vous', location: 'Le lieu', occurredAt: 'La date des faits', documentHandedOn: 'La date de remise du document',
   score: 'La note', role: 'Le rôle', note: 'Le commentaire', notes: 'Les notes', message: 'Le message', thresholds: 'Le champ Délais d’alerte',
   invoiceFooter: 'Le pied de page des factures', quoteFooter: 'Le pied de page des devis', invoiceEmail: 'Le texte de l’e-mail',

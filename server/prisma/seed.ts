@@ -364,6 +364,9 @@ async function seedMessages() {
   await add(sid(6002), at(-1, 17), 'Document manquant', "Merci d'apporter votre nouveau permis au bureau avant vendredi.", ['Petit'], []);
 }
 
+/** 1er juin de la période de référence en cours. */
+const leavePeriodStart = () => new Date(Date.UTC(today().getUTCFullYear() - (today().getUTCMonth() < 5 ? 1 : 0), 5, 1));
+
 /** Congés de Marc déjà pris, un congé validé à venir (Paul) et une demande à traiter par la RH (Louis). */
 async function seedLeaves() {
   const rh = await prisma.user.findUniqueOrThrow({ where: { email: 'rh@convoi.example' } });
@@ -736,7 +739,10 @@ async function main() {
             employeeNo: `Convoi-${String(i + 1).padStart(3, '0')}`,
             hiredAt: new Date('2025-03-03'),
             contractType: 'CDI',
-            leaveBalance: 14,
+            // Solde repris du bulletin de paie au début de la période de référence en cours
+            leaveOpeningDays: 14,
+            leaveOpeningOn: leavePeriodStart(),
+            leaveOpeningUnit: 'OUVRABLES',
           },
         },
       },

@@ -3,6 +3,7 @@ import { DriverDocumentType, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { DEFAULT_THRESHOLDS, DocumentThresholds } from '../../common/expiry';
 import { CRITERIA, Coefficients, DEFAULT_COEFFICIENTS } from '../../common/rating';
+import { LEAVE_RULES_DEFAULTS, LeaveRules } from '../../common/leave-rights';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { COMPANY_DEFAULTS, Company } from './company';
@@ -81,6 +82,12 @@ export class SettingsService {
   async reminders(): Promise<ReminderSettings> {
     const value = (await this.prisma.appSetting.findUnique({ where: { key: 'reminders' } }))?.value;
     return { ...REMINDER_DEFAULTS, ...(value as Partial<ReminderSettings> | undefined) };
+  }
+
+  /** Règles du compteur de congés (jours ouvrables, 1er juin, jamais perdus seuls, tant que la RH n'a rien réglé). */
+  async leaveRules(): Promise<LeaveRules> {
+    const value = (await this.prisma.appSetting.findUnique({ where: { key: 'leaveRules' } }))?.value;
+    return { ...LEAVE_RULES_DEFAULTS, ...(value as Partial<LeaveRules> | undefined) };
   }
 
   /** Modèles de documents : pied de page des factures et devis, message d'envoi de la facture. */

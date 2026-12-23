@@ -3,7 +3,9 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
-import { ApproveLeaveDto, CreateLeaveDto, LeaveBalanceDto, LeavePeriodDto, ListLeavesDto, RefuseLeaveDto } from './leaves.dto';
+import { SettingsService } from '../settings/settings.service';
+import { LeaveCountersService } from './leave-counters.service';
+import { ApproveLeaveDto, CountLeaveDto, CreateLeaveDto, LeaveAdjustmentDto, LeaveOpeningDto, LeavePeriodDto, LeaveRulesDto, ListLeavesDto, RefuseLeaveDto, WorkRelatedDto } from './leaves.dto';
 import { LeavesService } from './leaves.service';
 
 /** Côté conducteur : possible hors service, depuis n'importe lequel de ses appareils. */
@@ -19,10 +21,10 @@ export class MyLeavesController {
     return this.leaves.mine(user.driverId!);
   }
 
-  /** Nombre de jours ouvrés d'une période. */
+  /** Nombre de jours d'une période ; congés payés : dépassement éventuel du solde (jamais bloquant). */
   @Get('days')
-  count(@Query() dto: LeavePeriodDto) {
-    return this.leaves.count(dto);
+  count(@Query() dto: CountLeaveDto, @CurrentUser() user: AuthUser) {
+    return this.leaves.count(dto, user.driverId!);
   }
 
   @Post()
@@ -42,7 +44,11 @@ export class MyLeavesController {
 @Roles(Role.RH)
 @Controller()
 export class LeavesController {
-  constructor(private readonly leaves: LeavesService) {}
+  constructor(
+    private readonly leaves: LeavesService,
+    private readonly counters: LeaveCountersService,
+    private readonly settings: SettingsService,
+  ) {}
 
   @Get('leaves')
   list(@Query() query: ListLeavesDto) {
@@ -54,6 +60,24 @@ export class LeavesController {
     return this.leaves.calendar(dto);
   }
 
+  /** Compteur de chaque conducteur présent. */
+  @Get('leaves/counters')
+  listCounters() {
+    return this.counters.list();
+  }
+
+  @Get('leaves/rules')
+  rules() {
+    return this.settings.leaveRules();
+  }
+
+  /** Les compteurs suivent aussitôt : ils sont recalculés à chaque lecture. */
+  @Put('leaves/rules')
+  async setRules(@Body() { unit, periodStartMonth, carryOver, carryOverMonths }: LeaveRulesDto, @CurrentUser() actor: AuthUser) {
+    await this.settings.save('leaveRules', { unit, periodStartMonth, carryOver, carryOverMonths }, actor);
+    return this.settings.leaveRules();
+  }
+
   @Get('leaves/:id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.leaves.get(id);
@@ -61,8 +85,8 @@ export class LeavesController {
 
   @Post('leaves/:id/approve')
   @HttpCode(200)
-  approve(@Param('id', ParseUUIDPipe) id: string, @Body() { note }: ApproveLeaveDto, @CurrentUser() actor: AuthUser) {
-    return this.leaves.approve(id, note, actor);
+  approve(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ApproveLeaveDto, @CurrentUser() actor: AuthUser) {
+    return this.leaves.approve(id, dto, actor);
   }
 
   @Post('leaves/:id/reject')
@@ -77,8 +101,23 @@ export class LeavesController {
     return this.leaves.cancel(id, note, actor);
   }
 
-  @Put('drivers/:id/leave-balance')
-  setBalance(@Param('id', ParseUUIDPipe) id: string, @Body() { balance }: LeaveBalanceDto, @CurrentUser() actor: AuthUser) {
-    return this.leaves.setBalance(id, balance, actor);
+  @Put('leaves/:id/work-related')
+  setWorkRelated(@Param('id', ParseUUIDPipe) id: string, @Body() { workRelated }: WorkRelatedDto, @CurrentUser() actor: AuthUser) {
+    return this.leaves.setWorkRelated(id, workRelated, actor);
+  }
+
+  @Get('drivers/:id/leave-counter')
+  counter(@Param('id', ParseUUIDPipe) id: string) {
+    return this.counters.detail(id);
+  }
+
+  @Put('drivers/:id/leave-opening')
+  setOpening(@Param('id', ParseUUIDPipe) id: string, @Body() dto: LeaveOpeningDto, @CurrentUser() actor: AuthUser) {
+    return this.counters.setOpening(id, dto, actor);
+  }
+
+  @Post('drivers/:id/leave-adjustments')
+  adjust(@Param('id', ParseUUIDPipe) id: string, @Body() dto: LeaveAdjustmentDto, @CurrentUser() actor: AuthUser) {
+    return this.counters.adjust(id, dto, actor);
   }
 }

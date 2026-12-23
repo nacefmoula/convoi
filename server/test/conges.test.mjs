@@ -53,21 +53,31 @@ describe('congés', () => {
   const decide = (id, step, body = {}, token = rh) => api('POST', `/leaves/${id}/${step}`, { token, body });
   let request;
 
-  test('solde géré par la RH seulement ; les demandes en attente le réservent', async () => {
-    const put = (token, balance) => api('PUT', `/drivers/${alice.id}/leave-balance`, { token, body: { balance } });
-    assert.equal((await put(exploitation, 8)).status, 403);
-    assert.equal((await put(rh, -1)).status, 400);
-    assert.equal((await ask(alice.token, week(first))).status, 409, 'solde à zéro');
-    ok(await put(rh, 8));
+  const opening = (driver, days, token = rh) => api('PUT', `/drivers/${driver.id}/leave-opening`, { token, body: { days, on: iso(today()) } });
+
+  test('solde initial géré par la RH seulement ; les demandes en attente sont déduites, un dépassement ne bloque pas', async () => {
+    assert.equal((await opening(alice, 8, exploitation)).status, 403);
+    assert.equal((await opening(alice, 'beaucoup')).status, 400);
+    // Décompte en jours ouvrés pour ce fichier ; les jours ouvrables ont leurs propres tests (compteur-conges.test.mjs)
+    ok(await api('PUT', '/leaves/rules', { token: rh, body: { unit: 'OUVRES', periodStartMonth: 6, carryOver: 'KEEP', carryOverMonths: 15 } }));
+    ok(await opening(alice, 8));
 
     const period = week(first);
-    assert.deepEqual(ok(await api('GET', `/me/leaves/days?startDate=${period.startDate}&endDate=${period.endDate}`, { token: alice.token })), { days: 5 });
+    assert.deepEqual(ok(await api('GET', `/me/leaves/days?startDate=${period.startDate}&endDate=${period.endDate}`, { token: alice.token })), { days: 5, unit: 'OUVRES', excess: null });
     const { items, balance, pendingDays } = ok(await ask(alicePhone, { ...period, comment: 'Famille' }), 201);
     [request] = items;
     assert.deepEqual([request.status, Number(request.days), Number(balance), pendingDays], ['PENDING', 5, 8, 5]);
     assert.equal((await mine()).items[0].id, request.id, 'demandé du téléphone personnel, visible sur la tablette');
 
-    assert.equal((await ask(alice.token, week(second))).status, 409, '5 + 5 jours dépassent le solde de 8');
+    // 5 + 5 jours pour un solde de 8 : la demande part, le dépassement est signalé au conducteur et à la RH
+    const { startDate, endDate } = week(second);
+    const preview = ok(await api('GET', `/me/leaves/days?type=CONGES_PAYES&startDate=${startDate}&endDate=${endDate}`, { token: alice.token }));
+    assert.deepEqual([preview.days, preview.unit, preview.excess.days, preview.excess.available], [5, 'OUVRES', 2, 3]);
+    const over = ok(await ask(alice.token, week(second)), 201).items.find((l) => l.startDate.startsWith(startDate));
+    const pending = ok(await api('GET', `/leaves?status=PENDING&driverId=${alice.id}`, { token: rh })).items;
+    assert.equal(pending.find((l) => l.id === over.id).excess.days, 2);
+    assert.equal(pending.find((l) => l.id === request.id).excess, null, 'la première demande tient dans le solde');
+    ok(await api('POST', `/me/leaves/${over.id}/cancel`, { token: alice.token }));
     ok(await ask(alice.token, { ...week(second), type: 'SANS_SOLDE' }), 201);
   });
 
@@ -84,10 +94,13 @@ describe('congés', () => {
     ok(await ask(bruno.token, { type: 'MALADIE', startDate: iso(monday), endDate: iso(addDays(monday, 2)) }), 201);
   });
 
-  test('deux demandes simultanées ne dépassent pas le solde', async () => {
-    ok(await api('PUT', `/drivers/${bruno.id}/leave-balance`, { token: rh, body: { balance: 5 } }));
-    const answers = await Promise.all([ask(bruno.token, week(first)), ask(bruno.token, week(second))]);
-    assert.deepEqual(answers.map((a) => a.status).sort(), [201, 409]);
+  test('deux demandes simultanées sur la même période : une seule passe ; sur deux périodes : la plus récente dépasse', async () => {
+    ok(await opening(bruno, 5));
+    const same = await Promise.all([ask(bruno.token, week(first)), ask(bruno.token, week(first))]);
+    assert.deepEqual(same.map((a) => a.status).sort(), [201, 409]);
+    ok(await ask(bruno.token, week(second)), 201);
+    const { items } = ok(await api('GET', `/leaves?status=PENDING&driverId=${bruno.id}`, { token: rh }));
+    assert.deepEqual(items.filter((l) => l.type === 'CONGES_PAYES').map((l) => l.excess?.days ?? 0), [0, 5]);
   });
 
   test('validation : réservée à la RH, une seule fois, et le solde est débité', async () => {
