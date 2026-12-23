@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
+import { ApiError, reach, readBlob, readJson } from './answer';
 import { humanMessage } from './errors';
 import { lightenForm } from './photos';
 import type { SessionUser } from './types';
+
+export { ApiError };
 
 /** Jetons conservés dans le navigateur : la session survit à un rechargement et vaut pour tous les onglets. */
 const KEY = 'convoi.session';
@@ -27,17 +30,6 @@ export const session = {
   },
 };
 
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    /** Corps de la réponse, pour les erreurs détaillées. */
-    readonly body?: unknown,
-  ) {
-    super(message);
-  }
-}
-
 export type Params = Record<string, string | number | boolean | null | undefined>;
 
 /** Erreur à afficher : toujours une phrase en clair (`errors.ts`) ; la réponse d'origine reste dans `body` et dans la console, pour le dépannage. */
@@ -54,13 +46,13 @@ let refreshing: Promise<boolean> | null = null;
 async function renew(): Promise<boolean> {
   const current = session.get();
   if (!current) return false;
-  const response = await fetch('/api/auth/refresh', {
+  const response = await reach('/api/auth/refresh', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken: current.refreshToken }),
   });
   if (response.ok) {
-    const { accessToken } = (await response.json()) as { accessToken: string };
+    const { accessToken } = await readJson<{ accessToken: string }>(response);
     // Déconnecté (ou reconnecté) entre-temps : ne pas rétablir l'ancienne session
     if (session.get()?.refreshToken !== current.refreshToken) return false;
     session.set({ ...current, accessToken });
@@ -78,20 +70,15 @@ async function send(method: string, path: string, content?: unknown, retry = tru
   // Photos allégées avant l'envoi ; un fichier part tel quel, le reste en JSON
   const form = content instanceof FormData ? await lightenForm(content) : undefined;
   const token = session.get()?.accessToken;
-  let response: Response;
-  try {
-    response = await fetch(`/api${path}`, {
-      method,
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(content !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: form ?? (content === undefined ? undefined : JSON.stringify(content)),
-      signal,
-    });
-  } catch {
-    throw new ApiError(0, 'Connexion impossible. Vérifiez votre accès à Internet, puis réessayez.');
-  }
+  const response = await reach(`/api${path}`, {
+    method,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(content !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: form ?? (content === undefined ? undefined : JSON.stringify(content)),
+    signal,
+  });
   if (response.status === 401 && token && retry) {
     refreshing ??= renew().finally(() => (refreshing = null));
     if (await refreshing) return send(method, path, content, false, signal);
@@ -101,11 +88,6 @@ async function send(method: string, path: string, content?: unknown, retry = tru
   return response;
 }
 
-const parse = async <T>(response: Response): Promise<T> => {
-  const text = await response.text();
-  return (text ? JSON.parse(text) : undefined) as T;
-};
-
 export function withParams(path: string, params: Params = {}): string {
   const entries = Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '');
   if (!entries.length) return path;
@@ -113,16 +95,16 @@ export function withParams(path: string, params: Params = {}): string {
 }
 
 export const api = {
-  get: async <T>(path: string, params?: Params, signal?: AbortSignal) => parse<T>(await send('GET', withParams(path, params), undefined, true, signal)),
-  post: async <T>(path: string, body?: unknown) => parse<T>(await send('POST', path, body)),
-  put: async <T>(path: string, body: unknown) => parse<T>(await send('PUT', path, body)),
-  patch: async <T>(path: string, body: unknown) => parse<T>(await send('PATCH', path, body)),
-  delete: async <T = void>(path: string) => parse<T>(await send('DELETE', path)),
-  blob: async (path: string) => (await send('GET', path)).blob(),
+  get: async <T>(path: string, params?: Params, signal?: AbortSignal) => readJson<T>(await send('GET', withParams(path, params), undefined, true, signal)),
+  post: async <T>(path: string, body?: unknown) => readJson<T>(await send('POST', path, body)),
+  put: async <T>(path: string, body: unknown) => readJson<T>(await send('PUT', path, body)),
+  patch: async <T>(path: string, body: unknown) => readJson<T>(await send('PATCH', path, body)),
+  delete: async <T = void>(path: string) => readJson<T>(await send('DELETE', path)),
+  blob: async (path: string) => readBlob(await send('GET', path)),
 };
 
 export async function login(email: string, password: string) {
-  session.set(await parse<Session>(await send('POST', '/auth/login', { email, password }, false)));
+  session.set(await readJson<Session>(await send('POST', '/auth/login', { email, password }, false)));
 }
 
 /** Première connexion : le code remis par l'administrateur sert une seule fois, pour choisir son mot de passe. */
