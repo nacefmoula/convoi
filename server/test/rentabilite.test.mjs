@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, test, before, after } from 'node:test';
 import { api, device, login, pdf, pdfText, prisma, run, runScript, startApi, stopApi } from './helpers.mjs';
-import { pathKm } from '../dist/common/gps-distance.js';
+import { missionPath, pathKm } from '../dist/common/gps-distance.js';
 import { missionTrip } from '../dist/modules/profitability/mission-costing.js';
 import { periodOf } from '../dist/modules/profitability/period.js';
 
@@ -54,6 +54,27 @@ describe('fonctions pures', () => {
     assert.equal(pathKm([{ latitude: 45, longitude: 4, recordedAt: t(0) }, { latitude: 46, longitude: 4, recordedAt: t(10) }]), 0);
     assert.equal(pathKm([{ latitude: 45, longitude: 4, recordedAt: t(0) }, { latitude: 45.5, longitude: 4, recordedAt: t(3600) }]), 0);
     assert.equal(pathKm([]), 0);
+  });
+
+  test('GPS coupé en roulant : relevé incomplet ; téléphone éteint à l’arrêt : rien ne manque', () => {
+    const at = (minutes) => new Date(Date.UTC(2026, 11, 1, 8, minutes));
+    // 5 h à 80 km/h, une position par minute : 399 km
+    const road = Array.from({ length: 300 }, (_, i) => ({ latitude: 45 + i * 0.012, longitude: 5, recordedAt: at(i) }));
+    const read = (points, planned = 400) => missionPath(points, at(0), at(300), planned);
+    assert.deepEqual(read(road), { km: 399, partial: false });
+    const cut = read(road.filter((_, i) => i < 90 || i > 210));
+    assert.deepEqual([cut.km < 250, cut.partial], [true, true], 'deux heures sans GPS');
+    // Un tunnel de 12 minutes sur 5 heures (16 km, 4 %) reste dans la marge
+    assert.equal(read(road.filter((_, i) => i < 90 || i > 101)).partial, false);
+    // Deux heures d'arrêt sans position : le camion repart d'où il était
+    const stop = [...road.slice(0, 90), ...road.slice(90).map((p) => ({ ...p, latitude: p.latitude - 0.012, recordedAt: new Date(p.recordedAt.getTime() + 120 * 60_000) }))];
+    assert.equal(missionPath(stop, at(0), at(420), 400).partial, false);
+    // Éteint à l'arrivée ou allumé en retard : la distance perdue est inconnue, seul le prévu permet de juger
+    assert.equal(read(road.slice(0, 150)).partial, true);
+    assert.equal(read(road.slice(150)).partial, true);
+    assert.equal(read(road.slice(0, 285)).partial, false, '95 % du prévu');
+    assert.equal(read(road.slice(0, 285), null).partial, true);
+    assert.deepEqual(read([]), { km: 0, partial: false }, 'aucune position : on garde simplement le prévu');
   });
 });
 
@@ -353,7 +374,9 @@ describe('camions à l’arrêt', () => {
 describe('figement à la livraison', () => {
   test('km d’après le GPS, jours, camion et remorque figés ; invisibles pour le conducteur', async () => {
     const louis = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'l.petit@convoi.example' } } });
-    const truck = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-5102' } });
+    // Un camion à part (copie du T-5102 et de sa fiche coûts) : aucune mission de démonstration n'occupe ses journées
+    const { costSheet: { id: _sheet, truckId: _truck, ...costSheet }, id: _id, ...model } = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-5102' }, include: { costSheet: true } });
+    const truck = await prisma.truck.create({ data: { ...model, code: `T-${run}`, plate: `X-${run}`, vin: null, costSheet: { create: costSheet } } });
     const client = await prisma.client.findFirstOrThrow({ where: { isActive: true } });
     const token = (await login('l.petit@convoi.example', { device: device(`renta-${run}`) })).accessToken;
     const phone = await prisma.device.findFirstOrThrow({ where: { driverId: louis.id, installationId: `renta-${run}` } });
@@ -370,12 +393,24 @@ describe('figement à la livraison', () => {
         plannedKm: 300, plannedDays: 1, plannedTollsCents: 1500,
       },
     });
-    // 100 positions toutes les 10 s, de ~278 m : ~27,8 km
+    // 100 positions sur toute l'heure de la mission, de ~278 m : ~27,8 km
     await prisma.gpsPosition.createMany({
       data: Array.from({ length: 100 }, (_, i) => ({
-        dutySessionId: session.id, driverId: louis.id, latitude: 45 + i * 0.0025, longitude: 4.8, recordedAt: new Date(now - 1_800_000 + i * 10_000),
+        dutySessionId: session.id, driverId: louis.id, latitude: 45 + i * 0.0025, longitude: 4.8, recordedAt: new Date(now - 3_600_000 + i * 36_000),
       })),
     });
+    const started = [];
+    /** Mission du même conducteur, commencée `hours` heures plus tôt puis livrée maintenant. */
+    const deliver = async (data, hours = 0) => {
+      const startedAt = new Date(now - hours * 3_600_000);
+      const { id } = await prisma.mission.create({ data: {
+        reference: `T-${run}-J${started.length}`, clientId: client.id, driverId: louis.id, status: 'IN_PROGRESS', startedAt,
+        pickupAddress: 'a', pickupCity: 'Lyon', pickupAt: startedAt, deliveryAddress: 'b', deliveryCity: 'Dijon', deliveryAt: new Date(now), plannedKm: 100, ...data,
+      } });
+      started.push(id);
+      ok(await api('POST', `/me/missions/${id}/deliver`, { token }));
+      return prisma.mission.findUniqueOrThrow({ where: { id } });
+    };
     try {
       const delivered = ok(await api('POST', `/me/missions/${mission.id}/deliver`, { token }));
       assert.doesNotMatch(JSON.stringify(delivered), /plannedKm|actualKm|truckId|actualsFrozenAt|returnMode|returnLoadedKm/, 'rien de cela pour le conducteur');
@@ -392,10 +427,50 @@ describe('figement à la livraison', () => {
       // Le bureau le voit, et peut le corriger
       const office = ok(await api('GET', `/missions/${mission.id}`, { token: tokens.exploitation }));
       assert.equal(office.actualKm, row.actualKm);
+
+      // Jours : le prévu couvre aussi le retour, il ne cède que devant une mission plus longue ; « 0 jour » reste 0
+      const pending = async (id) => (await get('period=month')).notInvoiced.missions.find((m) => m.id === id);
+      const [none, two, late] = [await deliver({ plannedDays: 0 }), await deliver({ plannedDays: 2 }), await deliver({ plannedDays: 1 }, 72)];
+      assert.deepEqual([none.actualDays, two.actualDays], [null, null], 'les jours prévus ne sont plus écrasés');
+      assert.equal(late.actualDays, 3, 'quatre jours de calendrier, dont aujourd’hui déjà compté par la mission précédente');
+      const priced = async (m, actualDays) => {
+        ok(await api('PATCH', `/missions/${m.id}/transport`, { token: tokens.compta, body: { actualDays } }));
+        return (await pending(m.id)).costCents;
+      };
+      const kept = (await pending(two.id)).costCents;
+      const oneDay = await priced(two, 1);
+      assert.ok(kept > oneDay, 'deux jours coûtent plus qu’un');
+      assert.equal(await priced(two, 2), kept, 'le coût retient les deux jours prévus');
+      // Sans jours prévus : la journée n'est pas comptée une seconde fois pour le même camion
+      assert.equal((await deliver({ plannedDays: null })).actualDays, 0);
+
+      // GPS coupé en route : les km relevés ne passent plus pour le réel, et l'écran le dit
+      await prisma.gpsPosition.deleteMany({ where: { dutySessionId: session.id } });
+      await prisma.gpsPosition.createMany({
+        data: Array.from({ length: 300 }, (_, i) => i).filter((i) => i < 90 || i > 210).map((i) => ({
+          dutySessionId: session.id, driverId: louis.id, latitude: 45 + i * 0.012, longitude: 5, recordedAt: new Date(now - 18_000_000 + i * 60_000),
+        })),
+      });
+      const cut = await deliver({ plannedKm: 400, plannedDays: 1 }, 5);
+      assert.deepEqual([cut.actualKm, cut.gpsPartialKm > 200 && cut.gpsPartialKm < 250], [null, true]);
+      const doubt = await pending(cut.id);
+      assert.match(doubt.costNote, /km à vérifier : GPS coupé en route, 2\d\d km relevés, les 400 km prévus sont comptés/);
+      assert.equal(doubt.transport.gpsPartialKm, cut.gpsPartialKm);
+      assert.doesNotMatch(JSON.stringify((await api('GET', '/me/missions', { token })).body), /gpsPartialKm/);
+      const blank = await deliver({ plannedKm: null, plannedDays: 1 }, 5);
+      assert.deepEqual([(await pending(blank.id)).costStatus, /km à saisir/.test((await pending(blank.id)).costNote)], ['MISSING', true], 'sans km prévus, rien n’est inventé');
+      // Corrigé au bureau : il n'y a plus rien à vérifier
+      ok(await api('PATCH', `/missions/${cut.id}/transport`, { token: tokens.exploitation, body: { actualKm: 399 } }));
+      const fixed = await pending(cut.id);
+      assert.deepEqual([fixed.costNote, fixed.transport.actualKm, fixed.transport.gpsPartialKm], [null, 399, null]);
     } finally {
+      await prisma.mission.deleteMany({ where: { id: { in: [...started, mission.id] } } });
       await prisma.gpsPosition.deleteMany({ where: { dutySessionId: session.id } });
       await prisma.dutySession.update({ where: { id: session.id }, data: { status: 'ENDED', endedAt: new Date() } });
-      await prisma.assignment.update({ where: { id: assignment.id }, data: { status: 'ENDED' } });
+      await prisma.dutySession.delete({ where: { id: session.id } });
+      await prisma.assignment.delete({ where: { id: assignment.id } });
+      await prisma.vehicleCostSheet.deleteMany({ where: { truckId: truck.id } });
+      await prisma.truck.delete({ where: { id: truck.id } });
     }
   });
 

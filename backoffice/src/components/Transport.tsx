@@ -1,7 +1,7 @@
 // Transport d'une mission (km, jours, péages), prévu et réel : il alimente le résultat de gestion.
 // Prévu = saisi au bureau ou repris d'un calcul de trajet ; réel = figé à la livraison depuis le GPS, corrigeable ici.
 // Le calcul prend le réel s'il existe, sinon le prévu (valeur par valeur).
-import { Col, Form, InputNumber, Row, Select } from 'antd';
+import { Alert, Col, Form, InputNumber, Row, Select } from 'antd';
 import type { ReturnMode } from '../cost/types';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
@@ -23,6 +23,7 @@ export interface TransportValues {
   costCalculationId?: string | null;
   returnMode?: ReturnMode;
   returnLoadedKm?: number | null;
+  gpsPartialKm?: number | null;
 }
 
 /** Mode de retour d'une mission : le retour s'ajoute toujours à partir des km d'aller (jamais des km GPS, qui s'arrêtent à la livraison). */
@@ -86,13 +87,13 @@ export function PlannedFields({ origin = '', destination = '' }: { origin?: stri
     <>
       <Col span={24}>
         <strong>Transport prévu</strong>
-        <div className="muted" style={{ marginBottom: 8 }}>Pour le résultat de gestion : kilomètres de l’aller, jours mobilisés et péages de tout le trajet. Le retour est ajouté selon le mode choisi. Le réel, relevé au GPS à la livraison, prime sur ces valeurs.</div>
+        <div className="muted" style={{ marginBottom: 8 }}>Pour le résultat de gestion : kilomètres de l’aller, jours mobilisés et péages de tout le trajet. Le retour est ajouté selon le mode choisi. Les kilomètres réels, relevés au GPS à la livraison, priment sur ces valeurs.</div>
       </Col>
       <Col span={8}>
         <RouteKm name="plannedKm" sourceName="plannedKmSource" label="Kilomètres de l’aller" origin={origin} destination={destination}
           render={(props) => <InputNumber {...KM} {...props} />} />
       </Col>
-      <Col span={8}><Form.Item name="plannedDays" label="Jours"><InputNumber {...DAYS} /></Form.Item></Col>
+      <Col span={8}><Form.Item name="plannedDays" label="Jours" extra="Retour compris. 0 si la journée est déjà comptée dans une autre mission."><InputNumber {...DAYS} /></Form.Item></Col>
       <Col span={8}><Form.Item name="plannedTolls" label="Péages et frais" extra="À saisir : les péages ne sont pas calculés par itinéraire."><InputNumber {...TOLLS} /></Form.Item></Col>
       <ReturnFields span={12} />
       {calculations && (
@@ -125,6 +126,10 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
         Le calcul prend le réel s’il existe, sinon le prévu, valeur par valeur. Un champ vidé redevient « non renseigné ».
         {calculations && mission.costCalculationId && ' Cette mission est reliée à un calcul de trajet.'}
       </p>
+      {mission.gpsPartialKm != null && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`Le GPS a été coupé en route : ${mission.gpsPartialKm} km relevés seulement`}
+          description={mission.plannedKm == null ? 'Saisissez les kilomètres réels : sans eux, la mission n’est pas chiffrée.' : 'Les kilomètres prévus sont comptés à la place. Saisissez les kilomètres réels de l’aller pour confirmer.'} />
+      )}
       <Row gutter={16}>
         <Col span={12}><strong>Prévu</strong></Col>
         <Col span={12}><strong>Réel</strong> <span className="muted">(GPS à la livraison)</span></Col>
@@ -135,7 +140,7 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
         </Col>
         <Col span={12}><Form.Item name="actualKm" label="Kilomètres de l’aller"><InputNumber {...KM} /></Form.Item></Col>
         <Col span={12}><Form.Item name="plannedDays" label="Jours"><InputNumber {...DAYS} /></Form.Item></Col>
-        <Col span={12}><Form.Item name="actualDays" label="Jours"><InputNumber {...DAYS} /></Form.Item></Col>
+        <Col span={12}><Form.Item name="actualDays" label="Jours" extra="Vide : les jours prévus sont comptés."><InputNumber {...DAYS} /></Form.Item></Col>
         <Col span={12}><Form.Item name="plannedTolls" label="Péages et frais"><InputNumber {...TOLLS} /></Form.Item></Col>
         <Col span={12}><Form.Item name="actualTolls" label="Péages et frais"><InputNumber {...TOLLS} /></Form.Item></Col>
         <ReturnFields span={24} />

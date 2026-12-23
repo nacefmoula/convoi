@@ -71,14 +71,23 @@ export class LoadGroupsService {
     if (cancelled) throw new ConflictException(`La mission ${cancelled.reference} est annulée`);
     const elsewhere = missions.find((m) => m.loadGroupId && m.loadGroupId !== groupId);
     if (elsewhere) throw new ConflictException(`La mission ${elsewhere.reference} fait déjà partie du chargement ${elsewhere.loadGroup!.reference}`);
-    const distinct = (key: 'driverId' | 'truckId') => new Set(missions.flatMap((m) => m[key] ?? [])).size;
-    if (distinct('driverId') > 1) throw new BadRequestException('Un chargement groupé roule avec un seul camion : choisissez des missions du même conducteur');
-    if (distinct('truckId') > 1) throw new BadRequestException('Ces missions ont été faites avec des camions différents : elles ne peuvent pas être groupées');
-    const lastPickup = Math.max(...missions.map((m) => m.pickupAt.getTime()));
-    const firstEnd = Math.min(...missions.map((m) => (m.deliveredAt && m.deliveredAt > m.deliveryAt ? m.deliveredAt : m.deliveryAt).getTime()));
-    if (lastPickup > firstEnd) throw new BadRequestException('Ces missions ne se font pas en même temps : un chargement groupé, c’est un seul trajet');
+    const reason = groupMismatch(missions);
+    if (reason) throw new BadRequestException(reason);
     return missions;
   }
+}
+
+/** Ce qui rend des missions compatibles ou non : à revérifier dès que l'une de ces valeurs change. */
+export const GROUP_KEYS = ['driverId', 'truckId', 'pickupAt', 'deliveryAt'] as const;
+
+/** Pourquoi ces missions ne forment pas un seul trajet ; null si elles le peuvent. */
+export function groupMismatch(missions: Pick<Mission, (typeof GROUP_KEYS)[number] | 'deliveredAt'>[]): string | null {
+  const distinct = (key: 'driverId' | 'truckId') => new Set(missions.flatMap((m) => m[key] ?? [])).size;
+  if (distinct('driverId') > 1) return 'Un chargement groupé roule avec un seul camion : choisissez des missions du même conducteur';
+  if (distinct('truckId') > 1) return 'Un chargement groupé roule avec un seul camion : ces missions en ont plusieurs';
+  const lastPickup = Math.max(...missions.map((m) => m.pickupAt.getTime()));
+  const firstEnd = Math.min(...missions.map((m) => (m.deliveredAt && m.deliveredAt > m.deliveryAt ? m.deliveredAt : m.deliveryAt).getTime()));
+  return lastPickup > firstEnd ? 'Ces missions ne se font pas en même temps : un chargement groupé, c’est un seul trajet' : null;
 }
 
 /** Supprime le groupe ; ses missions restent, chacune seule. */

@@ -2,7 +2,7 @@
 // les interventions et frais réels, et les camions à l'arrêt. Estimation de gestion, pas de la comptabilité.
 import { Injectable } from '@nestjs/common';
 import { CostReturnMode, KmSource, Prisma } from '@prisma/client';
-import { addDays, parisDay, parisMidnight, toDate, today } from '../../common/dates';
+import { addDays, formatDay, parisDay, parisMidnight, toDate, today } from '../../common/dates';
 import { daysOff } from '../../common/working-days';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CostFuelService } from '../cost/cost-fuel.service';
@@ -28,10 +28,10 @@ const result = (revenueCents: number, costCents: number, alertPpm: number) => {
 };
 
 /** Transport prévu et réel d'une mission, tel que la compta peut le corriger à l'écran. */
-const transportOf = (m: { plannedKm: number | null; plannedKmSource: KmSource | null; plannedDays: number | null; plannedTollsCents: number | null; actualKm: number | null; actualDays: number | null; actualTollsCents: number | null; costCalculationId: string | null; returnMode: CostReturnMode; returnLoadedKm: number | null }) => ({
+const transportOf = (m: { plannedKm: number | null; plannedKmSource: KmSource | null; plannedDays: number | null; plannedTollsCents: number | null; actualKm: number | null; actualDays: number | null; actualTollsCents: number | null; costCalculationId: string | null; returnMode: CostReturnMode; returnLoadedKm: number | null; gpsPartialKm: number | null }) => ({
   plannedKm: m.plannedKm, plannedKmSource: m.plannedKmSource, plannedDays: m.plannedDays, plannedTollsCents: m.plannedTollsCents,
   actualKm: m.actualKm, actualDays: m.actualDays, actualTollsCents: m.actualTollsCents, costCalculationId: m.costCalculationId,
-  returnMode: m.returnMode, returnLoadedKm: m.returnLoadedKm,
+  returnMode: m.returnMode, returnLoadedKm: m.returnLoadedKm, gpsPartialKm: m.gpsPartialKm,
 });
 
 /** Frais déjà dans l'estimation (carburant, péages, indemnités de déplacement du conducteur) : jamais ajoutés une seconde fois. */
@@ -201,7 +201,7 @@ export class ProfitabilityService {
       id: true, reference: true, clientId: true, client: { select: { name: true } }, driverId: true, status: true,
       pickupCity: true, deliveryCity: true, pickupAt: true, deliveryAt: true, startedAt: true, deliveredAt: true,
       plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, actualKm: true, actualDays: true, actualTollsCents: true,
-      costCalculationId: true, returnMode: true, returnLoadedKm: true, truckId: true, trailerId: true, loadingMeters: true, loadGroupId: true,
+      costCalculationId: true, returnMode: true, returnLoadedKm: true, gpsPartialKm: true, truckId: true, trailerId: true, loadingMeters: true, loadGroupId: true,
     } satisfies Prisma.MissionSelect;
     const invoiced = { invoice: { type: 'INVOICE' as const, status: 'ISSUED' as const, creditedTtc: { lt: this.prisma.invoice.fields.totalTtc } } };
     const [revenueMissions, notInvoiced, notInvoicedTotal, activity, sessions] = await Promise.all([
@@ -385,7 +385,8 @@ export class ProfitabilityService {
     };
 
     const clientCost = new Map<string, number>();
-    const equalShares = new Set<string>(); // chargements partagés à parts égales, faute de mètres de plancher
+    // Chargements groupés à signaler une seule fois : parts égales faute de mètres de plancher, GPS incomplet, plusieurs camions
+    const [equalShares, kmToCheck, severalTrucks] = [new Set<string>(), new Set<string>(), new Set<string>()];
     const byMission = revenueMissions.map((m) => {
       const c = costOf.get(m.id)!;
       const isCounted = counted(m.id);
@@ -397,7 +398,10 @@ export class ProfitabilityService {
       truckRow.missionCostCents += cost;
       add(clientCost, missionClient.get(m.id) ?? m.clientId, cost);
       if (c.status === 'MISSING' && isCounted) warnings.push(`Mission ${m.reference} non chiffrée : ${c.reason}`);
+      if (c.status === 'OK' && c.kmToCheck && isCounted && !c.group) warnings.push(`Mission ${m.reference}, ${c.reason}`);
+      if (c.group && c.kmToCheck && isCounted) kmToCheck.add(c.group.reference);
       if (c.group?.basis === 'EQUAL' && isCounted) equalShares.add(c.group.reference);
+      if (c.group?.severalTrucks && isCounted) severalTrucks.add(c.group.reference);
       return {
         id: m.id, reference: m.reference, client: m.client.name, route: `${m.pickupCity} → ${m.deliveryCity}`, deliveredAt: m.deliveredAt,
         truck: c.truckId ? (truckById.get(c.truckId)?.code ?? null) : null,
@@ -410,6 +414,20 @@ export class ProfitabilityService {
       };
     }).sort((a, b) => a.reference.localeCompare(b.reference));
     for (const reference of equalShares) warnings.push(`Chargement ${reference} : mètres de plancher manquants, coût partagé à parts égales entre ses missions`);
+    for (const reference of kmToCheck) warnings.push(`Chargement ${reference} : km à vérifier, le GPS a été coupé en route ; les km prévus sont comptés`);
+    for (const reference of severalTrucks) warnings.push(`Chargement ${reference} : ses missions ont été livrées avec des camions différents, le coût d’un seul est compté. Dégroupez-les ou corrigez le camion`);
+    // Deux missions d'une journée, le même jour et avec le même camion : chacune compte la journée entière si le bureau l'a prévu ainsi
+    const sameDay = new Map<string, string[]>();
+    for (const m of countedMissions) {
+      const c = costOf.get(m.id)!;
+      const [from, to] = [parisDay(m.startedAt ?? m.pickupAt), parisDay(whenOf(m))];
+      if (c.group || c.status !== 'OK' || !c.days || from !== to) continue;
+      const key = `${truckById.get(c.truckId!)?.code ?? 'Camion'} : la journée du ${formatDay(new Date(`${to}T00:00:00Z`))}`;
+      sameDay.set(key, [...(sameDay.get(key) ?? []), m.reference]);
+    }
+    for (const [key, references] of sameDay) {
+      if (references.length > 1) warnings.push(`${key} est comptée ${references.length} fois (${references.join(', ')}) : mettez 0 jour sur les suivantes, ou groupez-les si c’est le même trajet`);
+    }
     rowFor(null).revenueCents += unlinkedCents;
     for (const [key, adjustment] of maintenanceAdjustment) {
       const [kind, id] = key.split(':');

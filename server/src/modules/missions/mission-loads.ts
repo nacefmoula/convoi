@@ -2,10 +2,10 @@
 import { Prisma } from '@prisma/client';
 import { STANDARD_LENGTH_M, fillRate, toCentimeters } from '../../common/loading';
 
-type Loaded = { id: string; driverId: string | null; pickupAt: Date; trailerId: string | null; loadingMeters: Prisma.Decimal | null; loadGroupId: string | null };
+type Loaded = { id: string; driverId: string | null; pickupAt: Date; truckId: string | null; trailerId: string | null; loadingMeters: Prisma.Decimal | null; loadGroupId: string | null };
 
 export const GROUP_MISSION = {
-  id: true, reference: true, status: true, driverId: true, pickupAt: true, trailerId: true, loadingMeters: true, loadGroupId: true,
+  id: true, reference: true, status: true, driverId: true, pickupAt: true, truckId: true, trailerId: true, loadingMeters: true, loadGroupId: true,
   pickupCity: true, deliveryCity: true, client: { select: { name: true } },
 } satisfies Prisma.MissionSelect;
 
@@ -64,6 +64,7 @@ export async function missionLoads(db: Prisma.TransactionClient, missions: Loade
     const { percent, over } = fillRate(total, capacity);
     const warnings: string[] = [];
     if (over) warnings.push(`Capacité dépassée : ${meters(total)} de plancher pour ${meters(capacity)} utiles${trailer ? ` (remorque ${trailer.code})` : ''}.`);
+    if (new Set(members.flatMap((m) => m.truckId ?? [])).size > 1) warnings.push('Missions livrées avec des camions différents : ce n’est plus un seul trajet. Dégroupez-les, ou corrigez le camion.');
     if (group && incomplete) warnings.push('Mètres de plancher manquants sur au moins une mission : le coût du chargement est partagé à parts égales.');
     result.set(mission.id, {
       totalMeters: total / 100,

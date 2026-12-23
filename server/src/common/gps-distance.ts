@@ -40,3 +40,25 @@ export function pathKm(points: GpsPoint[]): number {
   }
   return Math.round(km);
 }
+
+/** Distance à vol d'oiseau perdue dans les trous : au-delà de 2 km ET de 5 % du trajet, le relevé est incomplet. */
+const MISSING_KM = 2;
+const MISSING_SHARE = 0.05;
+/** GPS absent au départ ou à l'arrivée (distance perdue inconnue) : admis si le relevé atteint 90 % des km prévus. */
+const EXPECTED_SHARE = 0.9;
+
+/**
+ * Km relevés d'une mission, et si l'on peut s'y fier. `partial` : le GPS a été coupé pendant que le camion roulait ; les km sont alors
+ * trop faibles et ne doivent pas passer pour le réel. Un trou sans déplacement (téléphone éteint pendant une pause) ne fausse rien.
+ */
+export function missionPath(points: GpsPoint[], from: Date, to: Date, plannedKm: number | null): { km: number; partial: boolean } {
+  const km = pathKm(points);
+  if (!points.length) return { km, partial: false };
+  const sorted = [...points].sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
+  const gap = (a: Date, b: Date) => (b.getTime() - a.getTime()) / 1000 > MAX_GAP_SECONDS;
+  let missing = 0;
+  for (let i = 1; i < sorted.length; i++) if (gap(sorted[i - 1].recordedAt, sorted[i].recordedAt)) missing += haversineKm(sorted[i - 1], sorted[i]);
+  const holes = missing > MISSING_KM && missing > MISSING_SHARE * (km + missing);
+  const ends = (gap(from, sorted[0].recordedAt) || gap(sorted.at(-1)!.recordedAt, to)) && (plannedKm === null || km < EXPECTED_SHARE * plannedKm);
+  return { km, partial: holes || ends };
+}

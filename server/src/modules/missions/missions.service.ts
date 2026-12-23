@@ -1,12 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { KmSource, Mission, MissionStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { addDays, daysBetween, parisDay } from '../../common/dates';
-import { pathKm } from '../../common/gps-distance';
+import { addDays, parisDay } from '../../common/dates';
+import { missionPath } from '../../common/gps-distance';
+import { lockRows } from '../../common/lock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateMissionDto, ListMissionsDto, MissionTransportDto, PlannedTransportDto, UpdateMissionDto } from './missions.dto';
-import { leaveGroup } from './load-groups.service';
+import { GROUP_KEYS, groupMismatch, leaveGroup } from './load-groups.service';
 import { missionLoads } from './mission-loads';
 import { nextMissionReference } from './reference';
 
@@ -27,7 +28,7 @@ const FOR_DRIVER = { client: { select: { name: true } } } satisfies Prisma.Missi
 /** Km, jours, péages, camion : données de gestion du bureau, jamais montrées au conducteur. */
 const DRIVER_HIDDEN = {
   plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true, returnMode: true, returnLoadedKm: true,
-  actualKm: true, actualDays: true, actualTollsCents: true, actualsFrozenAt: true, truckId: true, trailerId: true, loadGroupId: true,
+  actualKm: true, actualDays: true, actualTollsCents: true, actualsFrozenAt: true, gpsPartialKm: true, truckId: true, trailerId: true, loadGroupId: true,
 } as const;
 
 /**
@@ -123,7 +124,9 @@ export class MissionsService {
     const { client: _client, driver: _driver, ...mission } = before;
     // Le mode de retour est toujours renseigné (à vide par défaut) : un `null` envoyé est ignoré
     const { returnMode, plannedKmSource, ...rest } = dto;
-    return this.change(mission, { ...rest, ...kmSource(dto.plannedKm, plannedKmSource), ...(returnMode ? { returnMode } : {}) }, actor);
+    // Des km réels saisis au bureau remplacent le relevé GPS incomplet : il n'y a plus rien à vérifier
+    const checked = typeof dto.actualKm === 'number' ? { gpsPartialKm: null } : {};
+    return this.change(mission, { ...rest, ...checked, ...kmSource(dto.plannedKm, plannedKmSource), ...(returnMode ? { returnMode } : {}) }, actor);
   }
 
   async assign(id: string, driverId: string | null, actor: AuthUser) {
@@ -210,16 +213,17 @@ export class MissionsService {
       step === 'start' ? { status: 'IN_PROGRESS', startedAt: now }
       : step === 'deliver' ? { status: 'DELIVERED', deliveredAt: now, ...(await this.freezeActuals(mission, driverId, now)) }
       : { [field!]: now };
-    await this.change(mission, data, user);
+    // Le conducteur n'est jamais bloqué : s'il livre avec un autre camion que le reste du groupe, le bureau est averti (missionLoads)
+    await this.change(mission, data, user, { driver: true });
     return this.getMine(id, driverId);
   }
 
   // ---------- règles ----------
 
   /**
-   * Fige à la livraison ce qui a vraiment été fait : km d'après le GPS du conducteur pendant la mission, jours de Paris
-   * entre le départ et l'arrivée, camion et remorque du service en cours. Rien de ce qui manque n'est inventé :
-   * sans position GPS, `actualKm` reste vide et le calcul garde le prévu. Le bureau peut corriger ensuite.
+   * Fige à la livraison ce qui a vraiment été fait : km d'après le GPS du conducteur pendant la mission, jours (`daysAtDelivery`),
+   * camion et remorque du service en cours. Rien de ce qui manque n'est inventé : sans position GPS, ou si le GPS a été coupé en route
+   * (`gpsPartialKm`, « km à vérifier »), `actualKm` reste vide et le calcul garde le prévu. Le bureau peut corriger ensuite.
    */
   private async freezeActuals(mission: Mission, driverId: string, now: Date): Promise<Prisma.MissionUncheckedUpdateInput> {
     const from = mission.startedAt ?? now;
@@ -233,14 +237,46 @@ export class MissionsService {
         select: { assignment: { select: { truckId: true, trailerId: true } } },
       }),
     ]);
-    const km = pathKm(positions);
+    const { km, partial } = missionPath(positions, from, now, mission.plannedKm);
+    const truckId = duty?.assignment.truckId ?? null;
     return {
-      actualKm: km > 0 ? km : null,
-      actualDays: Math.max(1, daysBetween(new Date(`${parisDay(from)}T00:00:00Z`), new Date(`${parisDay(now)}T00:00:00Z`)) + 1),
+      actualKm: km > 0 && !partial ? km : null,
+      gpsPartialKm: partial ? km : null,
+      actualDays: await this.daysAtDelivery(mission, truckId, from, now),
       actualsFrozenAt: now,
-      truckId: duty?.assignment.truckId ?? null,
+      truckId,
       trailerId: duty?.assignment.trailerId ?? null,
     };
+  }
+
+  /**
+   * Jours mobilisés connus à la livraison ; null = on garde le prévu.
+   * - Le prévu couvre tout le trajet, retour compris : il ne cède que si la mission a duré plus longtemps. « 0 jour » est un choix du bureau
+   *   (journée déjà comptée dans une autre mission) et reste 0.
+   * - Une journée déjà comptée par une autre mission livrée du même camion ne se compte pas deux fois. Les missions d'un même chargement
+   *   groupé gardent chacune leur durée : leur trajet commun n'est compté qu'une fois, au chiffrage.
+   */
+  private async daysAtDelivery(mission: Mission, truckId: string | null, from: Date, now: Date): Promise<number | null> {
+    if (mission.plannedDays === 0) return null;
+    const day = (instant: Date) => new Date(`${parisDay(instant)}T00:00:00Z`);
+    const [first, last] = [day(from), day(now)];
+    const others = truckId
+      ? await this.prisma.mission.findMany({
+          where: {
+            id: { not: mission.id }, truckId, status: 'DELIVERED', startedAt: { lte: now }, deliveredAt: { gte: addDays(first, -60) },
+            ...(mission.loadGroupId ? { OR: [{ loadGroupId: null }, { loadGroupId: { not: mission.loadGroupId } }] } : {}),
+          },
+          select: { startedAt: true, deliveredAt: true, actualDays: true, plannedDays: true },
+        })
+      : [];
+    const counted = others.flatMap((o) => {
+      const days = o.actualDays ?? o.plannedDays ?? 1;
+      const [start, end] = [day(o.startedAt!), day(o.deliveredAt!)];
+      return days > 0 ? [{ start, end: new Date(Math.max(end.getTime(), addDays(start, days - 1).getTime())) }] : [];
+    });
+    let free = 0;
+    for (let d = first; d <= last; d = addDays(d, 1)) if (!counted.some((c) => c.start <= d && c.end >= d)) free++;
+    return mission.plannedDays !== null && free < mission.plannedDays ? null : free;
   }
 
   /**
@@ -269,15 +305,25 @@ export class MissionsService {
     };
   }
 
-  private async change(before: Pick<Mission, 'id' | 'loadGroupId'>, data: Prisma.MissionUncheckedUpdateInput, actor: AuthUser) {
+  private async change(before: Mission, data: Prisma.MissionUncheckedUpdateInput, actor: AuthUser, { driver = false } = {}) {
     // Une mission annulée quitte son chargement : elle ne doit plus porter une part du coût
     const leaving = data.status === 'CANCELLED' && before.loadGroupId !== null;
     await this.prisma.$transaction(async (tx) => {
+      if (before.loadGroupId) await lockRows(tx, 'LoadGroup', [before.loadGroupId]);
       const after: Mission = await tx.mission.update({ where: { id: before.id }, data: leaving ? { ...data, loadGroupId: null } : data });
+      if (after.loadGroupId && !driver) await this.keepTogether(tx, before, after);
       await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: before.id, before, after }, tx);
       if (leaving) await leaveGroup(tx, this.audit, before, actor);
     });
     return this.get(before.id);
+  }
+
+  /** Chargement groupé = un seul trajet : une de ses missions ne change pas seule de conducteur, de camion ou de dates. */
+  private async keepTogether(tx: Prisma.TransactionClient, before: Mission, after: Mission) {
+    if (GROUP_KEYS.every((key) => before[key]?.valueOf() === after[key]?.valueOf())) return;
+    const group = await tx.loadGroup.findUniqueOrThrow({ where: { id: after.loadGroupId! }, include: { missions: { where: { status: { not: 'CANCELLED' } } } } });
+    const reason = groupMismatch(group.missions);
+    if (reason) throw new ConflictException(`${after.reference} fait partie du chargement ${group.reference}. ${reason}. Retirez-la d’abord du chargement`);
   }
 
   private async editable(id: string) {

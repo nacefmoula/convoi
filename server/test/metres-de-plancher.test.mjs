@@ -183,6 +183,40 @@ describe('groupage : règles et droits', () => {
     assert.equal(changed.load.group.missions.length, 3);
   });
 
+  test('une mission groupée ne change pas seule de camion ni de dates ; le reste se corrige toujours', async () => {
+    const [a, b, alone] = [await delivered(), await delivered(), await delivered()];
+    const created = ok(await group([a, b]), 201);
+    const truck = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-3310' } });
+    const transport = (mission, body) => api('PATCH', `/missions/${mission.id}/transport`, { token: tokens.exploitation, body });
+    const refused = await transport(b, { truckId: truck.id });
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.message, new RegExp(`${b.reference} fait partie du chargement ${created.reference}`));
+    assert.equal((await prisma.mission.findUniqueOrThrow({ where: { id: b.id } })).truckId, state.truck.id);
+    ok(await transport(b, { actualKm: 210 }));
+    ok(await transport(b, { truckId: state.truck.id, actualKm: null }));
+    ok(await transport(alone, { truckId: truck.id }));
+
+    const at = (day) => ({ pickupAt: `2026-12-${day}T08:00:00+01:00`, deliveryAt: `2026-12-${day}T17:00:00+01:00` });
+    const create = async () => ok(await api('POST', '/missions', {
+      token: tokens.exploitation,
+      body: { clientId: state.client.id, driverId: state.marc.id, pickupAddress: 'a', pickupCity: 'Lyon', deliveryAddress: 'b', deliveryCity: 'Dijon', ...at(29) },
+    }), 201);
+    const [c, e] = [await create(), await create()];
+    const pair = ok(await group([c, e]), 201);
+    const patch = (body) => api('PATCH', `/missions/${c.id}`, { token: tokens.exploitation, body });
+    assert.equal((await patch(at(31))).status, 409, 'elle ne part plus le même jour');
+    ok(await patch({ pickupAt: '2026-12-29T10:00:00+01:00' }));
+    ok(await patch({ instructions: 'Quai 4' }));
+    ok(await api('DELETE', `/load-groups/${pair.id}`, { token: tokens.exploitation }), 204);
+    ok(await patch(at(31)));
+
+    // Livrées avec deux camions (relais après une panne) : le conducteur n'est pas bloqué, le bureau est averti
+    await prisma.mission.update({ where: { id: b.id }, data: { truckId: truck.id } });
+    const seen = ok(await api('GET', `/missions/${a.id}`, { token: tokens.exploitation }));
+    assert.ok(seen.load.warnings.some((w) => /camions différents/.test(w)));
+    await prisma.mission.deleteMany({ where: { id: { in: [c.id, e.id] } } });
+  });
+
   test('changer le conducteur d’une mission groupée change tout le chargement ; annuler la défait', async () => {
     const at = { pickupAt: '2026-12-29T08:00:00+01:00', deliveryAt: '2026-12-29T17:00:00+01:00' };
     const create = async (loadingMeters) => ok(await api('POST', '/missions', {

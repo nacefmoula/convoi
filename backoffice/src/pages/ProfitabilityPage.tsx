@@ -191,6 +191,7 @@ function TransportCell({ m }: { m: ProfitMissionRow }) {
   return (
     <div>
       <div>{m.km} km aller · {m.days} j<span className="muted"> · {m.basis === 'REEL' ? 'réel' : 'prévu'}</span></div>
+      {m.transport.gpsPartialKm != null && <StatusTag tone="gold">Km à vérifier</StatusTag>}
       <div className="muted">{returnLine(m)}</div>
       {m.returnMode !== 'CHARGE' && <div className="muted">Total compté : {m.totalKm} km</div>}
     </div>
@@ -238,7 +239,7 @@ function NotInvoiced({ data }: { data: Profitability }) {
         columns={[
           { title: 'Mission', render: (_, m) => <ObjectCell title={`${m.reference} · ${m.client}`} detail={`${m.route}${m.deliveredAt ? ` · livrée le ${day(m.deliveredAt)}` : ''}`} /> },
           { title: 'Coût estimé', align: 'right', render: (_, m) => (m.costStatus === 'OK' ? eur(m.costCents) : '-') },
-          { title: '', render: (_, m) => (m.costStatus === 'MISSING' ? <StatusTag tone="neutral">Non chiffrée : {m.costNote}</StatusTag> : null) },
+          { title: '', render: (_, m) => (m.costStatus === 'MISSING' ? <StatusTag tone="neutral">Non chiffrée : {m.costNote}</StatusTag> : m.transport.gpsPartialKm != null ? <StatusTag tone="gold">Km à vérifier</StatusTag> : null) },
           { title: '', align: 'right', render: (_, m) => <FixTransport mission={m} /> },
         ]}
       />

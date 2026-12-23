@@ -15,7 +15,7 @@ import type { VehicleCost } from '../cost/engine';
 
 export type MissionTransport = Pick<
   Mission,
-  'plannedKm' | 'plannedDays' | 'plannedTollsCents' | 'actualKm' | 'actualDays' | 'actualTollsCents' | 'driverId' | 'pickupAt' | 'deliveryAt' | 'deliveredAt' | 'returnMode' | 'returnLoadedKm'
+  'plannedKm' | 'plannedDays' | 'plannedTollsCents' | 'actualKm' | 'actualDays' | 'actualTollsCents' | 'driverId' | 'pickupAt' | 'deliveryAt' | 'deliveredAt' | 'returnMode' | 'returnLoadedKm' | 'gpsPartialKm'
 >;
 
 /** Mission d'un chargement groupé, avec de quoi partager le coût. */
@@ -24,8 +24,10 @@ export type GroupedMission = MissionTransport & Pick<Mission, 'id' | 'reference'
 export interface MissionCost {
   /** `MISSING` : la mission n'a pas pu être chiffrée (le coût compte alors 0 et l'écran le dit). */
   status: 'OK' | 'MISSING';
-  /** Pourquoi elle n'est pas chiffrée, ou ce qui a été supposé (jours estimés à 1). */
+  /** Pourquoi elle n'est pas chiffrée, ou ce qui a été supposé (jours estimés à 1, km prévus faute d'un GPS complet). */
   reason: string | null;
+  /** GPS coupé en route : les km prévus sont comptés à la place, à vérifier par le bureau. */
+  kmToCheck: boolean;
   /** `REEL` : km figés à la livraison ou corrigés ; `PREVU` : km prévus. */
   basis: 'REEL' | 'PREVU';
   /** Km de l'aller (en charge) : réels sinon prévus. */
@@ -45,7 +47,7 @@ export interface MissionCost {
   truckId: string | null;
   trailerId: string | null;
   /** Chargement groupé : coût de tout le trajet et part de cette mission ; absent pour une mission seule. */
-  group?: { reference: string; missions: number; totalCostCents: number; basis: 'MPL' | 'EQUAL'; sharePercent: number };
+  group?: { reference: string; missions: number; totalCostCents: number; basis: 'MPL' | 'EQUAL'; sharePercent: number; severalTrucks: boolean };
 }
 
 /**
@@ -80,7 +82,7 @@ export function sheetGap(sheet: { active: boolean; leaseEndedOn: Date | null } |
 }
 
 const missing = (reason: string, truckId: string | null, trailerId: string | null): MissionCost => ({
-  status: 'MISSING', reason, basis: 'PREVU', km: 0, returnMode: 'VIDE', returnKm: 0, returnRatePpm: null, totalKm: 0, days: 0, tollsCents: 0, costCents: 0, maintenanceTruckCents: 0, maintenanceTrailerCents: 0, truckId, trailerId,
+  status: 'MISSING', reason, kmToCheck: false, basis: 'PREVU', km: 0, returnMode: 'VIDE', returnKm: 0, returnRatePpm: null, totalKm: 0, days: 0, tollsCents: 0, costCents: 0, maintenanceTruckCents: 0, maintenanceTrailerCents: 0, truckId, trailerId,
 });
 
 /** Une exécution du calcul : garde en mémoire fiches, paramètres et prix du gazole pour ne pas les relire à chaque mission. */
@@ -182,7 +184,8 @@ export class CostingRun {
     const year = Number(day.slice(0, 4));
     const actual = mission.actualKm !== null;
     const km = mission.actualKm ?? mission.plannedKm;
-    if (km === null) return missing('km non renseignés', truckId, trailerId);
+    const partial = mission.actualKm === null && mission.gpsPartialKm !== null ? `GPS coupé en route, ${mission.gpsPartialKm} km relevés` : null;
+    if (km === null) return missing(partial ? `km à saisir (${partial})` : 'km non renseignés', truckId, trailerId);
     if (!truckId) return missing('camion inconnu (aucune affectation du conducteur ce jour-là)', null, trailerId);
     if (!mission.driverId) return missing('aucun conducteur', truckId, trailerId);
 
@@ -205,7 +208,8 @@ export class CostingRun {
     });
     return {
       status: 'OK',
-      reason: daysKnown === null ? 'jours non renseignés : 1 jour compté' : null,
+      reason: [partial && `km à vérifier : ${partial}, les ${km} km prévus sont comptés`, daysKnown === null && 'jours non renseignés : 1 jour compté'].filter(Boolean).join(' ; ') || null,
+      kmToCheck: partial !== null,
       basis: actual ? 'REEL' : 'PREVU',
       km, returnMode: mode, returnKm: trip.emptyKm, returnRatePpm: mode === 'TAUX_MOYEN' ? ratePpm : null, totalKm: trip.total.km, days, tollsCents: tolls,
       costCents: trip.total.totalCents,
@@ -244,12 +248,13 @@ export class CostingRun {
     const truck = splitExactly(whole.maintenanceTruckCents, weights);
     const trailer = splitExactly(whole.maintenanceTrailerCents, weights);
     const total = weights.reduce((a, b) => a + b, 0);
+    const severalTrucks = new Set(known.flatMap((v) => v.truckId ?? [])).size > 1;
     const note = basis === 'EQUAL' ? `chargement ${reference} : mètres de plancher manquants, coût partagé à parts égales` : null;
     return new Map(members.map((m, i) => [m.id, {
       ...whole,
       reason: whole.status === 'MISSING' ? whole.reason : [whole.reason, note].filter(Boolean).join(' ; ') || null,
       costCents: costs[i], maintenanceTruckCents: truck[i], maintenanceTrailerCents: trailer[i],
-      group: { reference, missions: members.length, totalCostCents: whole.costCents, basis, sharePercent: Math.round((weights[i] * 10_000) / total) / 100 },
+      group: { reference, missions: members.length, totalCostCents: whole.costCents, basis, sharePercent: Math.round((weights[i] * 10_000) / total) / 100, severalTrucks },
     }]));
   }
 
