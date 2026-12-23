@@ -1,4 +1,5 @@
 import { Alert, Button, Descriptions, Flex, Form, Input, InputNumber } from 'antd';
+import dayjs from 'dayjs';
 import { CalendarCheck, CalendarPlus, Clock, Palmtree } from 'lucide-react';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
@@ -60,7 +61,7 @@ export default function LeaveCounterPanel({ driverId }: { driverId: string }) {
                   items={detail.adjustments}
                   scroll={{}}
                   columns={[
-                    { title: 'Date', render: (_, a) => day(a.effectiveOn) },
+                    { title: 'Date', render: (_, a) => <>{day(a.effectiveOn)}{detail.opening && a.effectiveOn < detail.opening.on && <div className="muted">Déjà compris dans le solde initial</div>}</> },
                     { title: 'Jours', align: 'right', render: (_, a) => <strong>{signed(a.days)}</strong> },
                     { title: 'Motif', render: (_, a) => a.reason },
                     { title: 'Saisi par', render: (_, a) => <>{fullName(a.createdBy)}<div className="muted">{dateTime(a.createdAt)}</div></> },
@@ -77,18 +78,24 @@ export default function LeaveCounterPanel({ driverId }: { driverId: string }) {
   );
 }
 
+/** Date proposée : fin du mois dernier, celle du dernier bulletin de paie (jamais avant l'entrée du conducteur). */
+function lastPayslip(hiredAt: string | null) {
+  const end = dayjs().subtract(1, 'month').endOf('month').format('YYYY-MM-DD');
+  return hiredAt && end < toDay(hiredAt)! ? todayIso() : end;
+}
+
 export function OpeningForm({ driverId, detail, open, onClose }: { driverId: string; detail: LeaveCounterDetail; open: boolean; onClose: () => void }) {
   const { run, pending } = useAction();
   return (
     <FormModal<{ days?: number | null; on?: string | null }>
       title="Solde initial" open={open} onClose={onClose} pending={pending}
-      initialValues={{ days: detail.opening?.days, on: toDay(detail.opening?.on) ?? todayIso() }}
+      initialValues={{ days: detail.opening?.days, on: toDay(detail.opening?.on) ?? lastPayslip(detail.hiredAt) }}
       onSubmit={(values) => run(() => api.put(`/drivers/${driverId}/leave-opening`, values.days == null ? { days: null, on: null } : values), 'Solde initial enregistré')}
     >
       <Form.Item name="days" label={`Jours ${LEAVE_UNIT[detail.counter.unit]} restants à cette date`} extra="Le solde écrit sur le bulletin de paie. Laissez vide pour repartir de la date d’entrée.">
         <InputNumber min={-60} max={200} step={0.5} precision={2} decimalSeparator="," style={{ width: 160 }} />
       </Form.Item>
-      <Form.Item name="on" label="Date de ce solde" extra="Le logiciel ajoute les droits et retire les congés à partir de ce jour. Prenez de préférence le 1er du mois." rules={required}>
+      <Form.Item name="on" label="Date de ce solde" extra="Prenez le dernier jour du mois du bulletin de paie : le logiciel ajoute les droits et retire les congés à partir du lendemain." rules={required}>
         <DayPicker max={todayIso()} min={toDay(detail.hiredAt) ?? undefined} />
       </Form.Item>
     </FormModal>

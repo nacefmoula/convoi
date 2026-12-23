@@ -101,6 +101,57 @@ describe('solde', () => {
     assert.equal(c.toVerify, false);
   });
 
+  test('solde initial : l’année entière reste plafonnée à 30 jours, quelle que soit sa date', () => {
+    const after = (opening, unit = 'OUVRABLES') => count({ hiredAt: d('2020-01-06'), opening: { ...opening, on: d(opening.on), unit } }, '2027-06-15', { unit });
+    // Sept mois (17,5 j) ou six mois (15 j) au bulletin : les mois suivants complètent l'année à 30, jamais 30,5 ni 31
+    for (const on of ['2026-12-31', '2027-01-01', '2027-01-15']) assert.deepEqual([after({ days: 17.5, on }).acquired, after({ days: 17.5, on }).periods[0].acquired], [30, 12.5], on);
+    for (const on of ['2026-11-30', '2026-12-01']) assert.equal(after({ days: 15, on }).acquired, 30, on);
+    assert.equal(after({ days: 14.58, on: '2026-12-31' }, 'OUVRES').acquired, 25);
+    // Solde au dernier jour de l'année de référence : l'année suivante commence à zéro
+    assert.deepEqual(after({ days: 30, on: '2026-05-31' }).periods.map((p) => [p.label, p.acquired]), [['2026-2027', 30]]);
+    // Des jours restants de l'année d'avant ne sont pas rabotés par le plafond
+    assert.equal(after({ days: 25, on: '2026-11-30' }).acquired, 40);
+  });
+
+  test('solde initial : un congé à cheval se déduit pour sa partie d’après, un ajustement antérieur est déjà compris', () => {
+    const opening = { days: 10, on: d('2027-01-01'), unit: 'OUVRABLES' };
+    const straddling = count({ hiredAt: d('2020-01-06'), opening, approved: [leave('CONGES_PAYES', '2026-12-28', '2027-01-08')] }, '2027-01-20');
+    assert.equal(straddling.taken, 7, '2, 4, 5, 6, 7, 8 et 9 janvier');
+    const asked = count({ hiredAt: d('2020-01-06'), opening, pending: [leave('CONGES_PAYES', '2026-12-28', '2027-01-08')] }, '2027-01-20');
+    assert.deepEqual([asked.pending, asked.remaining], [7, 3]);
+    assert.equal(count({ hiredAt: d('2020-01-06'), opening, approved: [leave('CONGES_PAYES', '2026-12-21', '2026-12-31')] }, '2027-01-20').taken, 0);
+    const adjusted = count({ hiredAt: d('2020-01-06'), opening, adjustments: [{ days: -2, on: d('2026-11-10'), unit: 'OUVRABLES' }, { days: 1, on: d('2027-01-01'), unit: 'OUVRABLES' }] }, '2027-01-20');
+    assert.deepEqual([adjusted.adjustments, adjusted.acquired], [1, 11]);
+  });
+
+  test('reprendre le compteur à une date ne change jamais la suite : 3 000 cas tirés au hasard', () => {
+    let seed = 7;
+    const random = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    for (let i = 0; i < 3000; i++) {
+      const hiredAt = addDays(d('2022-01-01'), random(1200));
+      const on = addDays(hiredAt, 40 + random(900));
+      const asOf = addDays(on, random(700));
+      const unit = ['OUVRABLES', 'OUVRES'][random(2)];
+      const approved = [];
+      for (let from = addDays(hiredAt, random(90)); from < asOf && approved.length < 8; ) {
+        const to = addDays(from, random(20));
+        approved.push(leave(['CONGES_PAYES', 'CONGES_PAYES', 'MALADIE', 'SANS_SOLDE'][random(4)], iso(from), iso(to)));
+        from = addDays(to, 1 + random(120));
+      }
+      const leftOn = random(4) ? null : addDays(on, 1 + random(400));
+      const input = { hiredAt, leftOn, approved };
+      // Ce que montrait le compteur au moment de la reprise : droits des mois terminés, moins les jours pris jusque-là
+      const monthEnd = addDays(on, 1).getUTCDate() === 1;
+      const known = count({ ...input, leftOn: null, approved: approved.filter((l) => l.type !== 'CONGES_PAYES') }, iso(monthEnd ? addDays(on, 1) : on), { unit });
+      const whole = count(input, iso(asOf), { unit });
+      const taken = whole.taken - count({ ...input, opening: { days: 0, on, unit } }, iso(asOf), { unit }).taken;
+      const days = Math.round((known.acquired - taken) * 100) / 100;
+      const resumed = count({ ...input, opening: { days, on, unit } }, iso(asOf), { unit });
+      const label = `${iso(hiredAt)} ${iso(on)} ${iso(asOf)} ${unit} ${leftOn && iso(leftOn)}`;
+      assert.ok(Math.abs(resumed.remaining - whole.remaining) < 0.02, `${label} : ${resumed.remaining} au lieu de ${whole.remaining}`);
+    }
+  });
+
   test('sans solde initial, une ancienneté longue est signalée « à vérifier »', () => {
     assert.equal(count({ hiredAt: d('2020-01-06') }, '2025-12-23').toVerify, true);
     assert.equal(count({ hiredAt: d('2025-09-01') }, '2025-12-23').toVerify, false);
