@@ -4,7 +4,10 @@
 import assert from 'node:assert/strict';
 import { describe, test, before, after } from 'node:test';
 import { api, device, login, pdf, pdfText, prisma, run, runScript, startApi, stopApi } from './helpers.mjs';
+import { parisDay } from '../dist/common/dates.js';
 import { missionPath, pathKm } from '../dist/common/gps-distance.js';
+import { excessDays, freeDays, shiftsBetween } from '../dist/common/truck-calendar.js';
+import { MissionsService } from '../dist/modules/missions/missions.service.js';
 import { missionTrip } from '../dist/modules/profitability/mission-costing.js';
 import { periodOf } from '../dist/modules/profitability/period.js';
 
@@ -69,12 +72,60 @@ describe('fonctions pures', () => {
     // Deux heures d'arrêt sans position : le camion repart d'où il était
     const stop = [...road.slice(0, 90), ...road.slice(90).map((p) => ({ ...p, latitude: p.latitude - 0.012, recordedAt: new Date(p.recordedAt.getTime() + 120 * 60_000) }))];
     assert.equal(missionPath(stop, at(0), at(420), 400).partial, false);
+    // Coupé 2 h pendant que le camion part et revient au même endroit : rien ne se voit sur la carte, mais le prévu est loin d'être atteint
+    const loop = read([...road.slice(0, 90), ...road.slice(210).map((p) => ({ ...p, latitude: p.latitude - 121 * 0.012 }))]);
+    assert.deepEqual([loop.km > 200 && loop.km < 250, loop.partial], [true, true]);
     // Éteint à l'arrivée ou allumé en retard : la distance perdue est inconnue, seul le prévu permet de juger
     assert.equal(read(road.slice(0, 150)).partial, true);
     assert.equal(read(road.slice(150)).partial, true);
     assert.equal(read(road.slice(0, 285)).partial, false, '95 % du prévu');
     assert.equal(read(road.slice(0, 285), null).partial, true);
     assert.deepEqual(read([]), { km: 0, partial: false }, 'aucune position : on garde simplement le prévu');
+  });
+});
+
+describe('journées d’un camion', () => {
+  const trip = (reference, from, to, days) => ({ reference, from: day(`2026-03-${from}`), to: day(`2026-03-${to}`), days });
+  const found = (...trips) => excessDays(trips).map((e) => [e.days, e.from.getUTCDate(), e.to.getUTCDate(), e.trips.map((t) => t.reference).join('')]);
+
+  test('des missions qui s’enchaînent ne comptent pas plus de jours que le calendrier', () => {
+    // Lundi-mardi puis mardi-mercredi, deux jours chacune : quatre jours comptés pour trois
+    assert.deepEqual(found(trip('A', '02', '03', 2), trip('B', '03', '04', 2)), [[1, 2, 4, 'AB']]);
+    assert.deepEqual(found(trip('A', '02', '03', 2), trip('B', '03', '04', 2), trip('C', '04', '05', 2), trip('D', '05', '06', 2)), [[3, 2, 6, 'ABCD']], 'huit pour cinq');
+    assert.deepEqual(found(trip('A', '02', '03', 2), trip('B', '03', '04', 1)), [], 'corrigé : plus rien à dire');
+    assert.deepEqual(found(trip('A', '02', '02', 1), trip('B', '02', '02', 1), trip('C', '02', '02', 0)), [[1, 2, 2, 'AB']], 'même journée');
+    // Le retour prévu le lendemain, alors que le camion est déjà sur une autre mission
+    assert.deepEqual(found(trip('A', '02', '02', 2), trip('B', '03', '03', 1)), [[1, 2, 3, 'AB']]);
+    assert.deepEqual(found(trip('A', '02', '02', 2), trip('B', '04', '04', 1)), []);
+    // Deux enchaînements séparés : deux signalements, sans mêler les missions qui n'y sont pour rien
+    assert.deepEqual(found(trip('A', '02', '02', 1), trip('B', '02', '02', 1), trip('C', '05', '06', 2), trip('D', '10', '11', 2), trip('E', '11', '11', 1)), [[1, 2, 2, 'AB'], [1, 10, 11, 'DE']]);
+    assert.deepEqual(found(), []);
+  });
+
+  test('nuit de travail : une journée ; journées libres pour une nouvelle mission', () => {
+    const hours = (n) => shiftsBetween(new Date(0), new Date(n * 3_600_000));
+    assert.deepEqual([0, 8, 15, 16, 39, 40, 72].map(hours), [1, 1, 1, 2, 2, 3, 4]);
+    const night = trip('N', '02', '03', 1); // 20 h -> 4 h : une journée comptée sur deux dates
+    assert.equal(freeDays([night], day('2026-03-03'), day('2026-03-03')), 1, 'l’autre date reste libre');
+    assert.equal(freeDays([night, trip('A', '03', '03', 1)], day('2026-03-03'), day('2026-03-03')), 0);
+    assert.equal(freeDays([], day('2026-03-02'), day('2026-03-05')), 4);
+  });
+
+  test('à la livraison : une mission de nuit prévue un jour reste à un jour, une mission en retard compte ses jours', async () => {
+    const others = [];
+    const service = Object.assign(Object.create(MissionsService.prototype), { prisma: { mission: { findMany: async () => others } } });
+    const days = (plannedDays, from, to) => service.daysAtDelivery({ id: 'x', loadGroupId: null, plannedDays }, 'camion', new Date(`2026-03-${from}:00Z`), new Date(`2026-03-${to}:00Z`));
+    assert.equal(await days(1, '02T19:00', '03T03:30'), 1, 'partie le soir, livrée dans la nuit');
+    assert.equal(await days(null, '02T19:00', '03T03:30'), 1);
+    assert.equal(await days(2, '02T19:00', '03T03:30'), null, 'deux jours prévus, retour compris : le prévu reste');
+    assert.equal(await days(1, '02T07:00', '03T16:00'), 2, 'livrée le lendemain après-midi : deux jours');
+    assert.equal(await days(0, '02T07:00', '04T16:00'), null);
+    others.push({ id: 'y', loadGroupId: null, startedAt: new Date('2026-03-02T19:00:00Z'), deliveredAt: new Date('2026-03-03T03:30:00Z'), actualDays: null, plannedDays: 1 });
+    assert.equal(await days(null, '03T08:00', '03T16:00'), 1, 'la nuit d’avant ne prend pas la journée d’après');
+    // Chargement groupé de deux missions : un seul trajet, donc une seule journée prise
+    others.length = 0;
+    for (const id of ['a', 'b']) others.push({ id, loadGroupId: 'g', startedAt: new Date('2026-03-02T19:00:00Z'), deliveredAt: new Date('2026-03-03T03:30:00Z'), actualDays: 1, plannedDays: 1 });
+    assert.equal(await days(null, '03T08:00', '03T16:00'), 1);
   });
 });
 
@@ -293,11 +344,57 @@ describe('rattachement et réel prioritaire', () => {
   });
 });
 
+describe('missions qui s’enchaînent avec le même camion', () => {
+  test('les jours en trop sont signalés, même facturés un autre jour ou groupés ; corrigés, l’avertissement disparaît', async () => {
+    const { costSheet: { id: _sheet, truckId: _truck, ...costSheet }, id: _id, ...model } = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-5102' }, include: { costSheet: true } });
+    const truck = await prisma.truck.create({ data: { ...model, code: `TE-${run}`, plate: `E-${run}`, vin: null, costSheet: { create: costSheet } } });
+    const marc = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
+    const client = await prisma.client.create({ data: { name: `Client enchaîné ${run}`, address: '1 rue du Test', postalCode: '69000', city: 'Lyon' } });
+    const group = await prisma.loadGroup.create({ data: { reference: `CHE-${run}` } });
+    /** Mission de deux jours prévus, du jour `from` au jour `to` de février, facturée le `on`. */
+    const make = async (name, from, to, on, data = {}) => {
+      const [startedAt, deliveredAt] = [new Date(`2026-02-${from}T07:00:00Z`), new Date(`2026-02-${to}T15:00:00Z`)];
+      const mission = await prisma.mission.create({ data: {
+        reference: `E${name}-${run}`, clientId: client.id, driverId: marc.id, truckId: truck.id, status: 'DELIVERED', startedAt, deliveredAt, pickupAt: startedAt, deliveryAt: deliveredAt,
+        pickupAddress: 'a', pickupCity: 'Lyon', deliveryAddress: 'b', deliveryCity: 'Dijon', plannedKm: 300, plannedDays: 2, ...data,
+      } });
+      const waybill = await prisma.waybill.create({ data: { number: `E${name}${run}`, driverId: marc.id, missionId: mission.id, clientId: client.id, status: 'ASSIGNED' } });
+      const invoice = ok(await api('POST', '/invoices', { token: tokens.compta, body: { clientId: client.id, lines: [{ designation: 'Transport', quantity: 1, unitPriceHt: 900, vatRate: 20, waybillId: waybill.id }] } }), 201);
+      ok(await api('POST', `/invoices/${invoice.id}/issue`, { token: tokens.compta }));
+      await prisma.invoice.update({ where: { id: invoice.id }, data: { issueDate: day(`2026-02-${on}`) } });
+      return mission;
+    };
+    const said = async (query) => (await get(query)).warnings.filter((w) => w.startsWith(`TE-${run}`));
+    const days = async (mission, actualDays) => ok(await api('PATCH', `/missions/${mission.id}/transport`, { token: tokens.compta, body: { actualDays } }));
+
+    const a = await make('A', '02', '03', '04');
+    assert.deepEqual(await said('period=day&date=2026-02-04'), []);
+    const b = await make('B', '03', '04', '10');
+    const text = `TE-${run}, du 02/02/2026 au 04/02/2026 : 1 jour compté en trop (EA-${run}, EB-${run})`;
+    assert.deepEqual(await said('period=day&date=2026-02-04'), [], 'la deuxième n’est pas encore comptée à cette date');
+    for (const query of ['period=day&date=2026-02-10', 'period=month&date=2026-02-10', 'period=year&date=2026-02-10']) {
+      const [one, ...more] = await said(query);
+      assert.ok(one?.startsWith(text) && !more.length, `${query} : ${one}`);
+    }
+    await days(b, 1);
+    assert.deepEqual(await said('period=year&date=2026-02-10'), [], 'trois jours comptés pour trois');
+
+    // Un chargement groupé (deux missions, un trajet de deux jours) repart le jour où B arrive
+    const load = { loadGroupId: group.id, loadingMeters: 6 };
+    await make('C', '04', '05', '11', load);
+    await make('D', '04', '05', '11', load);
+    const [grouped, ...rest] = await said('period=day&date=2026-02-11');
+    assert.ok(grouped.startsWith(`TE-${run}, du 02/02/2026 au 05/02/2026 : 1 jour compté en trop (EA-${run}, EB-${run}, CHE-${run})`) && !rest.length, grouped);
+    await days(a, 1);
+    assert.deepEqual(await said('period=year&date=2026-02-11'), []);
+  });
+});
+
 describe('interventions chiffrées', () => {
   test('le coût de clôture remplace l’entretien estimé, n’est vu ni de l’exploitation ni du conducteur, et ne se compte pas deux fois', async () => {
     const truck = await prisma.truck.findUniqueOrThrow({ where: { code: 'T-4521' } });
     const marc = await prisma.driver.findFirstOrThrow({ where: { user: { email: 'm.martin@convoi.example' } } });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = parisDay(new Date());
     const adjustment = async () => (await get(`period=day&date=${today}`)).byTruck.find((t) => t.truckId === truck.id)?.maintenanceCents ?? 0;
     const before = await adjustment();
 
@@ -380,7 +477,7 @@ describe('figement à la livraison', () => {
     const client = await prisma.client.findFirstOrThrow({ where: { isActive: true } });
     const token = (await login('l.petit@convoi.example', { device: device(`renta-${run}`) })).accessToken;
     const phone = await prisma.device.findFirstOrThrow({ where: { driverId: louis.id, installationId: `renta-${run}` } });
-    const midnight = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+    const midnight = day(parisDay(new Date()));
     const assignment = await prisma.assignment.create({
       data: { driverId: louis.id, truckId: truck.id, startAt: new Date(midnight.getTime() - 86_400_000), endAt: new Date(midnight.getTime() + 2 * 86_400_000), status: 'ACTIVE' },
     });
@@ -430,7 +527,7 @@ describe('figement à la livraison', () => {
 
       // Jours : le prévu couvre aussi le retour, il ne cède que devant une mission plus longue ; « 0 jour » reste 0
       const pending = async (id) => (await get('period=month')).notInvoiced.missions.find((m) => m.id === id);
-      const [none, two, late] = [await deliver({ plannedDays: 0 }), await deliver({ plannedDays: 2 }), await deliver({ plannedDays: 1 }, 72)];
+      const [none, late, two] = [await deliver({ plannedDays: 0 }), await deliver({ plannedDays: 1 }, 72), await deliver({ plannedDays: 2 })];
       assert.deepEqual([none.actualDays, two.actualDays], [null, null], 'les jours prévus ne sont plus écrasés');
       assert.equal(late.actualDays, 3, 'quatre jours de calendrier, dont aujourd’hui déjà compté par la mission précédente');
       const priced = async (m, actualDays) => {

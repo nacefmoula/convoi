@@ -3,6 +3,7 @@
 import { Injectable } from '@nestjs/common';
 import { CostReturnMode, KmSource, Prisma } from '@prisma/client';
 import { addDays, formatDay, parisDay, parisMidnight, toDate, today } from '../../common/dates';
+import { TruckTrip, excessDays, mergeTrips } from '../../common/truck-calendar';
 import { daysOff } from '../../common/working-days';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CostFuelService } from '../cost/cost-fuel.service';
@@ -38,6 +39,8 @@ const transportOf = (m: { plannedKm: number | null; plannedKmSource: KmSource | 
 const INCLUDED_EXPENSES = ['CARBURANT', 'PEAGE', 'REPAS', 'HEBERGEMENT'];
 const ADDED_EXPENSES = ['PARKING', 'AUTRE'];
 const NOT_INVOICED_LIMIT = 300;
+/** Marge, en jours, pour retrouver les missions qui touchent celles de la période. */
+const NEIGHBOUR_DAYS = 31;
 
 type Row = {
   key: string | null;
@@ -227,15 +230,27 @@ export class ProfitabilityService {
       }),
     ]);
 
+    // Missions voisines, déjà comptées dans une période précédente : elles peuvent occuper les mêmes journées de camion que celles d'ici
+    const countedMissions = revenueMissions.filter((m) => counted(m.id));
+    const dates = countedMissions.flatMap((m) => [m.startedAt ?? m.pickupAt, m.deliveredAt ?? m.deliveryAt]).map((d) => d.getTime());
+    const neighbours = !dates.length ? [] : await this.prisma.mission.findMany({
+      where: {
+        id: { notIn: countedMissions.map((m) => m.id) },
+        pickupAt: { lte: addDays(new Date(Math.max(...dates)), NEIGHBOUR_DAYS) }, deliveryAt: { gte: addDays(new Date(Math.min(...dates)), -NEIGHBOUR_DAYS) },
+        waybills: { some: { invoiceLines: { some: { invoice: { type: 'INVOICE', status: 'ISSUED', issueDate: { lt: period.from } } } } } },
+      },
+      select: missionSelect,
+    });
+
     // ---------- 3. Camion et remorque de chaque mission : figés à la livraison, sinon l'affectation du conducteur ce jour-là ----------
     const whenOf = (m: { deliveredAt: Date | null; deliveryAt: Date }) => m.deliveredAt ?? m.deliveryAt;
     // Chargements groupés : le coût se partage entre TOUTES les missions du groupe, même celles qui ne sont pas dans la période
-    const groupIds = [...new Set([...revenueMissions, ...notInvoiced].flatMap((m) => m.loadGroupId ?? []))];
+    const groupIds = [...new Set([...revenueMissions, ...notInvoiced, ...neighbours].flatMap((m) => m.loadGroupId ?? []))];
     const groups = await this.prisma.loadGroup.findMany({
       where: { id: { in: groupIds } },
       select: { id: true, reference: true, missions: { where: { status: { not: 'CANCELLED' } }, select: missionSelect } },
     });
-    const all = [...revenueMissions, ...notInvoiced, ...activity, ...groups.flatMap((g) => g.missions)];
+    const all = [...revenueMissions, ...notInvoiced, ...neighbours, ...activity, ...groups.flatMap((g) => g.missions)];
     const drivers = [...new Set(all.flatMap((m) => m.driverId ?? []))];
     const expenses = await this.prisma.expense.findMany({
       where: { status: { in: ['APPROVED', 'REIMBURSED'] }, spentAt: { gte: period.from, lte: period.to } },
@@ -262,12 +277,11 @@ export class ProfitabilityService {
       const shares = await run.groupCosts(group.reference, group.missions, (m) => vehiclesById.get(m.id)!);
       for (const [id, cost] of shares) costOf.set(id, cost);
     }
-    for (const m of [...revenueMissions, ...notInvoiced]) {
+    for (const m of [...revenueMissions, ...notInvoiced, ...neighbours]) {
       if (costOf.has(m.id)) continue;
       const { truckId, trailerId } = vehiclesOf(m);
       costOf.set(m.id, await run.cost(m, truckId, trailerId));
     }
-    const countedMissions = revenueMissions.filter((m) => counted(m.id));
     const missionsCostCents = countedMissions.reduce((s, m) => s + costOf.get(m.id)!.costCents, 0);
 
     // ---------- 5. Interventions réelles : elles REMPLACENT l'entretien estimé du véhicule ----------
@@ -416,17 +430,28 @@ export class ProfitabilityService {
     for (const reference of equalShares) warnings.push(`Chargement ${reference} : mètres de plancher manquants, coût partagé à parts égales entre ses missions`);
     for (const reference of kmToCheck) warnings.push(`Chargement ${reference} : km à vérifier, le GPS a été coupé en route ; les km prévus sont comptés`);
     for (const reference of severalTrucks) warnings.push(`Chargement ${reference} : ses missions ont été livrées avec des camions différents, le coût d’un seul est compté. Dégroupez-les ou corrigez le camion`);
-    // Deux missions d'une journée, le même jour et avec le même camion : chacune compte la journée entière si le bureau l'a prévu ainsi
-    const sameDay = new Map<string, string[]>();
-    for (const m of countedMissions) {
+    // Missions d'un même camion qui se touchent (même jour, ou l'une repart le jour où l'autre arrive) : une journée comptée plusieurs fois se voit
+    const calendars = new Map<string, Map<string, TruckTrip>>();
+    const here = new Set(countedMissions.map((m) => costOf.get(m.id)!.group?.reference ?? m.reference));
+    const utcDay = (instant: Date) => new Date(`${parisDay(instant)}T00:00:00Z`);
+    const groupById = new Map(groups.map((g) => [g.id, g.missions]));
+    for (const m of [...countedMissions, ...neighbours]) {
       const c = costOf.get(m.id)!;
-      const [from, to] = [parisDay(m.startedAt ?? m.pickupAt), parisDay(whenOf(m))];
-      if (c.group || c.status !== 'OK' || !c.days || from !== to) continue;
-      const key = `${truckById.get(c.truckId!)?.code ?? 'Camion'} : la journée du ${formatDay(new Date(`${to}T00:00:00Z`))}`;
-      sameDay.set(key, [...(sameDay.get(key) ?? []), m.reference]);
+      if (c.status !== 'OK' || !c.truckId) continue;
+      const calendar = calendars.get(c.truckId) ?? calendars.set(c.truckId, new Map()).get(c.truckId)!;
+      const reference = c.group?.reference ?? m.reference;
+      const trips = (c.group ? groupById.get(m.loadGroupId!)! : [m]).map((one) => {
+        const [from, to] = [utcDay(one.startedAt ?? one.pickupAt), utcDay(whenOf(one))];
+        return { reference, from: from < to ? from : to, to, days: c.days };
+      });
+      calendar.set(reference, trips.reduce(mergeTrips));
     }
-    for (const [key, references] of sameDay) {
-      if (references.length > 1) warnings.push(`${key} est comptée ${references.length} fois (${references.join(', ')}) : mettez 0 jour sur les suivantes, ou groupez-les si c’est le même trajet`);
+    for (const [truckId, calendar] of calendars) {
+      for (const e of excessDays([...calendar.values()])) {
+        if (!e.trips.some((t) => here.has(t.reference))) continue; // déjà signalé dans une période précédente
+        const when = e.from.getTime() === e.to.getTime() ? `le ${formatDay(e.to)}` : `du ${formatDay(e.from)} au ${formatDay(e.to)}`;
+        warnings.push(`${truckById.get(truckId)?.code ?? 'Camion'}, ${when} : ${e.days > 1 ? `${e.days} jours comptés` : '1 jour compté'} en trop (${e.trips.map((t) => t.reference).join(', ')}). Corrigez leurs jours réels (0 pour une journée déjà comptée), ou groupez-les si c’est le même trajet`);
+      }
     }
     rowFor(null).revenueCents += unlinkedCents;
     for (const [key, adjustment] of maintenanceAdjustment) {

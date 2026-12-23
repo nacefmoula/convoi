@@ -4,6 +4,7 @@ import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, parisDay } from '../../common/dates';
 import { missionPath } from '../../common/gps-distance';
 import { lockRows } from '../../common/lock';
+import { TruckTrip, freeDays, mergeTrips, shiftsBetween } from '../../common/truck-calendar';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateMissionDto, ListMissionsDto, MissionTransportDto, PlannedTransportDto, UpdateMissionDto } from './missions.dto';
@@ -251,8 +252,8 @@ export class MissionsService {
 
   /**
    * Jours mobilisés connus à la livraison ; null = on garde le prévu.
-   * - Le prévu couvre tout le trajet, retour compris : il ne cède que si la mission a duré plus longtemps. « 0 jour » est un choix du bureau
-   *   (journée déjà comptée dans une autre mission) et reste 0.
+   * - Le prévu couvre tout le trajet, retour compris : il ne cède que si la mission a duré plus longtemps. Une nuit de travail (15 h au plus)
+   *   reste une seule journée, même après minuit. « 0 jour » est un choix du bureau (journée déjà comptée dans une autre mission) et reste 0.
    * - Une journée déjà comptée par une autre mission livrée du même camion ne se compte pas deux fois. Les missions d'un même chargement
    *   groupé gardent chacune leur durée : leur trajet commun n'est compté qu'une fois, au chiffrage.
    */
@@ -266,17 +267,19 @@ export class MissionsService {
             id: { not: mission.id }, truckId, status: 'DELIVERED', startedAt: { lte: now }, deliveredAt: { gte: addDays(first, -60) },
             ...(mission.loadGroupId ? { OR: [{ loadGroupId: null }, { loadGroupId: { not: mission.loadGroupId } }] } : {}),
           },
-          select: { startedAt: true, deliveredAt: true, actualDays: true, plannedDays: true },
+          select: { id: true, loadGroupId: true, startedAt: true, deliveredAt: true, actualDays: true, plannedDays: true },
         })
       : [];
-    const counted = others.flatMap((o) => {
-      const days = o.actualDays ?? o.plannedDays ?? 1;
-      const [start, end] = [day(o.startedAt!), day(o.deliveredAt!)];
-      return days > 0 ? [{ start, end: new Date(Math.max(end.getTime(), addDays(start, days - 1).getTime())) }] : [];
-    });
-    let free = 0;
-    for (let d = first; d <= last; d = addDays(d, 1)) if (!counted.some((c) => c.start <= d && c.end >= d)) free++;
-    return mission.plannedDays !== null && free < mission.plannedDays ? null : free;
+    // Un chargement groupé est un seul trajet : du premier départ à la dernière livraison, avec le plus grand nombre de jours
+    const trips = new Map<string, TruckTrip>();
+    for (const o of others) {
+      const key = o.loadGroupId ?? o.id;
+      const trip = { reference: key, from: day(o.startedAt!), to: day(o.deliveredAt!), days: o.actualDays ?? o.plannedDays ?? 1 };
+      const same = trips.get(key);
+      trips.set(key, same ? mergeTrips(same, trip) : trip);
+    }
+    const done = Math.min(freeDays([...trips.values()], first, last), shiftsBetween(from, now));
+    return mission.plannedDays !== null && done < mission.plannedDays ? null : done;
   }
 
   /**
