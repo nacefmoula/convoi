@@ -96,6 +96,9 @@ attendre() {
   return 1
 }
 
+# Le site répond-il maintenant ? (réponse immédiate, sans attendre ni rien afficher)
+repond() { compose exec -T api node -e "fetch('http://127.0.0.1:3001/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" > /dev/null 2>&1; }
+
 demarrer() {
   export CONVOI_VERSION="$(version_du_code)"
   construire
@@ -185,7 +188,11 @@ mettre_a_jour() {
   local branche cible avant="$CONVOI_VERSION"
   branche="$(sed -n 's/^CONVOI_BRANCHE=//p' "$REGLAGES")"
   cible="$(git rev-parse --verify --quiet "${1:-origin/${branche:-main}}^{commit}")" || erreur "Version introuvable : ${1:-origin/${branche:-main}}"
-  [ "$(git rev-parse --short=10 "$cible")" != "$avant" ] || { echo "Déjà à jour ($avant)."; return 0; }
+  if [ "$(git rev-parse --short=10 "$cible")" = "$avant" ]; then
+    repond || erreur "La version $avant est déjà la dernière, mais le site ne répond pas.$(conseil)"
+    echo "Déjà à jour ($avant)."
+    return 0
+  fi
   # La construction d'abord, la sauvegarde ensuite : elle contient ainsi tout ce qui a été saisi jusqu'au dernier moment
   preparer_version "$cible" || { git checkout --quiet --detach "$avant"; erreur "La nouvelle version n'a pas pu être préparée (messages ci-dessus). Rien n'a changé : la version $avant tourne toujours."; }
   dire "Sauvegarde avant la mise à jour"
@@ -202,9 +209,24 @@ mettre_a_jour() {
   dire "Mise à jour terminée : $avant remplacée par $CONVOI_VERSION"
 }
 
+# Que faire quand le site ne répond pas : la version d'avant si on la connaît, sinon la sauvegarde faite avant la mise à jour
+conseil() {
+  local precedente numero; precedente="$(lire precedente)"
+  if [ -n "$precedente" ] && [ "$precedente" != "$CONVOI_VERSION" ]; then
+    echo " Si une mise à jour vient d'être interrompue, revenez à la version d'avant : ./production.sh retour-arriere"
+    return
+  fi
+  numero="$(sauvegarde_avant_mise_a_jour 2> /dev/null || true)"
+  [ -z "$numero" ] || echo " Si cela vient d'une mise à jour, remettez la sauvegarde faite juste avant : ./production.sh restaurer $numero"
+  [ -n "$numero" ] || echo " Voir docs/DEPLOIEMENT.md, « En cas de panne »."
+}
+
 retour_arriere() {
   local precedente actuelle="$CONVOI_VERSION"; precedente="$(lire precedente)"
-  [ -n "$precedente" ] && [ "$precedente" != "$actuelle" ] || erreur "Aucune version précédente connue sur ce serveur. Si la dernière mise à jour a échoué, la version d'avant ($actuelle) est déjà en place."
+  if [ -z "$precedente" ] || [ "$precedente" = "$actuelle" ]; then
+    repond || erreur "Aucune version précédente connue sur ce serveur, et le site ne répond pas.$(conseil)"
+    erreur "Aucune version précédente connue sur ce serveur. Si la dernière mise à jour a échoué, la version d'avant ($actuelle) est déjà en place."
+  fi
   [ -z "$(git status --porcelain --untracked-files=no)" ] || erreur "Des fichiers du projet ont été modifiés sur ce serveur (git status)."
   local numero=
   if [ "${1:-}" = --avec-base ]; then

@@ -38,6 +38,7 @@ shift 5
 case "$*" in
   "ps -aq api") echo conteneur ;;
   build*) panne construction && exit 1; note "construire $CONVOI_VERSION"; echo "$CONVOI_VERSION" >> "$FAUX/images" ;;
+  "exec -T api node -e fetch"*) repond; exit ;;
   "up -d postgres") ;;
   "up -d"*) note "lancer $CONVOI_VERSION"; echo "$CONVOI_VERSION" > "$FAUX/image" ;;
   "stop api") note "arreter" ;;
@@ -123,6 +124,12 @@ describe('./production.sh mettre-a-jour', () => {
     assert.match(refus.texte, /\.\/production\.sh restaurer ab12cd34/, 'la commande exacte est écrite');
     assert.ok(!sans.appels().some((a) => a.startsWith('restaurer')), 'rien n’est remplacé sans accord');
 
+    // Relancer une commande au hasard ne dit jamais « tout va bien » tant que le site est arrêté : la sauvegarde à remettre est rappelée
+    const retour = sans.lancer(['retour-arriere'], { CONVOI_OUI: '1' });
+    assert.equal(retour.code, 1);
+    assert.match(retour.texte, /le site ne répond pas\. .*\.\/production\.sh restaurer ab12cd34/);
+    assert.doesNotMatch(retour.texte, /déjà en place/);
+
     const avec = serveur('base');
     const r = avec.lancer(['mettre-a-jour'], { CONVOI_OUI: '1' });
     assert.equal(r.code, 1, 'la mise à jour reste signalée comme échouée');
@@ -145,7 +152,12 @@ describe('./production.sh mettre-a-jour', () => {
   test('mise à jour coupée en plein milieu (connexion au serveur perdue) : le retour arrière lève la trace et remet le site', () => {
     const s = serveur();
     s.lancer(['mettre-a-jour']);
+    assert.deepEqual([s.lancer(['mettre-a-jour']).code, /Déjà à jour/.test(s.lancer(['mettre-a-jour']).texte)], [0, true]);
     s.panne('migration'); // comme si le script s'était arrêté juste après la bascule, la modification de la base ayant échoué
+    const encore = s.lancer(['mettre-a-jour']);
+    assert.equal(encore.code, 1, 'relancer la mise à jour ne dit pas « Déjà à jour » quand le site est arrêté');
+    assert.doesNotMatch(encore.texte, /Déjà à jour/);
+    assert.match(encore.texte, /le site ne répond pas\. .*\.\/production\.sh retour-arriere/);
     const r = s.lancer(['retour-arriere'], { CONVOI_OUI: '1' });
     assert.equal(r.code, 0, r.texte);
     assert.deepEqual(s.appels().slice(-3), ['arreter', `debloquer ${s.nouvelle}`, `lancer ${s.ancienne}`]);
