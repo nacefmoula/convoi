@@ -127,6 +127,23 @@ test('dates qui n’existent pas : refusées clairement', async () => {
   }
 });
 
+test('camion changé en 30 secondes : un point de la fin du premier service y reste, un point juste avant le second rejoint le second', async () => {
+  const driver = await newDriver(tokens, 'yvon', { working: true });
+  const cut = Date.now() - 60 * 60_000;
+  const first = await prisma.dutySession.findFirstOrThrow({ where: { driverId: driver.id } });
+  ok(await api('POST', '/me/duty/end', { token: driver.token }));
+  await prisma.dutySession.update({ where: { id: first.id }, data: { startedAt: new Date(cut - 3_600_000), endedAt: new Date(cut) } });
+  ok(await api('POST', '/me/duty/start', { token: driver.token, body: LYON }));
+  const second = await prisma.dutySession.findFirstOrThrow({ where: { driverId: driver.id, status: 'ACTIVE' } });
+  await prisma.dutySession.update({ where: { id: second.id }, data: { startedAt: new Date(cut + 30_000) } });
+  await prisma.gpsPosition.deleteMany({ where: { driverId: driver.id } });
+
+  const positions = [-20_000, 10_000, 40_000].map((ms) => ({ ...LYON, recordedAt: new Date(cut + ms).toISOString() }));
+  assert.equal(ok(await api('POST', '/me/positions', { token: driver.token, body: { positions } })).saved, 3);
+  const count = (dutySessionId) => prisma.gpsPosition.count({ where: { dutySessionId } });
+  assert.deepEqual([await count(first.id), await count(second.id)], [1, 2]);
+});
+
 test('positions de deux services dans le même envoi : chacune rejoint le sien, même quand un nouveau service est ouvert', async () => {
   const yann = await newDriver(tokens, 'yanis', { working: true });
   const at = (minutes) => new Date(Date.now() - minutes * 60_000);

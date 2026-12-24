@@ -29,13 +29,15 @@ class SosCall {
   final DateTime at;
   final bool trying;
 
-  /// Retrouvé longtemps après, à la réouverture : on demande avant d'alerter le bureau.
+  /// Retrouvé longtemps après (réouverture, nouvelle connexion) : on demande avant d'alerter le bureau.
   final bool old;
 
   /// Pourquoi le dernier essai a échoué ; `null` pendant le premier.
   final String? error;
 
-  SosCall next({required bool trying, String? error}) => SosCall(user: user, nature: nature, requestId: requestId, at: at, trying: trying, error: error ?? this.error);
+  SosCall next({bool? trying, bool? old, String? error}) => SosCall(
+        user: user, nature: nature, requestId: requestId, at: at, trying: trying ?? this.trying, old: old ?? this.old, error: error ?? this.error,
+      );
 }
 
 /// L'appel en attente, `null` s'il n'y en a pas. Indépendant des écrans : fermer l'écran SOS, finir un autre envoi ou perdre la
@@ -46,11 +48,20 @@ class SosCaller extends Notifier<SosCall?> {
   static const _key = 'sos';
   static const _wait = Duration(seconds: 5);
 
-  /// Au-delà, un SOS retrouvé à la réouverture ne repart pas sans demander.
+  /// Au-delà, un SOS retrouvé à la réouverture ou à la connexion ne repart pas sans demander. Application restée ouverte et
+  /// connectée : les essais continuent sans rien demander, le conducteur est peut-être seul, blessé, dans une zone sans réseau.
   static const _fresh = Duration(minutes: 30);
 
   Store get _store => ref.read(storeProvider);
   Timer? _retry;
+
+  /// Identifiant du dernier appel vraiment reçu par le bureau : un appel qui disparaît a pu être abandonné.
+  String? sentId;
+
+  /// Identifiant du dernier appel écrit sur le téléphone.
+  String? _savedId;
+
+  String? get _user => ref.read(sessionProvider).value?.user?.id;
 
   /// L'appel gardé sur le téléphone est lu.
   late Future<void> ready;
@@ -80,19 +91,16 @@ class SosCaller extends Notifier<SosCall?> {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       }
     }
-    _connected(ref.read(sessionProvider).value?.user?.id);
+    _savedId = state?.requestId;
+    _connected(_user);
   }
 
-  SosCall _parse(Json json) {
-    final at = DateTime.parse(json['at'] as String);
-    return SosCall(
-      user: json['user'] as String,
-      nature: SosNature.values.byName(json['nature'] as String),
-      requestId: json['requestId'] as String,
-      at: at.toLocal(),
-      old: ref.read(clockProvider)().difference(at).abs() > _fresh,
-    );
-  }
+  SosCall _parse(Json json) => SosCall(
+        user: json['user'] as String,
+        nature: SosNature.values.byName(json['nature'] as String),
+        requestId: json['requestId'] as String,
+        at: DateTime.parse(json['at'] as String).toLocal(),
+      );
 
   /// Le conducteur est de retour (ouverture, nouvelle connexion) : son appel repart. Un autre a pris le téléphone : il est oublié.
   void _connected(String? user) {
@@ -100,17 +108,34 @@ class SosCaller extends Notifier<SosCall?> {
     final call = state;
     if (call == null || user == null) return;
     if (call.user != user) return cancel();
-    if (!call.old) unawaited(_try());
+    if (ref.read(clockProvider)().difference(call.at).abs() > _fresh) {
+      state = call.next(old: true);
+    } else {
+      unawaited(_try());
+    }
   }
 
+  /// Un appel qui attend encore est remplacé : la situation a changé. Même urgence touchée deux fois : le même appel.
   Future<void> send(SosNature nature) async {
-    final user = ref.read(sessionProvider).value?.user?.id;
-    if (user == null || state != null) return;
-    final call = state = SosCall(user: user, nature: nature, requestId: newRequestId(), at: ref.read(clockProvider)());
-    // Sans attendre : l'envoi passe avant l'écriture
-    _store.write(_key, jsonEncode({'user': user, 'nature': nature.name, 'requestId': call.requestId, 'at': call.at.toUtc().toIso8601String()}))
-        .catchError((Object error) => debugPrint('SOS non gardé : $error')).ignore();
+    final user = _user, waiting = state;
+    if (user == null) return;
+    if (waiting == null || waiting.old || waiting.nature != nature) {
+      state = SosCall(user: user, nature: nature, requestId: newRequestId(), at: ref.read(clockProvider)());
+    }
     await _try();
+  }
+
+  /// Sans attendre : l'envoi passe avant l'écriture. Refusée par le téléphone, elle est retentée à chaque essai.
+  Future<void> _save(SosCall call) async {
+    if (_savedId == call.requestId) return;
+    try {
+      await _store.write(_key, jsonEncode({'user': call.user, 'nature': call.nature.name, 'requestId': call.requestId, 'at': call.at.toUtc().toIso8601String()}));
+      _savedId = call.requestId;
+      // Reçu ou abandonné pendant l'écriture : il ne doit pas revenir à la réouverture
+      if (ref.mounted && state == null) await _store.delete(_key);
+    } catch (error) {
+      debugPrint('SOS non gardé : $error');
+    }
   }
 
   /// Tout de suite, sans attendre les 5 secondes.
@@ -128,18 +153,28 @@ class SosCaller extends Notifier<SosCall?> {
 
   Future<void> _try() async {
     final call = state;
-    if (call == null || call.trying || ref.read(sessionProvider).value?.user?.id != call.user) return;
+    if (call == null || call.trying || call.old || _user != call.user) return;
     _retry?.cancel();
     state = call.next(trying: true);
+    unawaited(_save(call));
+    bool current() => ref.mounted && state?.requestId == call.requestId;
     try {
-      await ref.read(sosProvider.notifier).send(call.nature, call.requestId, await _place());
+      final place = await _place();
+      // Pendant la recherche GPS : abandonné, remplacé, ou session fermée. Rien ne part au nom d'un autre.
+      if (!current()) return;
+      if (_user != call.user) {
+        state = state!.next(trying: false);
+        return;
+      }
+      await ref.read(sosProvider.notifier).send(call.nature, call.requestId, place);
       if (!ref.mounted) return;
-      if (state?.requestId == call.requestId) _close();
+      sentId = call.requestId;
+      if (current()) _close();
       Feel.sos();
     } catch (error) {
-      if (!ref.mounted || state?.requestId != call.requestId) return;
+      if (!current()) return;
       if (error is! ApiException) debugPrint('SOS : $error');
-      state = call.next(trying: false, error: humanError(error));
+      state = state!.next(trying: false, error: humanError(error));
       ref.read(waitingProvider.notifier).sos(true);
       _retry = Timer(_wait, () => unawaited(_try()));
     }

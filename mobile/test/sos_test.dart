@@ -2,17 +2,23 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:convoi_conducteur/api.dart';
+import 'package:convoi_conducteur/clock.dart';
 import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/main.dart';
+import 'package:convoi_conducteur/models.dart';
 import 'package:convoi_conducteur/outbox.dart';
+import 'package:convoi_conducteur/photos.dart';
 import 'package:convoi_conducteur/screens/sos_screen.dart';
 import 'package:convoi_conducteur/session.dart';
+import 'package:convoi_conducteur/sos.dart';
 import 'package:convoi_conducteur/sos_button.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/app.dart';
+import 'support/fakes.dart';
 
 void main() {
   late Phone phone;
@@ -119,7 +125,7 @@ void main() {
     await phone.open(tester);
     await hold(tester);
     await cut(tester, 'Panne');
-    await tester.tap(find.text("Fermer, l'envoi continue"));
+    await tester.tap(find.text("Fermer cet écran"));
     await few(tester);
     expect(find.textContaining('SOS Panne pas encore envoyé'), findsOneWidget);
     await back(tester);
@@ -134,7 +140,7 @@ void main() {
     await few(tester);
     expect(find.text('Envoi du SOS…'), findsOneWidget);
     expect(find.textContaining('112'), findsOneWidget);
-    expect(find.text("Fermer, l'envoi continue"), findsOneWidget);
+    expect(find.text("Fermer cet écran"), findsOneWidget);
     phone.api.sending!.complete();
     await few(tester);
     expect(find.text('SOS envoyé'), findsOneWidget);
@@ -256,4 +262,189 @@ void main() {
     await phone.wait(tester, const Duration(seconds: 21));
     expect(phone.api.positions.length, greaterThanOrEqualTo(715));
   });
+
+  void stored(Duration ago, {String user = 'u1', String nature = 'accident'}) =>
+      phone.store.data['sos'] = jsonEncode({'user': user, 'nature': nature, 'requestId': 'r1', 'at': DateTime.now().subtract(ago).toUtc().toIso8601String()});
+
+  group('vieux SOS retrouvé, un autre pas encore clos au bureau', () {
+    setUp(() {
+      stored(const Duration(hours: 2));
+      phone.api.sos = open(const Duration(hours: 6));
+    });
+
+    testWidgets("« Oui » montre le choix, jamais l'ancien SOS ; rien n'est annoncé parti", (tester) async {
+      await phone.open(tester);
+      expect(find.textContaining("n'est peut-être pas arrivé"), findsOneWidget);
+      await phone.tap(tester, "Oui, choisir l'urgence");
+      expect(find.text('Quelle urgence ?'), findsOneWidget);
+      expect(phone.api.sosCalls, isEmpty);
+      await phone.tap(tester, 'Accident');
+      expect(phone.api.sosCalls.single['requestId'], isNot('r1'));
+      expect(find.text('SOS envoyé'), findsOneWidget);
+    });
+
+    testWidgets("« Oui » puis « Annuler » : la question revient, l'appel n'est pas oublié", (tester) async {
+      await phone.open(tester);
+      await phone.tap(tester, "Oui, choisir l'urgence");
+      await phone.tap(tester, 'Annuler');
+      expect(find.text("Toujours besoin d'aide ?"), findsOneWidget);
+      expect(phone.store.data, contains('sos'));
+    });
+  });
+
+  group('un long moment sans réseau', () {
+    Future<void> late(WidgetTester tester, {required bool signedOut}) async {
+      await phone.open(tester);
+      await hold(tester);
+      await cut(tester, 'Panne');
+      if (signedOut) phone.api.onExpired!();
+      await few(tester);
+      phone.ahead = const Duration(hours: 20);
+      phone.api.broken.clear();
+    }
+
+    testWidgets('application restée ouverte et connectée : les essais continuent sans rien demander', (tester) async {
+      await late(tester, signedOut: false);
+      await back(tester);
+      expect(find.text('SOS envoyé'), findsOneWidget);
+    });
+
+    testWidgets('session fermée, reconnecté 20 h après : on demande avant', (tester) async {
+      await late(tester, signedOut: true);
+      final calls = phone.api.sosCalls.length;
+      await tester.enterText(find.byType(TextFormField).at(0), 'm.martin@convoi.example');
+      await tester.enterText(find.byType(TextFormField).at(1), 'Demo1234!');
+      await tester.ensureVisible(find.text('Me connecter'));
+      await tester.tap(find.text('Me connecter'));
+      await few(tester);
+      await tester.pump(const Duration(seconds: 6));
+      await few(tester);
+      expect(phone.api.sosCalls, hasLength(calls));
+      expect(find.text("Toujours besoin d'aide ?"), findsOneWidget);
+    });
+  });
+
+  test("un autre conducteur se connecte pendant la recherche GPS : rien ne part à son nom", () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final gps = _SlowGps(), api = _OtherDriver()..onDuty = false;
+    final app = ProviderContainer(overrides: [
+      storeProvider.overrideWithValue(phone.store), apiProvider.overrideWithValue(api), locationProvider.overrideWithValue(gps),
+      clockProvider.overrideWithValue(() => phone.now), draftsProvider.overrideWithValue(phone.drafts), cameraProvider.overrideWithValue(phone.camera),
+    ]);
+    addTearDown(app.dispose);
+    Future<void> pause() => Future<void>.delayed(const Duration(milliseconds: 30));
+    app.listen(sosCallProvider, (_, _) {});
+    await app.read(sessionProvider.future);
+    unawaited(app.read(sosCallProvider.notifier).send(SosNature.accident));
+    await pause();
+    expect(app.read(sosCallProvider)?.trying, isTrue);
+    api.onExpired!();
+    await pause();
+    await app.read(sessionProvider.notifier).login('k.diallo@convoi.example', 'Demo1234!');
+    await pause();
+    gps.found.complete();
+    await pause();
+    expect(app.read(sessionProvider).value?.user?.id, 'u2');
+    expect(api.sosCalls, isEmpty);
+    expect(app.read(sosCallProvider), isNull);
+  });
+
+  testWidgets("SOS refermé pendant l'envoi : le formulaire le rappelle, puis dit qu'il est parti", (tester) async {
+    final app = await phone.open(tester);
+    unawaited(app.read(routerProvider).push('/lettre'));
+    await few(tester);
+    await hold(tester);
+    phone.api.sending = Completer();
+    await tester.tap(find.text('Malaise'));
+    await few(tester);
+    await tester.tap(find.text('Fermer cet écran'));
+    await few(tester);
+    expect(find.textContaining('SOS Malaise pas encore envoyé').hitTestable(), findsOneWidget);
+    phone.api.sending!.complete();
+    phone.api.sending = null;
+    await few(tester);
+    expect(find.text('SOS envoyé au bureau'), findsOneWidget);
+    expect(find.textContaining('pas encore envoyé'), findsNothing);
+  });
+
+  testWidgets("la situation s'aggrave pendant l'envoi : une autre urgence part tout de suite", (tester) async {
+    await phone.open(tester);
+    await hold(tester);
+    await cut(tester, 'Panne');
+    await tester.tap(find.text("Changer l'urgence"));
+    await few(tester);
+    phone.api.broken.clear();
+    await tester.tap(find.text('Accident'));
+    await few(tester);
+    expect(phone.api.sosCalls.last['nature'], 'ACCIDENT');
+    expect(phone.api.sosCalls.last['requestId'], isNot(phone.api.sosCalls.first['requestId']));
+    expect(find.text('SOS envoyé'), findsOneWidget);
+    final calls = phone.api.sosCalls.length;
+    await tester.pump(const Duration(seconds: 6));
+    expect(phone.api.sosCalls, hasLength(calls));
+  });
+
+  testWidgets("« Changer l'urgence » puis « Annuler » : le premier appel continue", (tester) async {
+    await phone.open(tester);
+    await hold(tester);
+    await cut(tester, 'Panne');
+    await tester.tap(find.text("Changer l'urgence"));
+    await few(tester);
+    await tester.tap(find.text('Annuler'));
+    await few(tester);
+    expect(find.text('SOS pas encore envoyé'), findsOneWidget);
+    await back(tester);
+  });
+
+  testWidgets("abandonné pendant un essai : l'écran se ferme, rien n'est annoncé parti", (tester) async {
+    await phone.open(tester);
+    await hold(tester);
+    await cut(tester, 'Panne');
+    phone.api.broken.clear();
+    final gate = phone.api.sending = Completer();
+    await tester.pump(const Duration(seconds: 6));
+    await few(tester);
+    await tester.ensureVisible(find.text('Abandonner le SOS'));
+    await tester.tap(find.text('Abandonner le SOS'));
+    await few(tester);
+    expect(find.byType(SosScreen), findsNothing);
+    gate.complete();
+    await few(tester);
+    expect(find.text('SOS envoyé au bureau'), findsNothing);
+  });
+
+  testWidgets("écriture refusée par le téléphone : retentée à l'essai suivant", (tester) async {
+    await phone.open(tester);
+    await hold(tester);
+    phone.store.failures = 1;
+    await cut(tester, 'Agression');
+    expect(phone.store.data, isNot(contains('sos')));
+    await tester.pump(const Duration(seconds: 6));
+    await few(tester);
+    expect(phone.store.data, contains('sos'));
+    await back(tester);
+    expect(phone.store.data, isNot(contains('sos')));
+  });
+}
+
+class _SlowGps implements LocationSource {
+  final found = Completer<void>();
+
+  @override
+  Future<Place> current({Duration limit = Duration.zero}) async {
+    await found.future;
+    return Place(latitude: 45, longitude: 4, at: DateTime.now());
+  }
+
+  @override
+  Stream<Place> watch() => const Stream.empty();
+
+  @override
+  Future<void> openSettings() async {}
+}
+
+class _OtherDriver extends FakeApi {
+  @override
+  Future<Map<String, dynamic>> login(Map<String, dynamic> body) async =>
+      {'accessToken': 'a2', 'refreshToken': 'r2', 'user': {'id': 'u2', 'email': body['email'], 'firstName': 'Karim', 'role': 'CONDUCTEUR'}};
 }

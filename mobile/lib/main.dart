@@ -31,6 +31,7 @@ import 'screens/training_screen.dart';
 import 'screens/waybill_screens.dart';
 import 'session.dart';
 import 'sos.dart';
+import 'widgets.dart';
 import 'theme.dart';
 import 'tracking.dart';
 
@@ -175,7 +176,12 @@ class ConvoiApp extends ConsumerWidget {
     final locked = ref.watch(sessionProvider.select((s) => s.value?.locked ?? false));
     ref.watch(keepAwakeProvider);
     ref.watch(bellProvider);
-    ref.watch(sosCallProvider);
+    // Parti alors que l'écran SOS est fermé : le conducteur le sait, où qu'il soit
+    ref.listen(sosCallProvider, (before, now) {
+      final screen = ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+      final sent = now == null && before != null && before.requestId == ref.read(sosCallProvider.notifier).sentId;
+      if (sent && screen != null && !ref.read(sosOpenProvider)) say(screen, 'SOS envoyé au bureau');
+    });
     final message = ref.watch(messageToShowProvider);
     final Widget? cover;
     if (locked && !sosOpen) {

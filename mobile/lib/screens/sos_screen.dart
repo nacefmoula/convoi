@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +40,9 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   late bool _follow = widget.follow;
   bool _addingPhoto = false;
 
+  /// Le conducteur choisit une autre urgence alors qu'un appel attend encore : celui-ci reste, jusqu'au nouveau choix.
+  bool _choosing = false;
+
   @override
   void initState() {
     super.initState();
@@ -65,11 +69,19 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   @override
   Widget build(BuildContext context) {
     final current = ref.watch(sosProvider).value;
-    // L'appel vient de partir : on montre sa suite
-    ref.listen(sosCallProvider, (before, now) => before != null && now == null ? setState(() => _follow = true) : null);
+    // Le bureau a vraiment reçu l'appel (et non : abandonné) : on montre sa suite
+    ref.listen(sosCallProvider, (before, now) {
+      if (now == null && before != null && before.requestId == ref.read(sosCallProvider.notifier).sentId) setState(() => _follow = true);
+    });
     final call = ref.watch(sosCallProvider);
+    if (_choosing) return _choose(current);
     if (call != null) return call.old ? _ask(call) : _waiting(call);
     return current != null && _follow ? _sent(current) : _choose(current);
+  }
+
+  void _call(SosNature nature) {
+    setState(() => _choosing = false);
+    unawaited(ref.read(sosCallProvider.notifier).send(nature));
   }
 
   void _abandon() {
@@ -83,10 +95,10 @@ class _SosScreenState extends ConsumerState<SosScreen> {
         content: Column(children: [
           Text("Toujours besoin d'aide ?", style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
           const SizedBox(height: 16),
-          Text('Votre SOS « ${call.nature.label} » du ${moment(call.at)} n\'est jamais parti : l\'application a été fermée avant.\n\nDanger immédiat : appelez le 112.', textAlign: TextAlign.center),
+          Text('Votre SOS « ${call.nature.label} » du ${moment(call.at)} n\'est peut-être pas arrivé au bureau : l\'envoi a été interrompu avant sa réponse.\n\nDanger immédiat : appelez le 112.', textAlign: TextAlign.center),
         ]),
         actions: [
-          ActionButton('Oui, choisir l\'urgence', onPressed: ref.read(sosCallProvider.notifier).cancel),
+          ActionButton('Oui, choisir l\'urgence', onPressed: () => setState(() => _choosing = true)),
           OutlinedButton(onPressed: _abandon, child: const Text("Non, tout va bien")),
         ],
       );
@@ -96,19 +108,22 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     final text = Theme.of(context).textTheme;
     return StepPage(
       title: 'SOS', sos: false,
-      actions: [OutlinedButton(onPressed: () => context.pop(), child: const Text('Annuler'))],
+      actions: [OutlinedButton(onPressed: () => _choosing ? setState(() => _choosing = false) : context.pop(), child: const Text('Annuler'))],
       children: [
         Text('Quelle urgence ?', style: text.headlineMedium),
         const SizedBox(height: 4),
         const Text('Touchez : votre position et l\'alerte partent tout de suite au bureau.'),
         const SizedBox(height: 16),
         if (current != null) ...[
-          Notice('SOS ${current.nature.label} de ${hour(current.sentAt)} : ${current.taken ? 'pris en charge' : 'reçu'} par le bureau, pas encore clos', icon: LucideIcons.siren, onTap: () => setState(() => _follow = true)),
+          Notice('SOS ${current.nature.label} de ${hour(current.sentAt)} : ${current.taken ? 'pris en charge' : 'reçu'} par le bureau, pas encore clos', icon: LucideIcons.siren, onTap: () => setState(() {
+            _follow = true;
+            _choosing = false;
+          })),
           const SizedBox(height: 16),
         ],
         for (final nature in SosNature.values) ...[
           FilledButton(
-            onPressed: () => ref.read(sosCallProvider.notifier).send(nature),
+            onPressed: () => _call(nature),
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(72), backgroundColor: Convoi.light.red, foregroundColor: Colors.white, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 24)),
             child: Row(children: [Icon(_icons[nature], size: 28), const SizedBox(width: 16), Expanded(child: Text(nature.label, style: const TextStyle(fontSize: 20)))]),
           ),
@@ -129,16 +144,19 @@ class _SosScreenState extends ConsumerState<SosScreen> {
           : SizedBox.square(dimension: 160, child: CircularProgressIndicator(strokeWidth: 10, color: c.red)),
       content: Column(children: [
         Semantics(liveRegion: true, child: Text(failed ? 'SOS pas encore envoyé' : 'Envoi du SOS…', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center)),
+        const SizedBox(height: 8),
+        Text('Danger immédiat : appelez le 112.', style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
         const SizedBox(height: 16),
-        Text(
-          '${failed ? '${call.error}\n\nNouvel essai automatique toutes les 5 secondes.' : call.nature.label}\n\nDanger immédiat : appelez le 112.',
-          textAlign: TextAlign.center,
-        ),
+        Text(call.nature.label, textAlign: TextAlign.center),
+        if (failed) ...[const SizedBox(height: 8), Text(call.error!, textAlign: TextAlign.center)],
+        const SizedBox(height: 8),
+        const Text("Gardez l'application ouverte : elle réessaie toutes les 5 secondes.", textAlign: TextAlign.center),
       ]),
       actions: [
         if (failed) ActionButton('Réessayer maintenant', pending: call.trying, onPressed: ref.read(sosCallProvider.notifier).retry),
-        OutlinedButton(onPressed: () => context.pop(), child: const Text("Fermer, l'envoi continue")),
-        if (failed) TextButton(onPressed: call.trying ? null : _abandon, child: const Text('Abandonner le SOS')),
+        OutlinedButton(onPressed: () => context.pop(), child: const Text('Fermer cet écran')),
+        TextButton(onPressed: () => setState(() => _choosing = true), child: const Text("Changer l'urgence")),
+        if (failed) TextButton(onPressed: _abandon, child: const Text('Abandonner le SOS')),
       ],
     );
   }

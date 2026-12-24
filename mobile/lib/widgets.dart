@@ -72,6 +72,7 @@ class _TaskPageState extends State<TaskPage> {
           return Column(children: [
             ?widget.top,
             if (widget.sos) const Padding(padding: EdgeInsets.fromLTRB(24, 8, 16, 0), child: Align(alignment: Alignment.centerRight, child: SosButton())),
+            if (widget.sos) const SosPending(),
             Expanded(
               child: wide
                   ? Row(children: [Expanded(child: centered([picture])), Expanded(child: centered([content, const SizedBox(height: 32), buttons]))])
@@ -343,6 +344,7 @@ class StepPage extends StatelessWidget {
                 if (sos) ...[const SizedBox(width: 12), const SosButton()],
               ]),
             ),
+          if (sos && !embedded) const SosPending(),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),

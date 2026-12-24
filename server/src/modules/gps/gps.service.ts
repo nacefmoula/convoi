@@ -74,7 +74,8 @@ export class GpsService implements OnApplicationBootstrap, OnModuleDestroy {
     // Un point refusé est ignoré, le reste du lot est enregistré ; chacun rejoint le service pendant lequel il a été pris
     const kept = positions.flatMap((position) => {
       const recordedAt = new Date(position.recordedAt);
-      const session = isPlausible(position) && own.find((s) => duringService(s, recordedAt));
+      // La tolérance d'horloge ne joue qu'à défaut : un point de la fin d'un service ne passe pas au suivant, commencé juste après
+      const session = isPlausible(position) && (own.find((s) => recordedAt >= s.startedAt && duringService(s, recordedAt)) ?? own.find((s) => duringService(s, recordedAt)));
       return session ? [{ ...position, recordedAt, driverId, dutySessionId: session.id }] : [];
     });
     const open = sessions.find((session) => session.status !== 'ENDED');

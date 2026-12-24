@@ -118,13 +118,7 @@ class _SosNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sos = ref.watch(sosProvider).value;
-    final call = ref.watch(sosCallProvider);
-    if (call != null) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-        child: Notice('SOS ${call.nature.label} pas encore envoyé. Danger immédiat : appelez le 112.', tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(ref)),
-      );
-    }
+    if (ref.watch(sosCallProvider) != null) return const SosPending();
     if (sos == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),

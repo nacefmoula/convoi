@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'feel.dart';
 import 'main.dart';
+import 'sos.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -25,6 +26,21 @@ void whenSosClosed(BuildContext context, WidgetRef ref, VoidCallback leave) {
     waiting.close();
     WidgetsBinding.instance.addPostFrameCallback((_) => context.mounted ? leave() : null);
   });
+}
+
+/// SOS que le bureau n'a pas encore reçu : rappelé sur l'accueil et sur les formulaires. Rien s'il n'y en a pas.
+class SosPending extends ConsumerWidget {
+  const SosPending({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final call = ref.watch(sosCallProvider);
+    if (call == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      child: Notice('SOS ${call.nature.label} pas encore envoyé. Danger immédiat : appelez le 112.', tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(ref)),
+    );
+  }
 }
 
 /// Bouton SOS rouge et rond : appui long d'une seconde (un anneau se remplit), puis vibration.
