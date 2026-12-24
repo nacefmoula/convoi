@@ -28,6 +28,8 @@
 	<string>Pour que le bureau vous voie sur la carte pendant votre service. Jamais hors service.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Pour que le bureau vous voie sur la carte pendant votre service, même écran éteint. Jamais hors service.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Pour déverrouiller l'application avec votre visage, si vous activez cette option.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Pour photographier le camion et scanner les lettres de voiture.</string>
 	<key>UIBackgroundModes</key>

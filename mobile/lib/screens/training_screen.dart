@@ -60,6 +60,11 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
           const _Step(1, LucideIcons.truck, 'Choisissez votre camion et votre remorque.'),
           const _Step(2, LucideIcons.clipboardCheck, "Faites l'état des lieux si c'est un nouveau camion."),
           const _Step(3, LucideIcons.play, 'Appuyez sur « Démarrer mon service ».'),
+          const SizedBox(height: 8),
+          Text(
+            "Pendant le service, éteignez l'écran si vous voulez, mais ne fermez pas l'application : le suivi s'arrêterait.",
+            style: text.bodyLarge, textAlign: TextAlign.center,
+          ),
         ]),
       ),
       (
@@ -116,7 +121,8 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                 Text('Votre position', style: text.titleLarge),
                 for (final line in const [
                   'Le suivi commence quand vous démarrez votre service et s\'arrête quand vous le terminez.',
-                  'En pause, aucune position n\'est enregistrée.',
+                  'En pause, aucune position n\'est enregistrée, même sans réseau.',
+                  "Écran éteint ou autre application ouverte : le suivi continue. Si vous fermez l'application, il s'arrête jusqu'à ce que vous la rouvriez.",
                   'Seul l\'appareil qui a démarré le service envoie la position.',
                   'Elle sert au bureau à suivre les livraisons sur la carte.',
                   'Les positions sont effacées après 60 jours.',

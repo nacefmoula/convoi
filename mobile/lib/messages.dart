@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api.dart';
 import 'data.dart';
+import 'main.dart';
 import 'models.dart';
 import 'session.dart';
 import 'tracking.dart';
@@ -19,20 +20,24 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// Déjà signalés « reçus » au bureau.
   final _received = <String>{};
 
+  /// Lus sur ce téléphone : une relecture partie juste avant ne doit pas les faire réapparaître et sonner.
+  final _read = <String, Message>{};
+
   @override
   Future<List<Message>> build() async {
-    if (ref.watch(sessionProvider.select((s) => s.value?.user?.id)) == null) return const [];
+    if (await connectedUser(ref) == null) return const [];
     final timer = Timer(const Duration(seconds: 10), ref.invalidateSelf);
     ref.onDispose(timer.cancel);
-    final messages = listOf((await _api.get('/me/messages') as Json)['items'], Message.fromJson);
-    unawaited(_confirm([for (final m in messages) if (m.readAt == null && !_received.contains(m.id)) m.id]));
+    final api = _api;
+    final messages = [for (final m in listOf((await api.get('/me/messages') as Json)['items'], Message.fromJson)) m.readAt == null ? _read[m.id] ?? m : m];
+    unawaited(_confirm(api, [for (final m in messages) if (m.readAt == null && !_received.contains(m.id)) m.id]));
     return messages;
   }
 
-  Future<void> _confirm(List<String> ids) async {
+  Future<void> _confirm(Api api, List<String> ids) async {
     if (ids.isEmpty) return;
     try {
-      await _api.post('/me/messages/received', {'ids': ids});
+      await api.post('/me/messages/received', {'ids': ids});
       _received.addAll(ids);
     } on ApiException {
       // Sans réseau : à la prochaine lecture
@@ -41,7 +46,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
 
   /// « J'ai lu et compris ».
   Future<void> read(String id) async {
-    final read = Message.fromJson(await _api.post('/me/messages/$id/read') as Json);
+    final read = _read[id] = Message.fromJson(await _api.post('/me/messages/$id/read') as Json);
     if (ref.mounted) state = AsyncData([for (final m in state.value ?? const <Message>[]) m.id == id ? read : m]);
   }
 }
@@ -57,9 +62,10 @@ class Later extends Notifier<Set<String>> {
   void add(String id) => state = {...state, id};
 }
 
-/// Message à montrer en plein écran, le plus ancien d'abord. Aucun en roulant, pendant un SOS ou avant la fin de la formation.
+/// Message à montrer en plein écran, le plus ancien d'abord. Aucun en roulant, pendant un SOS, avant la fin de la formation
+/// ou sur l'écran verrouillé (il attend, sans sonner).
 final messageToShowProvider = Provider<Message?>((ref) {
-  final ready = ref.watch(sessionProvider.select((s) => s.value?.user != null && s.value!.trained && s.value!.accessDone));
+  final ready = ref.watch(sessionProvider.select((s) => s.value?.user != null && s.value!.trained && s.value!.accessDone && !s.value!.locked));
   if (!ready || ref.watch(sosOpenProvider) || ref.watch(gpsProvider.select((g) => g.driving))) return null;
   final later = ref.watch(laterProvider);
   return ref.watch(unreadProvider).where((m) => !later.contains(m.id)).lastOrNull;
@@ -97,7 +103,7 @@ class Ringer {
   void stop() {
     _repeat?.cancel();
     _repeat = null;
-    unawaited(_player?.stop());
+    _player?.stop().ignore();
   }
 }
 

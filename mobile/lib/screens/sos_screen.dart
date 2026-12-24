@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../data.dart';
+import '../errors.dart';
 import '../feel.dart';
 import '../format.dart';
 import '../location.dart';
@@ -34,9 +36,13 @@ class SosScreen extends ConsumerStatefulWidget {
 }
 
 class _SosScreenState extends ConsumerState<SosScreen> {
+  static const _route = '/sos';
   SosNature? _sending;
   String? _error;
   Timer? _retry;
+
+  /// Appel en cours : un seul à la fois.
+  bool _trying = false;
   String _requestId = newRequestId(); // le même pour chaque nouvel essai
 
   /// Nouvel appel alors qu'un SOS est déjà ouvert.
@@ -49,13 +55,17 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   void initState() {
     super.initState();
     _queued = ref.read(waitingProvider.notifier);
+    // Photo prise juste avant qu'Android ne ferme l'application : elle part au bureau, sans rien demander
+    if (ref.read(draftsProvider).claim(_route) case Draft(:final taken?, :final fields)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _sendPhoto(fields['sos'] as String, taken) : null);
+    }
   }
 
   @override
   void dispose() {
     _retry?.cancel();
     // Plus de renvoi automatique : l'appel n'attend plus « en ligne »
-    Future.microtask(() => _queued.sos(false));
+    scheduleMicrotask(() => _queued.sos(false));
     super.dispose();
   }
 
@@ -65,16 +75,17 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     if (last != null && DateTime.now().difference(last.at) < const Duration(minutes: 1)) return last;
     try {
       return await ref.read(locationProvider).current(limit: const Duration(seconds: 5));
-    } on NoLocation {
+    } catch (_) {
       return null; // le bureau reprend alors la dernière position du service
     }
   }
 
   Future<void> _send(SosNature nature) async {
+    if (_trying) return;
     _retry?.cancel();
     setState(() {
       _sending = nature;
-      _error = null;
+      _trying = true;
     });
     final controller = ref.read(sosProvider.notifier);
     try {
@@ -83,14 +94,19 @@ class _SosScreenState extends ConsumerState<SosScreen> {
       Feel.sos();
       if (mounted) {
         setState(() {
-          _sending = null;
-          _another = false;
+          _sending = _error = null;
+          _another = _trying = false;
           _requestId = newRequestId();
         });
       }
-    } on ApiException catch (error) {
+    } catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.message);
+      if (error is! ApiException) debugPrint('SOS : $error');
+      // Gardé affiché pendant les essais suivants : l'écran ne doit pas clignoter
+      setState(() {
+        _error = humanError(error);
+        _trying = false;
+      });
       _queued.sos(true);
       // Ne jamais faire croire que c'est parti : on réessaie seul tant que l'écran est ouvert
       _retry = Timer(const Duration(seconds: 5), () => _send(nature));
@@ -98,10 +114,13 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   }
 
   Future<void> _addPhoto(Sos sos) async {
-    final photo = await takePhoto(context, ref);
-    if (photo == null || !mounted) return;
+    final photo = await takePhoto(context, ref, draft: () => Draft(route: _route, slot: 'photos', fields: {'sos': sos.id}, photos: const {}));
+    if (photo != null && mounted) await _sendPhoto(sos.id, photo);
+  }
+
+  Future<void> _sendPhoto(String id, Uint8List photo) async {
     setState(() => _addingPhoto = true);
-    final ok = await attempt(context, () => ref.read(sosProvider.notifier).addPhoto(sos.id, photo));
+    final ok = await attempt(context, () => ref.read(sosProvider.notifier).addPhoto(id, photo));
     if (!mounted) return;
     setState(() => _addingPhoto = false);
     if (ok) say(context, 'Photo envoyée au bureau');
@@ -143,19 +162,19 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     final c = Convoi.of(context);
     final failed = _error != null;
     return PopScope(
-      canPop: failed,
+      canPop: failed && !_trying,
       child: TaskPage(
         top: failed ? const OfflineBanner() : null,
         picture: failed
             ? RoundIcon(LucideIcons.cloudOff, size: 160, color: c.red, background: c.redSoft)
             : SizedBox.square(dimension: 160, child: CircularProgressIndicator(strokeWidth: 10, color: c.red)),
         content: Column(children: [
-          Text(failed ? "SOS pas encore envoyé" : 'Envoi du SOS…', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
+          Semantics(liveRegion: true, child: Text(failed ? 'SOS pas encore envoyé' : 'Envoi du SOS…', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center)),
           const SizedBox(height: 16),
           Text(failed ? '$_error\n\nNouvel essai automatique toutes les 5 secondes. Danger immédiat : appelez le 112.' : nature.label, textAlign: TextAlign.center),
         ]),
         actions: failed
-            ? [FilledButton(onPressed: () => _send(nature), child: const Text('Réessayer maintenant')), OutlinedButton(onPressed: () => context.pop(), child: const Text('Abandonner le SOS'))]
+            ? [ActionButton('Réessayer maintenant', pending: _trying, onPressed: () => _send(nature)), OutlinedButton(onPressed: _trying ? null : () => context.pop(), child: const Text('Abandonner le SOS'))]
             : const [],
       ),
     );
@@ -167,7 +186,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     return TaskPage(
       picture: RoundIcon(sos.taken ? LucideIcons.headset : LucideIcons.siren, size: 160, color: sos.taken ? c.success : Colors.white, background: sos.taken ? c.successSoft : Convoi.light.red),
       content: Column(children: [
-        Text(sos.taken ? 'Le bureau prend en charge votre SOS' : 'SOS envoyé', style: text.headlineMedium, textAlign: TextAlign.center),
+        Semantics(liveRegion: true, child: Text(sos.taken ? 'Le bureau prend en charge votre SOS' : 'SOS envoyé', style: text.headlineMedium, textAlign: TextAlign.center)),
         const SizedBox(height: 8),
         Text('${sos.nature.label}, ${moment(sos.sentAt)}', textAlign: TextAlign.center),
         const SizedBox(height: 16),

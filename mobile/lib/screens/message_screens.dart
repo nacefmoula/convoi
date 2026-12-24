@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
-import '../main.dart';
+import '../cover.dart';
 import '../messages.dart';
 import '../models.dart';
 import '../sos_button.dart';
@@ -25,34 +27,12 @@ class MessageAlert extends ConsumerStatefulWidget {
 class _MessageAlertState extends ConsumerState<MessageAlert> {
   bool _pending = false, _silent = false;
 
-  /// Cet écran est hors du navigateur : sans cela, la touche Retour agirait sur l'écran caché dessous.
-  late final _back = ref.read(routerProvider).backButtonDispatcher.createChildBackButtonDispatcher()
-    ..addCallback(_onBack)
-    ..takePriority();
-
-  @override
-  void initState() {
-    super.initState();
-    _back;
-  }
-
-  @override
-  void dispose() {
-    _back.removeCallback(_onBack);
-    super.dispose();
-  }
-
-  Future<bool> _onBack() async {
-    _later();
-    return true;
-  }
-
   void _later() => ref.read(laterProvider.notifier).add(widget.message.id);
 
   Future<void> _read() async {
     setState(() => _pending = true);
     final ok = await attempt(context, () => ref.read(messagesProvider.notifier).read(widget.message.id));
-    if (ok) HapticFeedback.mediumImpact();
+    if (ok) unawaited(HapticFeedback.mediumImpact());
     if (mounted) setState(() => _pending = false);
   }
 
@@ -60,7 +40,7 @@ class _MessageAlertState extends ConsumerState<MessageAlert> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final message = widget.message;
-    return TaskPage(
+    return CoverScreen(onBack: _later, child: TaskPage(
       top: Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 16, 0),
         child: Row(children: [Expanded(child: Text('Message du bureau', style: text.titleLarge)), const SosButton()]),
@@ -88,7 +68,7 @@ class _MessageAlertState extends ConsumerState<MessageAlert> {
           Expanded(child: TextButton(onPressed: _later, child: const Text('Plus tard'))),
         ]),
       ],
-    );
+    ));
   }
 }
 

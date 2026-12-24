@@ -173,7 +173,10 @@ check-list, kilométrage (camion), **4 photos** (avant, arrière, gauche, droite
 **Dans le back-office (exploitation)** : ouvrez **Carte live** : le camion T-4521 apparaît.
 **Explication** : sans GPS, le service ne démarre pas (écran « Localisation requise »), mais congés, documents et missions restent consultables. Le suivi se fait toutes
 les 10 s en roulant, 60 s à l'arrêt, et **uniquement depuis cet appareil**.
-**Essayez** : bouton **Pause** → le suivi s'arrête (la carte le montre) ; **Reprendre** → il repart.
+**Essayez** :
+- Bouton **Pause** → le suivi s'arrête (la carte le montre) ; **Reprendre** → il repart.
+- **Sans réseau** (mode avion) : touchez **Pause** ou **Terminer** → le suivi s'arrête tout de suite et le bandeau dit, par exemple, « Hors ligne : pause de 12:05 en attente ». Fermez puis rouvrez l'application : l'attente est toujours là. Remettez le réseau → l'envoi part seul, et le bureau voit **l'heure du geste**, pas celle du retour du réseau. *(« Démarrer » demande toujours le réseau.)*
+- **Application fermée pendant le service** (balayée des applications récentes) : le suivi s'arrête, le téléphone ne permet pas de faire autrement. Rouvrez-la → le suivi repart et un avis dit « **Suivi coupé de … à …** ». Écran éteint ou autre application ouverte : le suivi continue.
 
 ### B4. Dérouler une mission
 **Pourquoi** : le conducteur suit sa mission étape par étape, chaque étape est horodatée pour le bureau.
@@ -209,7 +212,7 @@ Sans réseau, l'écran SOS réessaie seul toutes les 5 s et n'annonce « envoyé
 
 ### B9. Fin de service, écran réduit, mode sombre
 - **Terminer** → confirmation → le suivi GPS s'arrête immédiatement.
-- **Au-delà de 10 km/h** : l'application passe en **écran réduit** (statut, mission en cours, SOS toujours accessible) pour la sécurité routière.
+- **Au-delà de 10 km/h** : l'application passe en **écran réduit** (statut, prochaine adresse, SOS toujours accessible) pour la sécurité routière. L'adresse est celle du **chargement** tant que le camion n'est pas chargé, puis celle de la **livraison**.
 - En service, le thème est **sombre**, avec de gros boutons.
 
 ### B9 bis. Déverrouiller avec l'empreinte ou le visage
@@ -220,11 +223,19 @@ Sans réseau, l'écran SOS réessaie seul toutes les 5 s et n'annonce « envoyé
 **Vous devez voir** : l'option est **désactivée par défaut** et **n'apparaît pas** si le téléphone n'a aucune empreinte ni visage enregistré.
 **Essayez** :
 - Fermez complètement l'application et rouvrez-la → la fenêtre du système s'ouvre ; doigt reconnu → vous arrivez sur Ma journée sans retaper le mot de passe.
-- Refaites-le en **annulant** ou avec un **doigt inconnu** → retour à l'écran de connexion par mot de passe (rien n'est bloqué : le mot de passe fonctionne toujours, et l'option reste active pour la prochaine ouverture).
+- Refaites-le en **annulant** ou avec un **doigt inconnu** → l'écran « Application verrouillée » propose **Réessayer** et **Utiliser le mot de passe**. Personne n'est déconnecté. Le mot de passe se vérifie avec le bureau : il faut du réseau.
+- Sur cet écran verrouillé, **appui long sur SOS** → l'appel part sans déverrouiller ; après **Fermer**, l'écran verrouillé revient, sans rien montrer d'autre.
+- **Changer de compte** (écran verrouillé) → demande confirmation, et refuse tant qu'un service est en cours sur ce téléphone.
 - Mettez l'application en arrière-plan **plus de 5 minutes** (ou laissez l'écran sans le toucher 5 minutes) → l'écran « Application verrouillée » revient.
 - **En service** : aucun verrouillage, ni après une longue absence ni après 5 minutes sans toucher l'écran : le suivi GPS ne s'interrompt jamais.
 - Profil → **Me déconnecter** (ou appareil révoqué par le bureau) → l'option est coupée ; il faudra la réactiver.
-*(Limite connue : après une fermeture complète de l'application, le service en cours n'est pas encore connu au moment du verrouillage ; un refus renvoie alors à la connexion, comme n'importe quelle session expirée. Sur iPhone, Face ID demandera plus tard la clé `NSFaceIDUsageDescription`, à ajouter quand un Mac sera disponible.)*
+*(Après une fermeture complète de l'application pendant un service, l'écran verrouillé s'affiche à la réouverture, mais le suivi GPS repart déjà dessous.)*
+
+### B9 ter. Photos et mémoire du téléphone
+**Pourquoi** : une photo ne doit ni se perdre, ni rester sur un téléphone partagé.
+**Faites** (Android) : dans **Options pour les développeurs**, activez **Ne pas conserver les activités** ; commencez une note de frais, remplissez-la, puis prenez la photo.
+**Vous devez voir** : l'application se rouvre sur la note, déjà remplie, avec la photo : « Photo et réponses retrouvées ». Même chose pour l'état des lieux, la lettre de voiture et la panne ; la photo d'un SOS part toute seule. Désactivez l'option ensuite.
+**Explication** : après l'envoi, l'abandon ou la déconnexion, aucune photo de l'application ne reste sur le téléphone.
 
 ### B10. Ce que le conducteur NE doit PAS voir
 Parcourez tous les écrans de l'application, y compris Profil : **aucune note de notation, aucun avertissement RH, aucune note RH, aucun prix de revient**. C'est volontaire.
@@ -602,7 +613,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 ## 11. Comportements « réalité » à tester si vous avez le temps
 
 - **Deux appareils pour un conducteur** : connectez le même conducteur sur deux téléphones ; démarrez le service sur l'un ; l'autre peut mettre en pause, reprendre ou terminer, mais **seul le premier envoie le GPS**.
-- **Couper le réseau** : mettez le téléphone en mode avion pendant un service. Le bandeau « **Hors ligne : positions et SOS en attente** » apparaît ; au retour du réseau, les positions et le SOS partent seuls. (Les autres envois — notes de frais, congés — n'ont pas encore de file d'attente : le **mode hors ligne complet viendra plus tard**.)
+- **Couper le réseau** : mettez le téléphone en mode avion pendant un service. Le bandeau « **Hors ligne : … en attente** » dit ce qui n'est pas encore parti (positions, pause, reprise, fin de service, SOS) ; au retour du réseau, tout part seul, dans l'ordre. (Les autres envois — démarrage, étapes de mission, notes de frais, congés — n'ont pas encore de file d'attente : le **mode hors ligne complet viendra plus tard**.)
 - **Camion déjà pris** : essayez de choisir, côté conducteur, un camion déjà affecté à un autre : refusé (l'exploitation peut forcer).
 - **Document expiré** : un document expiré donne une alerte, mais **ne bloque pas** le conducteur (sauf si le blocage est activé pour ce type).
 - **Rafraîchissement** : le back-office relit les données toutes les quelques secondes (SOS toutes les 5 s) : pas besoin de recharger la page.
@@ -630,6 +641,8 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] B7 Messages
 - [ ] B8 Congé, note de frais, panne
 - [ ] B9 Fin de service, écran réduit, mode sombre
+- [ ] B9 bis Empreinte ou visage, écran verrouillé et SOS
+- [ ] B9 ter Photos retrouvées et effacées
 - [ ] B10 Rien de confidentiel visible
 
 **Partie C – Exploitation**

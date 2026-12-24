@@ -11,7 +11,8 @@ import '../theme.dart';
 import '../widgets.dart';
 
 /// Après la livraison : coche animée, résumé, heure. Revient seul à « Ma journée » au bout de 5 s ;
-/// un toucher annule ce retour, et le bouton « Prochaine mission » marche toujours.
+/// un toucher annule ce retour, et le bouton « Prochaine mission » marche toujours. Avec un lecteur d'écran, aucun retour
+/// automatique : l'écran partirait au milieu de la phrase.
 class DeliveredScreen extends ConsumerStatefulWidget {
   const DeliveredScreen(this.id, {super.key});
   final String id;
@@ -28,9 +29,14 @@ class _DeliveredScreenState extends ConsumerState<DeliveredScreen> {
   bool _stays = false;
 
   @override
-  void initState() {
-    super.initState();
-    _auto = Timer(DeliveredScreen.wait, _next);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.accessibleNavigationOf(context)) {
+      _auto?.cancel();
+      _stays = true;
+    } else if (!_stays) {
+      _auto ??= Timer(DeliveredScreen.wait, _next);
+    }
   }
 
   @override
@@ -94,7 +100,7 @@ class _DeliveredScreenState extends ConsumerState<DeliveredScreen> {
               ),
             ],
             const SizedBox(height: 16),
-            Text(
+            if (!MediaQuery.accessibleNavigationOf(context)) Text(
               _stays ? 'Retour automatique annulé.' : 'Retour automatique dans quelques secondes. Touchez l’écran pour rester.',
               style: text.bodySmall,
               textAlign: TextAlign.center,

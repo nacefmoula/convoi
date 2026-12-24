@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../access.dart';
 import '../api.dart';
 import '../data.dart';
+import '../errors.dart';
 import '../feel.dart';
 import '../format.dart';
 import '../location.dart';
@@ -27,21 +28,25 @@ class _StartDutyScreenState extends ConsumerState<StartDutyScreen> {
 
   Future<void> _open(String path) async {
     await context.push(path);
-    ref.invalidate(checksProvider);
+    if (mounted) ref.invalidate(checksProvider);
   }
 
   Future<void> _start() async {
-    final access = ref.read(accessServiceProvider);
-    if (await access.status(Access.location) == AccessState.missing) {
-      if (mounted) await context.push('/autorisation/${Access.location.index}');
-      ref.invalidate(accessProvider);
-      // Refusée : l'écran vient d'expliquer pourquoi le service ne démarre pas
-      if (await access.status(Access.location) == AccessState.missing) return;
-    }
-    if (!mounted) return;
+    if (_pending) return;
     setState(() => _pending = true);
     try {
+      final access = ref.read(accessServiceProvider);
+      if (await access.status(Access.location) == AccessState.missing) {
+        if (!mounted) return;
+        await context.push('/autorisation/${Access.location.index}');
+        if (!mounted) return;
+        ref.invalidate(accessProvider);
+        // Refusée : l'écran vient d'expliquer pourquoi le service ne démarre pas
+        if (await access.status(Access.location) == AccessState.missing) return;
+      }
+      if (!mounted) return;
       final place = await ref.read(locationProvider).current();
+      if (!mounted) return;
       await ref.read(dutyProvider.notifier).start(place);
       if (!mounted) return;
       Feel.light();
@@ -49,9 +54,10 @@ class _StartDutyScreenState extends ConsumerState<StartDutyScreen> {
       context.go('/');
     } on NoLocation {
       if (mounted) await context.push('/localisation');
-    } on ApiException catch (error) {
+    } catch (error) {
+      if (!mounted) return;
       ref.invalidate(checksProvider);
-      if (mounted) say(context, error.message, error: true);
+      say(context, humanError(error), error: true);
     } finally {
       if (mounted) setState(() => _pending = false);
     }
@@ -208,7 +214,7 @@ class _ChooseVehicleScreenState extends ConsumerState<ChooseVehicleScreen> {
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) return const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()));
               if (snapshot.hasError) {
-                return Column(children: [Notice('${snapshot.error}', icon: LucideIcons.cloudOff), const SizedBox(height: 12), OutlinedButton(onPressed: _reload, child: const Text('Réessayer'))]);
+                return Column(children: [Notice(humanError(snapshot.error!), icon: LucideIcons.cloudOff), const SizedBox(height: 12), OutlinedButton(onPressed: _reload, child: const Text('Réessayer'))]);
               }
               final (trucks, trailers) = snapshot.requireData;
               final vehicles = _onTrailer ? trailers : trucks;

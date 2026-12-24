@@ -37,6 +37,8 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
     vsync: this,
     duration: const Duration(milliseconds: 200),
   );
+  late final _curve = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
+  late final _slide = Tween(begin: const Offset(0, .25), end: Offset.zero).animate(_curve);
   bool _started = false;
 
   @override
@@ -53,25 +55,14 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    _curve.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final curve = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-    return FadeTransition(
-      opacity: curve,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0, .25),
-          end: Offset.zero,
-        ).animate(curve),
-        child: widget.child,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _curve,
+    child: SlideTransition(position: _slide, child: widget.child),
+  );
 }

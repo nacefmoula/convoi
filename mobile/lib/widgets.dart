@@ -90,11 +90,14 @@ enum NoticeTone { gold, red }
 
 /// Bandeau d'attention : couleur, icône et texte.
 class Notice extends StatelessWidget {
-  const Notice(this.text, {super.key, this.tone = NoticeTone.gold, this.icon = LucideIcons.triangleAlert, this.onTap});
+  const Notice(this.text, {super.key, this.tone = NoticeTone.gold, this.icon = LucideIcons.triangleAlert, this.onTap, this.onClose});
   final String text;
   final NoticeTone tone;
   final IconData icon;
   final VoidCallback? onTap;
+
+  /// Avis à fermer une fois lu.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +119,8 @@ class Notice extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(child: Text(text)),
               if (onTap != null) Icon(LucideIcons.chevronRight, color: color),
+              if (onClose != null)
+                IconButton(onPressed: onClose, icon: Icon(LucideIcons.x, color: color), tooltip: 'Fermer cet avis', constraints: const BoxConstraints(minWidth: 56, minHeight: 56)),
             ]),
           ),
         ),
@@ -134,7 +139,7 @@ class ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final child = pending ? SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3, color: look?.foreground)) : Text(label, textAlign: TextAlign.center);
+    final child = pending ? SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3, color: look?.foreground, semanticsLabel: '$label : en cours')) : Text(label, textAlign: TextAlign.center);
     final style = look == null ? null : FilledButton.styleFrom(backgroundColor: look!.background, foregroundColor: look!.foreground, disabledBackgroundColor: look!.background.withValues(alpha: .6));
     if (look == null || pending) return FilledButton(style: style, onPressed: pending ? null : onPressed, child: child);
     return FilledButton.icon(style: style, onPressed: onPressed, icon: Icon(look!.icon), label: child);
@@ -455,7 +460,7 @@ class PhotoStrip extends StatelessWidget {
             child: Wrap(spacing: 12, runSpacing: 12, children: [
               for (final (i, photo) in photos.indexed)
                 Stack(children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(photo, width: 132, height: 168, fit: BoxFit.cover, cacheWidth: 400)),
+                  ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(photo, width: 132, height: 168, fit: BoxFit.cover, cacheWidth: 400, semanticLabel: 'Photo ${i + 1}')),
                   Positioned(
                     right: 0, top: 0,
                     child: IconButton.filled(
@@ -497,7 +502,8 @@ Future<bool> attempt(BuildContext context, Future<void> Function() action) async
   try {
     await action();
     return true;
-  } on Exception catch (error) {
+  } catch (error, stack) {
+    if (error is! ApiException) debugPrint('$error\n$stack');
     if (context.mounted) say(context, humanError(error), error: true);
     return false;
   }
@@ -518,10 +524,15 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
     ) ??
     false;
 
-/// Empêche de perdre des photos par un retour involontaire. Le retour recule d'abord d'une étape.
+/// Empêche de perdre une saisie par un retour involontaire. Le retour recule d'abord d'une étape.
 class KeepWork extends StatelessWidget {
-  const KeepWork({super.key, required this.dirty, required this.onStepBack, required this.child});
+  const KeepWork({super.key, required this.dirty, required this.sending, required this.onStepBack, required this.child});
+
+  /// Des photos ou des réponses seraient perdues.
   final bool dirty;
+
+  /// Envoi en cours : on attend sa fin, le conducteur doit savoir s'il est arrivé.
+  final bool sending;
 
   /// Absent à la première étape.
   final VoidCallback? onStepBack;
@@ -529,9 +540,10 @@ class KeepWork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !dirty && onStepBack == null,
+        canPop: !dirty && !sending && onStepBack == null,
         onPopInvokedWithResult: (popped, _) async {
           if (popped) return;
+          if (sending) return say(context, 'Envoi en cours : patientez un instant.', error: true);
           if (onStepBack != null) return onStepBack!();
           final leave = await confirm(context, title: 'Quitter sans envoyer ?', message: 'Vos photos et vos réponses seront perdues.', yes: 'Quitter', no: 'Continuer');
           if (leave && context.mounted) Navigator.of(context).pop();

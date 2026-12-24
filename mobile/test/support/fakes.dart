@@ -12,10 +12,23 @@ import 'package:convoi_conducteur/photos.dart';
 
 class FakeStore implements Store {
   final data = <String, String>{};
+
+  /// Nombre de lectures et d'écritures que le téléphone va refuser.
+  int failures = 0;
+  void _check() => failures > 0 ? throw StateError('Stockage illisible (${failures--})') : null;
+
   @override
-  Future<String?> read(String key) async => data[key];
+  Future<String?> read(String key) async {
+    _check();
+    return data[key];
+  }
+
   @override
-  Future<void> write(String key, String value) async => data[key] = value;
+  Future<void> write(String key, String value) async {
+    _check();
+    data[key] = value;
+  }
+
   @override
   Future<void> delete(String key) async => data.remove(key);
 }
@@ -57,7 +70,38 @@ class FakeApi implements Api {
     address = value;
   }
 
+  /// Services démarrés.
+  int starts = 0;
+
+  /// Adresses e-mail présentées à la connexion.
+  final logins = <String>[];
+
   bool onDuty = false, active = true;
+
+  /// Service en cours : son identifiant, son début, et s'il a été démarré sur ce téléphone.
+  String session = 's1';
+  DateTime startedAt = DateTime.now();
+  bool thisDevice = true;
+
+  /// Gestes du service et positions reçus par le bureau, dans l'ordre : (« pause », heure) ou (« positions », nombre).
+  final duty = <(String, Object?)>[];
+
+  /// Réponse en retard : la prochaine lecture de cette route donne l'état du moment, mais n'arrive qu'à la fin.
+  final late = <String, Completer<void>>{};
+
+  /// Prochaines réponses en erreur, par route (« /me/positions »…).
+  final refusals = <String, List<ApiException>>{};
+
+  /// Bug ou réponse illisible : erreur qui n'est pas une [ApiException], par route.
+  final broken = <String, Object>{};
+  void _refuse(String path) {
+    if (broken[path] case final error?) Error.throwWithStackTrace(error, StackTrace.current);
+    if (offline) throw ApiException('Pas de connexion avec le bureau.', unreachable: true);
+    if (refusals[path] case [final first, ...]) {
+      refusals[path]!.removeAt(0);
+      throw first;
+    }
+  }
 
   /// Tant qu'il n'est pas terminé, le bureau « répond » aux missions et au service : les squelettes de chargement restent à l'écran.
   Completer<void>? hold;
@@ -67,6 +111,7 @@ class FakeApi implements Api {
 
   /// Affectation fixée par le bureau : le conducteur ne peut pas en changer.
   bool byOffice = false;
+  String assignment = 'a1';
   final inspected = <String>{};
   String mission = 'PLANNED';
 
@@ -131,7 +176,7 @@ class FakeApi implements Api {
   Map<String, dynamic> get _duty => {
         'session': onDuty
             ? {
-                'status': active ? 'ACTIVE' : 'PAUSED', 'startedAt': DateTime.now().toIso8601String(), 'thisDevice': true,
+                'id': session, 'status': active ? 'ACTIVE' : 'PAUSED', 'startedAt': startedAt.toUtc().toIso8601String(), 'thisDevice': thisDevice,
                 'assignment': {'truck': _truck, 'trailer': _trailer},
               }
             : null,
@@ -139,6 +184,7 @@ class FakeApi implements Api {
 
   @override
   Future<Map<String, dynamic>> login(Map<String, dynamic> body) async {
+    logins.add(body['email'] as String);
     if (unreachable) throw ApiException('Pas de connexion avec le bureau.', unreachable: true);
     if (body['password'] != 'Demo1234!') throw ApiException('Identifiant ou mot de passe incorrect', status: 401);
     return {
@@ -156,16 +202,25 @@ class FakeApi implements Api {
 
   @override
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
+    final delay = late.remove(path);
+    final answer = await _get(path);
+    await delay?.future;
+    return answer;
+  }
+
+  Future<dynamic> _get(String path) async {
     if (path == '/me/missions' || path == '/me/duty/current') await hold?.future;
+    // Hors ligne, seul le service est coupé d'office ; une autre route se refuse avec [refusals]
+    if (path == '/me/duty/current' || refusals.containsKey(path) || broken.containsKey(path)) _refuse(path);
     final todo = [for (final target in ['truck', 'trailer']) if (!inspected.contains(target)) target];
     final items = [{'code': 'C1', 'label': 'Pneus et feux OK'}];
     return jsonDecode(jsonEncode(switch (path) {
       '/me/duty/current' => _duty,
       '/me/duty/checks' => {
-          'assignment': {'id': 'a1', 'from': '2026-12-16', 'to': '2026-12-20', 'byOffice': byOffice, 'truck': {..._truck, 'mileageKm': mileage}, 'trailer': _trailer},
+          'assignment': {'id': assignment, 'from': '2026-12-16', 'to': '2026-12-20', 'byOffice': byOffice, 'truck': {..._truck, 'mileageKm': mileage}, 'trailer': _trailer},
           'documents': [{'label': 'FIMO / FCO', 'status': 'EXPIRED'}],
           'inspections': {for (final target in ['truck', 'trailer']) target: {'required': true, 'done': inspected.contains(target)}},
-          'checklists': emptyChecklists ? {'truck': [], 'trailer': []} : {'truck': items, 'trailer': items},
+          'checklists': emptyChecklists ? {'truck': <Object>[], 'trailer': <Object>[]} : {'truck': items, 'trailer': items},
           'canStart': todo.isEmpty && !onDuty,
           'blockers': [for (final target in todo) 'État des lieux obligatoire : $target'],
         },
@@ -207,16 +262,36 @@ class FakeApi implements Api {
       }
       return _leaves;
     }
+    if (path.startsWith('/me/duty/') || path == '/me/positions') {
+      _refuse(path);
+      final step = path.split('/').last;
+      if (step == 'positions') {
+        final sent = (body! as Map)['positions'] as List;
+        duty.add((step, sent.length));
+        positions.addAll(sent);
+        return null;
+      }
+      if (step != 'start') {
+        // Mêmes refus que l'API : déjà dans cet état, ou aucun service
+        if (!onDuty || (step == 'pause' && !active) || (step == 'resume' && active)) throw ApiException('Déjà fait', status: 409);
+        duty.add((step, (body as Map?)?['at']));
+      }
+    }
     switch (path) {
       case '/me/sos':
         sosCalls.add((body! as Map).cast());
+        await sending?.future;
+        if (broken[path] case final error?) Error.throwWithStackTrace(error, StackTrace.current);
         if (offline) throw ApiException('Pas de connexion avec le bureau.');
         return sos = {'id': 's1', 'sosNature': sosCalls.last['nature'], 'status': 'OPEN', 'createdAt': DateTime.now().toIso8601String(), 'photos': <dynamic>[]};
       case '/me/maintenance-requests':
         requests.insert(0, _repair(body! as Map));
       case '/me/duty/start':
+        starts++;
+        await sending?.future;
         if (inspected.length < 2) throw ApiException('État des lieux obligatoire', status: 409);
         onDuty = active = true;
+        startedAt = DateTime.now();
       case '/me/duty/pause':
         active = false;
       case '/me/duty/resume':
@@ -236,21 +311,22 @@ class FakeApi implements Api {
       case '/me/missions/m1/deliver':
         mission = 'DELIVERED';
         stamps['deliver'] = DateTime.now().toUtc().toIso8601String();
-      case '/me/positions':
-        if (offline) throw ApiException('Pas de connexion avec le bureau.');
-        positions.addAll((body! as Map)['positions'] as List);
     }
     return _duty;
   }
 
+  /// Tant qu'il n'est pas terminé, l'envoi des photos, le SOS ou le démarrage est en cours.
+  Completer<void>? sending;
+
   @override
   Future<dynamic> upload(String path, Map<String, Object?> fields, List<Upload> files) async {
+    await sending?.future;
     uploads.add((path, fields, [for (final file in files) file.field]));
     if (path == '/me/sos/s1/photos') return sos = {...sos!, 'photos': [...sos!['photos'] as List, {'id': 'p'}]};
     if (path == '/me/expenses') {
       if (offline) throw ApiException('Pas de connexion avec le bureau.');
       final label = expenseCategories?.where((c) => c['code'] == fields['category']).map((c) => c['label']).firstOrNull;
-      expenses.insert(0, {...fields, if (label != null) 'categoryLabel': label, 'status': 'PENDING', 'rejectionReason': null});
+      expenses.insert(0, {...fields, 'categoryLabel': ?label, 'status': 'PENDING', 'rejectionReason': null});
     }
     if (path == '/me/breakdowns') breakdowns.insert(0, _repair(fields));
     if (path == '/me/inspections') inspected.add(fields['target']! as String);
@@ -279,8 +355,41 @@ class FakeRinger implements Ringer {
 class FakeCamera implements Camera {
   /// Plus petit PNG valide : 1 pixel.
   static final pixel = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+  /// Tant qu'il n'est pas terminé, l'appareil photo reste ouvert.
+  Completer<Uint8List?>? shooting;
+
+  /// Photo que le téléphone rendra à la prochaine ouverture de l'application.
+  Uint8List? pending;
+
+  /// L'appareil photo ne s'ouvre pas.
+  bool broken = false;
+  int cleaned = 0;
+
   @override
-  Future<Uint8List?> take() async => pixel;
+  Future<Uint8List?> take() async => broken ? throw Exception('no_available_camera') : shooting == null ? pixel : await shooting!.future;
+  @override
+  Future<Uint8List?> lost() async => pending;
+  @override
+  Future<void> clean() async => cleaned++;
+}
+
+/// Brouillon en mémoire : comme sur le téléphone, il survit à la fermeture de l'application.
+class FakeDrafts extends Drafts {
+  FakeDrafts() : super(folder: () => throw UnimplementedError());
+  (Draft, String, DateTime)? kept;
+
+  @override
+  Future<void> keep(Draft draft, String user, DateTime now) async => kept = (draft, user, now);
+  @override
+  Future<Draft?> recover(String user, DateTime now, Future<Uint8List?> Function() lost) async {
+    final saved = kept;
+    kept = null;
+    if (saved == null || saved.$2 != user) return null;
+    return Draft(route: saved.$1.route, slot: saved.$1.slot, fields: jsonDecode(jsonEncode(saved.$1.fields)) as Map<String, dynamic>, photos: saved.$1.photos, taken: await lost());
+  }
+
+  @override
+  Future<void> clear() async => kept = null;
 }
 
 class FakeLocation implements LocationSource {
@@ -324,15 +433,17 @@ class FakeAwake implements Awake {
 /// Empreinte ou visage simulés : [enrolled] = enregistrée sur le téléphone, [recognized] = réponse du doigt ou du visage.
 /// [pending] garde la fenêtre du système ouverte (l'écran de verrouillage reste visible).
 class FakeBiometrics implements BiometricService {
-  FakeBiometrics({this.enrolled = true, this.recognized = true});
-  bool enrolled, recognized;
+  bool enrolled = true;
+  Recognition answer = Recognition.yes;
   int asked = 0;
-  Completer<bool>? pending;
+
+  /// Tant qu'il n'est pas terminé, la fenêtre du système reste ouverte.
+  Completer<Recognition>? pending;
   @override
   Future<bool> available() async => enrolled;
   @override
-  Future<bool> authenticate(String reason) async {
+  Future<Recognition> authenticate(String reason) async {
     asked++;
-    return pending?.future ?? recognized;
+    return pending?.future ?? answer;
   }
 }

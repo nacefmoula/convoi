@@ -21,8 +21,9 @@ class LeavesScreen extends ConsumerWidget {
       final yes = await confirm(context, title: 'Retirer cette demande ?', message: 'Le bureau ne la traitera pas.', yes: 'Retirer', no: 'Garder');
       if (!yes || !context.mounted) return;
       final ok = await attempt(context, () => ref.read(apiProvider).post('/me/leaves/${leave.id}/cancel'));
+      if (!context.mounted) return;
       ref.invalidate(leavesProvider);
-      if (ok && context.mounted) say(context, 'Demande retirée');
+      if (ok) say(context, 'Demande retirée');
     }
 
     return StepPage(
@@ -160,7 +161,7 @@ class _AskLeaveScreenState extends ConsumerState<AskLeaveScreen> {
         _unit = LeaveCounter.unitLabel(answer['unit']);
         _excess = (answer['excess'] as Json?)?['days'] as num?;
       });
-    } on ApiException {
+    } catch (_) {
       // Simple indication : l'envoi dira ce qui ne va pas
     }
   }
@@ -168,8 +169,8 @@ class _AskLeaveScreenState extends ConsumerState<AskLeaveScreen> {
   Future<void> _send() async {
     setState(() => _pending = true);
     final ok = await attempt(context, () => ref.read(apiProvider).post('/me/leaves', {'type': _type!.code, ..._period, 'comment': _comment.text.trim()}));
-    ref.invalidate(leavesProvider);
     if (!mounted) return;
+    ref.invalidate(leavesProvider);
     setState(() => _pending = false);
     if (!ok) return;
     say(context, 'Demande envoyée au bureau');

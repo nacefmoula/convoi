@@ -37,6 +37,7 @@ void main() {
         apiProvider.overrideWithValue(api),
         accessServiceProvider.overrideWithValue(access),
         cameraProvider.overrideWithValue(FakeCamera()),
+        draftsProvider.overrideWithValue(FakeDrafts()),
         locationProvider.overrideWithValue(FakeLocation(gps.stream)),
         ringerProvider.overrideWithValue(ringer),
         awakeProvider.overrideWithValue(FakeAwake()),
@@ -167,7 +168,7 @@ void main() {
     expect(find.text('GPS actif'), findsOneWidget);
 
     await at(50);
-    expect(find.text('Reims'), findsOneWidget);
+    expect(find.text('Lyon'), findsOneWidget, reason: 'le chargement, tant que la marchandise n\'est pas à bord');
     expect(find.textContaining("revient à l'arrêt"), findsOneWidget);
     await at(0);
     expect(find.textContaining("revient à l'arrêt"), findsNothing);
@@ -395,7 +396,7 @@ void main() {
 
   testWidgets('lettre de voiture : envoi repris sans doublon, sauf si le conducteur la corrige entre-temps', (tester) async {
     await start(tester);
-    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/lettre');
+    unawaited(GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/lettre'));
     await tester.pumpAndSettle();
     await tap(tester, 'Photographier la lettre');
     if (find.text("Autoriser l'appareil photo").evaluate().isNotEmpty) await tap(tester, "Autoriser l'appareil photo");
