@@ -29,17 +29,18 @@ if [ -n "${COUVERTURE:-}" ]; then
 fi
 until docker exec "$id-base" pg_isready -q -h 127.0.0.1 -U convoi -d convoi_test; do sleep 0.3; done
 
-# Chaque fichier de tests a son schéma et son port : aucun ne voit les données d'un autre
+# Chaque fichier de tests a son schéma et son port : aucun ne voit les données d'un autre. Ports tirés au hasard : deux séries peuvent tourner ensemble
+premier=$((20000 + RANDOM % 120 * 100))
 base="postgresql://convoi:essai@127.0.0.1:$(port "$id-base" 5432)/convoi_test?schema=essai_"
 SMTP_PORT=$(port "$id-courrier" 1025)
 TEST_MAILPIT_URL="http://127.0.0.1:$(port "$id-courrier" 8025)"
-export base sorties SMTP_PORT TEST_MAILPIT_URL
+export base premier sorties SMTP_PORT TEST_MAILPIT_URL
 fichiers=("${@/%/.test.mjs}")
 [ $# -gt 0 ] || mapfile -t fichiers < <(cd test && ls -- *.test.mjs)
 moitie=$(($(nproc) / 2))
 code=0
 printf '%s\n' "${fichiers[@]}" | nl -w1 -s' ' | xargs -P "${EN_PARALLELE:-$((moitie > 6 ? 6 : moitie < 1 ? 1 : moitie))}" -L1 bash -c '
-  if TEST_DATABASE_URL="$base$0" TEST_PORT=$((4100 + $0)) node --test --test-reporter=spec "test/$1" > "$sorties/$1.txt" 2>&1
+  if TEST_DATABASE_URL="$base$0" TEST_PORT=$((premier + $0)) node --test --test-reporter=spec "test/$1" > "$sorties/$1.txt" 2>&1
   then echo "réussi  $1"; else echo "ÉCHEC   $1"; cat "$sorties/$1.txt"; exit 1; fi' || code=1
 cat "$sorties"/*.txt | awk '/^ℹ pass /{p += $3} /^ℹ (fail|cancelled) /{f += $3} END{printf "Tests réussis : %d ; échecs : %d\n", p, f}'
 
