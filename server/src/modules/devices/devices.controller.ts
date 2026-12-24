@@ -32,9 +32,10 @@ export class DevicesController {
     return this.prisma.$transaction(async (tx) => {
       const after = await tx.device.update({
         where: { id },
-        data: { revokedAt: before.revokedAt ?? new Date(), refreshTokenHash: null },
+        data: { revokedAt: before.revokedAt ?? new Date() },
         select: FIELDS,
       });
+      await tx.session.deleteMany({ where: { deviceId: id } });
       await this.audit.log({ actor, action: 'REVOKE', entity: 'Device', entityId: id, before, after }, tx);
       return after;
     });

@@ -118,6 +118,6 @@ export class UsersService {
 
   async closeSessions(tx: Prisma.TransactionClient, userId: string) {
     await tx.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } });
-    await tx.device.updateMany({ where: { driver: { userId } }, data: { refreshTokenHash: null } });
+    await tx.session.deleteMany({ where: { userId } });
   }
 }

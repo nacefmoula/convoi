@@ -52,16 +52,18 @@ async function renew(): Promise<boolean> {
     body: JSON.stringify({ refreshToken: current.refreshToken }),
   });
   if (response.ok) {
-    const { accessToken } = await readJson<{ accessToken: string }>(response);
-    // Déconnecté (ou reconnecté) entre-temps : ne pas rétablir l'ancienne session
-    if (session.get()?.refreshToken !== current.refreshToken) return false;
-    session.set({ ...current, accessToken });
+    // Le jeton de renouvellement change à chaque usage ; absent, un autre onglet vient de le changer et celui du navigateur est le bon
+    const tokens = await readJson<{ accessToken: string; refreshToken?: string }>(response);
+    const latest = session.get();
+    // Déconnecté (ou autre compte) entre-temps : ne pas rétablir l'ancienne session
+    if (latest?.user.id !== current.user.id) return false;
+    session.set({ ...latest, ...tokens });
     return true;
   }
   // Session réellement terminée ; une panne passagère de l'API ne déconnecte pas
   if (response.status === 401 || response.status === 403) {
     if (session.get()?.refreshToken === current.refreshToken) session.set(null);
-    return false;
+    return session.get() !== null; // un autre onglet a renouvelé la session pendant ce temps : on réessaie avec ses jetons
   }
   throw await toError(response);
 }
@@ -80,6 +82,9 @@ async function send(method: string, path: string, content?: unknown, retry = tru
     signal,
   });
   if (response.status === 401 && token && retry) {
+    // Un autre onglet a déjà renouvelé la session : il suffit de réessayer avec son jeton
+    const current = session.get()?.accessToken;
+    if (current && current !== token) return send(method, path, content, false, signal);
     refreshing ??= renew().finally(() => (refreshing = null));
     if (await refreshing) return send(method, path, content, false, signal);
     throw new ApiError(401, 'Session expirée, reconnectez-vous');

@@ -221,6 +221,7 @@ model User {
   updatedAt           DateTime  @updatedAt
 
   driver              Driver?
+  sessions            Session[]
   auditLogs           AuditLog[]
   messagesSent        Message[]
   waybillsAssigned    Waybill[]
@@ -290,6 +291,26 @@ model Driver {
   costSheet           DriverCostSheet?
 }
 
+/// Session ouverte (navigateur du bureau ou appareil d'un conducteur). Le jeton de renouvellement change à chaque usage ;
+/// seules ses empreintes sont gardées.
+model Session {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId     String?   @unique
+  device       Device?   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  tokenHash    String
+  previousHash String? // jeton précédent, encore accepté tant que le client n'a pas montré qu'il a reçu le nouveau
+  rotation     Int       @default(0)
+  rotatedAt    DateTime  @default(now())
+  confirmedAt  DateTime? // le client s'est servi du dernier jeton reçu
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 model Device {
   id               String    @id @default(uuid())
   driverId         String
@@ -297,12 +318,13 @@ model Device {
   installationId   String // identifiant généré par l'application
   name             String
   platform         Platform
-  refreshTokenHash String?
+  refreshTokenHash String? // inutilisé : remplacé par Session
   lastSeenAt       DateTime?
   revokedAt        DateTime?
   createdAt        DateTime  @default(now())
 
   dutySessions DutySession[]
+  session      Session?
 
   @@unique([driverId, installationId])
 }

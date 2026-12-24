@@ -43,6 +43,7 @@ export async function purgePersonalData(prisma: PrismaClient, settings: Retentio
     // « GPS coupé » : une position du service comme les autres
     prisma.alert.updateMany({ where: { type: 'GPS_LOST', createdAt: { lt: addDays(now, -RETENTION_DAYS) }, ...positioned }, data: noPosition }),
   ]);
+  await prisma.session.deleteMany({ where: { expiresAt: { lt: now } } }); // sessions éteintes : rien à garder, rien à compter
   const counts = { journal: journal.count, connexions: logins.count, adressesIp: addresses.count, positionsSos: sos.count, positionsGpsCoupe: lost.count };
   if (Object.values(counts).some((n) => n > 0)) await prisma.auditLog.create({ data: { action: 'DELETE', entity: 'PersonalData', after: counts } });
   return counts;

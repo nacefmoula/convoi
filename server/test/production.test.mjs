@@ -296,13 +296,17 @@ describe('API de production sur une base vierge', () => {
   });
 
   test('santé : état des sauvegardes, et 503 quand la base ne répond plus', async () => {
-    const health = async (path = `${BASE}/health`) => (await fetch(path)).json();
-    assert.deepEqual((await health()).backup, { local: 'none', remote: 'none' });
+    const { accessToken } = await (await from('9.9.9.1', '/auth/login', { email: EMAIL, password: CHOSEN })).json();
+    const state = async () => (await api('GET', '/health/backup', { token: accessToken })).body.backup;
+    assert.equal((await fetch(`${BASE}/health/backup`)).status, 401);
+    assert.deepEqual(await state(), { local: 'none', remote: 'none' });
     const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
     writeFileSync(backup, JSON.stringify({ local: hoursAgo(1), remote: 'off' }));
-    assert.deepEqual(await health(`${ROOT}/health`), { status: 'ok', backup: { local: 'ok', remote: 'off' } });
+    assert.deepEqual(await state(), { local: 'ok', remote: 'off' });
     writeFileSync(backup, JSON.stringify({ local: hoursAgo(2), remote: hoursAgo(50) }));
-    assert.deepEqual((await health()).backup, { local: 'ok', remote: 'late' });
+    assert.deepEqual(await state(), { local: 'ok', remote: 'late' });
+    // L'adresse publique, faite pour la surveillance, ne dit rien des sauvegardes
+    for (const path of [`${BASE}/health`, `${ROOT}/health`]) assert.deepEqual(await (await fetch(path)).json(), { status: 'ok' });
 
     await owner.$executeRawUnsafe(`ALTER ROLE ${role} NOLOGIN`);
     await owner.$queryRawUnsafe(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${role}'`);

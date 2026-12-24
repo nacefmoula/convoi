@@ -8,7 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ActivateDto, ChangePasswordDto, LoginDto } from './auth.dto';
 import { LoginGuardService } from './login-guard.service';
-import { SessionService, sha256 } from './session.service';
+import { SessionService, Tokens } from './session.service';
 
 // Comparé quand le compte n'existe pas, pour que la durée de réponse ne le révèle pas
 const DUMMY_HASH = `scrypt:${'0'.repeat(32)}:${'0'.repeat(128)}`;
@@ -38,17 +38,10 @@ export class AuthService {
     this.guard.succeeded(email, ip);
 
     const deviceId = user.role === Role.CONDUCTEUR ? await this.registerDevice(user.driver?.id, dto) : null;
-    const accessToken = await this.sessions.sign('access', user.id, user.tokenVersion, deviceId);
-    const refreshToken = await this.sessions.sign('refresh', user.id, user.tokenVersion, deviceId);
-    if (deviceId) {
-      await this.prisma.device.update({
-        where: { id: deviceId },
-        data: { refreshTokenHash: sha256(refreshToken), lastSeenAt: new Date() },
-      });
-    }
+    const tokens = await this.sessions.open(user, deviceId);
     await this.audit.log({ actor: { id: user.id, ip }, action: 'LOGIN', entity: 'User', entityId: user.id });
 
-    return { accessToken, refreshToken, user: await this.profile(user.id) };
+    return { ...tokens, user: await this.profile(user.id) };
   }
 
   /** Les données appartiennent au conducteur : l'appareil n'est qu'un moyen de connexion. */
@@ -63,8 +56,8 @@ export class AuthService {
     }
     const saved = await this.prisma.device.upsert({
       where: key,
-      create: { driverId, ...device },
-      update: { name: device.name, platform: device.platform },
+      create: { driverId, ...device, lastSeenAt: new Date() },
+      update: { name: device.name, platform: device.platform, lastSeenAt: new Date() },
     });
     return saved.id;
   }
@@ -107,32 +100,26 @@ export class AuthService {
     const passwordHash = await hashPassword(dto.newPassword);
     const { tokenVersion } = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({ where: { id: user.id }, data: { passwordHash, tokenVersion: { increment: 1 } } });
+      await tx.session.deleteMany({ where: { userId: user.id } });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'User', entityId: user.id, after: { passwordChanged: true } }, tx);
       return updated;
     });
-    return {
-      accessToken: await this.sessions.sign('access', user.id, tokenVersion, null),
-      refreshToken: await this.sessions.sign('refresh', user.id, tokenVersion, null),
-    };
+    return this.sessions.open({ id: user.id, tokenVersion }, null);
   }
 
-  async refresh(refreshToken: string) {
-    const { user, tokenVersion, device } = await this.sessions.check(refreshToken, 'refresh');
-    if (device && device.refreshTokenHash !== sha256(refreshToken)) {
-      throw new UnauthorizedException('Session expirée, reconnectez-vous');
-    }
-    if (device) {
-      await this.prisma.device.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
-    }
-    return { accessToken: await this.sessions.sign('access', user.id, tokenVersion, user.deviceId) };
+  async refresh(refreshToken: string): Promise<Tokens> {
+    return this.sessions.renew(refreshToken);
   }
 
   /** Conducteur : déconnecte cet appareil. Bureau : ferme toutes les sessions du compte. */
   async logout(user: AuthUser) {
     if (user.deviceId) {
-      await this.prisma.device.update({ where: { id: user.deviceId }, data: { refreshTokenHash: null } });
+      await this.prisma.session.deleteMany({ where: { deviceId: user.deviceId } });
     } else {
-      await this.prisma.user.update({ where: { id: user.id }, data: { tokenVersion: { increment: 1 } } });
+      await this.prisma.$transaction([
+        this.prisma.user.update({ where: { id: user.id }, data: { tokenVersion: { increment: 1 } } }),
+        this.prisma.session.deleteMany({ where: { userId: user.id } }),
+      ]);
     }
   }
 

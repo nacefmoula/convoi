@@ -65,7 +65,7 @@ export default function Todo() {
   const pennylane = useApi<PennylaneState>('/pennylane/status', { enabled: compta, every: 60 });
   const refused = pennylane.data?.available ? pennylane.data.counts.ERROR : 0;
   // Production : une sauvegarde manquée doit se voir (l'API ne renvoie rien en démonstration)
-  const backup = useApi<{ backup?: BackupHealth }>('/health', { enabled: role === 'SUPER_ADMIN', every: 300 }).data?.backup;
+  const backup = useApi<{ backup: BackupHealth | null }>('/health/backup', { enabled: role === 'SUPER_ADMIN', every: 300 }).data?.backup;
   const backupProblem = !backup ? null
     : backup.local !== 'ok' ? 'Aucune sauvegarde réussie depuis plus d’un jour'
       : backup.remote === 'off' ? 'Aucune copie des sauvegardes hors du serveur'

@@ -88,8 +88,9 @@ export class PrivacyService implements OnApplicationBootstrap, OnModuleDestroy {
       await tx.leaveAdjustment.updateMany({ where: own, data: { reason: 'Texte effacé (conducteur anonymisé)' } });
       await tx.expense.updateMany({ where: own, data: { comment: null, rejectionReason: null } });
       await tx.driverCostSheet.updateMany({ where: own, data: { note: null } });
+      await tx.session.deleteMany({ where: { userId: driver.userId } });
       for (const device of driver.devices) {
-        await tx.device.update({ where: { id: device.id }, data: { name: 'Appareil', installationId: `anonyme-${device.id}`, refreshTokenHash: null, revokedAt: device.revokedAt ?? new Date() } });
+        await tx.device.update({ where: { id: device.id }, data: { name: 'Appareil', installationId: `anonyme-${device.id}`, revokedAt: device.revokedAt ?? new Date() } });
       }
       await tx.driver.update({
         where: { id },

@@ -1020,7 +1020,7 @@ export interface TemplateSettings {
   variables: Record<TemplateKey, Record<string, string>>;
 }
 
-/** État des sauvegardes (`GET /health`, en production) : dernière copie sur le serveur, et hors du serveur. */
+/** État des sauvegardes (`GET /health/backup`, en production) : dernière copie sur le serveur, et hors du serveur. */
 export interface BackupHealth {
   local: 'ok' | 'late' | 'none';
   remote: 'ok' | 'late' | 'none' | 'off';

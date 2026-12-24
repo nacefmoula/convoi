@@ -60,6 +60,7 @@ async function reset(email: string) {
   const { code, data } = await newActivationCode();
   await prisma.$transaction([
     prisma.user.update({ where: { id: user.id }, data: { ...data, passwordHash: null, isActive: true, tokenVersion: { increment: 1 } } }),
+    prisma.session.deleteMany({ where: { userId: user.id } }),
     prisma.auditLog.create({ data: { action: 'UPDATE', entity: 'User', entityId: user.id, after: { activationCodeReset: true, depuis: 'commande du serveur' } } }),
   ]);
   show(email, code);
