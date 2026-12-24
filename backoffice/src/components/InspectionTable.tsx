@@ -8,7 +8,7 @@ import { RED, GREEN } from '../tokens';
 import type { Inspection } from '../types';
 import { FileView } from './files';
 import type { Filters } from './filters';
-import { ObjectCell, PagedTable, rowLink, SidePanel, StatusTag } from './ui';
+import { ObjectCell, PagedTable, rowLink, SidePanel, StatusTag, twoColumns } from './ui';
 
 const ORDER = Object.keys(PHOTO_POSITION);
 
@@ -37,7 +37,7 @@ export function InspectionTable({ params, filters, toolbar }: { params?: Params;
       <SidePanel title={opened && `État des lieux ${(opened.truck ?? opened.trailer)?.code} - ${dateTime(opened.createdAt)}`} size={760} open={!!opened} onClose={() => setOpened(null)}>
         {opened && (
           <>
-            <Descriptions size="small" bordered column={{ xs: 1, sm: 2 }}
+            <Descriptions size="small" bordered column={twoColumns('sm')}
               items={[
                 { label: 'Conducteur', children: driverName(opened.driver) },
                 { label: 'Type', children: INSPECTION_TYPE[opened.type] },

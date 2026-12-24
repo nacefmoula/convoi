@@ -888,6 +888,18 @@ main p a:not(.ant-btn) {
 .ant-form-item .ant-form-item-explain .ant-form-item-explain-warning {
   color: var(--gold-text);
 }
+/* Titre d'un bloc à côté de ses boutons : il passe à la ligne au lieu d'être coupé */
+@media (max-width: 1100px) {
+  .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-block: 8px;
+  }
+  .ant-card .ant-card-head .ant-card-head-title {
+    flex: 1 1 auto;
+    white-space: normal;
+  }
+}
 /* Téléphone : un champ par ligne, sauf quand deux colonnes se lisent ensemble (prévu et réel) */
 @media (max-width: 600px) {
   .page-content {
@@ -899,14 +911,6 @@ main p a:not(.ant-btn) {
   .ant-descriptions-bordered .ant-descriptions-item-label {
     width: 44%;
     hyphens: auto;
-  }
-  .ant-card-head-wrapper {
-    flex-wrap: wrap;
-    gap: 0 12px;
-    padding-block: 8px;
-  }
-  .ant-card .ant-card-head .ant-card-head-title {
-    white-space: normal;
   }
   .status-tag {
     white-space: normal;

@@ -11,7 +11,7 @@ import { LEASE_DOCUMENTS, LEASE_OUTCOME, LEASE_STATUS } from '../labels';
 import type { Lease } from '../types';
 import DocumentsPanel from './DocumentsPanel';
 import LeaseProgress from './LeaseProgress';
-import { DayPicker, EmptyState, FormModal, Loaded, Section, StatusTag, useConfirm, required } from './ui';
+import { DayPicker, EmptyState, FormModal, Loaded, Section, StatusTag, useConfirm, required, twoColumns } from './ui';
 
 interface Detail {
   vehicle: { id: string; code: string; plate: string };
@@ -274,7 +274,7 @@ function Contract({ lease, canEdit, onEdit, onEnd, onNew, onRemove }: { lease: L
           )}
         </Flex>
       )}
-      <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
+      <Descriptions bordered size="small" column={twoColumns('xl')} items={[
         { label: 'Organisme', children: lease.lessor || '-' },
         { label: 'N° de contrat', children: lease.contractNumber || '-' },
         { label: closed && lease.outcome === 'PURCHASED' ? 'Dernier loyer mensuel HT' : 'Loyer mensuel HT', children: <>{eur(lease.monthlyRentCents)} {!closed && <span className="muted">(alimente le prix de revient)</span>}</> },

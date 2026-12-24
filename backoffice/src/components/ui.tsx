@@ -427,6 +427,12 @@ export function useConfirm() {
     void notice('confirm', { width: undefined, title, content, okText: 'Confirmer', okButtonProps: danger ? { className: 'btn-strong' } : undefined, onOk });
 }
 
+/** Fiche (`Descriptions`) sur deux colonnes à partir d'une largeur d'écran. Toutes les tailles sont dites : sinon Ant Design en met trois. */
+export const twoColumns = (from: 'sm' | 'xl') => {
+  const narrow = from === 'sm' ? 2 : 1;
+  return { xs: 1, sm: narrow, md: narrow, lg: narrow, xl: 2, xxl: 2, xxxl: 2 };
+};
+
 export const Section = ({ title, extra, children }: { title?: ReactNode; extra?: ReactNode; children: ReactNode }) => (
   <Card title={title} extra={extra} style={{ marginBottom: 16 }}>{children}</Card>
 );

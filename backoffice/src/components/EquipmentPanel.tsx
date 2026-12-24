@@ -10,7 +10,7 @@ import { CopyLink } from './files';
 import EquipmentFormModal from './EquipmentForm';
 import { VehicleSelect } from './selects';
 import { ControlTag } from './equipmentTags';
-import { DataTable, DayPicker, FileInput, FormModal, Loaded, required, Section, StatusTag, useConfirm } from './ui';
+import { DataTable, DayPicker, FileInput, FormModal, Loaded, required, Section, StatusTag, useConfirm, twoColumns } from './ui';
 
 /** Lien vers la fiche du camion ou de la remorque. */
 export const vehicleLink = (v: Pick<EquipmentVehicle, 'kind' | 'id'>) => `/${v.kind === 'truck' ? 'camions' : 'remorques'}/${v.id}`;
@@ -53,7 +53,7 @@ function Detail({ equipment, canEdit, onDeleted }: { equipment: EquipmentDetail;
           </Space>
         )}
       </Flex>
-      <Descriptions column={{ xs: 1, sm: 2 }} size="small" style={{ marginBottom: 16 }} items={[
+      <Descriptions column={twoColumns('sm')} size="small" style={{ marginBottom: 16 }} items={[
         { key: 'serial', label: 'N° de série', children: equipment.serialNumber ?? '-' },
         { key: 'bought', label: "Date d'achat", children: day(equipment.purchasedAt) },
         { key: 'value', label: 'Valeur', children: equipment.valueCents === null ? '-' : euros(equipment.valueCents / 100) },
