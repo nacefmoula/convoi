@@ -1,8 +1,10 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Select, type SelectProps } from 'antd';
+import { useState } from 'react';
 import { useApi } from '../api';
 import { fullName } from '../format';
 import { VEHICLE_STATUS } from '../labels';
+import { useDebounced } from '../sending';
 import type { Client, Contract, Driver, Mission, Page, Vehicle } from '../types';
 
 const MAX = { pageSize: 200 };
@@ -50,10 +52,17 @@ export function ContractSelect({ clientId, ...props }: SelectProps<string> & { c
 
 /** Missions du client choisi (réservé à l'exploitation). */
 export function MissionSelect({ clientId, ...props }: SelectProps<string> & { clientId?: string | null }) {
-  const query = useApi<Page<Mission>>('/missions', { params: { ...MAX, clientId }, enabled: !!clientId });
+  const [typed, setTyped] = useState('');
+  const q = useDebounced(typed.trim(), 300);
+  const query = useApi<Page<Mission>>('/missions', { params: { ...MAX, clientId, q }, enabled: !!clientId });
+  // Mission déjà choisie mais absente de la liste reçue : son nom reste affiché
+  const items = query.data?.items ?? [];
+  const missing = !!props.value && !!clientId && !items.some((m) => m.id === props.value);
+  const chosen = useApi<Mission>(`/missions/${props.value}`, { enabled: missing });
+  const known = missing && chosen.data ? [...items, chosen.data] : items;
   return (
-    <Select {...searchable} placeholder={clientId ? 'Mission' : 'Choisissez un client'} loading={query.isFetching} notFoundContent={nothing(query)} {...props}
+    <Select {...searchable} showSearch={{ filterOption: false, onSearch: setTyped }} placeholder={clientId ? 'Mission' : 'Choisissez un client'} loading={query.isFetching} notFoundContent={nothing(query)} {...props}
       disabled={props.disabled || !clientId}
-      options={clientId ? query.data?.items.map((m) => ({ value: m.id, label: `${m.reference} - ${m.pickupCity} → ${m.deliveryCity}` })) : []} />
+      options={clientId ? known.map((m) => ({ value: m.id, label: `${m.reference} - ${m.pickupCity} → ${m.deliveryCity}` })) : []} />
   );
 }

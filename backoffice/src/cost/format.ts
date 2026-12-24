@@ -17,11 +17,8 @@ export const pct = (ppm: number) => `${n4.format(ppm / 10_000)} %`;
 export const pct2 = (value: number | null) => (value === null ? '-' : `${n2.format(value)} %`);
 export const km = (value: number) => `${new Intl.NumberFormat('fr-FR').format(value)} km`;
 
-/** Conversions pour les champs : valeur d'écran (euros, %, €/km...) <-> valeur de l'API. */
+/** Euros saisis -> centimes de l'API. */
 export const toCents = (euros: number) => Math.round(euros * 100);
-export const toPpm = (percent: number) => Math.round(percent * 10_000);
-export const toMc = (euros: number) => Math.round(euros * 100_000);
-export const toDeciL = (litres: number) => Math.round(litres * 10);
 
 /** « 38,69 » -> « départements 38 et 69 ». */
 export const zoneLabel = (zone: string | null) => (zone === 'FR' ? 'moyenne nationale' : zone ? `départements ${zone.split(',').join(', ')}` : '-');

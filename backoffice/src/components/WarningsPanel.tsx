@@ -2,7 +2,7 @@ import { Alert, Button, Checkbox, Flex, Form, Input } from 'antd';
 import dayjs from 'dayjs';
 import { Archive, Pencil, Send, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
-import { api, emptyToNull, useAction } from '../api';
+import { api, changed, emptyToNull, useAction } from '../api';
 import { day, toDay, todayIso } from '../format';
 import { WARNING_STATE } from '../labels';
 import type { Warning } from '../types';
@@ -105,9 +105,9 @@ export default function WarningsPanel({ driverId }: { driverId?: string }) {
         initialValues={warning
           ? { reason: warning.reason, description: warning.description ?? undefined, occurredAt: toDay(warning.occurredAt), documentHandedOn: toDay(warning.documentHandedOn) }
           : { driverId, occurredAt: todayIso(), send: false }}
-        onSubmit={({ send, driverId: chosen, ...values }) => run(
+        onSubmit={({ send, driverId: chosen, ...values }, opened) => run(
           () => (warning
-            ? api.patch(`/warnings/${warning.id}`, emptyToNull(values))
+            ? api.patch(`/warnings/${warning.id}`, changed(opened, values))
             : api.post('/warnings', { ...emptyToNull(values), driverId: chosen ?? driverId, send: !!send })),
           warning ? 'Avertissement modifié' : send ? 'Avertissement enregistré et envoyé' : 'Avertissement enregistré',
         )}

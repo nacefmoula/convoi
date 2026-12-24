@@ -92,6 +92,11 @@ const Message = ({ title }: { title: string }) => (
   <PageMessage title={title}><Link to="/"><Button type="primary">Tableau de bord</Button></Link></PageMessage>
 );
 
+/** Page qui n'a pas pu s'afficher (défaut du logiciel) : un message en clair à la place d'un écran blanc. */
+export const Broken = () => (
+  <PageMessage status="warning" title="Cette page n’a pas pu s’afficher."><Button type="primary" onClick={() => location.assign('/')}>Revenir au tableau de bord</Button></PageMessage>
+);
+
 export default function App() {
   return (
     <AuthProvider>

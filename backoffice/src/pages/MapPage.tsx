@@ -1,4 +1,5 @@
 import { Avatar, Button, Descriptions, Input, Skeleton } from 'antd';
+import dayjs from 'dayjs';
 import { MapPinOff, MessageSquare, Phone, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -31,7 +32,7 @@ export default function MapPage() {
   const live = useApi<LiveSession[]>('/gps/live', { every: 10 });
   const drivers = useApi<Page<Driver>>('/drivers', { params: { status: 'ACTIVE', pageSize: 200 } });
   const missions = useApi<Page<Mission>>('/missions', { params: { status: 'IN_PROGRESS', pageSize: 200 }, every: 30 });
-  const planned = useApi<Page<Mission>>('/missions', { params: { status: 'PLANNED', pageSize: 200 }, every: 30 });
+  const planned = useApi<Page<Mission>>('/missions', { params: { status: 'PLANNED', from: dayjs().startOf('day').toISOString(), order: 'asc', pageSize: 200 }, every: 30 });
   const alerts = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, every: 10 });
   const track = useApi<{ positions: { latitude: number; longitude: number }[] }>(`/duty-sessions/${selected}/track`, { enabled: !!selected, every: 10 });
 
@@ -50,7 +51,7 @@ export default function MapPage() {
 
   const missionOf = (driverId: string) => missions.data?.items.find((m) => m.driverId === driverId);
   /** Sa prochaine mission prévue : la plus proche dans le temps. */
-  const nextOf = (driverId: string) => planned.data?.items.filter((m) => m.driverId === driverId).sort((a, b) => a.pickupAt.localeCompare(b.pickupAt))[0];
+  const nextOf = (driverId: string) => planned.data?.items.find((m) => m.driverId === driverId);
   const current = sessions.find((s) => s.sessionId === selected);
   const sos = alerts.data?.items.filter((a) => a.type === 'SOS') ?? [];
   const openedSos = sos.find((a) => a.id === sosId);

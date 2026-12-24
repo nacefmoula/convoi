@@ -1,6 +1,6 @@
 import { Alert, Button, Form, Input } from 'antd';
 import { useState } from 'react';
-import { activate, ApiError, errorText, login } from '../api';
+import { activate, ApiError, errorText, login, session } from '../api';
 import { required, usePageTitle } from '../components/ui';
 import { PASSWORD_HINT, passwordRule, sameAs } from '../password';
 import { Logo } from '../theme';
@@ -18,7 +18,9 @@ export default function LoginPage() {
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const [form] = Form.useForm<Values>();
-  usePageTitle(first ? 'Première connexion' : 'Connexion');
+  // Fermée par le serveur (déconnexion sur un autre poste, mot de passe ou rôle changé, longue absence) : la personne ne l'a pas demandé
+  const [closed] = useState(() => session.closed());
+  usePageTitle(first ? 'Première connexion' : closed ? 'Session fermée' : 'Connexion');
 
   const show = (next: boolean) => {
     setFirst(next);
@@ -51,6 +53,10 @@ export default function LoginPage() {
       <main className="login-card">
         <Logo alt="Convoi" />
         <h1>{first ? 'Première connexion' : 'Connexion au back-office'}</h1>
+        {closed && (
+          <Alert type="warning" showIcon role="alert" style={{ marginBottom: 16 }} title="Votre session a été fermée"
+            description="Ce poste ne reçoit plus les alertes ni les SOS. Reconnectez-vous. C’est le cas après une déconnexion depuis un autre poste avec le même compte, un changement de mot de passe ou de rôle, ou une longue absence." />
+        )}
         {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical" size="large" validateTrigger="onBlur" onFinish={(values) => void submit(values)} requiredMark={false}>
           <Form.Item name="email" label="Adresse e-mail" rules={[...required, { type: 'email', message: 'Adresse invalide' }]}>

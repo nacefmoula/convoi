@@ -2,19 +2,16 @@ import { Col, Form, Input, InputNumber, Row } from 'antd';
 import { api, emptyToNull, useAction } from '../api';
 import type { Mission } from '../types';
 import { ClientSelect, DriverSelect } from './selects';
-import { PlannedFields, plannedBody, transportForm } from './Transport';
+import { missionChanges, transportBody, transportForm } from '../transport';
+import { PlannedFields } from './Transport';
 import { FormModal, InstantPicker, required } from './ui';
 
 /** Création ou modification d'une mission. */
 export default function MissionForm({ mission, onClose }: { mission?: Mission; onClose: () => void }) {
   const { run, pending } = useAction();
-  const save = (values: object) => {
-    // Péages saisis en euros, envoyés en centimes ; un champ vidé n'est pas envoyé comme une valeur
-    const body = emptyToNull(plannedBody(values));
-    return mission
-      ? run(() => api.patch(`/missions/${mission.id}`, body), 'Mission modifiée')
-      : run(() => api.post('/missions', body), 'Mission créée');
-  };
+  const save = (values: object, opened: object) => (mission
+    ? run(() => api.patch(`/missions/${mission.id}`, missionChanges(opened, values)), 'Mission modifiée')
+    : run(() => api.post('/missions', emptyToNull(transportBody(values))), 'Mission créée'));
   return (
     <FormModal title={mission ? `Modifier ${mission.reference}` : 'Nouvelle mission'} open onClose={onClose} pending={pending} width={720} initialValues={mission && { ...mission, ...transportForm(mission) }} onSubmit={save}>
       <Row gutter={16}>

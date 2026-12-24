@@ -42,7 +42,7 @@ export function AppointmentFormModal({ open, onClose, pending, appointment, driv
   appointment?: Appointment | null;
   driverIds?: string[];
   kind?: Appointment['kind'];
-  onSubmit: (values: Values) => Promise<boolean>;
+  onSubmit: (values: Values, opened: object) => Promise<boolean>;
 }) {
   const editing = !!appointment;
   return (

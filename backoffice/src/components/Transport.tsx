@@ -6,27 +6,10 @@ import type { ReturnMode } from '../cost/types';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import { dateTime } from '../format';
-import type { KmSource } from '../types';
+import { transportChanges, transportForm, type TransportForm, type TransportValues } from '../transport';
 import type { CalculationRow } from '../cost/types';
 import RouteKm, { KM_SOURCE_LABEL } from './RouteKm';
 import { FormModal } from './ui';
-
-/** Transport d'une mission, en centimes pour les péages (comme l'API). */
-export interface TransportValues {
-  plannedKm?: number | null;
-  plannedKmSource?: KmSource | null;
-  plannedDays?: number | null;
-  plannedTollsCents?: number | null;
-  actualKm?: number | null;
-  actualDays?: number | null;
-  actualDriverDays?: number | null;
-  loadingMeters?: number | string | null;
-  actualTollsCents?: number | null;
-  costCalculationId?: string | null;
-  returnMode?: ReturnMode;
-  returnLoadedKm?: number | null;
-  gpsPartialKm?: number | null;
-}
 
 /** Mode de retour d'une mission : le retour s'ajoute toujours à partir des km d'aller (jamais des km GPS, qui s'arrêtent à la livraison). */
 export const RETURN_MODES: Record<ReturnMode, { label: string; help: string }> = {
@@ -35,23 +18,6 @@ export const RETURN_MODES: Record<ReturnMode, { label: string; help: string }> =
   TAUX_MOYEN: { label: 'Taux moyen', help: 'On ajoute les km à vide moyens de l’entreprise (réglés dans le prix de revient) : km totaux = km en charge / (1 - taux).' },
 };
 const RETURN_OPTIONS = (Object.keys(RETURN_MODES) as ReturnMode[]).map((value) => ({ value, label: RETURN_MODES[value].label }));
-
-const toEuros = (cents?: number | null) => (cents == null ? undefined : cents / 100);
-const toCents = (euros?: number | null) => (euros == null ? null : Math.round(euros * 100));
-
-/** Valeurs de la mission → champs du formulaire (péages en euros). */
-export const transportForm = (m: TransportValues) => ({
-  plannedKm: m.plannedKm ?? undefined, plannedKmSource: m.plannedKmSource ?? undefined, plannedDays: m.plannedDays ?? undefined, plannedTolls: toEuros(m.plannedTollsCents),
-  actualKm: m.actualKm ?? undefined, actualDays: m.actualDays ?? undefined, actualDriverDays: m.actualDriverDays ?? undefined, actualTolls: toEuros(m.actualTollsCents),
-  costCalculationId: m.costCalculationId ?? undefined,
-  returnMode: m.returnMode ?? 'VIDE', returnLoadedKm: m.returnLoadedKm ?? undefined,
-  loadingMeters: m.loadingMeters == null ? undefined : Number(m.loadingMeters),
-});
-
-type FormValues = ReturnType<typeof transportForm>;
-
-/** Champs du formulaire → corps de l'API (péages en centimes, vide = null). */
-export const plannedBody = ({ plannedTolls, ...values }: Partial<FormValues>) => ({ ...values, plannedTollsCents: toCents(plannedTolls) });
 
 const KM = { min: 0, max: 20_000, precision: 0, suffix: 'km', style: { width: '100%' } } as const;
 const DAYS = { min: 0, max: 60, precision: 0, suffix: 'j', style: { width: '100%' } } as const;
@@ -115,18 +81,9 @@ export function PlannedFields({ origin = '', destination = '' }: { origin?: stri
 export function TransportModal({ mission, onClose }: { mission: { id: string; reference: string } & TransportValues; onClose: () => void }) {
   const { run, pending } = useAction();
   const calculations = useCan('COMPTA');
-  const save = ({ plannedTolls, actualTolls, costCalculationId: _calculation, ...values }: Partial<FormValues>) =>
-    run(() => api.patch(`/missions/${mission.id}/transport`, {
-      returnMode: values.returnMode ?? 'VIDE', returnLoadedKm: values.returnMode === 'CHARGE' ? (values.returnLoadedKm ?? null) : null,
-      plannedKm: values.plannedKm ?? null,
-      // Des km inchangés gardent leur origine ; des km modifiés ici sont « saisis »
-      plannedKmSource: values.plannedKm == null ? null : values.plannedKm === mission.plannedKm ? (mission.plannedKmSource ?? 'MANUAL') : 'MANUAL',
-      plannedDays: values.plannedDays ?? null, plannedTollsCents: toCents(plannedTolls),
-      actualKm: values.actualKm ?? null, actualDays: values.actualDays ?? null, actualDriverDays: values.actualDriverDays ?? null, actualTollsCents: toCents(actualTolls),
-      loadingMeters: values.loadingMeters ?? null,
-    }), 'Transport corrigé');
   return (
-    <FormModal<Partial<FormValues>> title={`Transport de ${mission.reference}`} open onClose={onClose} pending={pending} width={640} initialValues={transportForm(mission)} onSubmit={save}>
+    <FormModal<Partial<TransportForm>> title={`Transport de ${mission.reference}`} open onClose={onClose} pending={pending} width={640} initialValues={transportForm(mission)}
+      onSubmit={(values, opened) => run(() => api.patch(`/missions/${mission.id}/transport`, transportChanges(opened, values)), 'Transport corrigé')}>
       <p className="muted" style={{ marginTop: 0 }}>
         Le calcul prend le réel s’il existe, sinon le prévu, valeur par valeur. Un champ vidé redevient « non renseigné ».
         {calculations && mission.costCalculationId && ' Cette mission est reliée à un calcul de trajet.'}

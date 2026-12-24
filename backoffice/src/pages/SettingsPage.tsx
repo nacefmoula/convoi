@@ -1,6 +1,6 @@
 import { Alert, Button, Col, Flex, Form, Input, InputNumber, Row } from 'antd';
 import { useSearchParams } from 'react-router';
-import { api, emptyToNull, useAction, useApi } from '../api';
+import { api, changed, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import { Loaded, PageHeader, PageTabs, Section } from '../components/ui';
 import { RATING_CRITERIA, RATING_CRITERION } from '../labels';
@@ -75,6 +75,7 @@ function CompanyTab() {
 
 function CompanyForm({ company }: { company: Company }) {
   const { run, pending } = useAction();
+  const opened = Object.fromEntries(FIELDS.map(({ name }) => [name, company[name] === TO_COMPLETE ? '' : company[name]]));
   const missing = FIELDS.filter(({ name }) => company[name] === TO_COMPLETE);
   return (
     <Section title="Société">
@@ -82,8 +83,8 @@ function CompanyForm({ company }: { company: Company }) {
         <Alert type="warning" showIcon style={{ marginBottom: 16 }}
           title={`À compléter avant toute vraie facture : ${missing.map((f) => f.label).join(', ')}`} />
       )}
-      <Form layout="vertical" initialValues={Object.fromEntries(FIELDS.map(({ name }) => [name, company[name] === TO_COMPLETE ? '' : company[name]]))}
-        onFinish={(values: Company) => void run(() => api.patch('/settings/company', emptyToNull(values)), 'Société enregistrée')}>
+      <Form layout="vertical" initialValues={opened}
+        onFinish={(values: Company) => void run(() => api.patch('/settings/company', changed(opened, values)), 'Société enregistrée')}>
         <Row gutter={16}>
           {FIELDS.map(({ name, label, span = 8, extra }) => (
             <Col key={name} xs={24} md={span}>

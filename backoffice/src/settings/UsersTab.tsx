@@ -2,7 +2,7 @@ import { Button, Form, Input, Select } from 'antd';
 import { KeyRound, Pencil, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { api, emptyToNull, useAction } from '../api';
+import { api, changed, emptyToNull, useAction } from '../api';
 import ActivationCode from '../components/ActivationCode';
 import { SearchField, useFilters } from '../components/filters';
 import { FormModal, ObjectCell, PagedTable, required, RowActions, Section, StatusTag, useConfirm, useNotice } from '../components/ui';
@@ -31,7 +31,7 @@ export default function UsersTab() {
       const { user, ...activation } = await api.post<{ user: AppUser } & Activation>('/users', emptyToNull(values));
       showCode(`${user.firstName} ${user.lastName} est enregistré`, activation);
     });
-  const update = (user: AppUser, values: object) => run(() => api.patch(`/users/${user.id}`, emptyToNull(values)), 'Utilisateur enregistré');
+  const update = (user: AppUser, values: object) => run(() => api.patch(`/users/${user.id}`, values), 'Utilisateur enregistré');
   const toggle = (user: AppUser) =>
     user.isActive
       ? confirm(`Désactiver ${user.firstName} ${user.lastName} ?`, 'Ses sessions sont fermées et il ne peut plus se connecter. Rien n’est supprimé.', () => run(() => api.patch(`/users/${user.id}`, { isActive: false }), 'Utilisateur désactivé'), true)
@@ -88,13 +88,13 @@ export default function UsersTab() {
         pending={pending}
         okText={editing === 'new' ? 'Créer le compte' : 'Enregistrer'}
         onClose={() => setEditing(null)}
-        onSubmit={(values) => (editing === 'new' ? create(values) : update(editing as AppUser, { firstName: values.firstName, lastName: values.lastName, phone: values.phone, role: values.role }))}
+        onSubmit={(values, opened) => (editing === 'new' ? create(values) : update(editing as AppUser, changed(opened, values)))}
       >
         <Form.Item name="firstName" label="Prénom" rules={required}><Input maxLength={80} /></Form.Item>
         <Form.Item name="lastName" label="Nom" rules={required}><Input maxLength={80} /></Form.Item>
         {editing === 'new' && <Form.Item name="email" label="Adresse e-mail" rules={[...required, { type: 'email', message: 'Adresse invalide' }]}><Input /></Form.Item>}
         <Form.Item name="phone" label="Téléphone"><Input maxLength={30} /></Form.Item>
-        <Form.Item name="role" label="Rôle" rules={required} extra="Le rôle fixe ce que la personne peut voir et faire. Il prend effet à sa prochaine connexion.">
+        <Form.Item name="role" label="Rôle" rules={required} extra="Le rôle fixe ce que la personne peut voir et faire. Le changer ferme ses sessions : la personne se reconnecte avec ses nouveaux droits.">
           <Select options={ROLE_OPTIONS} />
         </Form.Item>
       </FormModal>

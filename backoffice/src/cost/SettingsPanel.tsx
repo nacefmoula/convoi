@@ -3,13 +3,14 @@ import { App, Button, Col, Descriptions, Flex, Form, Input, InputNumber, Row, Se
 import { Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { api, emptyToNull, useAction, useApi } from '../api';
+import { api, changed, emptyToNull, useAction, useApi } from '../api';
 import { DataTable, EmptyState, FormModal, Loaded, RowActions, Section, StatusTag, required, useConfirm } from '../components/ui';
 import { Disclaimer } from './Disclaimer';
 import { EuroInput, IntInput, McInput, PercentInput, PmssInput } from './fields';
 import { atMost, cleanZone, zoneRule } from '../limits';
 import { dayFr, eur, pct, perLitre, zoneLabel } from './format';
 import { ToVerifyBadge, VerifyYearBadge } from './ToVerify';
+import { useChanges } from '../sending';
 import type { Base, Contribution, CostSettings, FuelOverview, FuelRefreshResult, TravelRate, YearPack } from './types';
 
 const BASES: Record<Base, string> = {
@@ -94,18 +95,33 @@ function Details({ pack }: { pack: YearPack }) {
         <Col xs={24} xl={12}><Fuel settings={settings} /></Col>
       </Row>
       <Contributions year={settings.year} items={contributions} />
-      <TravelRates year={settings.year} items={travelRates} />
+      <TravelRates items={travelRates} />
     </>
   );
+}
+
+type SettingsValues = Partial<CostSettings>;
+const companyBody = (values: SettingsValues) => ({
+  workedDays: values.workedDays, annualHours: values.annualHours, pmssMonthlyCents: values.pmssMonthlyCents, structureCostCents: values.structureCostCents ?? 0,
+  emptyKmRatePpm: values.emptyKmRatePpm ?? 0, marginAlertPpm: values.marginAlertPpm ?? 0,
+});
+const fuelBody = (values: SettingsValues) => ({
+  fuelMode: values.fuelMode, fuelZone: cleanZone(values.fuelZone), manualFuelPriceTtcMc: values.manualFuelPriceTtcMc ?? null, fuelVatRecoverable: !!values.fuelVatRecoverable,
+  ticpeRefundCentsPerHl: values.ticpeRefundCentsPerHl ?? 0, fuelCardDiscountPpm: values.fuelCardDiscountPpm ?? 0,
+});
+/** Enregistre un des deux blocs de paramètres : seulement ce qui y a changé. */
+function useSaveSettings(settings: CostSettings, toBody: (values: SettingsValues) => object, success: string, run: ReturnType<typeof useAction>['run']) {
+  const changes = useChanges(toBody(settings));
+  return async (values: SettingsValues) => {
+    const body = toBody(values);
+    if (await run(() => api.put(`/cost/settings/${settings.year}`, changes.of(body)), success)) changes.saved(body);
+  };
 }
 
 // ---------- Entreprise ----------
 function Company({ settings }: { settings: CostSettings }) {
   const { run, pending } = useAction();
-  const save = (values: Partial<CostSettings>) => run(() => api.put(`/cost/settings/${settings.year}`, {
-    workedDays: values.workedDays, annualHours: values.annualHours, pmssMonthlyCents: values.pmssMonthlyCents, structureCostCents: values.structureCostCents ?? 0,
-    emptyKmRatePpm: values.emptyKmRatePpm ?? 0, marginAlertPpm: values.marginAlertPpm ?? 0,
-  }), 'Paramètres enregistrés');
+  const save = useSaveSettings(settings, companyBody, 'Paramètres enregistrés', run);
   return (
     <Section title="Entreprise" extra={settings.toVerify && <ToVerifyBadge what="les paramètres de l’entreprise" onValidate={() => run(() => api.put(`/cost/settings/${settings.year}`, { toVerify: false }), 'Paramètres marqués comme vérifiés')} />}>
       <Form layout="vertical" validateTrigger="onBlur" initialValues={settings} onFinish={(values: Partial<CostSettings>) => void save(values)}>
@@ -139,10 +155,7 @@ function Fuel({ settings }: { settings: CostSettings }) {
     if (result.ok) void message.success('Prix du gazole actualisé');
     else void message.warning(`Relevé impossible (${result.results.find((r) => !r.ok)?.error ?? 'source indisponible'}) : le dernier prix enregistré reste utilisé.`, 8);
   });
-  const save = (values: Partial<CostSettings>) => run(() => api.put(`/cost/settings/${settings.year}`, {
-    fuelMode: values.fuelMode, fuelZone: cleanZone(values.fuelZone), manualFuelPriceTtcMc: values.manualFuelPriceTtcMc ?? null, fuelVatRecoverable: !!values.fuelVatRecoverable,
-    ticpeRefundCentsPerHl: values.ticpeRefundCentsPerHl ?? 0, fuelCardDiscountPpm: values.fuelCardDiscountPpm ?? 0,
-  }), 'Carburant enregistré');
+  const save = useSaveSettings(settings, fuelBody, 'Carburant enregistré', run);
   return (
     <Section title="Carburant (gazole)" extra={<Flex gap={8}>
       <Button size="small" icon={<RefreshCw size={14} />} loading={pending} onClick={refresh}>Actualiser</Button>
@@ -233,10 +246,10 @@ function Contributions({ year, items }: { year: number; items: Contribution[] })
       />
       <FormModal title={row ? `Modifier « ${row.label} »` : 'Nouvelle cotisation'} open={editing !== null} onClose={() => setEditing(null)} pending={pending} width={560}
         initialValues={row ?? { base: 'TOTAL', ratePpm: 0, onlyAbovePmss: false, useDriverAtmpRate: false, toVerify: true, sortOrder: items.length }}
-        onSubmit={(values: Contribution) => {
+        onSubmit={(values: Contribution, opened) => {
           const body = emptyToNull({ ...values, source: values.source ?? '', ceilingPmssMilli: values.ceilingPmssMilli ?? null });
           return row
-            ? run(() => api.put(`/cost/contributions/${row.id}`, body), 'Cotisation enregistrée')
+            ? run(() => api.put(`/cost/contributions/${row.id}`, changed(opened, values)), 'Cotisation enregistrée')
             : run(() => api.post('/cost/contributions', { ...body, year }), 'Cotisation ajoutée');
         }}>
         {!row && <Form.Item name="code" label="Code" normalize={(value: string) => value.toUpperCase().replace(/[^A-Z0-9_]+/g, '_')} rules={[...required, { min: 2, message: '2 caractères au moins' }]} extra="Nom court sans accent, par exemple PREVOYANCE"><Input maxLength={40} /></Form.Item>}
@@ -256,7 +269,7 @@ function Contributions({ year, items }: { year: number; items: Contribution[] })
 }
 
 // ---------- Barème des frais de route ----------
-function TravelRates({ items }: { year: number; items: TravelRate[] }) {
+function TravelRates({ items }: { items: TravelRate[] }) {
   const [editing, setEditing] = useState<TravelRate | null>(null);
   const { run, pending } = useAction();
   return (
@@ -276,7 +289,7 @@ function TravelRates({ items }: { year: number; items: TravelRate[] }) {
         ]}
       />
       <FormModal title={editing ? `Modifier « ${editing.label} »` : ''} open={editing !== null} onClose={() => setEditing(null)} pending={pending} initialValues={editing ?? undefined}
-        onSubmit={(values: TravelRate) => run(() => api.put(`/cost/travel-rates/${editing?.id}`, { amountCents: values.amountCents, source: values.source || null, toVerify: values.toVerify }), 'Tarif enregistré')}>
+        onSubmit={(values: TravelRate, opened) => run(() => api.put(`/cost/travel-rates/${editing?.id}`, changed(opened, values)), 'Tarif enregistré')}>
         <Form.Item name="amountCents" label="Montant" rules={[...required, ...atMost('amountCents')]}><EuroInput /></Form.Item>
         <Form.Item name="source" label="Source"><Input maxLength={200} /></Form.Item>
         <Form.Item name="toVerify" label="À vérifier" valuePropName="checked"><Switch /></Form.Item>

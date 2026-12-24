@@ -8,6 +8,7 @@ import { atMost } from '../limits';
 import { Disclaimer, NoSettings } from './Disclaimer';
 import { eur, perKm, perLitre } from './format';
 import { ToVerifyBadge } from './ToVerify';
+import { useChanges } from '../sending';
 import type { Holding, VehicleCostView, VehicleSheet } from './types';
 
 const HOLDINGS: { value: Holding; label: string }[] = [
@@ -31,6 +32,13 @@ export default function VehicleCostPanel({ kind, id }: { kind: 'trucks' | 'trail
   );
 }
 
+function toBody(values: VehicleSheet): Record<string, unknown> {
+  const body: Record<string, unknown> = { holding: values.holding, note: values.note || null, rentEndDate: values.rentEndDate ?? null };
+  for (const key of AMOUNTS) body[key] = values[key] ?? 0;
+  for (const key of NULLABLE) body[key] = values[key] ?? null;
+  return body;
+}
+
 function Content({ kind, id, view }: { kind: 'trucks' | 'trailers'; id: string; view: VehicleCostView }) {
   const truck = kind === 'trucks';
   const { run, pending } = useAction();
@@ -38,11 +46,11 @@ function Content({ kind, id, view }: { kind: 'trucks' | 'trailers'; id: string; 
   const holding = Form.useWatch('holding', form) ?? view.sheet?.holding ?? 'ACHAT';
   const { sheet, costs } = view;
 
-  const save = (values: VehicleSheet) => {
-    const body: Record<string, unknown> = { holding: values.holding, note: values.note || null, rentEndDate: values.rentEndDate ?? null };
-    for (const key of AMOUNTS) body[key] = values[key] ?? 0;
-    for (const key of NULLABLE) body[key] = values[key] ?? null;
-    return run(() => api.put(`/cost/${kind}/${id}`, body), 'Fiche coûts enregistrée');
+  const start = { holding: 'ACHAT', monthlyRentCents: 0, insuranceAnnualCents: 0, taxesAnnualCents: 0, parkingAnnualCents: 0, ...sheet, rentEndDate: toDay(sheet?.rentEndDate) } as VehicleSheet;
+  const changes = useChanges(toBody(start));
+  const save = async (values: VehicleSheet) => {
+    const body = toBody(values);
+    if (await run(() => api.put(`/cost/${kind}/${id}`, sheet ? changes.of(body) : body), 'Fiche coûts enregistrée')) changes.saved(body);
   };
 
   return (
@@ -59,7 +67,7 @@ function Content({ kind, id, view }: { kind: 'trucks' | 'trailers'; id: string; 
             )}
           >
             <Form<VehicleSheet> form={form} layout="vertical" validateTrigger="onBlur" onFinish={(values) => void save(values)}
-              initialValues={{ holding: 'ACHAT', monthlyRentCents: 0, insuranceAnnualCents: 0, taxesAnnualCents: 0, parkingAnnualCents: 0, ...sheet, rentEndDate: toDay(sheet?.rentEndDate) }}>
+              initialValues={start}>
               <Form.Item name="holding" label="Mode de détention"><Select options={HOLDINGS} /></Form.Item>
               {holding === 'ACHAT' ? (
                 <Row gutter={12}>

@@ -102,6 +102,9 @@ describe('envois répétés et travail à plusieurs', () => {
     assert.deepEqual(await list(`q=${before.reference}`), [before.reference]);
     assert.equal((await list(`q=${encodeURIComponent(client.name)}`)).length, 4);
     assert.equal((await send('GET', '/missions?from=demain', undefined, token)).status, 400);
+    // L'écran du jour lit de la plus matinale à la plus tardive, sans dépendre du nombre de missions à venir
+    assert.deepEqual(await list(`q=${town}&order=asc`), (await list(`q=${town}`)).reverse());
+    assert.equal((await list(`q=${town}&order=asc`))[0], before.reference);
   });
 
   test('factures : recherche par numéro et par client', async () => {
@@ -109,6 +112,12 @@ describe('envois répétés et travail à plusieurs', () => {
     const list = async (q) => ok(await send('GET', `/invoices?q=${encodeURIComponent(q)}`), 200).items;
     assert.deepEqual((await list(number.toLowerCase())).map((i) => i.number), [number]);
     assert.ok((await list(client.name)).every((i) => i.client.name === client.name));
+  });
+
+  test('fenêtre enregistrée sans rien changer : accepté, rien ne bouge (contrat, avec ou sans fichier)', async () => {
+    const contract = ok(await send('POST', '/contracts', { clientId: client.id, number: `CT-${run}`, startDate: today, label: 'Objet' }));
+    const after = ok(await api('PATCH', `/contracts/${contract.id}`, { token: compta, form: new FormData() }), 200);
+    assert.deepEqual([after.number, after.label], [contract.number, 'Objet']);
   });
 
   test('rôle changé : la session ouverte se ferme, la suivante a les nouveaux droits', async () => {

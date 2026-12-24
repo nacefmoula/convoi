@@ -10,15 +10,13 @@ import { EmptyState, Loaded, Section, StatusTag } from './ui';
 
 /** Missions dont le trajet passe par aujourd'hui, de la plus matinale à la plus tardive. */
 export default function TodayMissions() {
-  // L'API ne filtre pas par date : elle renvoie les 200 enlèvements les plus récents, le tri du jour se fait ici
-  const query = useApi<Page<Mission>>('/missions', { params: { pageSize: 200 }, every: 30 });
-  const today = ({ pickupAt, deliveryAt, status }: Mission) =>
-    status !== 'CANCELLED' && !dayjs(pickupAt).isAfter(dayjs(), 'day') && !dayjs(deliveryAt).isBefore(dayjs(), 'day');
+  const today = dayjs().startOf('day');
+  const query = useApi<Page<Mission>>('/missions', { params: { from: today.toISOString(), to: today.add(1, 'day').toISOString(), order: 'asc', pageSize: 200 }, every: 30 });
   return (
     <Section title="Missions du jour" extra={<Link to="/missions">Toutes les missions</Link>}>
       <Loaded query={query}>
         {({ items }) => {
-          const missions = items.filter(today).sort((a, b) => a.pickupAt.localeCompare(b.pickupAt));
+          const missions = items.filter((m) => m.status !== 'CANCELLED');
           if (!missions.length) return <EmptyState icon={Navigation} text="Aucune mission aujourd'hui." />;
           return missions.map((m) => (
             <div key={m.id} className="today-mission">

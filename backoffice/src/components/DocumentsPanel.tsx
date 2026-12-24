@@ -1,7 +1,7 @@
 import { Button, Form, Input, Select, Space, Switch } from 'antd';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { api, toForm, useAction, useApi } from '../api';
+import { api, changed, toForm, useAction, useApi } from '../api';
 import { day, toDay } from '../format';
 import { options } from '../labels';
 import type { DocumentItem } from '../types';
@@ -87,8 +87,8 @@ export default function DocumentsPanel({ path, addPath = path, itemPath, labels,
         initialValues={current
           ? { number: current.number, issuedAt: toDay(current.issuedAt), expiresAt: toDay(current.expiresAt) }
           : { type }}
-        onSubmit={(values) => run(
-          () => (current ? api.patch(`${itemPath}/${current.id}`, toForm(values)) : api.post(addPath, toForm(values))),
+        onSubmit={(values, opened) => run(
+          () => (current ? api.patch(`${itemPath}/${current.id}`, toForm(changed(opened, values))) : api.post(addPath, toForm(values))),
           'Document enregistré',
         )}
       >

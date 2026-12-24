@@ -2,7 +2,7 @@ import { Button, Form, Input } from 'antd';
 import { CalendarClock, CalendarPlus, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { api, emptyToNull, useAction } from '../api';
+import { api, changed, emptyToNull, useAction } from '../api';
 import { dateTime, day } from '../format';
 import { APPOINTMENT_KIND, APPOINTMENT_STATUS } from '../labels';
 import type { Appointment } from '../types';
@@ -163,8 +163,8 @@ export default function AppointmentsPanel({ driverId }: { driverId?: string }) {
         pending={actions.pending}
         appointment={appointment}
         driverIds={driverId ? [driverId] : undefined}
-        onSubmit={({ driverIds, send, ...values }) => actions.run(
-          () => (appointment ? api.patch(`/appointments/${appointment.id}`, emptyToNull(values)) : api.post('/appointments', { ...emptyToNull(values), driverIds, send: !!send })),
+        onSubmit={({ driverIds, send, ...values }, opened) => actions.run(
+          () => (appointment ? api.patch(`/appointments/${appointment.id}`, changed(opened, values)) : api.post('/appointments', { ...emptyToNull(values), driverIds, send: !!send })),
           appointment ? 'Rendez-vous modifié' : send ? 'Rendez-vous créé et envoyé' : 'Rendez-vous créé',
         )}
       />

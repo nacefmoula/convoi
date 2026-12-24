@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Button, Form, Input, Segmented, Skeleton, Tooltip } from 'antd';
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Ban, Check, Circle, Container, ReceiptText, Save, Truck } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, errorText, useAction, useApi } from '../api';
 import RouteKm from '../components/RouteKm';
 import { FormModal, Loaded, SidePanel, StatusTag } from '../components/ui';
+import { useDebounced } from '../sending';
 import { CHART } from '../tokens';
 import { SegmentedBar, Swatch } from './charts';
 import { DISCLAIMER, NoSettings } from './Disclaimer';
@@ -31,18 +32,6 @@ const MAX_DAYS = 60;
 const fuelOk = (mc?: number | null) => mc === undefined || mc === null || (mc >= 50_000 && mc <= 500_000);
 /** Marges proposées d'un clic, en % du prix de vente. */
 const TARGETS = [5, 10, 15, 20];
-
-/** Valeur qui ne suit la saisie qu'après une courte pause : un calcul par pause, pas un par frappe. */
-function useDebounced<T>(value: T, ms: number): T {
-  const [kept, setKept] = useState(value);
-  const key = JSON.stringify(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setKept(value), ms);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- la clé JSON suffit
-  }, [key, ms]);
-  return kept;
-}
 
 /** Le corps envoyé à l'API, ou `null` tant qu'il manque l'essentiel. Seuls les champs utiles au mode choisi sont envoyés. */
 function toPayload(v: FormValues | undefined): TripInput | null {

@@ -1,5 +1,6 @@
 // Chargement d'une mission : mètres de plancher (MPL), taux de remplissage de la remorque et groupage de plusieurs missions.
 import { Alert, Button, Form, Select } from 'antd';
+import dayjs from 'dayjs';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
@@ -68,7 +69,11 @@ export function LoadPanel({ mission, onOpen }: { mission: Mission; onOpen: (id: 
 function GroupModal({ mission, onClose }: { mission: Mission; onClose: () => void }) {
   const { run, pending } = useAction();
   const group: LoadGroupInfo | null | undefined = mission.load?.group;
-  const { data, isFetching } = useApi<Page<Mission>>('/missions', { params: { pageSize: 200, driverId: mission.driverId } });
+  // Autour des mêmes dates : un groupage est un même trajet
+  const { data, isFetching } = useApi<Page<Mission>>('/missions', { params: {
+    pageSize: 200, ...(mission.driverId ? { driverId: mission.driverId } : { status: 'DRAFT' }),
+    from: dayjs(mission.pickupAt).subtract(7, 'day').toISOString(), to: dayjs(mission.deliveryAt).add(7, 'day').toISOString(),
+  } });
   const free = (data?.items ?? []).filter((m) => m.id !== mission.id && m.status !== 'CANCELLED' && (!m.loadGroupId || m.loadGroupId === mission.loadGroupId) && (mission.driverId || !m.driverId));
   const save = ({ others }: { others: string[] }) => {
     const missionIds = [mission.id, ...others];

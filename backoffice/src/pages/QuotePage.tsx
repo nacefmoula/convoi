@@ -8,8 +8,10 @@ import { CostSummary, LineCost, QuoteProfitability } from '../cost/QuoteCost';
 import { ClientSelect } from '../components/selects';
 import SendButton from '../components/SendButton';
 import { DayPicker, Loaded, PageHeader, required, Section, StatusTag, useConfirm, validated } from '../components/ui';
+import { useDraft } from '../draft';
 import { day, meters, toDay, todayIso } from '../format';
 import { QUOTE_STATUS } from '../labels';
+import { useOnce, useSendIds } from '../sending';
 import type { Invoice, Line, Quote } from '../types';
 
 export default function QuotePage() {
@@ -31,26 +33,37 @@ interface Values {
   lines: Line[];
 }
 
+const toValues = (quote?: Quote) => (quote
+  ? { clientId: quote.clientId, validUntil: toDay(quote.validUntil), notes: quote.notes, lines: toFormLines(quote.lines) }
+  : { lines: [NEW_LINE] });
+const toBody = (values: Values) => ({
+  clientId: values.clientId, notes: values.notes || null,
+  validUntil: values.validUntil ?? undefined, lines: toApiLines(values.lines, false),
+});
+
 function Editor({ quote }: { quote?: Quote }) {
   const navigate = useNavigate();
   const [form] = Form.useForm<Values>();
   const { run, pending } = useAction();
   const confirm = useConfirm();
 
-  /** Enregistre le formulaire ; renvoie `false` s'il est incomplet ou refusé. */
-  const save = async (success?: string) => {
+  const ids = useSendIds();
+  const draft = useDraft<Quote, Values>({ form, live: quote, toValues, toBody });
+
+  /** Enregistre le formulaire ; `false` s'il est incomplet ou refusé. Rien de changé : rien n'est envoyé, sauf si la personne le demande (`success`). */
+  const save = useOnce(async (success?: string): Promise<boolean> => {
     const values = await validated(form);
-    if (!values) return false;
-    const body = {
-      clientId: values.clientId, notes: values.notes || null,
-      validUntil: values.validUntil ?? undefined, lines: toApiLines(values.lines, false),
-    };
+    if (!values || draft.leaving()) return false;
+    const { shown } = draft;
+    if (shown && !success && !draft.touched()) return true;
+    const body = toBody(values);
     return run(async () => {
-      if (quote) return api.patch(`/quotes/${quote.id}`, body);
-      const created = await api.post<Quote>('/quotes', body);
+      if (shown) return draft.saved(await api.patch<Quote>(`/quotes/${shown.id}`, { ...body, seenAt: shown.updatedAt }));
+      const created = await api.post<Quote>('/quotes', { ...body, requestId: ids.of(body) });
+      draft.leave();
       void navigate(`/devis/${created.id}`, { replace: true });
     }, success);
-  };
+  });
 
   return (
     <>
@@ -58,24 +71,25 @@ function Editor({ quote }: { quote?: Quote }) {
         menu={quote && [{
           key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
           onClick: () => confirm(`Supprimer le devis ${quote.number} ?`, 'Seul un brouillon peut être supprimé.', async () => {
-            if (await run(() => api.delete(`/quotes/${quote.id}`), 'Devis supprimé')) void navigate('/devis');
+            if (!(await run(() => api.delete(`/quotes/${quote.id}`), 'Devis supprimé'))) return;
+            draft.leave();
+            void navigate('/devis');
           }, true),
         }]}>
         {quote && (
           <>
-            <PdfButton path={`/quotes/${quote.id}/pdf`} before={() => save()} />
-            <SendButton path={`/quotes/${quote.id}/send`} email={quote.client.email} before={() => save()} />
+            <PdfButton path={`/quotes/${quote.id}/pdf`} before={async () => !!(await save())} />
+            <SendButton path={`/quotes/${quote.id}/send`} email={quote.client.email} seenAt={draft.shown?.updatedAt} before={async () => !!(await save())} />
           </>
         )}
         <Button type="primary" loading={pending} onClick={() => void save('Devis enregistré')}>Enregistrer</Button>
       </PageHeader>
+      {draft.notice}
       <Section>
         <Form
           form={form}
           layout="vertical"
-          initialValues={quote
-            ? { clientId: quote.clientId, validUntil: toDay(quote.validUntil), notes: quote.notes, lines: toFormLines(quote.lines) }
-            : { lines: [NEW_LINE] }}
+          initialValues={toValues(quote)}
         >
           <Row gutter={16}>
             <Col xs={24} md={12}><Form.Item name="clientId" label="Client" rules={required}><ClientSelect /></Form.Item></Col>

@@ -163,6 +163,10 @@ export class ListMissionsDto extends PaginationDto {
   @IsOptional() @IsInstant()
   to?: string;
 
+  /** `asc` : l'enlèvement le plus proche d'abord ; par défaut, le plus lointain. */
+  @IsOptional() @IsIn(['asc', 'desc'])
+  order?: 'asc' | 'desc';
+
   /** Numéro, ville ou nom du client. */
   @IsOptional() @IsString() @MaxLength(100)
   q?: string;

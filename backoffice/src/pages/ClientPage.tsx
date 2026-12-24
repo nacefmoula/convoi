@@ -2,7 +2,7 @@ import { Button, Col, Descriptions, Form, Input, Row } from 'antd';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { api, toForm, useAction, useApi } from '../api';
+import { api, changed, toForm, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import ClientFields, { clientBody, PaymentTerms } from '../components/ClientFields';
 import { CopyLink } from '../components/files';
@@ -82,13 +82,13 @@ function Detail({ client }: { client: Client }) {
         />
       </Section>
       <FormModal<Partial<Client>> title="Modifier le client" open={editing} onClose={() => setEditing(false)} pending={pending} width={640} initialValues={client}
-        onSubmit={(values) => run(() => api.patch(`/clients/${client.id}`, clientBody(values)), 'Client modifié')}>
+        onSubmit={(values, opened) => run(() => api.patch(`/clients/${client.id}`, changed(opened, clientBody(values))), 'Client modifié')}>
         <ClientFields withActive />
       </FormModal>
       <FormModal title={current ? `Modifier ${current.number}` : 'Nouveau contrat'} open={!!contract} onClose={() => setContract(null)} pending={pending}
         initialValues={current ? { ...current, startDate: toDay(current.startDate), endDate: toDay(current.endDate) } : undefined}
-        onSubmit={(values) => run(
-          () => (current ? api.patch(`/contracts/${current.id}`, toForm({ ...values })) : api.post('/contracts', toForm({ ...values, clientId: client.id }))),
+        onSubmit={(values, opened) => run(
+          () => (current ? api.patch(`/contracts/${current.id}`, toForm({ ...changed(opened, values) })) : api.post('/contracts', toForm({ ...values, clientId: client.id }))),
           'Contrat enregistré',
         )}>
         <Row gutter={16}>

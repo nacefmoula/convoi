@@ -7,6 +7,7 @@ import { atMost } from '../limits';
 import { Disclaimer, NoSettings, REDUCTIONS_NOTE } from './Disclaimer';
 import { eur, pct } from './format';
 import { VerifyYearBadge } from './ToVerify';
+import { useChanges } from '../sending';
 import type { ContributionLine, DriverCostView, DriverSheet } from './types';
 
 const AMOUNTS = ['baseMonthlyCents', 'overtimeMonthlyCents', 'seniorityBonusAnnualCents', 'thirteenthMonthAnnualCents', 'otherBonusesAnnualCents', 'benefitsAnnualCents', 'reductionsAnnualCents'] as const;
@@ -23,19 +24,27 @@ export default function DriverCostPanel({ id }: { id: string }) {
   );
 }
 
+type Values = DriverSheet & { direct: boolean };
+function toBody(values: Values): Record<string, unknown> {
+  const body: Record<string, unknown> = { atmpRatePpm: values.atmpRatePpm ?? 0, note: values.note || null };
+  for (const key of AMOUNTS) body[key] = values[key] ?? 0;
+  for (const key of COUNTS) body[key] = values[key] ?? 0;
+  // Saisie directe : remplace le calcul au barème. Décochée : on revient au barème.
+  body.travelDirectAnnualCents = values.direct ? (values.travelDirectAnnualCents ?? 0) : null;
+  return body;
+}
+
 function Content({ id, view }: { id: string; view: DriverCostView }) {
   const { run, pending } = useAction();
-  const [form] = Form.useForm<DriverSheet & { direct: boolean }>();
+  const [form] = Form.useForm<Values>();
   const direct = Form.useWatch('direct', form) ?? view.sheet?.travelDirectAnnualCents != null;
   const { sheet, employer } = view;
 
-  const save = (values: DriverSheet & { direct: boolean }) => {
-    const body: Record<string, unknown> = { atmpRatePpm: values.atmpRatePpm ?? 0, note: values.note || null };
-    for (const key of AMOUNTS) body[key] = values[key] ?? 0;
-    for (const key of COUNTS) body[key] = values[key] ?? 0;
-    // Saisie directe : remplace le calcul au barème. Décochée : on revient au barème.
-    body.travelDirectAnnualCents = values.direct ? (values.travelDirectAnnualCents ?? 0) : null;
-    return run(() => api.put(`/cost/drivers/${id}`, body), 'Fiche enregistrée');
+  const start = { baseMonthlyCents: 0, overtimeMonthlyCents: 0, atmpRatePpm: 0, reductionsAnnualCents: 0, direct: sheet?.travelDirectAnnualCents != null, ...sheet } as Values;
+  const changes = useChanges(toBody(start));
+  const save = async (values: Values) => {
+    const body = toBody(values);
+    if (await run(() => api.put(`/cost/drivers/${id}`, sheet ? changes.of(body) : body), 'Fiche enregistrée')) changes.saved(body);
   };
 
   return (
@@ -45,7 +54,7 @@ function Content({ id, view }: { id: string; view: DriverCostView }) {
         <Col xs={24} xl={10}>
           <Section title="Rémunération">
             <Form form={form} layout="vertical" validateTrigger="onBlur" onFinish={(values) => void save(values)}
-              initialValues={{ baseMonthlyCents: 0, overtimeMonthlyCents: 0, atmpRatePpm: 0, reductionsAnnualCents: 0, direct: sheet?.travelDirectAnnualCents != null, ...sheet }}>
+              initialValues={start}>
               <Row gutter={12}>
                 <Col span={12}><Form.Item name="baseMonthlyCents" label="Salaire brut mensuel" rules={atMost('baseMonthlyCents')}><EuroInput /></Form.Item></Col>
                 <Col span={12}><Form.Item name="overtimeMonthlyCents" label="Heures supplémentaires (par mois)" rules={atMost('overtimeMonthlyCents')}><EuroInput /></Form.Item></Col>

@@ -10,5 +10,7 @@ export const emptyToNull = <T extends object>(values: T): T =>
  */
 export function changed<T extends object>(before: object, values: T): Partial<T> {
   const text = (value: unknown) => (value === undefined || value === '' ? 'null' : JSON.stringify(value));
-  return Object.fromEntries(Object.entries(emptyToNull(values)).filter(([key, value]) => text(value) !== text((before as Record<string, unknown>)[key]))) as Partial<T>;
+  return Object.fromEntries(Object.entries(values)
+    .filter(([key, value]) => text(value) !== text((before as Record<string, unknown>)[key]))
+    .map(([key, value]) => [key, value === undefined || value === '' ? null : value])) as Partial<T>;
 }

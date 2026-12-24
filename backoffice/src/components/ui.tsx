@@ -10,6 +10,7 @@ import { errorText, useApi, type Params } from '../api';
 import { rememberFocus } from '../focus';
 import type { Labels } from '../labels';
 import { pageWithin } from '../paging';
+import { useOnce } from '../sending';
 import { FIRST_ERROR } from '../theme';
 import { TONES, type Tone } from '../tokens';
 import { ClearFilters, type Filters } from './filters';
@@ -319,7 +320,8 @@ interface FormModalProps<T> {
   open: boolean;
   onClose: () => void;
   initialValues?: object;
-  onSubmit: (values: T) => Promise<boolean>;
+  /** `opened` : valeurs à l'ouverture. Une modification n'envoie que `changed(opened, values)` : ce qu'un collègue a changé entre-temps reste. */
+  onSubmit: (values: T, opened: object) => Promise<boolean>;
   pending: boolean;
   okText?: string;
   width?: number;
@@ -331,6 +333,10 @@ export const FormModal = <T extends object>({ open, ...props }: FormModalProps<T
 
 function OpenFormModal<T extends object>({ title, onClose, initialValues, onSubmit, pending, okText = 'Enregistrer', width, children }: Omit<FormModalProps<T>, 'open'>) {
   const [form] = Form.useForm();
+  const [opened] = useState(initialValues ?? {});
+  const submit = useOnce(async (values: T) => {
+    if (await onSubmit(values, opened)) onClose();
+  });
   return (
     <Dialog title={title} open onCancel={onClose} onOk={() => form.submit()} okText={okText} confirmLoading={pending} width={width} mask={{ closable: false }}>
       <Form
@@ -338,7 +344,7 @@ function OpenFormModal<T extends object>({ title, onClose, initialValues, onSubm
         layout="vertical"
         validateTrigger="onBlur"
         initialValues={initialValues}
-        onFinish={(values: T) => void onSubmit(values).then((ok) => ok && onClose())}
+        onFinish={(values: T) => void submit(values)}
         style={{ marginTop: 16 }}
       >
         {children}
@@ -383,6 +389,7 @@ export const InstantPicker = ({ value, onChange, ...rest }: DateProps) => (
   <DatePicker
     {...rest}
     showTime={{ format: 'HH:mm', minuteStep: 5 }}
+    needConfirm={false} // une date tapée est gardée quand on passe au champ suivant
     format="DD/MM/YYYY HH:mm"
     style={{ width: '100%' }}
     value={value ? dayjs(value) : null}

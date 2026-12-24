@@ -57,9 +57,34 @@ export function forgetSound() {
   changed();
 }
 
-/** Deux notes brèves, les mêmes pour toutes les alertes. Muet si le son est coupé ou pas encore autorisé. */
-export function play() {
+/**
+ * Session fermée par le serveur sur un poste dont le son était actif : il ne recevra plus les SOS. Il sonne pendant une minute, puis se tait ;
+ * il s'arrête dès que quelqu'un touche la page ou se reconnecte.
+ */
+export function soundClosed(connected: () => boolean) {
   if (read() !== 'on') return;
+  ring();
+  let left = 4;
+  const timer = setInterval(() => {
+    if (connected() || --left <= 0) return stop();
+    ring();
+  }, 15_000);
+  const stop = () => {
+    clearInterval(timer);
+    window.removeEventListener('pointerdown', stop);
+    window.removeEventListener('keydown', stop);
+  };
+  window.addEventListener('pointerdown', stop);
+  window.addEventListener('keydown', stop);
+}
+
+/** Muet si le son est coupé ou pas encore autorisé. */
+export function play() {
+  if (read() === 'on') ring();
+}
+
+/** Deux notes brèves, les mêmes pour toutes les alertes. */
+function ring() {
   const { currentTime, destination } = audio();
   [880, 1175].forEach((frequency, i) => {
     const start = currentTime + i * 0.18;

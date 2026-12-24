@@ -19,3 +19,6 @@ deploiement/etat/
 *.jks
 *.keystore
 key.properties
+
+# Mémoire du contrôle des types, propre à chaque poste
+*.tsbuildinfo

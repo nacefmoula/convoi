@@ -26,6 +26,18 @@ const lost = (): never => {
   throw new ApiError(0, 'Connexion impossible. Vérifiez votre accès à Internet, puis réessayez.');
 };
 
+/** Le navigateur se savait hors ligne avant l'envoi : là, on est sûr que rien n'est parti. */
+export const NOT_SENT = 'Pas de connexion à Internet : rien n’a été envoyé. Réessayez dès qu’elle revient.';
+
+/**
+ * Écriture dont la réponse n'est pas arrivée : elle a pu être faite. On le dit, plutôt que « réessayez » : un second envoi doublerait l'enregistrement.
+ * Rien pour les autres erreurs.
+ */
+export const lostWrite = (error: unknown): string | undefined =>
+  error instanceof ApiError && error.status === 0 && errorCode(error) !== 'NOT_SENT'
+    ? 'Connexion interrompue avant la réponse du serveur : l’enregistrement est peut-être fait. Vérifiez à l’écran avant de recommencer.'
+    : undefined;
+
 /** Demande au serveur ; injoignable ou interrompue : `ApiError` de statut 0. */
 export const reach = (url: string, init: RequestInit): Promise<Response> => fetch(url, init).catch(lost);
 

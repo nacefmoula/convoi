@@ -3,23 +3,14 @@ import { TERMS } from './terms';
 import { Alert, Button, Flex, InputNumber, Slider } from 'antd';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Equal, RotateCcw } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, errorText } from '../api';
 import { Section } from '../components/ui';
+import { useDebounced } from '../sending';
 import { eur, perKm } from './format';
 import type { Overview, Simulation } from './types';
 
 type Start = NonNullable<Overview['dashboard']>['simulator'];
-
-/** Valeur qui ne suit le curseur qu'après un court répit : le serveur n'est pas interrogé à chaque pixel. */
-function useDebounced<T>(value: T, ms = 150): T {
-  const [late, setLate] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setLate(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return late;
-}
 
 /** Repère sous un curseur : sur une seule ligne (sinon « +30 % » se coupe en deux). */
 const mark = (label: string) => ({ label, style: { whiteSpace: 'nowrap' as const, fontSize: 13, color: 'var(--ink-2)' } });
@@ -34,7 +25,7 @@ export default function Simulator({ start, trucks }: { start: Start; trucks: num
   const [tripDays, setDays] = useState(start.tripDays);
   const [tripTolls, setTolls] = useState(start.tripTollsCents / 100);
 
-  const inputs = useDebounced({ fuelPct, salaryPct, emptyKmPct, tripKm, tripDays, tripTollsCents: Math.round(tripTolls * 100) });
+  const inputs = useDebounced({ fuelPct, salaryPct, emptyKmPct, tripKm, tripDays, tripTollsCents: Math.round(tripTolls * 100) }, 150); // le serveur n'est pas interrogé à chaque pixel
   const query = useQuery({
     queryKey: ['/cost/simulate', inputs],
     queryFn: () => api.post<Simulation>('/cost/simulate', inputs),

@@ -431,6 +431,7 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 **Pourquoi** : proposer un prix, puis le transformer en facture sans ressaisir.
 **Faites** : **Devis → Nouveau devis** : client, lignes (désignation, quantité, prix HT, TVA). Le devis est **numéroté dès sa création** (D-2026-xxxx). Marquez-le **Accepté par le client** (ou Refusé), puis **Convertir en facture**.
 **Vous devez voir** : seul un devis **accepté** se convertit, en **brouillon de facture**.
+**Quitter sans enregistrer** : changez un texte, puis cliquez sur une autre rubrique : le logiciel demande confirmation. **Rester sur la page** garde votre saisie.
 
 ### F4. Facture directe, émission et PDF
 **Faites** : **Factures → Nouvelle facture** (ou le brouillon du F3) → lignes → **Émettre**. Variante : dans **Lettres de voiture**, sélectionnez plusieurs lettres **du même client** puis **Générer une facture** : elles sont liées à la facture.
@@ -440,12 +441,14 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 - **TVA à 0 %** : une mention d'exonération est obligatoire.
 - Le **PDF** contient les mentions légales de votre société et **joint les scans des lettres de voiture** liées. Les mentions inconnues sont marquées « **À COMPLÉTER** » (voir H1).
 - Une lettre de voiture ne peut figurer que sur **une seule** facture.
+**À deux sur le même brouillon** : ouvrez le même brouillon dans deux navigateurs (`compta@` et `admin@`). Changez le prix dans le premier et enregistrez. Dans le second, sans avoir relu, cliquez **Émettre** : refusé, puis un bandeau propose **Afficher sa version**. La fenêtre d'émission rappelle toujours le **montant TTC** et le client.
 
 ### F5. Paiements et avoirs
 **Faites** : sur une facture émise → **Enregistrer un paiement** (total ou partiel). Puis **Faire un avoir** (brouillon, puis émission, série **AV-2026-xxxx**).
 **Vous devez voir** : le **reste dû** = total − avoirs − règlements (négatif = trop-perçu à rembourser) ; le cumul des avoirs ne dépasse jamais la facture. Après un avoir total, la facture porte l'étiquette « **Annulée par avoir** » et la lettre de voiture redevient facturable. Une facture en retard apparaît dans « À traiter » de la compta.
 **Avoir avec un mauvais taux de TVA** : faites un avoir partiel avec un taux absent de la facture : il est refusé. Trois avoirs partiels successifs peuvent solder une facture au centime près.
 **Paiement trop élevé** : saisissez plus que le reste dû. Le logiciel demande confirmation, garde le montant exact et affiche « **Trop-perçu à rembourser au client** ». Le bouton devient **Enregistrer un remboursement** ; on ne peut pas rembourser plus que le trop-perçu.
+**Connexion coupée** : coupez le Wi-Fi, puis enregistrez un paiement : le logiciel dit que **rien n'a été envoyé**. Si la coupure arrive pendant l'envoi, il dit que c'est **peut-être enregistré** ; cliquer de nouveau n'enregistre pas un second paiement.
 
 ### F5 bis. Relances des factures
 **Pourquoi** : réclamer les factures en retard au bon moment, sans relancer un client qui a payé ou qui conteste.
@@ -464,7 +467,7 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 **Réglages** (compte `admin@`) : **Paramètres → Relances** : délais, textes, taux des pénalités (à valider avec l'expert-comptable), envoi automatique (désactivé au départ).
 
 ### F6. Notes de frais
-**Faites** : **Notes de frais** → ouvrez la note de Karim (justificatif photo) → **Valider la note** ou **Refuser** (motif obligatoire) ; puis **Marquer comme remboursées**.
+**Faites** : **Notes de frais** → ouvrez la note de Karim (justificatif photo) → saisissez la **TVA** du ticket si vous la connaissez (facultatif : sinon le montant hors taxes est estimé dans le résultat de gestion) → **Valider la note** ou **Refuser** (motif obligatoire) ; puis **Marquer comme remboursées**.
 **Vous devez voir** : on ne revient pas en arrière après la décision ; les notes validées attendent leur remboursement dans « À traiter ».
 
 ### F6 bis. Charges de la société
@@ -548,7 +551,7 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 
 ### G2 bis. Utilisateurs et rôles
 **Faites** : **Paramètres → Utilisateurs et rôles**. Créez un utilisateur « Exploitation » (prénom, nom, e-mail, rôle) : un **code d'activation** s'affiche une seule fois. Changez son rôle (Modifier), désactivez-le, puis réactivez-le. Cliquez sur **Réinitialiser le mot de passe** : un nouveau code s'affiche.
-**Vous devez voir** : un compte désactivé ne peut plus se connecter (ses sessions sont fermées) ; après une réinitialisation, l'ancien mot de passe ne marche plus. Sur **votre propre ligne**, aucune action n'est proposée (on ne se retire pas ses droits). Un compte conducteur renvoie vers sa fiche (« Voir la fiche »). Il reste **toujours au moins un administrateur actif**, même si deux administrateurs se retirent leurs droits en même temps.
+**Vous devez voir** : un compte désactivé ne peut plus se connecter (ses sessions sont fermées) ; après une réinitialisation, l'ancien mot de passe ne marche plus. Sur **votre propre ligne**, aucune action n'est proposée (on ne se retire pas ses droits). Changer un rôle **ferme les sessions** de la personne : elle se reconnecte avec ses nouveaux droits. Un compte conducteur renvoie vers sa fiche (« Voir la fiche »). Il reste **toujours au moins un administrateur actif**, même si deux administrateurs se retirent leurs droits en même temps.
 **Journal d'audit** : chaque création, changement de rôle, désactivation y figure.
 
 ### G2 ter. Documents : seuils d'alerte et blocage
@@ -624,6 +627,8 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - **Couper le réseau** : mettez le téléphone en mode avion pendant un service. Le bandeau « **Hors ligne : … en attente** » dit ce qui n'est pas encore parti (positions, pause, reprise, fin de service, SOS) ; au retour du réseau, tout part seul, dans l'ordre. (Les autres envois — démarrage, étapes de mission, notes de frais, congés — n'ont pas encore de file d'attente : le **mode hors ligne complet viendra plus tard**.)
 - **Camion déjà pris** : essayez de choisir, côté conducteur, un camion déjà affecté à un autre : refusé (l'exploitation peut forcer).
 - **Document expiré** : un document expiré donne une alerte, mais **ne bloque pas** le conducteur (sauf si le blocage est activé pour ce type).
+- **Session fermée ailleurs** : connectez `exploitation@` sur deux navigateurs, son activé, et déconnectez-vous sur l'un. En moins de 15 secondes, l'autre affiche « **Votre session a été fermée** », prévient qu'il ne reçoit plus les SOS et sonne. Conseil : un compte par personne.
+- **À deux sur la même fiche** : ouvrez **Modifier** sur un client dans deux navigateurs ; changez le téléphone dans l'un, le contact dans l'autre : les deux changements sont gardés.
 - **Rafraîchissement** : le back-office relit les données toutes les quelques secondes (SOS toutes les 5 s) : pas besoin de recharger la page.
 
 ---

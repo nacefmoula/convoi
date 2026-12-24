@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
-import { ApiError, errorCode, errorText, reach, readBlob, readJson } from './answer';
+import { useRef } from 'react';
+import { ApiError, errorCode, errorText, lostWrite, NOT_SENT, reach, readBlob, readJson } from './answer';
 import { humanMessage } from './errors';
 import { lightenForm } from './photos';
 import type { SessionUser } from './types';
@@ -9,6 +10,7 @@ export { ApiError, errorCode, errorText };
 
 /** Jetons conservés dans le navigateur : la session survit à un rechargement et vaut pour tous les onglets. */
 const KEY = 'convoi.session';
+const CLOSED = 'convoi.session.fermee';
 interface Session {
   accessToken: string;
   refreshToken: string;
@@ -24,11 +26,37 @@ export const session = {
     }
   },
   set(value: Session | null) {
+    localStorage.removeItem(CLOSED);
     if (value) localStorage.setItem(KEY, JSON.stringify(value));
     else localStorage.removeItem(KEY);
     window.dispatchEvent(new Event('convoi:session'));
   },
+  /** Session fermée par le serveur, et non par la personne devant l'écran : l'écran de connexion le dit (`closed`). */
+  close() {
+    localStorage.setItem(CLOSED, '1');
+    localStorage.removeItem(KEY);
+    window.dispatchEvent(new Event('convoi:session'));
+  },
+  closed: () => localStorage.getItem(CLOSED) !== null,
 };
+
+/** Une lecture abandonne au bout de ce délai : bloquée par une coupure, elle empêcherait les suivantes, même au retour du réseau. */
+const READ_TIMEOUT = 30_000;
+
+/** Demande coupée au bout du délai, ou dès qu'elle ne sert plus. Écrit à la main : `AbortSignal.any` manque aux navigateurs d'avant 2024. */
+async function limited<T>(delay: number, signal: AbortSignal | undefined, work: (stop: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timer = setTimeout(stop, delay);
+  if (signal?.aborted) stop();
+  signal?.addEventListener('abort', stop);
+  try {
+    return await work(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  }
+}
 
 export type Params = Record<string, string | number | boolean | null | undefined>;
 
@@ -46,11 +74,13 @@ let refreshing: Promise<boolean> | null = null;
 async function renew(): Promise<boolean> {
   const current = session.get();
   if (!current) return false;
-  const response = await reach('/api/auth/refresh', {
+  // Sans réponse, le renouvellement est abandonné : toutes les demandes l'attendent
+  const response = await limited(READ_TIMEOUT, undefined, (signal) => reach('/api/auth/refresh', {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken: current.refreshToken }),
-  });
+  }));
   if (response.ok) {
     // Le jeton de renouvellement change à chaque usage ; absent, un autre onglet vient de le changer et celui du navigateur est le bon
     const tokens = await readJson<{ accessToken: string; refreshToken?: string }>(response);
@@ -62,7 +92,7 @@ async function renew(): Promise<boolean> {
   }
   // Session réellement terminée ; une panne passagère de l'API ne déconnecte pas
   if (response.status === 401 || response.status === 403) {
-    if (session.get()?.refreshToken === current.refreshToken) session.set(null);
+    if (session.get()?.refreshToken === current.refreshToken) session.close();
     return session.get() !== null; // un autre onglet a renouvelé la session pendant ce temps : on réessaie avec ses jetons
   }
   throw await toError(response);
@@ -99,12 +129,22 @@ export function withParams(path: string, params: Params = {}): string {
   return `${path}?${new URLSearchParams(entries.map(([key, value]) => [key, String(value)]))}`;
 }
 
+/** Écriture, abandonnée si la réponse n'arrive pas : la personne n'attend pas sans fin devant une fenêtre bloquée. Un fichier a plus de temps. */
+const write = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+  const offline = !navigator.onLine;
+  try {
+    return await limited(body instanceof FormData ? 5 * 60_000 : 90_000, undefined, async (signal) => readJson<T>(await send(method, path, body, true, signal)));
+  } catch (error) {
+    throw offline && error instanceof ApiError && error.status === 0 ? new ApiError(0, NOT_SENT, { code: 'NOT_SENT' }) : error;
+  }
+};
+
 export const api = {
   get: async <T>(path: string, params?: Params, signal?: AbortSignal) => readJson<T>(await send('GET', withParams(path, params), undefined, true, signal)),
-  post: async <T>(path: string, body?: unknown) => readJson<T>(await send('POST', path, body)),
-  put: async <T>(path: string, body: unknown) => readJson<T>(await send('PUT', path, body)),
-  patch: async <T>(path: string, body: unknown) => readJson<T>(await send('PATCH', path, body)),
-  delete: async <T = void>(path: string) => readJson<T>(await send('DELETE', path)),
+  post: <T>(path: string, body?: unknown) => write<T>('POST', path, body),
+  put: <T>(path: string, body: unknown) => write<T>('PUT', path, body),
+  patch: <T>(path: string, body: unknown) => write<T>('PATCH', path, body),
+  delete: <T = void>(path: string) => write<T>('DELETE', path),
   blob: async (path: string) => readBlob(await send('GET', path)),
 };
 
@@ -137,38 +177,26 @@ interface QueryOptions {
   every?: number;
 }
 
-/** Une lecture abandonne au bout de ce délai : bloquée par une coupure, elle empêcherait les suivantes, même au retour du réseau. */
-const READ_TIMEOUT = 30_000;
-
-/** Lecture coupée au bout du délai, ou dès qu'elle ne sert plus. Écrit à la main : `AbortSignal.any` manque aux navigateurs d'avant 2024. */
-async function limited<T>(signal: AbortSignal, read: (stop: AbortSignal) => Promise<T>): Promise<T> {
-  const controller = new AbortController();
-  const stop = () => controller.abort();
-  const timer = setTimeout(stop, READ_TIMEOUT);
-  if (signal.aborted) stop();
-  signal.addEventListener('abort', stop);
-  try {
-    return await read(controller.signal);
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', stop);
-  }
-}
-
 /** Lecture d'une route de l'API. */
 export const useApi = <T>(path: string, { params, enabled, every }: QueryOptions = {}) =>
   useQuery({
     queryKey: [path, params ?? {}],
     // Une lecture remplacée ou devenue inutile est coupée : sinon les demandes sans réponse s'empileraient et bloqueraient le navigateur
-    queryFn: ({ signal }) => limited(signal, (stop) => api.get<T>(path, params, stop)),
+    queryFn: ({ signal }) => limited(READ_TIMEOUT, signal, (stop) => api.get<T>(path, params, stop)),
     enabled,
     refetchInterval: every ? every * 1000 : false,
   });
+
+/** Un double-clic : le second clic, donné avant ce délai, ne relance pas l'action en cours. */
+const DOUBLE_CLICK = 500;
+/** Refus après lesquels l'écran montrait une situation dépassée. `MAIL_UNCONFIRMED` : l'e-mail est peut-être parti, l'API l'a noté. */
+const outdated = (error: unknown) => (error instanceof ApiError && (error.status === 0 || error.status === 409)) || errorCode(error) === 'MAIL_UNCONFIRMED';
 
 /** Action : affiche le résultat, puis rafraîchit les données affichées. */
 export function useAction() {
   const client = useQueryClient();
   const { message } = App.useApp();
+  const started = useRef(0); // début de l'action en cours ; 0 = aucune
   const mutation = useMutation({
     mutationFn: ({ work }: { work: () => Promise<unknown>; success?: string }) => work(),
     onSuccess: (_result, { success }) => {
@@ -176,17 +204,23 @@ export function useAction() {
       void client.invalidateQueries();
     },
     onError: (error) => {
-      void message.error(errorText(error), 6);
-      // E-mail peut-être parti : l'API l'a noté, l'écran doit le montrer
-      if (errorCode(error) === 'MAIL_UNCONFIRMED') void client.invalidateQueries();
+      void message.error(lostWrite(error) ?? errorText(error), 8);
+      if (outdated(error)) void client.invalidateQueries();
     },
   });
   /** Renvoie `true` si l'action a réussi. */
-  const run = (work: () => Promise<unknown>, success?: string): Promise<boolean> =>
-    mutation.mutateAsync({ work, success }).then(
-      () => true,
-      () => false,
-    );
+  const run = async (work: () => Promise<unknown>, success?: string): Promise<boolean> => {
+    if (Date.now() - started.current < DOUBLE_CLICK) return false;
+    started.current = Date.now();
+    try {
+      await mutation.mutateAsync({ work, success });
+      return true;
+    } catch {
+      return false; // le message est déjà affiché
+    } finally {
+      started.current = 0;
+    }
+  };
   return { run, pending: mutation.isPending };
 }
 

@@ -1,5 +1,5 @@
 import { Flex, Form, Input, Select } from 'antd';
-import { api, emptyToNull, useAction } from '../api';
+import { api, changed, emptyToNull, useAction } from '../api';
 import { EuroInput, IntInput } from '../cost/fields';
 import { toDay, todayIso } from '../format';
 import { EQUIPMENT_CATEGORY, EQUIPMENT_CONDITION, options } from '../labels';
@@ -26,11 +26,10 @@ export default function EquipmentFormModal({ open, equipment, onClose, onSaved }
       initialValues={equipment
         ? { ...equipment, purchasedAt: toDay(equipment.purchasedAt), nextControlAt: toDay(equipment.nextControlAt) }
         : { category: 'EXTINGUISHER', condition: 'GOOD' }}
-      onSubmit={async (values) => {
-        const body = emptyToNull(values);
+      onSubmit={async (values, opened) => {
         let saved: { id: string } | undefined;
         const done = await run(async () => {
-          saved = equipment ? await api.patch<{ id: string }>(`/equipment/${equipment.id}`, body) : await api.post<{ id: string }>('/equipment', body);
+          saved = equipment ? await api.patch<{ id: string }>(`/equipment/${equipment.id}`, changed(opened, values)) : await api.post<{ id: string }>('/equipment', emptyToNull(values));
         }, equipment ? 'Modifications enregistrées' : 'Matériel ajouté');
         if (done && saved) onSaved?.(saved.id);
         return done;

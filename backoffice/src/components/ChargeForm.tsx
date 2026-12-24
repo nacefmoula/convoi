@@ -1,8 +1,8 @@
 import { App, AutoComplete, Col, Form, Input, InputNumber, Row, Select } from 'antd';
-import { useState } from 'react';
-import { api, errorCode, toForm, useAction, useApi } from '../api';
+import { api, changed, errorCode, toForm, useAction, useApi } from '../api';
 import { useUser } from '../auth';
 import { toCents } from '../cost/format';
+import { useSendIds } from '../sending';
 import { fullName, toDay, todayIso } from '../format';
 import { CHARGE_PAYMENT, options } from '../labels';
 import type { Charge, ChargeNature } from '../types';
@@ -27,22 +27,25 @@ export default function ChargeForm({ charge, onClose, onSaved }: { charge?: Char
   const { run, pending } = useAction();
   const { message } = App.useApp();
   const notice = useNotice();
-  // Gardé tant que la fenêtre est ouverte : renvoyer après une coupure ne crée pas de deuxième charge
-  const [requestId] = useState(() => crypto.randomUUID?.());
+  const ids = useSendIds(); // renvoyer après une coupure ne crée pas de deuxième charge
 
-  const send = async ({ amount, vat, ...values }: Values, confirmDuplicate?: boolean) => {
-    const form = toForm({ ...values, amountTtcCents: toCents(amount), vatCents: vat == null ? null : toCents(vat), comment: values.comment ?? '', confirmDuplicate, requestId: charge ? undefined : requestId });
-    return charge ? api.patch<Charge>(`/charges/${charge.id}`, form) : api.post<Charge>('/charges', form);
-  };
-  const save = async (values: Values) => {
+  const toBody = ({ amount, vat, ...values }: Partial<Values>) => ({
+    ...values,
+    ...(amount === undefined ? {} : { amountTtcCents: toCents(amount) }),
+    ...(vat === undefined ? {} : { vatCents: vat === null ? null : toCents(vat) }),
+  });
+  const send = (values: Values, opened: object, confirmDuplicate?: boolean) => (charge
+    ? api.patch<Charge>(`/charges/${charge.id}`, toForm({ ...toBody(changed(opened, values)), confirmDuplicate }))
+    : api.post<Charge>('/charges', toForm({ ...toBody(values), confirmDuplicate, requestId: ids.of(values) })));
+  const save = async (values: Values, opened: object) => {
     let saved: Charge | undefined;
     const done = await run(async () => {
       try {
-        saved = await send(values);
+        saved = await send(values, opened);
       } catch (error) {
         if (!(error instanceof Error) || errorCode(error) !== 'CHARGE_DUPLICATE') throw error;
         const again = await notice('confirm', { title: 'Cette charge existe peut-être déjà', content: `${error.message}. L’enregistrer quand même ?`, okText: 'Enregistrer quand même', cancelText: 'Revenir au formulaire' });
-        if (again) saved = await send(values, true);
+        if (again) saved = await send(values, opened, true);
       }
     });
     if (!done || !saved) return false;

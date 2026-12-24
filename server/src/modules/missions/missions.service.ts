@@ -50,7 +50,7 @@ export class MissionsService {
     private readonly audit: AuditService,
   ) {}
 
-  async list({ page, pageSize, from, to, q, ...filters }: ListMissionsDto) {
+  async list({ page, pageSize, from, to, q, order = 'desc', ...filters }: ListMissionsDto) {
     const contains = { contains: q, mode: 'insensitive' as const };
     const where: Prisma.MissionWhereInput = {
       ...filters,
@@ -62,7 +62,7 @@ export class MissionsService {
       this.prisma.mission.findMany({
         where,
         include: INCLUDE,
-        orderBy: { pickupAt: 'desc' },
+        orderBy: { pickupAt: order },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),

@@ -9,3 +9,6 @@ test('rien de touché, rien d’envoyé ; vide et absent se valent', () => {
 test('champ changé ou vidé : envoyé seul', () => {
   assert.deepEqual(changed({ code: 'T-1', mileageKm: 120000, vin: 'ABC' }, { code: 'T-2', mileageKm: 120000, vin: '' }), { code: 'T-2', vin: null });
 });
+test('liste vidée (valeur absente) : effacée, pas oubliée', () => {
+  assert.deepEqual(changed({ contractId: 'c1', label: 'x' }, { contractId: undefined, label: 'x' }), { contractId: null });
+});

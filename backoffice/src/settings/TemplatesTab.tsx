@@ -1,5 +1,5 @@
 import { Button, Flex, Form, Input } from 'antd';
-import { api, useAction, useApi } from '../api';
+import { api, changed, useAction, useApi } from '../api';
 import { Loaded, Section } from '../components/ui';
 import type { TemplateKey, TemplateSettings } from '../types';
 
@@ -20,7 +20,7 @@ function TemplatesForm({ templates }: { templates: TemplateSettings }) {
   const [form] = Form.useForm<Record<TemplateKey, string>>();
   return (
     <Section title="Modèles de documents">
-      <Form form={form} layout="vertical" initialValues={templates.values} onFinish={(values) => void run(() => api.put('/settings/templates', values), 'Modèles enregistrés')}>
+      <Form form={form} layout="vertical" initialValues={templates.values} onFinish={(values) => void run(() => api.put('/settings/templates', changed(templates.values, values)), 'Modèles enregistrés')}>
         {FIELDS.map(({ key, label, rows, extra }) => (
           <Form.Item key={key} label={label} htmlFor={key} extra={extra}>
             <Form.Item name={key} noStyle><Input.TextArea rows={rows} maxLength={key === 'invoiceEmail' ? 3000 : 2000} showCount /></Form.Item>

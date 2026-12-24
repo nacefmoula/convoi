@@ -9,9 +9,11 @@ import { ClientSelect, ContractSelect } from '../components/selects';
 import InvoiceRemindersSection from '../components/InvoiceReminders';
 import SendButton from '../components/SendButton';
 import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, RowActions, Section, StatusTag, useConfirm, useNotice, validated } from '../components/ui';
+import { useDraft } from '../draft';
 import { day, euros, todayIso } from '../format';
 import { INVOICE_STATUS, INVOICE_TYPE } from '../labels';
 import { lateDays } from '../invoices';
+import { useOnce, useSendIds } from '../sending';
 import type { Invoice, Line } from '../types';
 import { PaymentTag } from './InvoicesPage';
 
@@ -35,6 +37,10 @@ interface Values {
   lines: Line[];
 }
 
+const toValues = (invoice?: Invoice) => (invoice
+  ? { clientId: invoice.clientId, contractId: invoice.contractId ?? undefined, vatExemptionNote: invoice.vatExemptionNote, lines: toFormLines(invoice.lines) }
+  : { lines: [NEW_LINE] });
+
 function Editor({ invoice }: { invoice?: Invoice }) {
   const navigate = useNavigate();
   const [form] = Form.useForm<Values>();
@@ -42,30 +48,45 @@ function Editor({ invoice }: { invoice?: Invoice }) {
   const lines = Form.useWatch('lines', form);
   const { run, pending } = useAction();
   const confirm = useConfirm();
+  const ids = useSendIds();
   const isCredit = invoice?.type === 'CREDIT_NOTE';
   const noun = isCredit ? "l'avoir" : 'la facture';
   const hasWaybills = !!invoice?.lines.some((l) => l.waybillId);
   const exempt = lines?.some((l) => Number(l?.vatRate) === 0);
 
-  const save = async (success?: string) => {
-    const values = await validated(form);
-    if (!values) return false;
+  const toBody = (values: Values) => {
     const common = { vatExemptionNote: values.vatExemptionNote || null, lines: toApiLines(values.lines, !isCredit) };
     // Le client d'un avoir est celui de la facture d'origine
-    const body = isCredit ? common : { ...common, clientId: values.clientId, contractId: values.contractId ?? null };
-    return run(async () => {
-      if (invoice) return api.patch(`/invoices/${invoice.id}`, body);
-      const created = await api.post<Invoice>('/invoices', body);
-      void navigate(`/factures/${created.id}`, { replace: true });
-    }, success);
+    return isCredit ? common : { ...common, clientId: values.clientId, contractId: values.contractId ?? null };
   };
+  const draft = useDraft<Invoice, Values>({ form, live: invoice, toValues, toBody });
+
+  /** Enregistre le formulaire ; `undefined` s'il est incomplet ou refusé. Rien de changé : rien n'est envoyé, sauf si la personne le demande (`success`). */
+  const save = useOnce(async (success?: string): Promise<Invoice | undefined> => {
+    const values = await validated(form);
+    if (!values || draft.leaving()) return undefined;
+    if (draft.shown && !success && !draft.touched()) return draft.shown;
+    const body = toBody(values);
+    let saved: Invoice | undefined;
+    await run(async () => {
+      if (draft.shown) {
+        saved = await api.patch<Invoice>(`/invoices/${draft.shown.id}`, { ...body, seenAt: draft.shown.updatedAt });
+        return draft.saved(saved);
+      }
+      saved = await api.post<Invoice>('/invoices', { ...body, requestId: ids.of(body) });
+      draft.leave();
+      void navigate(`/factures/${saved.id}`, { replace: true });
+    }, success);
+    return saved;
+  });
 
   const issue = async () => {
-    if (!(await save())) return;
+    const saved = await save();
+    if (!saved) return;
     confirm(
-      `Émettre ${noun} ?`,
-      'Le numéro et la date du jour sont attribués. Ensuite, plus aucune modification : une erreur se corrige par un avoir.',
-      () => run(() => api.post(`/invoices/${invoice!.id}/issue`), isCredit ? 'Avoir émis' : 'Facture émise'),
+      `Émettre ${noun} de ${euros(saved.totalTtc)} TTC ?`,
+      `Client : ${saved.client.name}. Le numéro et la date du jour sont attribués. Ensuite, plus aucune modification : une erreur se corrige par un avoir.`,
+      () => run(() => api.post(`/invoices/${saved.id}/issue`, { seenAt: saved.updatedAt }), isCredit ? 'Avoir émis' : 'Facture émise'),
     );
   };
 
@@ -77,14 +98,17 @@ function Editor({ invoice }: { invoice?: Invoice }) {
         menu={invoice && [{
           key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
           onClick: () => confirm('Supprimer ce brouillon ?', 'Il n’a pas de numéro : sa suppression ne crée pas de trou.', async () => {
-            if (await run(() => api.delete(`/invoices/${invoice.id}`), 'Brouillon supprimé')) void navigate('/factures');
+            if (!(await run(() => api.delete(`/invoices/${invoice.id}`), 'Brouillon supprimé'))) return;
+            draft.leave();
+            void navigate('/factures');
           }, true),
         }]}
       >
-        {invoice && <PdfButton path={`/invoices/${invoice.id}/pdf`} before={() => save()} />}
+        {invoice && <PdfButton path={`/invoices/${invoice.id}/pdf`} before={async () => !!(await save())} />}
         <Button loading={pending} onClick={() => void save('Brouillon enregistré')} type={invoice ? 'default' : 'primary'}>Enregistrer</Button>
         {invoice && <Button type="primary" disabled={pending} onClick={() => void issue()}>Émettre</Button>}
       </PageHeader>
+      {draft.notice}
       {isCredit && invoice.creditedInvoice && (
         <Alert type="info" showIcon style={{ marginBottom: 16 }}
           title={<>Avoir sur la facture <Link to={`/factures/${invoice.creditedInvoice.id}`}>{invoice.creditedInvoice.number}</Link>. Motif : {invoice.creditReason}</>} />
@@ -94,9 +118,7 @@ function Editor({ invoice }: { invoice?: Invoice }) {
         <Form
           form={form}
           layout="vertical"
-          initialValues={invoice
-            ? { clientId: invoice.clientId, contractId: invoice.contractId ?? undefined, vatExemptionNote: invoice.vatExemptionNote, lines: toFormLines(invoice.lines) }
-            : { lines: [NEW_LINE] }}
+          initialValues={toValues(invoice)}
           onValuesChange={(changed) => 'clientId' in changed && form.setFieldValue('contractId', undefined)}
         >
           {!isCredit && (
@@ -135,6 +157,7 @@ function Issued({ invoice }: { invoice: Invoice }) {
   const confirm = useConfirm();
   const { message } = App.useApp();
   const notice = useNotice();
+  const ids = useSendIds();
   const [paying, setPaying] = useState<'IN' | 'REFUND' | null>(null); // paiement reçu, ou remboursement d'un trop-perçu
   const [crediting, setCrediting] = useState(false);
   const isCredit = invoice.type === 'CREDIT_NOTE';
@@ -144,7 +167,9 @@ function Issued({ invoice }: { invoice: Invoice }) {
 
   /** Montant au-dessus du reste dû : soit une faute de frappe, soit le client a vraiment trop payé. On le demande, on ne corrige jamais tout seul. */
   const pay = async (values: PaymentValues) => {
-    const send = (extra?: object) => api.post(`/invoices/${invoice.id}/payments`, { ...values, ...extra });
+    // Réponse perdue puis nouvel essai : l'API reconnaît l'envoi, le paiement n'est pas compté deux fois
+    const requestId = ids.of({ ...values, paying });
+    const send = (extra?: object) => api.post(`/invoices/${invoice.id}/payments`, { ...values, ...extra, requestId });
     if (paying === 'REFUND') return run(() => send({ refund: true }), 'Remboursement enregistré');
     let saved = false;
     const done = await run(async () => {
@@ -165,10 +190,16 @@ function Issued({ invoice }: { invoice: Invoice }) {
     return done && saved;
   };
 
+  // Chaque ouverture de fenêtre est une nouvelle saisie : deux paiements identiques le même jour restent possibles
+  const openPayment = (kind: 'IN' | 'REFUND') => {
+    ids.reset();
+    setPaying(kind);
+  };
+
   const credit = ({ reason, scope, lines }: { reason: string; scope: 'ALL' | 'PART'; lines?: Line[] }) =>
     run(async () => {
       const body = { reason, lines: scope === 'PART' ? toApiLines(lines!, false) : undefined };
-      const created = await api.post<Invoice>(`/invoices/${invoice.id}/credit-notes`, body);
+      const created = await api.post<Invoice>(`/invoices/${invoice.id}/credit-notes`, { ...body, requestId: ids.of(body) });
       void navigate(`/factures/${created.id}`);
     }, "Brouillon d'avoir créé : relisez-le, puis émettez-le");
 
@@ -177,13 +208,13 @@ function Issued({ invoice }: { invoice: Invoice }) {
       <PageHeader
         title={`${INVOICE_TYPE[invoice.type]} ${invoice.number} - ${invoice.client.name}`}
         tags={<><StatusTag labels={INVOICE_STATUS} value="ISSUED" />{!isCredit && <PaymentTag invoice={invoice} />}</>}
-        menu={isCredit ? undefined : [{ key: 'credit', label: 'Faire un avoir', icon: <Undo2 />, disabled: !creditable, onClick: () => setCrediting(true) }]}
+        menu={isCredit ? undefined : [{ key: 'credit', label: 'Faire un avoir', icon: <Undo2 />, disabled: !creditable, onClick: () => { ids.reset(); setCrediting(true); } }]}
       >
         <PdfButton path={`/invoices/${invoice.id}/pdf`} />
         <SendButton path={`/invoices/${invoice.id}/send`} email={invoice.client.email} />
         {!isCredit && (overpaid
-          ? <Button type="primary" onClick={() => setPaying('REFUND')}>Enregistrer un remboursement</Button>
-          : <Button type="primary" disabled={due === 0} onClick={() => setPaying('IN')}>Enregistrer un paiement</Button>)}
+          ? <Button type="primary" onClick={() => openPayment('REFUND')}>Enregistrer un remboursement</Button>
+          : <Button type="primary" disabled={due === 0} onClick={() => openPayment('IN')}>Enregistrer un paiement</Button>)}
       </PageHeader>
       {lateDays(invoice) > 0 && <Alert type="error" showIcon title={`Échéance dépassée : ${day(invoice.dueDate)}`} style={{ marginBottom: 16 }} />}
       {overpaid && !isCredit && <Alert type="warning" showIcon title={`Trop-perçu à rembourser au client : ${euros(-due)}`} style={{ marginBottom: 16 }} />}

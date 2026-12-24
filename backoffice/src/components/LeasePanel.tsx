@@ -2,7 +2,7 @@ import { Alert, Button, Checkbox, Descriptions, Flex, Form, Input, Radio, Select
 import dayjs from 'dayjs';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
-import { api, emptyToNull, useAction, useApi } from '../api';
+import { api, changed, emptyToNull, useAction, useApi } from '../api';
 import { EuroInput, IntInput, McInput } from '../cost/fields';
 import { atMost } from '../limits';
 import { eur, km, perKm } from '../cost/format';
@@ -48,6 +48,12 @@ interface EndValues {
   retireVehicle?: boolean;
 }
 
+const formOf = (lease: Lease) => ({
+  holding: lease.holding, lessor: lease.lessor, contractNumber: lease.contractNumber, rentStartDate: toDay(lease.startDate), rentMonths: lease.durationMonths,
+  monthlyRentCents: lease.monthlyRentCents, kmMode: 'total', contractKm: lease.contractKm, contractStartKm: lease.startKm, extraKmMc: lease.extraKmMc,
+  contactName: lease.contact.name, contactPhone: lease.contact.phone, contactEmail: lease.contact.email,
+}) as FormValues;
+
 /** Fin d'un contrat : début + durée - 1 jour (même règle que l'API, qui fait foi). */
 const endOf = (start?: string | null, months?: number | null) => (start && months ? dayjs(start).add(months, 'month').subtract(1, 'day') : null);
 
@@ -65,6 +71,12 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
   // 'edit' : modifier le contrat en cours ; 'new' : déclarer un contrat (aucun, ou après un contrat terminé) ; 'end' : le terminer
   const [dialog, setDialog] = useState<'edit' | 'new' | 'end' | null>(null);
   const close = () => setDialog(null);
+  const toBody = ({ kmMode, contractKm, ...values }: FormValues) => emptyToNull({
+    ...values,
+    // Sur une remorque, pas de compteur : ces champs ne sont pas proposés. Par an ou au total, l'API stocke le total.
+    ...(truck && kmMode === 'year' ? { contractKmPerYear: contractKm ?? null } : { contractKm: truck ? contractKm ?? null : null }),
+    contractStartKm: truck ? values.contractStartKm ?? null : null,
+  });
 
   return (
     <Loaded query={query}>
@@ -95,15 +107,12 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
               onClose={close}
               pending={pending}
               width={640}
-              initialValues={editing
-                ? { holding: editing.holding, lessor: editing.lessor, contractNumber: editing.contractNumber, rentStartDate: toDay(editing.startDate), rentMonths: editing.durationMonths, monthlyRentCents: editing.monthlyRentCents, kmMode: 'total', contractKm: editing.contractKm, contractStartKm: editing.startKm, extraKmMc: editing.extraKmMc, contactName: editing.contact.name, contactPhone: editing.contact.phone, contactEmail: editing.contact.email }
-                : { holding: 'LLD', kmMode: 'total' }}
-              onSubmit={({ kmMode, contractKm, ...values }) => run(() => api.put(path, emptyToNull({
-                ...values,
-                // Sur une remorque, pas de compteur : ces champs ne sont pas proposés. Par an ou au total, l'API stocke le total.
-                ...(truck && kmMode === 'year' ? { contractKmPerYear: contractKm ?? null } : { contractKm: truck ? contractKm ?? null : null }),
-                contractStartKm: truck ? values.contractStartKm ?? null : null,
-              })), 'Contrat enregistré')}
+              initialValues={editing ? formOf(editing) : { holding: 'LLD', kmMode: 'total' }}
+              onSubmit={(values, opened) => run(async () => {
+                // L'API remplace le contrat en entier : on repart de sa version actuelle et on n'y change que ce qui a été modifié ici
+                const latest = editing && (await api.get<Detail>(path)).lease;
+                await api.put(path, toBody(latest ? { ...formOf(latest), ...changed(opened, values) } : values));
+              }, 'Contrat enregistré')}
             >
               <Flex gap="middle">
                 <Form.Item name="holding" label="Type" rules={required} style={{ width: 160 }}>

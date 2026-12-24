@@ -1,4 +1,4 @@
-import { Button, Descriptions, Flex, Form, Image, Input } from 'antd';
+import { Button, Descriptions, Flex, Form, Image, Input, InputNumber } from 'antd';
 import { ReceiptEuro } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -122,16 +122,24 @@ function Detail({ id, onReject }: { id: string; onReject: (id: string) => void }
             { label: 'Conducteur', children: driverName(expense.driver) },
             { label: 'Catégorie', children: expense.categoryLabel ?? EXPENSE_CATEGORY[expense.category] },
             { label: 'Date de la dépense', children: day(expense.spentAt) },
+            ...(expense.status === 'PENDING' ? [] : [{ label: 'Dont TVA', children: expense.vatAmount === null ? 'Non renseignée' : euros(expense.vatAmount) }]),
             { label: 'Commentaire', children: expense.comment || '-' },
             ...(expense.decidedBy ? [{ label: 'Traitée par', children: `${fullName(expense.decidedBy)}, le ${dateTime(expense.decidedAt)}` }] : []),
             ...(expense.rejectionReason ? [{ label: 'Motif du refus', children: expense.rejectionReason }] : []),
             ...(expense.reimbursedAt ? [{ label: 'Remboursée le', children: dateTime(expense.reimbursedAt) }] : []),
           ]} />
           {expense.status === 'PENDING' && (
-            <Flex gap="small" justify="end">
-              <Button onClick={() => onReject(id)}>Refuser</Button>
-              <Button type="primary" loading={pending} onClick={() => void run(() => api.post(`/expenses/${id}/approve`), 'Note validée')}>Valider la note</Button>
-            </Flex>
+            <Form layout="vertical" validateTrigger="onBlur" initialValues={{ vatAmount: expense.vatAmount === null ? undefined : Number(expense.vatAmount) }}
+              onFinish={({ vatAmount }: { vatAmount?: number | null }) => void run(() => api.post(`/expenses/${id}/approve`, { vatAmount: vatAmount ?? undefined }), 'Note validée')}>
+              <Form.Item name="vatAmount" label="Dont TVA (facultatif)" extra="Celle du justificatif. Vide : le montant hors taxes est estimé dans le résultat de gestion."
+                rules={[{ validator: (_, vat?: number | null) => (vat == null || vat < Number(expense.amountTtc) ? Promise.resolve() : Promise.reject(new Error('Inférieure au montant TTC'))) }]}>
+                <InputNumber min={0} max={5000} precision={2} decimalSeparator="," suffix="€" style={{ width: 200 }} />
+              </Form.Item>
+              <Flex gap="small" justify="end">
+                <Button onClick={() => onReject(id)}>Refuser</Button>
+                <Button type="primary" htmlType="submit" loading={pending}>Valider la note</Button>
+              </Flex>
+            </Form>
           )}
           {expense.receiptId && <Image.PreviewGroup><FileView id={expense.receiptId} width="100%" height={480} alt="Justificatif" /></Image.PreviewGroup>}
         </Flex>

@@ -349,6 +349,8 @@ export interface Expense {
   /** Libellé à jour (catégorie renommée ou ajoutée dans les Paramètres). */
   categoryLabel?: string;
   amountTtc: string;
+  /** TVA de la note, si le conducteur ou la comptabilité l'a saisie. */
+  vatAmount: string | null;
   spentAt: string;
   comment: string | null;
   receiptId: string | null;
@@ -466,6 +468,7 @@ export interface Quote extends Totals {
   client: NameRef & { email?: string | null };
   lines: Line[];
   invoice: { id: string; number: string | null; status: string } | null;
+  updatedAt: string;
   /** Sur les seules lignes reliées à un calcul ; `null` si aucune. */
   profitability?: (QuoteProfit & { linkedLines: number; totalLines: number; alertPpm: number }) | null;
 }
@@ -486,6 +489,7 @@ export interface Invoice extends Totals {
   creditReason: string | null;
   balanceDue: string;
   createdAt: string;
+  updatedAt: string;
   client: NameRef & { email: string | null };
   contract: { id: string; number: string } | null;
   quote: { id: string; number: string } | null;

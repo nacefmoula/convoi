@@ -1,13 +1,12 @@
 import { Plus, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button, Flex, Form, Input, InputNumber, Select, Typography } from 'antd';
+import { documentTotals, lineTotal } from '../amounts';
 import { euros, meters } from '../format';
 import type { Line } from '../types';
 import { ScrollTable } from './ui';
 
 const VAT_RATES = [20, 10, 5.5, 2.1, 0];
-const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const lineTotal = (line?: Partial<Line>) => cents(Number(line?.quantity ?? 0) * Number(line?.unitPriceHt ?? 0));
 
 export const NEW_LINE = { designation: '', quantity: 1, unit: null, unitPriceHt: undefined, vatRate: 20, loadingMeters: undefined };
 
@@ -36,13 +35,7 @@ export function LinesEditor({ renderLine, footer }: {
 } = {}) {
   const lines = (Form.useWatch('lines') ?? []) as Partial<Line>[];
   // Aperçu : les montants enregistrés sont toujours ceux calculés par l'API
-  const bases = new Map<number, number>();
-  for (const line of lines) {
-    const rate = Number(line?.vatRate ?? 0);
-    bases.set(rate, (bases.get(rate) ?? 0) + lineTotal(line));
-  }
-  const ht = [...bases.values()].reduce((sum, base) => sum + base, 0);
-  const vat = [...bases].reduce((sum, [rate, base]) => sum + cents((base * rate) / 100), 0);
+  const { ht, vat, ttc } = documentTotals(lines);
 
   return (
     <div style={{ overflowX: 'auto' }}>
@@ -81,7 +74,7 @@ export function LinesEditor({ renderLine, footer }: {
             </>
           )}
         </Form.List>
-        <TotalsBlock rows={[['Total HT', ht], ['TVA', vat], ['Total TTC', ht + vat]]} />
+        <TotalsBlock rows={[['Total HT', ht], ['TVA', vat], ['Total TTC', ttc]]} />
         {footer}
       </div>
     </div>
