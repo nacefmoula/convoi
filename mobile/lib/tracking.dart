@@ -3,8 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'api.dart';
+import 'clock.dart';
 import 'data.dart';
+import 'format.dart';
 import 'location.dart';
+import 'offline.dart';
 import 'outbox.dart';
 
 enum GpsStatus { off, searching, active, lost }
@@ -38,6 +42,11 @@ class GpsTracker extends Notifier<Gps> {
   /// Dernière mesure du service en cours.
   Place? last;
 
+  /// Signe de vie du suivi, gardé sur le téléphone : si l'application est fermée ou arrêtée pendant le service,
+  /// le conducteur apprend à la réouverture depuis quand le suivi était coupé.
+  static const _pulse = 'suivi', _pulseEvery = Duration(minutes: 1);
+  DateTime? _alive;
+
   @override
   Gps build() {
     final on = ref.watch(dutyProvider.select((d) => d.value != null && d.value!.active && d.value!.thisDevice));
@@ -46,6 +55,8 @@ class GpsTracker extends Notifier<Gps> {
 
     _kept = DateTime(0);
     _seen = DateTime.now();
+    final store = ref.read(storeProvider), duty = ref.read(dutyProvider).value!.id;
+    unawaited(_checkGap(store, duty));
     StreamSubscription<Place>? positions;
     void listen() {
       unawaited(positions?.cancel());
@@ -55,6 +66,7 @@ class GpsTracker extends Notifier<Gps> {
     listen();
     var ticks = 0;
     final watchdog = Timer.periodic(const Duration(seconds: 20), (_) {
+      _beat(store, duty);
       final silence = DateTime.now().difference(_seen);
       if (silence < const Duration(seconds: 50)) return;
       // GPS coupé puis rallumé : le flux du système ne revient pas toujours seul
@@ -65,8 +77,32 @@ class GpsTracker extends Notifier<Gps> {
     ref.onDispose(() {
       unawaited(positions?.cancel());
       watchdog.cancel();
+      // Pause ou fin : ce silence-là est voulu
+      _alive = null;
+      store.delete(_pulse).ignore();
     });
     return const Gps(GpsStatus.searching);
+  }
+
+  /// Au départ du suivi : le même service était-il suivi, puis plus rien ?
+  Future<void> _checkGap(Store store, String duty) async {
+    final saved = await store.read(_pulse).catchError((_) => null);
+    final from = switch (saved?.split(' ')) { [final id, final at] when id == duty => DateTime.tryParse(at), _ => null };
+    if (!ref.mounted || state.status == GpsStatus.off) return;
+    _alive = from ?? ref.read(clockProvider)();
+    _beat(store, duty, reason: "l'application était fermée", force: true);
+  }
+
+  void _beat(Store store, String duty, {String reason = 'le téléphone avait arrêté l\'application', bool force = false}) {
+    final before = _alive, now = ref.read(clockProvider)();
+    if (before == null) return; // le signe de vie précédent n'est pas encore lu
+    final silence = now.difference(before);
+    if (silence > _lostAfter) {
+      ref.read(noticeProvider.notifier).show('Suivi coupé de ${hour(before)} à ${hour(now)} : $reason. Pendant le service, ne la fermez pas.');
+    }
+    if (silence < _pulseEvery && !force) return;
+    _alive = now;
+    store.write(_pulse, '$duty ${now.toUtc().toIso8601String()}').ignore();
   }
 
   void _receive(Place place) {

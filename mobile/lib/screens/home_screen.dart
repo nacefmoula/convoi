@@ -208,6 +208,15 @@ class _OnDutyState extends ConsumerState<_OnDuty> {
           const SizedBox(width: 12),
           Expanded(child: OutlinedButton.icon(style: compact, onPressed: _pending ? null : end, icon: const Icon(LucideIcons.square), label: const Text('Terminer'))),
         ]),
+        if (duty.thisDevice) ...[
+          const SizedBox(height: 12),
+          Text(
+            duty.active
+                ? "Ne fermez pas l'application : le suivi s'arrêterait. Écran éteint, il continue."
+                : "En pause : votre position n'est pas relevée.",
+            style: text.bodySmall,
+          ),
+        ],
       ]),
       const SizedBox(height: 12),
       OutlinedButton.icon(onPressed: () => context.push('/panne'), icon: const Icon(LucideIcons.wrench), label: const Text('Déclarer une panne')),

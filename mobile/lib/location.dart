@@ -70,8 +70,8 @@ class LocationSource {
           forceLocationManager: true,
           intervalDuration: every,
           foregroundNotificationConfig: const ForegroundNotificationConfig(
-            notificationTitle: 'Service en cours',
-            notificationText: 'Votre position est partagée avec le bureau. « Pause » suspend le suivi.',
+            notificationTitle: 'Service en cours : position partagée',
+            notificationText: "Ne fermez pas l'application, le suivi s'arrêterait. « Pause » le suspend.",
             notificationChannelName: 'Suivi pendant le service',
             enableWakeLock: true,
             setOngoing: true,
