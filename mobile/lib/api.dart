@@ -43,10 +43,14 @@ String? normalizeServer(String typed) {
 
 /// Petites données gardées sur l'appareil, chiffrées par le système.
 class Store {
-  final _storage = const FlutterSecureStorage();
-  Future<String?> read(String key) => _storage.read(key: key);
-  Future<void> write(String key, String value) => _storage.write(key: key, value: value);
-  Future<void> delete(String key) => _storage.delete(key: key);
+  /// iPhone : lisible aussi écran verrouillé (après le premier déverrouillage), sinon les positions et le SOS ne pourraient
+  /// pas partir pendant le service ; jamais copié vers un autre appareil.
+  @visibleForTesting
+  static const storage = FlutterSecureStorage(iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device));
+
+  Future<String?> read(String key) => storage.read(key: key);
+  Future<void> write(String key, String value) => storage.write(key: key, value: value);
+  Future<void> delete(String key) => storage.delete(key: key);
 }
 
 final storeProvider = Provider((ref) => Store());

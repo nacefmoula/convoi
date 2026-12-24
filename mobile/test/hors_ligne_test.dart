@@ -371,6 +371,10 @@ void main() {
     });
   });
 
+  test("iPhone : les jetons se lisent aussi écran verrouillé, sinon rien ne partirait pendant le service", () {
+    expect(Store.storage.iOptions.params['accessibility'], 'first_unlock_this_device');
+  });
+
   test('le bandeau dit ce qui attend', () {
     final at = DateTime(2026, 12, 21, 17, 42);
     PendingStep item(DutyStep step) => PendingStep(step, at, 's1');
