@@ -10,7 +10,7 @@ SONARQUBE=sonarqube@sha256:823d10b1fb7b1524c9abd339f13caefbe52a5d1e26f5b3d436099
 ANALYSEUR=sonarsource/sonar-scanner-cli@sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84
 
 if [ "${1:-}" = sonar-arret ]; then
-  docker rm -f "$nom" > /dev/null 2>&1 || true
+  docker rm -fv "$nom" > /dev/null 2>&1 || true
   docker volume rm convoi-sonar-donnees > /dev/null 2>&1 || true
   echo "SonarQube arrêté, ses données sont effacées."
   exit 0
@@ -18,7 +18,7 @@ fi
 
 if [ -z "$(docker ps -q --filter "name=^$nom$")" ]; then
   echo "Démarrage de SonarQube (une à deux minutes)…"
-  docker rm -f "$nom" > /dev/null 2>&1 || true
+  docker rm -fv "$nom" > /dev/null 2>&1 || true
   docker run -d --name "$nom" -p 127.0.0.1:9010:9000 -v convoi-sonar-donnees:/opt/sonarqube/data -e SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true -e SONAR_TELEMETRY_ENABLE=false \
     -e SONAR_WEB_JAVAOPTS='-Xmx384m -Xms128m' -e SONAR_CE_JAVAOPTS='-Xmx768m -Xms128m' -e SONAR_SEARCH_JAVAOPTS='-Xmx512m -Xms512m' "$SONARQUBE" > /dev/null
 fi
