@@ -1,4 +1,4 @@
-import { Button, Descriptions, Drawer, Flex, Form, Image, Input } from 'antd';
+import { Button, Descriptions, Flex, Form, Image, Input } from 'antd';
 import { ReceiptEuro } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -6,7 +6,7 @@ import { api, useAction, useApi } from '../api';
 import { FileView } from '../components/files';
 import { SearchField, useFilters } from '../components/filters';
 import { PersonCell } from '../components/DriverCells';
-import { Chips, FormModal, Loaded, PagedTable, PageHeader, required, RowActions, rowLink, StatusTag, useConfirm } from '../components/ui';
+import { Chips, FormModal, Loaded, PagedTable, PageHeader, required, RowActions, rowLink, SidePanel, StatusTag, useConfirm } from '../components/ui';
 import { count, dateTime, day, driverName, euros, fullName } from '../format';
 import { EXPENSE_CATEGORY, EXPENSE_STATUS } from '../labels';
 import type { Expense, ExpensePage } from '../types';
@@ -94,9 +94,9 @@ export default function ExpensesPage() {
           <Button type="primary" loading={pending} onClick={reimburse}>Marquer comme remboursées</Button>
         </div>
       )}
-      <Drawer title="Note de frais" size={560} open={!!opened} onClose={() => show(null)} destroyOnHidden>
+      <SidePanel title="Note de frais" size={560} open={!!opened} onClose={() => show(null)} destroyOnHidden>
         {opened && <Detail id={opened} onReject={setRejecting} />}
-      </Drawer>
+      </SidePanel>
       <FormModal<{ reason: string }>
         title="Refuser la note de frais" open={!!rejecting} onClose={() => setRejecting(null)} pending={pending} okText="Refuser"
         onSubmit={({ reason }) => run(() => api.post(`/expenses/${rejecting}/reject`, { reason }), 'Note refusée')}

@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
-import { ApiError, errorCode, reach, readBlob, readJson } from './answer';
+import { ApiError, errorCode, errorText, reach, readBlob, readJson } from './answer';
 import { humanMessage } from './errors';
 import { lightenForm } from './photos';
 import type { SessionUser } from './types';
 
-export { ApiError, errorCode };
+export { ApiError, errorCode, errorText };
 
 /** Jetons conservés dans le navigateur : la session survit à un rechargement et vaut pour tous les onglets. */
 const KEY = 'convoi.session';
@@ -175,7 +175,7 @@ export function useAction() {
       if (success) void message.success(success);
       void client.invalidateQueries();
     },
-    onError: (error) => void message.error(error.message, 6),
+    onError: (error) => void message.error(errorText(error), 6),
   });
   /** Renvoie `true` si l'action a réussi. */
   const run = (work: () => Promise<unknown>, success?: string): Promise<boolean> =>
@@ -186,8 +186,9 @@ export function useAction() {
   return { run, pending: mutation.isPending };
 }
 
+type FormEntry = Blob | string | number | boolean | null | undefined;
 /** Formulaire avec fichier : un champ vide est envoyé vide (= effacé). */
-export function toForm(values: Record<string, unknown>): FormData {
+export function toForm(values: Record<string, FormEntry>): FormData {
   const form = new FormData();
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) continue;

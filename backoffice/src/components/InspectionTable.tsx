@@ -1,5 +1,5 @@
 import { CircleCheck, CircleX, ClipboardCheck, Container, TriangleAlert, Truck } from 'lucide-react';
-import { Descriptions, Drawer, Flex, Image, Typography } from 'antd';
+import { Descriptions, Flex, Image, Typography } from 'antd';
 import { useState, type ReactNode } from 'react';
 import type { Params } from '../api';
 import { dateTime, driverName, integer } from '../format';
@@ -8,7 +8,7 @@ import { RED, GREEN } from '../tokens';
 import type { Inspection } from '../types';
 import { FileView } from './files';
 import type { Filters } from './filters';
-import { ObjectCell, PagedTable, rowLink, StatusTag } from './ui';
+import { ObjectCell, PagedTable, rowLink, SidePanel, StatusTag, twoColumns } from './ui';
 
 const ORDER = Object.keys(PHOTO_POSITION);
 
@@ -34,10 +34,10 @@ export function InspectionTable({ params, filters, toolbar }: { params?: Params;
           { title: 'Photos', align: 'right', render: (_, i) => i.photos.length },
         ]}
       />
-      <Drawer title={opened && `État des lieux ${(opened.truck ?? opened.trailer)?.code} - ${dateTime(opened.createdAt)}`} size={760} open={!!opened} onClose={() => setOpened(null)}>
+      <SidePanel title={opened && `État des lieux ${(opened.truck ?? opened.trailer)?.code} - ${dateTime(opened.createdAt)}`} size={760} open={!!opened} onClose={() => setOpened(null)}>
         {opened && (
           <>
-            <Descriptions size="small" bordered column={2}
+            <Descriptions size="small" bordered column={twoColumns('sm')}
               items={[
                 { label: 'Conducteur', children: driverName(opened.driver) },
                 { label: 'Type', children: INSPECTION_TYPE[opened.type] },
@@ -73,7 +73,7 @@ export function InspectionTable({ params, filters, toolbar }: { params?: Params;
             )}
           </>
         )}
-      </Drawer>
+      </SidePanel>
     </>
   );
 }

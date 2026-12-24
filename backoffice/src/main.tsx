@@ -9,9 +9,11 @@ import 'dayjs/locale/fr';
 import { BrowserRouter } from 'react-router';
 import { ApiError } from './api';
 import App from './App';
+import { watchFocus } from './focus';
 import { ThemeProvider } from './theme';
 
 dayjs.locale('fr');
+watchFocus();
 
 const client = new QueryClient({
   defaultOptions: {

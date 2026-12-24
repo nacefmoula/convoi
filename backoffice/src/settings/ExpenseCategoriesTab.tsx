@@ -14,7 +14,7 @@ export default function ExpenseCategoriesTab() {
   const [editing, setEditing] = useState<ExpenseCategoryOption | 'new' | null>(null);
 
   const remove = (c: ExpenseCategoryOption) =>
-    confirm(`Supprimer « ${c.label} » ?`, 'Cette catégorie n’a jamais servi. Cette action ne s’annule pas.', () => api.delete(`/expense-categories/${c.id}`), true);
+    confirm(`Supprimer « ${c.label} » ?`, 'Cette catégorie n’a jamais servi. Cette action ne s’annule pas.', () => run(() => api.delete(`/expense-categories/${c.id}`), 'Catégorie supprimée'), true);
 
   return (
     <Section title="Catégories de frais" extra={<Button type="primary" icon={<Plus />} onClick={() => setEditing('new')}>Ajouter une catégorie</Button>}>

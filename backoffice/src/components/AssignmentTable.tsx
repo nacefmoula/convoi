@@ -33,13 +33,14 @@ export function AssignmentTable({ params, filters, toolbar, emptyAction, onEdit 
           render: (_, a) => (
             <Space wrap size={[8, 4]}>
               <StatusTag labels={ASSIGNMENT_STATUS} value={a.status} />
+              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- l'explication s'affiche aussi au clavier */}
               {a.byOffice && live(a) && <Tooltip title="Le conducteur ne peut pas la remplacer : seule l'exploitation la change"><span className="muted" tabIndex={0}>Fixée par le bureau</span></Tooltip>}
               {live(a) && !!a.equipmentWarnings?.length && (
                 <Tooltip title={<>{a.equipmentWarnings.map((w) => <div key={w.id}>{w.name} ({w.vehicleCode}) : contrôle échu depuis {w.daysOverdue} j</div>)}<div>Non bloquant : l'affectation reste valable.</div></>}>
                   <Link to={`/materiels?materiel=${a.equipmentWarnings[0].id}`}><StatusTag tone="gold" icon={TriangleAlert}>{equipmentWarningText(a.equipmentWarnings)}</StatusTag></Link>
                 </Tooltip>
               )}
-              {a.forced && <Tooltip title={`Motif : ${a.forceReason}`}><StatusTag tone="gold">Forcée</StatusTag></Tooltip>}
+              {a.forced && <Tooltip title={`Motif : ${a.forceReason}`}><StatusTag tone="gold" tabIndex={0}>Forcée</StatusTag></Tooltip>}
             </Space>
           ),
         },

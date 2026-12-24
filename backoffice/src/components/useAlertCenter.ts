@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { App } from 'antd';
-import { api, useApi } from '../api';
+import { api, errorText, useApi } from '../api';
 import type { Alert, Page } from '../types';
 
 /**
@@ -48,7 +48,7 @@ export function useAlertCenter(enabled = true) {
     },
     onError: (error, _vars, before) => {
       for (const [key, data] of before ?? []) client.setQueryData(key, data);
-      void message.error(error.message, 6);
+      void message.error(errorText(error), 6);
     },
     // Dans tous les cas, on relit : le serveur a le dernier mot
     onSettled: () => void client.invalidateQueries({ queryKey: ROOT }),

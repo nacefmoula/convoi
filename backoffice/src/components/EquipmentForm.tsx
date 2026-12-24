@@ -30,7 +30,7 @@ export default function EquipmentFormModal({ open, equipment, onClose, onSaved }
         const body = emptyToNull(values);
         let saved: { id: string } | undefined;
         const done = await run(async () => {
-          saved = (equipment ? await api.patch(`/equipment/${equipment.id}`, body) : await api.post('/equipment', body)) as { id: string };
+          saved = equipment ? await api.patch<{ id: string }>(`/equipment/${equipment.id}`, body) : await api.post<{ id: string }>('/equipment', body);
         }, equipment ? 'Modifications enregistrées' : 'Matériel ajouté');
         if (done && saved) onSaved?.(saved.id);
         return done;

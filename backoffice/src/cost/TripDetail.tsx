@@ -1,8 +1,8 @@
-import { Alert, Button, Descriptions, Drawer, Flex, Table } from 'antd';
+import { Alert, Button, Descriptions, Flex, Table } from 'antd';
 import { Eye, Info, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
-import { DataTable, Loaded, RowActions, Section, StatusTag, useConfirm } from '../components/ui';
+import { DataTable, Loaded, RowActions, ScrollTable, Section, SidePanel, StatusTag, useConfirm } from '../components/ui';
 import { dateTime } from '../format';
 import { REDUCTIONS_NOTE } from './Disclaimer';
 import { dayFr, eur, km, pct2, perKm, perLitre } from './format';
@@ -40,7 +40,7 @@ export function TripDetail({ data, frozen }: { data: TripComputation; frozen?: b
           {km(trip.total.km)} parcourus{trip.emptyKm > 0 && trip.mode === 'TAUX_MOYEN' ? ` dont ${km(trip.emptyKm)} à vide en moyenne` : ''}, {trip.total.days} jour{trip.total.days > 1 ? 's' : ''}
           {trip.costPerKmMc !== null && <> · {TERMS.full.toLowerCase()} parcouru, péages et frais compris : {perKm(trip.costPerKmMc)}</>}
         </p>
-        <Table<(typeof lines)[number]>
+        <ScrollTable<(typeof lines)[number]>
           size="small" rowKey="key" pagination={false} dataSource={lines}
           columns={[
             { title: 'Poste', render: (_, l) => <>{l.label}{l.detail && <div className="muted">{l.detail}</div>}</> },
@@ -119,7 +119,7 @@ export function Saved({ onReopen }: { onReopen: (input: TripInput) => void }) {
           ]}
         />
       </Section>
-      <Drawer title="Calcul enregistré" size="min(900px, 95vw)" open={opened !== null} onClose={() => setOpened(null)} destroyOnHidden>
+      <SidePanel title="Calcul enregistré" size="min(900px, 95vw)" open={opened !== null} onClose={() => setOpened(null)} destroyOnHidden>
         <Loaded query={detail}>{(calc) => (
           <>
             <Alert type="info" showIcon style={{ marginBottom: 16 }}
@@ -128,7 +128,7 @@ export function Saved({ onReopen }: { onReopen: (input: TripInput) => void }) {
             <TripDetail data={calc.result} frozen />
           </>
         )}</Loaded>
-      </Drawer>
+      </SidePanel>
     </>
   );
 }

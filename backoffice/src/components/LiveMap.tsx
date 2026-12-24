@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
 import { driverName } from '../format';
 import { DUTY_STATUS } from '../labels';
@@ -33,6 +33,16 @@ function Resize() {
     observer.observe(map.getContainer());
     return () => observer.disconnect();
   }, [map]);
+  return null;
+}
+
+/**
+ * Page quittée pendant un zoom : Leaflet termine l'animation 250 ms plus tard, sur une carte déjà retirée, et échoue (« _leaflet_pos »).
+ * Il n'a pas de fonction pour l'annuler : on lui retire son repère d'animation en cours, avant que la carte ne parte.
+ */
+function StopZoom() {
+  const map = useMap();
+  useLayoutEffect(() => () => void Object.assign(map, { _animatingZoom: false }), [map]);
   return null;
 }
 
@@ -119,6 +129,7 @@ export default function LiveMap({ sessions, height, track, focus, highlighted, s
     <MapContainer center={[45.99, 4.72]} zoom={7} className="live-map" style={{ height, width: '100%', zIndex: 0 }}>
       <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
       <Resize />
+      <StopZoom />
       <Glide />
       <Fit points={points} focus={center || track?.length ? focus : undefined} />
       {track && track.length > 0 && (

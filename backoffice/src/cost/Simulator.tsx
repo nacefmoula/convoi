@@ -4,7 +4,7 @@ import { Alert, Button, Flex, InputNumber, Slider } from 'antd';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Equal, RotateCcw } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { api } from '../api';
+import { api, errorText } from '../api';
 import { Section } from '../components/ui';
 import { eur, perKm } from './format';
 import type { Overview, Simulation } from './types';
@@ -56,13 +56,13 @@ export default function Simulator({ start, trucks }: { start: Start; trucks: num
         <>
           <div className="sim-grid">
             <Lever label="Prix du gazole" value={signed(fuelPct)} hint="à la pompe">
-              <Slider min={-20} max={30} step={1} value={fuelPct} onChange={setFuel} marks={{ '-20': mark('−20 %'), 0: mark('0'), 30: mark('+30 %') }} aria-label="Variation du prix du gazole, en pourcentage" tooltip={{ formatter: (v) => signed(v ?? 0) }} />
+              <Slider min={-20} max={30} step={1} value={fuelPct} onChange={setFuel} marks={{ '-20': mark('−20 %'), 0: mark('0'), 30: mark('+30 %') }} ariaLabelForHandle="Variation du prix du gazole, en pourcentage" tooltip={{ formatter: (v) => signed(v ?? 0) }} />
             </Lever>
             <Lever label="Salaires" value={signed(salaryPct)} hint="salaires et primes ; charges recalculées">
-              <Slider min={0} max={10} step={1} value={salaryPct} onChange={setSalary} marks={{ 0: mark('0'), 10: mark('+10 %') }} aria-label="Revalorisation des salaires, en pourcentage" tooltip={{ formatter: (v) => signed(v ?? 0) }} />
+              <Slider min={0} max={10} step={1} value={salaryPct} onChange={setSalary} marks={{ 0: mark('0'), 10: mark('+10 %') }} ariaLabelForHandle="Revalorisation des salaires, en pourcentage" tooltip={{ formatter: (v) => signed(v ?? 0) }} />
             </Lever>
             <Lever label="Km à vide" value={`${emptyKmPct} %`} hint={`actuellement ${start.emptyKmPct} %`}>
-              <Slider min={0} max={40} step={1} value={emptyKmPct} onChange={setEmpty} marks={{ 0: mark('0 %'), 40: mark('40 %') }} aria-label="Taux de kilomètres à vide, en pourcentage" tooltip={{ formatter: (v) => `${v} %` }} />
+              <Slider min={0} max={40} step={1} value={emptyKmPct} onChange={setEmpty} marks={{ 0: mark('0 %'), 40: mark('40 %') }} ariaLabelForHandle="Taux de kilomètres à vide, en pourcentage" tooltip={{ formatter: (v) => `${v} %` }} />
             </Lever>
           </div>
 
@@ -74,7 +74,7 @@ export default function Simulator({ start, trucks }: { start: Start; trucks: num
             {!start.tollsKnown && <span className="muted">Aucun péage connu : à saisir.</span>}
           </Flex>
 
-          {query.isError && <Alert type="warning" showIcon style={{ marginTop: 16 }} title={query.error.message} />}
+          {query.isError && <Alert type="warning" showIcon style={{ marginTop: 16 }} title={errorText(query.error)} />}
           {sim && (
             <div className="sim-results" style={{ opacity: query.isPlaceholderData ? 0.6 : 1 }} aria-live="polite">
               <Result title={`${TERMS.full} parcouru`} now={sim.scenario.perKmMc} before={sim.baseline.perKmMc} format={perKm} hint="coût kilométrique, conducteur, véhicules et structure, sur tous les km, hors péages" />

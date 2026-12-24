@@ -246,6 +246,15 @@ b {
   font-size: 16px;
   font-weight: 600;
 }
+/* Choix en ligne plus large que l'écran d'un téléphone : il passe à la ligne */
+@media (max-width: 600px) {
+  .ant-segmented {
+    max-width: 100%;
+  }
+  .ant-segmented .ant-segmented-group {
+    flex-wrap: wrap;
+  }
+}
 @media (max-width: 900px) {
   .map-page {
     flex-direction: column;
@@ -458,6 +467,9 @@ b {
 }
 .ant-descriptions-bordered .ant-descriptions-item-label {
   width: 240px;
+}
+.ant-drawer .ant-descriptions-bordered .ant-descriptions-item-label {
+  width: 160px;
 }
 
 /* Supprimer, terminer, retirer : neutres (le rouge est réservé à l'urgence), toujours suivis d'une confirmation */
@@ -731,10 +743,49 @@ b {
   font-size: 12px;
   text-align: left;
 }
+.header .user-button {
+  height: 48px;
+  padding-inline: 8px;
+}
 @media (max-width: 1100px) {
-  .header .ant-breadcrumb,
-  .user-text {
+  .header .ant-breadcrumb {
     display: none;
+  }
+}
+/* Sur un petit écran, les initiales remplacent le nom et le rôle, que le lecteur d'écran lit encore */
+@media (max-width: 1100px) {
+  .user-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.page-content {
+  padding: 16px 24px 24px;
+  overflow: auto;
+}
+/* Téléphone : tout l'en-tête tient sur une ligne, la recherche prend la place qui reste */
+@media (max-width: 600px) {
+  .header.ant-layout-header {
+    gap: 2px;
+    padding-inline: 8px;
+  }
+  .header > * {
+    flex: none;
+  }
+  .header .ant-select-auto-complete {
+    flex: 1;
+    min-width: 0;
+  }
+  .header .kbd,
+  .user-button > .ant-btn-icon,
+  .user-button > .lucide {
+    display: none;
+  }
+  .header .user-button {
+    padding-inline: 4px;
   }
 }
 
@@ -801,6 +852,75 @@ b {
 @keyframes pulse {
   50% {
     opacity: 0.35;
+  }
+}
+
+/* Journal d'audit : une valeur longue revient à la ligne, une liste a une ligne par élément */
+.audit-value {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+/* Message à la place de la page : le titre garde la taille donnée par Ant Design */
+.page-message {
+  margin: 0;
+  font: inherit;
+}
+/* Le titre reçoit le focus quand ce qui a ouvert une fenêtre n'existe plus : ce n'est pas une commande, pas de contour */
+main:focus,
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+/* Un lien dans une phrase ne se distingue pas par sa seule couleur */
+main p a:not(.ant-btn) {
+  text-decoration: underline;
+}
+/* Bouton lien dont le texte vient d'une saisie : il revient à la ligne */
+.ant-btn.link-text {
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  text-align: start;
+  white-space: normal;
+}
+/* Seuils repris des valeurs par défaut : à lire, même s'ils ne se modifient pas ici */
+.ant-select-disabled.ant-select-multiple .ant-select-selection-item {
+  background: var(--fill);
+  color: var(--ink-2);
+}
+/* Avertissement sous un champ (SIRET douteux) : l'or de la charte est trop clair pour du texte */
+.ant-form-item .ant-form-item-explain .ant-form-item-explain-warning {
+  color: var(--gold-text);
+}
+/* Titre d'un bloc à côté de ses boutons : il passe à la ligne au lieu d'être coupé */
+@media (max-width: 1100px) {
+  .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-block: 8px;
+  }
+  .ant-card .ant-card-head .ant-card-head-title {
+    flex: 1 1 auto;
+    white-space: normal;
+  }
+}
+/* Téléphone : un champ par ligne, sauf quand deux colonnes se lisent ensemble (prévu et réel) */
+@media (max-width: 600px) {
+  .page-content {
+    padding-inline: 16px;
+  }
+  .map-page {
+    margin-inline: -16px;
+  }
+  .ant-descriptions-bordered.ant-descriptions .ant-descriptions-item-label {
+    width: 44%;
+    hyphens: auto;
+  }
+  .status-tag {
+    white-space: normal;
+  }
+  .ant-form .ant-row:not(.ant-form-item-row, .side-by-side) > .ant-col {
+    flex: 0 0 100%;
+    max-width: 100%;
   }
 }
 
@@ -1039,6 +1159,29 @@ a.alert-title:hover {
 }
 .today-mission .muted {
   display: block;
+}
+
+/* Téléphone : le bouton et l'état passent sous le texte, qui garde toute la largeur */
+@media (max-width: 600px) {
+  .todo {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .todo > :nth-child(3) {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .today-mission {
+    grid-template-columns: 12px 48px minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+  .today-mission > :nth-child(n + 4) {
+    grid-column: 3;
+    justify-self: start;
+  }
+  .today-mission:not(:last-child)::before {
+    top: 32px;
+  }
 }
 
 /* Connexion : une carte centrée sur un fond doux */
@@ -1450,7 +1593,7 @@ button.leave {
   padding-bottom: 12px;
 }
 .sim-lever .ant-slider {
-  margin-inline: 8px;
+  margin-inline: 16px;
 }
 .sim-trip {
   padding: 12px 16px;

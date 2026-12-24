@@ -205,7 +205,7 @@ export const SOS_NATURE: Record<string, string> = {
 
 /** Options d'une liste déroulante à partir d'un dictionnaire de libellés. */
 export const options = (labels: Labels | Record<string, string>) =>
-  Object.entries(labels).map(([value, label]) => ({ value, label: typeof label === 'string' ? label : label.text }));
+  Object.entries<Labels[string] | string>(labels).map(([value, label]) => ({ value, label: typeof label === 'string' ? label : label.text }));
 
 /** Journal d'audit : type d'opération. La suppression est en rouge (DESIGN.md § 2), le reste reste discret. */
 export const AUDIT_ACTION: Labels = {
@@ -227,6 +227,9 @@ export const AUDIT_ENTITY: Record<string, string> = {
   Assignment: 'Affectation', Inspection: 'État des lieux', Breakdown: 'Panne', MaintenanceRequest: 'Demande de maintenance',
   Mission: 'Mission', LoadGroup: 'Chargement groupé', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement', InvoiceReminder: 'Relance de facture',
   Expense: 'Note de frais', Charge: 'Charge de la société', ChargeNature: 'Nature de charge', PennylaneItem: 'Envoi vers Pennylane', AccountingExport: 'Export comptable', Leave: 'Congé', LeaveAdjustment: 'Ajustement de congés', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
+  Appointment: 'Rendez-vous', Warning: 'Avertissement', MonthlyRating: 'Notation mensuelle', Device: 'Appareil', Session: 'Session', AlertUserState: 'Liste des notifications', ExpenseCategoryOption: 'Catégorie de frais',
+  Equipment: 'Matériel', EquipmentAssignment: 'Affectation de matériel', EquipmentControl: 'Contrôle de matériel', DutySession: 'Service',
+  CostCalculation: 'Calcul de trajet', CostYearSettings: 'Paramètres du prix de revient', CostContribution: 'Cotisation patronale', CostTravelRate: 'Barème de déplacement',
   AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', PersonalData: 'Données personnelles (purge)', AuditLog: "Journal d'audit",
 };
 
@@ -276,7 +279,7 @@ export const RATING_CRITERION: Record<string, string> = {
   COMMUNICATION_CLIENT: 'Communication client',
   RELATION_ENTREPRISE: "Relation avec l'entreprise",
 };
-export const RATING_CRITERIA = Object.keys(RATING_CRITERION) as (keyof typeof RATING_CRITERION)[];
+export const RATING_CRITERIA = Object.keys(RATING_CRITERION);
 /** Titres courts des colonnes. */
 export const RATING_SHORT: Record<string, string> = {
   PONCTUALITE: 'Ponctualité',
@@ -313,3 +316,18 @@ export const EQUIPMENT_CONTROL: Labels = {
 /** « Contrôle échu : extincteur, sangles » pour l'avertissement d'une affectation. */
 export const equipmentWarningText = (warnings: { category: string }[]) =>
   `Contrôle échu : ${[...new Set(warnings.map((w) => EQUIPMENT_CATEGORY[w.category].toLowerCase()))].join(', ')}`;
+
+/** Journal d'audit : libellés des codes enregistrés, selon l'objet et le champ. */
+const AUDIT_CODES: Record<string, Record<string, Labels | Record<string, string>>> = {
+  User: { role: ROLES }, Driver: { status: DRIVER_STATUS, leaveOpeningUnit: LEAVE_UNIT }, DriverDocument: { type: DRIVER_DOCUMENTS }, VehicleDocument: { type: { ...VEHICLE_DOCUMENTS, ...LEASE_DOCUMENTS } },
+  Truck: { status: VEHICLE_STATUS }, Trailer: { status: VEHICLE_STATUS }, VehicleCostSheet: { leaseOutcome: LEASE_OUTCOME }, Assignment: { status: ASSIGNMENT_STATUS }, Mission: { status: MISSION_STATUS },
+  Inspection: { type: INSPECTION_TYPE }, Breakdown: { status: REPAIR_STATUS, category: BREAKDOWN_CATEGORY }, MaintenanceRequest: { status: REPAIR_STATUS, category: BREAKDOWN_CATEGORY },
+  Waybill: { status: WAYBILL_STATUS }, Quote: { status: QUOTE_STATUS }, Invoice: { status: INVOICE_STATUS, type: INVOICE_TYPE, paymentStatus: PAYMENT_STATUS }, InvoiceReminder: { status: REMINDER_STATUS },
+  Expense: { status: EXPENSE_STATUS, category: EXPENSE_CATEGORY }, Charge: { payment: CHARGE_PAYMENT }, PennylaneItem: { status: PENNYLANE_STATUS, kind: PENNYLANE_KIND },
+  Leave: { status: LEAVE_STATUS, type: LEAVE_TYPE }, Alert: { status: ALERT_STATUS, type: ALERT_TYPE, sosNature: SOS_NATURE },
+  Appointment: { status: APPOINTMENT_STATUS, kind: APPOINTMENT_KIND }, Equipment: { category: EQUIPMENT_CATEGORY, condition: EQUIPMENT_CONDITION }, MonthlyRating: { criterion: RATING_CRITERION },
+};
+export const auditWords = (entity: string) => (key: string, code: string): string | undefined => {
+  const word = AUDIT_CODES[entity]?.[key]?.[code];
+  return typeof word === 'string' ? word : word?.text;
+};

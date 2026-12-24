@@ -1,13 +1,14 @@
-import { Button, DatePicker, Descriptions, Drawer, Flex, Select, Table } from 'antd';
+import { Button, DatePicker, Descriptions, Flex, Select } from 'antd';
 import dayjs from 'dayjs';
 import { Download, History } from 'lucide-react';
 import { useState } from 'react';
 import { useApi, withParams } from '../api';
+import { auditField, auditValue } from '../audit';
 import { useDownload } from '../components/files';
 import { SearchField, useFilters } from '../components/filters';
-import { ObjectCell, PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
+import { ObjectCell, PagedTable, PageHeader, rowLink, ScrollTable, SidePanel, StatusTag } from '../components/ui';
 import { fullName } from '../format';
-import { AUDIT_ACTION, AUDIT_ENTITY } from '../labels';
+import { AUDIT_ACTION, AUDIT_ENTITY, auditWords } from '../labels';
 import type { AuditEntry, AuditFilterValues } from '../types';
 
 interface Values {
@@ -59,11 +60,11 @@ export default function AuditPage() {
               ]}
               onChange={(range) => filters.set({ from: range?.[0]?.format(DAY), to: range?.[1]?.format(DAY) })}
             />
-            <Select<string> allowClear showSearch={{ optionFilterProp: 'label' }} placeholder="Utilisateur" style={{ width: 200 }} value={userId} onChange={(value) => filters.set({ userId: value })}
+            <Select<string> allowClear showSearch={{ optionFilterProp: 'label' }} aria-label="Utilisateur" placeholder="Utilisateur" style={{ width: 200 }} value={userId} onChange={(value) => filters.set({ userId: value })}
               loading={options.isPending} options={options.data?.users.map((u) => ({ value: u.id, label: fullName(u) }))} />
-            <Select<string> allowClear showSearch={{ optionFilterProp: 'label' }} placeholder="Type d'objet" style={{ width: 200 }} value={entity} onChange={(value) => filters.set({ entity: value })}
+            <Select<string> allowClear showSearch={{ optionFilterProp: 'label' }} aria-label="Type d'objet" placeholder="Type d'objet" style={{ width: 200 }} value={entity} onChange={(value) => filters.set({ entity: value })}
               loading={options.isPending} options={options.data?.entities.map((e) => ({ value: e, label: entityName(e) }))} />
-            <Select<string> allowClear placeholder="Opération" style={{ width: 160 }} value={action} onChange={(value) => filters.set({ action: value })}
+            <Select<string> allowClear aria-label="Opération" placeholder="Opération" style={{ width: 160 }} value={action} onChange={(value) => filters.set({ action: value })}
               loading={options.isPending} options={options.data?.actions.map((a) => ({ value: a, label: AUDIT_ACTION[a]?.text ?? a }))} />
             <SearchField value={entityId} onChange={(value) => filters.set({ entityId: value || undefined })} placeholder="Identifiant de l'objet" />
           </>
@@ -76,23 +77,25 @@ export default function AuditPage() {
           { title: 'Adresse IP', render: (_, e) => e.ip ?? '-' },
         ]}
       />
-      <Drawer title="Détail de la ligne" size={560} open={!!opened} onClose={() => setOpened(null)} destroyOnHidden>
+      <SidePanel title="Détail de la ligne" size={560} open={!!opened} onClose={() => setOpened(null)} destroyOnHidden>
         {opened && <Detail entry={opened} />}
-      </Drawer>
+      </SidePanel>
     </>
   );
 }
 
-const show = (value: unknown) => (typeof value === 'string' ? value : value === undefined ? '' : JSON.stringify(value));
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function Detail({ entry }: { entry: AuditEntry }) {
   const before = isObject(entry.before) ? entry.before : null;
   const after = isObject(entry.after) ? entry.after : null;
   // Champs qui changent (modification) ou toutes les valeurs (création, suppression)
+  const words = auditWords(entry.entity);
   const fields = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])]
-    .filter((key) => !before || !after || show(before[key]) !== show(after[key]))
-    .map((key) => ({ key, before: show(before?.[key]), after: show(after?.[key]) }));
+    .filter((key) => !before || !after || !same(before[key], after[key]))
+    .map((key) => ({ key, before: auditValue(key, before?.[key], words), after: auditValue(key, after?.[key], words) }))
+    .filter((field) => field.before || field.after);
   return (
     <Flex vertical gap="middle">
       <Descriptions column={1} size="small" items={[
@@ -105,14 +108,16 @@ function Detail({ entry }: { entry: AuditEntry }) {
       ]} />
       {fields.length > 0
         ? (
-          <Table size="small" pagination={false} rowKey="key" dataSource={fields} scroll={{ x: 'max-content' }} columns={[
-            { title: 'Champ', dataIndex: 'key' },
-            { title: 'Avant', dataIndex: 'before', render: (value: string) => value || '-' },
-            { title: 'Après', dataIndex: 'after', render: (value: string) => value || '-' },
+          <ScrollTable size="small" pagination={false} rowKey="key" dataSource={fields} scroll={{}} columns={[
+            { title: 'Champ', dataIndex: 'key', render: auditField },
+            { title: 'Avant', dataIndex: 'before', render: (value: string) => <span className="audit-value">{value || '-'}</span> },
+            { title: 'Après', dataIndex: 'after', render: (value: string) => <span className="audit-value">{value || '-'}</span> },
           ]} />
         )
         : <span className="muted">Aucun détail enregistré pour cette ligne.</span>}
-      {(!!entry.before && !before) || (!!entry.after && !after) ? <pre>{JSON.stringify({ before: entry.before, after: entry.after }, null, 2)}</pre> : null}
+      {/* Quelques lignes ne portent qu'une liste ou une valeur, sans nom de champ */}
+      {!!entry.before && !before && <p className="audit-value">Avant : {auditValue('', entry.before, words)}</p>}
+      {!!entry.after && !after && <p className="audit-value">Après : {auditValue('', entry.after, words)}</p>}
     </Flex>
   );
 }

@@ -1,4 +1,4 @@
-import { Button, Drawer, Popover } from 'antd';
+import { Button, Popover } from 'antd';
 import { BookOpen, ChevronRight, CircleHelp, Lightbulb } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { allowed, useUser } from '../auth';
@@ -6,6 +6,7 @@ import { guideKey, GUIDES, type Guide } from '../guide';
 import { ROLES } from '../labels';
 import { MENU } from '../menu';
 import { useOnboarding } from '../onboarding';
+import { SidePanel } from './windows';
 
 /** Aide de la page affichée. Ouverte toute seule à la première visite, puis au clic sur « À quoi sert cette page ? ». */
 function usePageGuide() {
@@ -71,7 +72,7 @@ export function ToolsGuide() {
   const { pathname, search, hash } = useLocation();
   const groups = MENU.map(({ title, entries }) => ({ title, entries: entries.filter(({ path, roles }) => path && allowed(user, roles)) })).filter(({ entries }) => entries.length);
   return (
-    <Drawer title="Guide de mes outils" size="min(760px, 95vw)" open={hash === '#outils'} onClose={() => void navigate({ pathname, search }, { replace: true })}>
+    <SidePanel title="Guide de mes outils" size="min(760px, 95vw)" open={hash === '#outils'} onClose={() => void navigate({ pathname, search }, { replace: true })}>
       <p className="guide-lead"><BookOpen aria-hidden /><span>Voici tout ce que vous pouvez faire avec le rôle <strong>{ROLES[user.role]}</strong>. Cliquez pour ouvrir une page.</span></p>
       {groups.map(({ title, entries }) => (
         <section key={title ?? 'accueil'} className="tools-group">
@@ -89,6 +90,6 @@ export function ToolsGuide() {
           </ul>
         </section>
       ))}
-    </Drawer>
+    </SidePanel>
   );
 }

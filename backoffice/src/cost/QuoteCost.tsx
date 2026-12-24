@@ -1,9 +1,9 @@
 // Devis : lien d'une ligne avec un calcul de trajet, prix de revient et marge.
 // Ces montants sont INTERNES : l'API ne les met jamais dans le PDF du client ni sur la facture.
-import { Alert, Flex, Form, Select, Table, Tooltip } from 'antd';
+import { Alert, Flex, Form, Select, Tooltip } from 'antd';
 import { Lock } from 'lucide-react';
 import { useApi } from '../api';
-import { Section, StatusTag } from '../components/ui';
+import { ScrollTable, Section, StatusTag } from '../components/ui';
 import type { Line, MarginLevel, Quote, QuoteProfit } from '../types';
 import { eur, pct2 } from './format';
 import type { CalculationRow, CostSettings } from './types';
@@ -59,7 +59,7 @@ export function LineCost({ name }: { name: number }) {
   // Un calcul supprimé ou hors des 200 derniers reste affiché par son identifiant : on garde la valeur choisie
   return (
     <Flex gap={12} align="center" wrap>
-      <Form.Item name={[name, 'costCalculationId']} style={{ marginBottom: 0, minWidth: 360, flex: '0 1 460px' }}>
+      <Form.Item name={[name, 'costCalculationId']} style={{ marginBottom: 0, minWidth: 'min(360px, 100%)', flex: '0 1 460px' }}>
         <Select aria-label="Calcul de trajet relié" allowClear showSearch optionFilterProp="label" options={options} loading={choices.isLoading}
           placeholder="Relier à un calcul de trajet (prix de revient)" notFoundContent="Aucun calcul enregistré" />
       </Form.Item>
@@ -107,7 +107,7 @@ export function QuoteProfitability({ quote }: { quote: Quote }) {
   const lines = quote.lines.filter((l) => l.profit);
   return (
     <Section title="Rentabilité" extra={<InternalTag />}>
-      <Table<Line>
+      <ScrollTable<Line>
         size="small" pagination={false} scroll={{ x: 'max-content' }} rowKey={(l) => quote.lines.indexOf(l)} dataSource={lines}
         columns={[
           { title: 'Ligne', render: (_, l) => <><strong>{l.designation}</strong><div className="muted">{l.costCalculation?.label ?? `${l.costCalculation?.origin} → ${l.costCalculation?.destination}`}</div></> },

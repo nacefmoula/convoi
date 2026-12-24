@@ -3,7 +3,8 @@ import dayjs from 'dayjs';
 import { BookUp, RefreshCw, Send } from 'lucide-react';
 import { useState, type Key } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { api, useAction, useApi } from '../api';
+import { api, errorText, useAction, useApi } from '../api';
+import { humanMessage } from '../errors';
 import { useCan } from '../auth';
 import { eur } from '../cost/format';
 import { count, dateTime, day } from '../format';
@@ -91,9 +92,9 @@ function Documents({ state }: { state: Ready }) {
           render: (_: unknown, d: PennylaneDocument) => (
             <div style={{ maxWidth: 380, whiteSpace: 'normal' }}>
               <StatusTag labels={PENNYLANE_STATUS} value={d.status} />
-              {d.status === 'SENT' && <div className="muted">{dateTime(d.sentAt!)}{d.automatic ? ', automatique' : ''}</div>}
-              {d.error && <div className={d.status === 'ERROR' ? undefined : 'muted'}>{d.error}</div>}
-              {d.status === 'PENDING' && !!d.attempts && <div className="muted">Prochain essai le {dateTime(d.nextAttemptAt!)}</div>}
+              {d.status === 'SENT' && <div className="muted">{dateTime(d.sentAt)}{d.automatic ? ', automatique' : ''}</div>}
+              {d.error && <div className={d.status === 'ERROR' ? undefined : 'muted'}>{humanMessage(500, d.error)}</div>}
+              {d.status === 'PENDING' && !!d.attempts && <div className="muted">Prochain essai le {dateTime(d.nextAttemptAt)}</div>}
               {d.changed && <div>{d.changed === 'CANCELLED' ? 'Annulée ici depuis l’envoi : demandez à votre comptable de la retirer de Pennylane.' : 'Modifiée ici depuis l’envoi : prévenez votre comptable, Pennylane garde l’ancienne version.'}</div>}
             </div>
           ),
@@ -138,7 +139,7 @@ function Settings({ state, onDone }: { state: Ready; onDone: () => void }) {
     try {
       setResult(await api.post('/pennylane/test'));
     } catch (error) {
-      void message.error((error as Error).message, 8);
+      void message.error(errorText(error), 8);
     } finally {
       setTesting(false);
     }

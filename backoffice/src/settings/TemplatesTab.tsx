@@ -22,7 +22,7 @@ function TemplatesForm({ templates }: { templates: TemplateSettings }) {
     <Section title="Modèles de documents">
       <Form form={form} layout="vertical" initialValues={templates.values} onFinish={(values) => void run(() => api.put('/settings/templates', values), 'Modèles enregistrés')}>
         {FIELDS.map(({ key, label, rows, extra }) => (
-          <Form.Item key={key} label={label} extra={extra}>
+          <Form.Item key={key} label={label} htmlFor={key} extra={extra}>
             <Form.Item name={key} noStyle><Input.TextArea rows={rows} maxLength={key === 'invoiceEmail' ? 3000 : 2000} showCount /></Form.Item>
             <Flex gap={8} wrap align="center" style={{ marginTop: 8 }}>
               <span className="muted">Variables :</span>

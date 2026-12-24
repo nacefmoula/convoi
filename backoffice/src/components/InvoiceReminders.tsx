@@ -1,12 +1,13 @@
-import { Alert, Button, Checkbox, Flex, Form, Input, Modal, Segmented, Skeleton } from 'antd';
+import { Alert, Button, Checkbox, Flex, Form, Input, Segmented, Skeleton } from 'antd';
 import { Ban, FileText, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
+import { humanMessage } from '../errors';
 import { count, dateTime, day, euros, fullName, todayIso } from '../format';
 import { REMINDER_STATUS } from '../labels';
 import type { InvoiceReminders } from '../types';
 import { CopyLink } from './files';
-import { DataTable, DayPicker, FormModal, Loaded, required, RowActions, Section, StatusTag, useConfirm } from './ui';
+import { DataTable, DayPicker, Dialog, FormModal, Loaded, required, RowActions, Section, StatusTag, useConfirm } from './ui';
 
 const cents = (value: number) => euros(value / 100);
 const FORMAL_NOTICE = 4;
@@ -27,7 +28,7 @@ interface Values {
 export function ReminderModal({ invoiceId, onClose }: { invoiceId: string | null; onClose: () => void }) {
   const query = useApi<InvoiceReminders>(`/reminders/invoices/${invoiceId}`, { enabled: !!invoiceId });
   if (!invoiceId) return null;
-  if (!query.data) return <Modal title="Relancer" open onCancel={onClose} footer={null} width={720}>{query.isError ? <Loaded query={query}>{() => null}</Loaded> : <Skeleton active />}</Modal>;
+  if (!query.data) return <Dialog title="Relancer" open onCancel={onClose} footer={null} width={720}>{query.isError ? <Loaded query={query}>{() => null}</Loaded> : <Skeleton active />}</Dialog>;
   // Le reste dû fait partie de la clé : s'il change, le texte est refait avec le bon montant
   return <ReminderForm key={`${invoiceId}-${query.data.balanceDueCents}`} data={query.data} onClose={onClose} />;
 }
@@ -44,10 +45,10 @@ function ReminderForm({ data, onClose }: { data: InvoiceReminders; onClose: () =
   const total = data.balanceDueCents + (withPenalties ? data.penaltyCents : 0) + (withFee ? data.feeCents : 0);
   if (!first) {
     return (
-      <Modal title={`Relancer la facture ${data.number}`} open onCancel={onClose} footer={<Button onClick={onClose}>Fermer</Button>}>
+      <Dialog title={`Relancer la facture ${data.number}`} open onCancel={onClose} footer={<Button onClick={onClose}>Fermer</Button>}>
         <p>Aucune relance possible aujourd’hui.</p>
         <ul>{data.levels.map((l) => <li key={l.level}><strong>{l.name}</strong> : {l.refusal}</li>)}</ul>
-      </Modal>
+      </Dialog>
     );
   }
   const textOf = (n: number) => {
@@ -62,7 +63,7 @@ function ReminderForm({ data, onClose }: { data: InvoiceReminders; onClose: () =
     if (done) onClose();
   };
   return (
-    <Modal title={`Relancer la facture ${data.number}`} open onCancel={onClose} onOk={() => form.submit()} okText={notice ? 'Préparer le PDF' : 'Envoyer'} okButtonProps={{ icon: notice ? <FileText /> : <Mail /> }}
+    <Dialog title={`Relancer la facture ${data.number}`} open onCancel={onClose} onOk={() => form.submit()} okText={notice ? 'Préparer le PDF' : 'Envoyer'} okButtonProps={{ icon: notice ? <FileText /> : <Mail /> }}
       confirmLoading={pending} width={720} mask={{ closable: false }}>
       <Flex justify="space-between" wrap gap="small" style={{ margin: '8px 0 16px' }}>
         <span>{data.client.name}<span className="muted"> · échue le {day(data.dueDate)}, {count(data.daysLate, 'jour')} de retard</span></span>
@@ -87,7 +88,7 @@ function ReminderForm({ data, onClose }: { data: InvoiceReminders; onClose: () =
         </Flex>
         {(withPenalties || withFee) && <p style={{ marginBottom: 0 }}>Le détail est ajouté à la fin du texte. <strong>Total réclamé : {cents(total)}</strong></p>}
       </Form>
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -132,7 +133,7 @@ export default function InvoiceRemindersSection({ invoiceId }: { invoiceId: stri
           { title: 'Date', render: (_, r) => (r.level === FORMAL_NOTICE && r.sentAt ? day(r.sentAt) : dateTime(r.sentAt ?? r.createdAt)) },
           { title: 'Montant réclamé', align: 'right', render: (_, r) => cents(r.amountDueCents + (r.penaltyCents ?? 0) + (r.feeCents ?? 0)) },
           { title: 'Destinataire', render: (_, r) => r.toEmail ?? (r.letterId ? <CopyLink fileId={r.letterId}>Projet en PDF</CopyLink> : '-') },
-          { title: 'Statut', render: (_, r) => <><StatusTag labels={REMINDER_STATUS} value={r.status} />{r.error && (r.status === 'FAILED' || r.status === 'SENDING') && <div className="muted" style={{ maxWidth: 260, whiteSpace: 'normal' }}>{r.status === 'FAILED' && /[Mm]ailpit|e-mail/.test(r.error) ? 'Le service d’envoi n’a pas répondu.' : r.error}</div>}</> },
+          { title: 'Statut', render: (_, r) => <><StatusTag labels={REMINDER_STATUS} value={r.status} />{r.error && (r.status === 'FAILED' || r.status === 'SENDING') && <div className="muted" style={{ maxWidth: 260, whiteSpace: 'normal' }}>{r.status === 'FAILED' && /[Mm]ailpit|e-mail/.test(r.error) ? 'Le service d’envoi n’a pas répondu.' : humanMessage(500, r.error)}</div>}</> },
           {
             title: '', align: 'right',
             render: (_, r) => (
@@ -158,9 +159,9 @@ export default function InvoiceRemindersSection({ invoiceId }: { invoiceId: stri
         onSubmit={(values) => run(() => api.post(`/reminders/${posting}/posted`, values), 'Mise en demeure marquée comme postée')}>
         <Form.Item name="sentOn" label="Postée le" extra="Ensuite, le courrier ne peut plus être refait." rules={required}><DayPicker max={todayIso()} /></Form.Item>
       </FormModal>
-      <Modal title={reading?.subject} open={!!reading} onCancel={() => setReading(null)} footer={<Button onClick={() => setReading(null)}>Fermer</Button>}>
+      <Dialog title={reading?.subject} open={!!reading} onCancel={() => setReading(null)} footer={<Button onClick={() => setReading(null)}>Fermer</Button>}>
         <p style={{ whiteSpace: 'pre-wrap' }}>{reading?.body}</p>
-      </Modal>
+      </Dialog>
     </Section>
   );
 }

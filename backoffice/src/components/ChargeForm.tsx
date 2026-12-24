@@ -6,7 +6,7 @@ import { toCents } from '../cost/format';
 import { fullName, toDay, todayIso } from '../format';
 import { CHARGE_PAYMENT, options } from '../labels';
 import type { Charge, ChargeNature } from '../types';
-import { DayPicker, FileInput, FormModal, required } from './ui';
+import { DayPicker, FileInput, FormModal, required, useNotice } from './ui';
 
 interface Values {
   spentOn: string;
@@ -25,7 +25,8 @@ export default function ChargeForm({ charge, onClose, onSaved }: { charge?: Char
   const user = useUser();
   const natures = useApi<ChargeNature[]>('/charge-natures');
   const { run, pending } = useAction();
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
+  const notice = useNotice();
   // Gardé tant que la fenêtre est ouverte : renvoyer après une coupure ne crée pas de deuxième charge
   const [requestId] = useState(() => crypto.randomUUID?.());
 
@@ -40,7 +41,7 @@ export default function ChargeForm({ charge, onClose, onSaved }: { charge?: Char
         saved = await send(values);
       } catch (error) {
         if (!(error instanceof Error) || errorCode(error) !== 'CHARGE_DUPLICATE') throw error;
-        const again = await modal.confirm({ width: 480, title: 'Cette charge existe peut-être déjà', content: `${error.message}. L’enregistrer quand même ?`, okText: 'Enregistrer quand même', cancelText: 'Revenir au formulaire' });
+        const again = await notice('confirm', { title: 'Cette charge existe peut-être déjà', content: `${error.message}. L’enregistrer quand même ?`, okText: 'Enregistrer quand même', cancelText: 'Revenir au formulaire' });
         if (again) saved = await send(values, true);
       }
     });

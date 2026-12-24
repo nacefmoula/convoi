@@ -8,7 +8,7 @@ import { LinesEditor, LinesTable, NEW_LINE, toApiLines, toFormLines, TotalsBlock
 import { ClientSelect, ContractSelect } from '../components/selects';
 import InvoiceRemindersSection from '../components/InvoiceReminders';
 import SendButton from '../components/SendButton';
-import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, RowActions, Section, StatusTag, useConfirm } from '../components/ui';
+import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, RowActions, Section, StatusTag, useConfirm, useNotice, validated } from '../components/ui';
 import { day, euros, todayIso } from '../format';
 import { INVOICE_STATUS, INVOICE_TYPE } from '../labels';
 import { lateDays } from '../invoices';
@@ -22,7 +22,7 @@ export default function InvoicePage() {
   const query = useApi<Invoice>(`/invoices/${id}`, { enabled: !isNew });
   if (isNew) return <Editor key="new" />;
   return (
-    <Loaded query={query}>
+    <Loaded query={query} page>
       {(invoice) => (invoice.status === 'DRAFT' ? <Editor key={invoice.id} invoice={invoice} /> : <Issued key={invoice.id} invoice={invoice} />)}
     </Loaded>
   );
@@ -48,7 +48,7 @@ function Editor({ invoice }: { invoice?: Invoice }) {
   const exempt = lines?.some((l) => Number(l?.vatRate) === 0);
 
   const save = async (success?: string) => {
-    const values = await form.validateFields().catch(() => null);
+    const values = await validated(form);
     if (!values) return false;
     const common = { vatExemptionNote: values.vatExemptionNote || null, lines: toApiLines(values.lines, !isCredit) };
     // Le client d'un avoir est celui de la facture d'origine
@@ -133,7 +133,8 @@ function Issued({ invoice }: { invoice: Invoice }) {
   const navigate = useNavigate();
   const { run, pending } = useAction();
   const confirm = useConfirm();
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
+  const notice = useNotice();
   const [paying, setPaying] = useState<'IN' | 'REFUND' | null>(null); // paiement reçu, ou remboursement d'un trop-perçu
   const [crediting, setCrediting] = useState(false);
   const isCredit = invoice.type === 'CREDIT_NOTE';
@@ -152,8 +153,8 @@ function Issued({ invoice }: { invoice: Invoice }) {
       } catch (error) {
         if (!(error instanceof Error) || errorCode(error) !== 'PAYMENT_ABOVE_DUE') throw error;
         const more = euros(values.amount - Math.max(0, due));
-        if (!(await modal.confirm({
-          width: 480, title: 'Le montant dépasse le reste dû', okText: 'Oui, le client a trop payé', cancelText: 'Corriger le montant',
+        if (!(await notice('confirm', {
+          title: 'Le montant dépasse le reste dû', okText: 'Oui, le client a trop payé', cancelText: 'Corriger le montant',
           content: `Reste dû : ${euros(Math.max(0, due))}. Montant tapé : ${euros(values.amount)}. Si c’est bien la somme reçue, ${more} seront à rembourser au client.`,
         }))) return;
         await send({ confirmOverpayment: true });
@@ -215,7 +216,7 @@ function Issued({ invoice }: { invoice: Invoice }) {
         <Section title="Paiements">
           <DataTable<Invoice['payments'][number]>
             items={invoice.payments}
-            empty="Aucun paiement"
+            empty="Aucun paiement."
             columns={[
               { title: 'Date', dataIndex: 'paidOn', render: day },
               { title: 'Opération', render: (_, p) => (Number(p.amount) < 0 ? 'Remboursement au client' : 'Paiement reçu') },

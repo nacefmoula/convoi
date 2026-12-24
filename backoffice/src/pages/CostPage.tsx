@@ -1,6 +1,5 @@
-import { Tabs } from 'antd';
 import { useSearchParams } from 'react-router';
-import { PageHeader } from '../components/ui';
+import { PageHeader, PageTabs } from '../components/ui';
 import CostDashboard from '../cost/Dashboard';
 import SheetsList from '../cost/SheetsList';
 import TripCalculator from '../cost/TripCalculator';
@@ -11,7 +10,7 @@ export default function CostPage() {
   return (
     <>
       <PageHeader title="Prix de revient" subtitle="Combien coûte un transport, et à quel prix le vendre." />
-      <Tabs
+      <PageTabs
         activeKey={search.get('onglet') ?? 'calculateur'}
         onChange={(onglet) => setSearch({ onglet }, { replace: true })}
         destroyOnHidden

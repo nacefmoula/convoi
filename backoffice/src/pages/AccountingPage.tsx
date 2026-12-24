@@ -1,4 +1,4 @@
-import { Alert, Button, DatePicker, Descriptions, Flex, Tabs } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Flex } from 'antd';
 import dayjs from 'dayjs';
 import { Download, FileText, HandCoins, Wallet } from 'lucide-react';
 import { useState } from 'react';
@@ -7,7 +7,7 @@ import { useApi, withParams } from '../api';
 import FigureTile from '../components/FigureTile';
 import { useDownload } from '../components/files';
 import Pennylane from '../components/Pennylane';
-import { Loaded, PageHeader, Section } from '../components/ui';
+import { Loaded, PageHeader, PageTabs, Section } from '../components/ui';
 import { eur } from '../cost/format';
 import { count } from '../format';
 import type { AccountingSummary, PennylaneState } from '../types';
@@ -23,7 +23,7 @@ export default function AccountingPage() {
     <>
       <PageHeader title="Comptabilité" subtitle={state ? (state.enabled ? `Pennylane : dossier « ${state.companyName} ». ${state.automatic ? 'Envoi automatique.' : 'Vous choisissez ce qui part.'}` : 'La liaison Pennylane est prête, mais pas encore activée.') : 'Factures, avoirs et charges du mois, prêts pour l’expert-comptable.'} />
       {pennylane.isPending ? <Loaded query={pennylane}>{() => null}</Loaded> : state ? (
-        <Tabs
+        <PageTabs
           activeKey={tab}
           onChange={(onglet) => setSearch({ onglet }, { replace: true })}
           destroyOnHidden

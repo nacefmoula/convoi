@@ -1,8 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Button, Flex, Form, Input, InputNumber, Select, Table, Typography } from 'antd';
+import { Button, Flex, Form, Input, InputNumber, Select, Typography } from 'antd';
 import { euros, meters } from '../format';
 import type { Line } from '../types';
+import { ScrollTable } from './ui';
 
 const VAT_RATES = [20, 10, 5.5, 2.1, 0];
 const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -75,7 +76,8 @@ export function LinesEditor({ renderLine, footer }: {
                 </div>
               ))}
               <Form.ErrorList errors={errors} />
-              <Button icon={<Plus />} onClick={() => add(NEW_LINE)}>Ajouter une ligne</Button>
+              {/* `lines` : le champ à corriger quand il ne reste aucune ligne */}
+              <Button id="lines" icon={<Plus />} onClick={() => add(NEW_LINE)}>Ajouter une ligne</Button>
             </>
           )}
         </Form.List>
@@ -88,7 +90,7 @@ export function LinesEditor({ renderLine, footer }: {
 
 /** Lignes d'un document qui ne se modifie plus. */
 export const LinesTable = ({ lines }: { lines: Line[] }) => (
-  <Table<Line>
+  <ScrollTable<Line>
     size="small"
     pagination={false}
     scroll={{ x: 'max-content' }}

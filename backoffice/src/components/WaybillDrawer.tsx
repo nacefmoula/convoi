@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Drawer, Flex, Form, Image, Input, InputNumber, Segmented } from 'antd';
+import { Alert, Button, Descriptions, Flex, Form, Image, Input, InputNumber, Segmented } from 'antd';
 import { CopyX } from 'lucide-react';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
@@ -7,7 +7,7 @@ import { dateTime, driverName, meters } from '../format';
 import type { Waybill } from '../types';
 import { FileView } from './files';
 import { ClientSelect, ContractSelect, MissionSelect } from './selects';
-import { FormModal, Loaded, required, StatusTag } from './ui';
+import { FormModal, Loaded, required, SidePanel, StatusTag } from './ui';
 
 /** Visionneuse des pages et rattachement au client, au contrat et à la mission. */
 export default function WaybillDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
@@ -15,14 +15,14 @@ export default function WaybillDrawer({ id, onClose }: { id: string | null; onCl
   const [other, setOther] = useState<{ from: string; id: string } | null>(null);
   const shown = other && other.from === id ? other.id : id;
   return (
-    <Drawer title="Lettre de voiture" size="min(1150px, 95vw)" open={!!id} onClose={onClose} destroyOnHidden>
+    <SidePanel title="Lettre de voiture" size="min(1150px, 95vw)" open={!!id} onClose={onClose} destroyOnHidden>
       {shown && id && (
         <>
           {shown !== id && <Button style={{ marginBottom: 16 }} onClick={() => setOther(null)}>Revenir à la première lettre</Button>}
           <Content key={shown} id={shown} onClose={onClose} onCompare={(twin) => setOther(twin === id ? null : { from: id, id: twin })} />
         </>
       )}
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -71,16 +71,24 @@ function Viewer({ waybill: { pages } }: { waybill: Waybill }) {
   );
 }
 
+interface AssignValues {
+  number?: string | null;
+  clientId: string;
+  contractId?: string;
+  missionId?: string;
+  loadingMeters?: number | null;
+}
+
 function Assign({ waybill, onClose, onCompare }: { waybill: Waybill; onClose: () => void; onCompare: (id: string) => void }) {
   const exploitation = useCan('EXPLOITATION') && !waybill.invoiced;
   const discarded = waybill.status === 'DISCARDED';
   const canAssign = exploitation && !discarded;
   const [discarding, setDiscarding] = useState(false);
-  const [form] = Form.useForm();
-  const clientId = Form.useWatch<string | undefined>('clientId', form);
+  const [form] = Form.useForm<AssignValues>();
+  const clientId = Form.useWatch('clientId', form);
   const { run, pending } = useAction();
 
-  const save = async ({ clientId: client, contractId, missionId, number, loadingMeters }: Record<string, string | undefined> & { loadingMeters?: number | null }) => {
+  const save = async ({ clientId: client, contractId, missionId, number, loadingMeters }: AssignValues) => {
     const body = { clientId: client, contractId: contractId ?? null, missionId: missionId ?? null, number: number || null, loadingMeters: loadingMeters ?? null };
     if (await run(() => api.post(`/waybills/${waybill.id}/assign`, body), 'Lettre de voiture affectée')) onClose();
   };

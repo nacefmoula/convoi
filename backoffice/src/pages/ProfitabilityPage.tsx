@@ -1,6 +1,6 @@
 // Commerce › Résultat de gestion (estimé) : chiffre d'affaires, coûts estimés et résultat d'une période.
 // Outil de gestion : il ne remplace pas la comptabilité officielle (la mention reste affichée).
-import { Alert, Button, Flex, Tabs } from 'antd';
+import { Alert, Button, Flex } from 'antd';
 import { Banknote, ChevronLeft, Pencil, ChevronRight, Euro, HandCoins, Inbox, Receipt, TrendingDown, TrendingUp, Truck, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -9,7 +9,7 @@ import FigureTile from '../components/FigureTile';
 import { TransportModal } from '../components/Transport';
 import ProfitCharts from './ProfitCharts';
 import ProfitGaps from './ProfitGaps';
-import { Chips, DataTable, Loaded, ObjectCell, PageHeader, Section, StatusTag } from '../components/ui';
+import { Chips, DataTable, Loaded, ObjectCell, PageHeader, PageTabs, Section, StatusTag } from '../components/ui';
 import { eur, pct2 } from '../cost/format';
 import { day } from '../format';
 import type { LucideIcon } from 'lucide-react';
@@ -59,7 +59,7 @@ export default function ProfitabilityPage() {
   const go = (next: Record<string, string | undefined>) =>
     setSearch((current) => {
       const params = new URLSearchParams(current);
-      for (const [key, value] of Object.entries(next)) value ? params.set(key, value) : params.delete(key);
+      for (const [key, value] of Object.entries(next)) if (value) params.set(key, value); else params.delete(key);
       return params;
     }, { replace: true });
 
@@ -116,7 +116,7 @@ function Content({ data }: { data: Profitability }) {
 
       <ProfitCharts data={data} />
 
-      <Tabs
+      <PageTabs
         style={{ marginTop: 24 }}
         items={[
           { key: 'camion', label: 'Par camion', children: <ByTruck data={data} /> },

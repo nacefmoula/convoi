@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Drawer, Flex, Form, Image, Input, InputNumber, Radio } from 'antd';
+import { Alert, Button, Descriptions, Flex, Form, Image, Input, InputNumber, Radio } from 'antd';
 import { Container, Phone, TriangleAlert, Truck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -9,7 +9,7 @@ import { BREAKDOWN_CATEGORY, REPAIR_STATUS, VEHICLE_STATUS } from '../labels';
 import type { Breakdown, MaintenanceRequest } from '../types';
 import { FileView } from './files';
 import type { Filters } from './filters';
-import { FormModal, Loaded, ObjectCell, PagedTable, required, RowActions, rowLink, StatusTag } from './ui';
+import { FormModal, Loaded, ObjectCell, PagedTable, required, RowActions, rowLink, SidePanel, StatusTag } from './ui';
 
 interface TableProps {
   params?: Params;
@@ -86,12 +86,12 @@ export function RepairDrawers() {
   const { breakdown, request, open } = useOpened();
   return (
     <>
-      <Drawer title="Panne" size={520} open={!!breakdown} onClose={() => open('panne', null)} destroyOnHidden>
+      <SidePanel title="Panne" size={520} open={!!breakdown} onClose={() => open('panne', null)} destroyOnHidden>
         {breakdown && <BreakdownDetail id={breakdown} onRequest={(id) => open('demande', id)} />}
-      </Drawer>
-      <Drawer title="Demande de maintenance" size={480} open={!!request} onClose={() => open('demande', null)} destroyOnHidden>
+      </SidePanel>
+      <SidePanel title="Demande de maintenance" size={480} open={!!request} onClose={() => open('demande', null)} destroyOnHidden>
         {request && <RequestDetail id={request} onBreakdown={(id) => open('panne', id)} />}
-      </Drawer>
+      </SidePanel>
     </>
   );
 }
@@ -153,8 +153,8 @@ function BreakdownDetail({ id, onRequest }: { id: string; onRequest: (id: string
               ? <Image.PreviewGroup><Flex gap="small" wrap>{breakdown.photos.map((photo, i) => <FileView key={photo.id} id={photo.id} width={220} height={165} alt={`Photo ${i + 1} de la panne`} />)}</Flex></Image.PreviewGroup>
               : <span className="muted">Aucune photo envoyée.</span>}
             {breakdown.maintenanceRequests.map((request) => (
-              <Flex key={request.id} gap="small" align="center">
-                <Wrench aria-hidden /><Button type="link" style={{ padding: 0 }} onClick={() => onRequest(request.id)}>{request.description}</Button><StatusTag labels={REPAIR_STATUS} value={request.status} />
+              <Flex key={request.id} gap="small" align="center" wrap>
+                <Wrench aria-hidden /><Button type="link" className="link-text" onClick={() => onRequest(request.id)}>{request.description}</Button><StatusTag labels={REPAIR_STATUS} value={request.status} />
               </Flex>
             ))}
             {parc && breakdown.status !== 'CLOSED' && (
@@ -205,7 +205,7 @@ function RequestDetail({ id, onBreakdown }: { id: string; onBreakdown: (id: stri
         <Flex vertical gap="middle">
           <Flex justify="space-between" align="start" gap="small"><div style={{ whiteSpace: 'pre-wrap' }}>{request.description}</div><StatusTag labels={REPAIR_STATUS} value={request.status} /></Flex>
           <Summary item={request}>
-            {request.breakdown ? [{ label: 'Panne', children: <Button type="link" style={{ padding: 0, height: 'auto' }} onClick={() => onBreakdown(request.breakdown!.id)}>{BREAKDOWN_CATEGORY[request.breakdown.category]}</Button> }] : []}
+            {request.breakdown ? [{ label: 'Panne', children: <Button type="link" className="link-text" onClick={() => onBreakdown(request.breakdown!.id)}>{BREAKDOWN_CATEGORY[request.breakdown.category]}</Button> }] : []}
           </Summary>
           {parc && request.status !== 'CLOSED' && (
             <Flex gap="small" justify="end">

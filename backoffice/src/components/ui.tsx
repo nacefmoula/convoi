@@ -1,43 +1,68 @@
 import {
-  App, Button, Card, Checkbox, DatePicker, Dropdown, Flex, Form, Modal, Popover, Result, Skeleton, Space, Table, Tooltip, Upload,
-  type MenuProps, type TableProps,
+  App, Button, Card, Checkbox, DatePicker, Flex, Form, Popover, Result, Skeleton, Space, Table, Tabs, Tooltip, Upload,
+  type FormInstance, type MenuProps, type ModalFuncProps, type TableProps, type TabsProps, type TabsRef,
 } from 'antd';
 import type { UseQueryResult } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type AriaAttributes, type ComponentProps, type ComponentRef, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { Check, CircleCheck, CircleDot, Clock, Columns3, Ellipsis, FileX, Minus, Rows3, Rows4, SearchX, Siren, TriangleAlert, Upload as UploadIcon, type LucideIcon } from 'lucide-react';
-import { useApi, type Params } from '../api';
+import { errorText, useApi, type Params } from '../api';
+import { rememberFocus } from '../focus';
 import type { Labels } from '../labels';
+import { pageWithin } from '../paging';
+import { FIRST_ERROR } from '../theme';
 import { TONES, type Tone } from '../tokens';
 import { ClearFilters, type Filters } from './filters';
 import { GuideButton, PageGuide } from './PageGuide';
+import { ActionMenu, Dialog, OWN_FOCUS } from './windows';
 import type { DocumentState, Page } from '../types';
+
+export { Dialog, SidePanel } from './windows';
+
+/** Titre de l'onglet du navigateur : le même que celui de la page, pour la retrouver parmi les onglets et dans l'historique. */
+export function usePageTitle(title: string) {
+  useEffect(() => {
+    document.title = `${title} - Convoi`;
+    return () => {
+      document.title = 'Convoi - Back-office';
+    };
+  }, [title]);
+}
 
 /**
  * Titre de page, sous-titre d'une ligne, actions à droite : d'abord « … » (`menu` : actions secondaires, supprimer, terminer),
  * puis les actions courantes, l'action principale toujours en dernier, tout à droite. L'aide de la page (`guide.ts`) s'ajoute toute seule.
  */
-export const PageHeader = ({ title, subtitle, tags, menu, children }: { title: ReactNode; subtitle?: ReactNode; tags?: ReactNode; menu?: MenuProps['items']; children?: ReactNode }) => (
-  <header className="page-header">
-    <div>
-      <div className="page-heading">
-        <h1>{title}</h1>
-        {tags && <div>{tags}</div>}
-        <GuideButton />
+export function PageHeader({ title, subtitle, tags, menu, children }: { title: string; subtitle?: ReactNode; tags?: ReactNode; menu?: MenuProps['items']; children?: ReactNode }) {
+  usePageTitle(title);
+  return (
+    <header className="page-header">
+      <div>
+        <div className="page-heading">
+          <h1>{title}</h1>
+          {tags && <div>{tags}</div>}
+          <GuideButton />
+        </div>
+        {subtitle && <div className="page-subtitle">{subtitle}</div>}
       </div>
-      {subtitle && <div className="page-subtitle">{subtitle}</div>}
-    </div>
-    <div className="page-actions">
-      {menu && menu.length > 0 && (
-        <Dropdown trigger={['click']} menu={{ items: menu }}>
-          <Button icon={<Ellipsis />} aria-label="Autres actions" />
-        </Dropdown>
-      )}
-      {children}
-    </div>
-    <PageGuide />
-  </header>
-);
+      <div className="page-actions">
+        {menu && menu.length > 0 && (
+          <ActionMenu items={menu}>
+            <Button icon={<Ellipsis />} aria-label="Autres actions" />
+          </ActionMenu>
+        )}
+        {children}
+      </div>
+      <PageGuide />
+    </header>
+  );
+}
+
+/** Page entière remplacée par un message : adresse inconnue, page interdite, élément introuvable. */
+export function PageMessage({ title, status = 'info', children }: { title: string; status?: 'info' | 'warning'; children: ReactNode }) {
+  usePageTitle(title);
+  return <Result status={status} title={<h1 className="page-message">{title}</h1>} extra={children} />;
+}
 
 /** Rien à afficher : une icône, une phrase, et l'action utile s'il y en a une. */
 export const EmptyState = ({ icon: Icon = CircleCheck, text, children }: { icon?: LucideIcon; text: ReactNode; children?: ReactNode }) => (
@@ -97,11 +122,15 @@ export const IconBadge = ({ tone, label, small, children }: { tone: Tone; label?
   </span>
 );
 
-/** Attente et erreurs d'une lecture, puis le contenu. */
-export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
+/** Attente et erreurs d'une lecture, puis le contenu. `page` : la lecture porte toute la page (fiche), l'erreur en devient le titre. */
+export function Loaded<T>({ query, page, children }: { query: UseQueryResult<T>; page?: boolean; children: (data: T) => ReactNode }) {
   if (query.data !== undefined) return <>{children(query.data)}</>;
   if (query.isError) {
-    return <Result status="warning" title={query.error.message} extra={<Button onClick={() => void query.refetch()}>Réessayer</Button>} />;
+    const text = errorText(query.error);
+    const retry = <Button onClick={() => void query.refetch()}>Réessayer</Button>;
+    return page
+      ? <PageMessage status="warning" title={text}>{retry}</PageMessage>
+      : <Result status="warning" title={text} extra={retry} />;
   }
   return <Skeleton active paragraph={{ rows: 6 }} />;
 }
@@ -128,6 +157,9 @@ export function PagedTable<T extends { id: string }>({ path, params, every, ...t
   // Un filtre qui change ramène à la première page
   const page = position.filters === filters ? position.page : 1;
   const query = useApi<Page<T>>(path, { params: { ...params, page, pageSize: position.pageSize }, every });
+  // La dernière page s'est vidée (élément supprimé ou traité) : on revient à la dernière qui existe
+  const kept = pageWithin(page, position.pageSize, query.data?.total);
+  if (kept !== page) setPosition({ ...position, page: kept });
   return (
     <DataTable<T>
       {...table}
@@ -185,7 +217,7 @@ export function DataTable<T extends { id: string }>({ query, items, empty = 'Auc
           </Tooltip>
         </div>
       )}
-      <Table<T>
+      <ScrollTable<T>
         rowKey="id"
         size="middle"
         className={compact ? 'table-compact' : undefined}
@@ -204,6 +236,37 @@ export function DataTable<T extends { id: string }>({ query, items, empty = 'Auc
       />
     </>
   );
+}
+
+/** Cadre plus petit que son contenu : il reçoit le focus, pour défiler aux flèches du clavier. Renvoie de quoi arrêter la surveillance. */
+function scrollByKeys(frame: HTMLElement, label: string) {
+  const observer = new ResizeObserver(() => {
+    const cut = frame.scrollWidth > frame.clientWidth || frame.scrollHeight > frame.clientHeight;
+    for (const [name, value] of [['tabindex', '0'], ['role', 'region'], ['aria-label', label]]) {
+      if (cut) frame.setAttribute(name, value);
+      else frame.removeAttribute(name);
+    }
+  });
+  observer.observe(frame);
+  if (frame.firstElementChild) observer.observe(frame.firstElementChild); // le contenu change de taille avec les données
+  return () => observer.disconnect();
+}
+
+/** Tableau d'Ant Design, à faire défiler au clavier quand il est plus large que l'écran. */
+export function ScrollTable<T extends object>(props: TableProps<T>) {
+  const table = useRef<ComponentRef<typeof Table>>(null);
+  useEffect(() => {
+    const frame = table.current?.nativeElement.querySelector<HTMLElement>('.ant-table-body, .ant-table-content');
+    return frame ? scrollByKeys(frame, 'Tableau, à faire défiler avec les flèches') : undefined;
+  }, []);
+  return <Table<T> ref={table} scroll={{ x: 'max-content' }} {...props} />;
+}
+
+/** Même chose pour un autre contenu (calendrier, liste de la carte) : un seul élément dedans. */
+export function ScrollBox({ label, ...props }: { label: string } & ComponentProps<'div'>) {
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => scrollByKeys(frame.current!, label), [label]);
+  return <div ref={frame} {...props} />;
 }
 
 /** Ligne de tableau qui s'ouvre au clic, ou avec Entrée au clavier. */
@@ -232,12 +295,22 @@ export const RowActions = ({ children, menu }: { children?: ReactNode; menu?: Me
   <Space onClick={(event) => event.stopPropagation()}>
     {children}
     {menu && menu.length > 0 && (
-      <Dropdown trigger={['click']} menu={{ items: menu }}>
+      <ActionMenu items={menu}>
         <Button size="small" type="text" icon={<Ellipsis />} aria-label="Autres actions" />
-      </Dropdown>
+      </ActionMenu>
     )}
   </Space>
 );
+
+/** Resserre la liste des onglets sur les onglets : Ant Design y met aussi son bouton « … », ce qu'un lecteur d'écran ne sait pas lire. */
+const tablist = (tabs: TabsRef | null) => {
+  const nav = tabs?.nativeElement?.querySelector('.ant-tabs-nav');
+  nav?.removeAttribute('role');
+  nav?.removeAttribute('aria-orientation');
+  nav?.querySelector('.ant-tabs-nav-list')?.setAttribute('role', 'tablist');
+};
+/** Onglets d'une page ; ceux qui ne tiennent pas sont dans « … ». */
+export const PageTabs = (props: TabsProps) => <Tabs {...props} ref={tablist} more={{ icon: <Ellipsis role="img" aria-label="Autres onglets" /> }} />;
 
 interface FormModalProps<T> {
   title: string;
@@ -257,7 +330,7 @@ export const FormModal = <T extends object>({ open, ...props }: FormModalProps<T
 function OpenFormModal<T extends object>({ title, onClose, initialValues, onSubmit, pending, okText = 'Enregistrer', width, children }: Omit<FormModalProps<T>, 'open'>) {
   const [form] = Form.useForm();
   return (
-    <Modal title={title} open onCancel={onClose} onOk={() => form.submit()} okText={okText} confirmLoading={pending} width={width} mask={{ closable: false }}>
+    <Dialog title={title} open onCancel={onClose} onOk={() => form.submit()} okText={okText} confirmLoading={pending} width={width} mask={{ closable: false }}>
       <Form
         form={form}
         layout="vertical"
@@ -268,9 +341,16 @@ function OpenFormModal<T extends object>({ title, onClose, initialValues, onSubm
       >
         {children}
       </Form>
-    </Modal>
+    </Dialog>
   );
 }
+
+/** Vérifie un formulaire dont le bouton « Enregistrer » est ailleurs dans la page. Incomplet : on va au premier champ à corriger, et le résultat est `null`. */
+export const validated = <T,>(form: FormInstance<T>): Promise<T | null> =>
+  form.validateFields().catch(({ errorFields }: { errorFields: { name: Parameters<typeof form.scrollToField>[0] }[] }) => {
+    if (errorFields[0]) form.scrollToField(errorFields[0].name, FIRST_ERROR);
+    return null;
+  });
 
 export const required = [{ required: true, message: 'Champ obligatoire' }];
 
@@ -309,11 +389,14 @@ export const InstantPicker = ({ value, onChange, ...rest }: DateProps) => (
 );
 
 /** Un fichier, envoyé avec le formulaire. */
-export const FileInput = ({ value, onChange, accept = 'image/jpeg,image/png,image/webp,application/pdf' }: {
+export const FileInput = ({ value, onChange, accept = 'image/jpeg,image/png,image/webp,application/pdf', id, ref, ...rest }: {
   value?: File;
   onChange?: (file?: File) => void;
   accept?: string;
-}) => (
+  id?: string;
+  /** Posée par le formulaire : le bouton reçoit le focus quand le fichier manque. */
+  ref?: Ref<HTMLButtonElement>;
+} & AriaAttributes) => (
   <Upload
     accept={accept}
     maxCount={1}
@@ -324,16 +407,31 @@ export const FileInput = ({ value, onChange, accept = 'image/jpeg,image/png,imag
     }}
     onRemove={() => onChange?.(undefined)}
   >
-    <Button icon={<UploadIcon />}>Choisir un fichier</Button>
+    <Button {...rest} id={id} ref={ref} icon={<UploadIcon />}>Choisir un fichier</Button>
   </Upload>
 );
 
+/** Fenêtre courte : information, réussite ou question. Fermée, elle rend le focus à ce qui l'a ouverte, comme les autres (`windows.tsx`). */
+export function useNotice() {
+  const { modal } = App.useApp();
+  return (kind: 'info' | 'success' | 'confirm', options: ModalFuncProps) => {
+    const close = rememberFocus();
+    return modal[kind]({ width: 480, ...options, focusable: { ...OWN_FOCUS, ...options.focusable }, afterClose: () => void close() });
+  };
+}
+
 /** Demande de confirmation avant une action. */
 export function useConfirm() {
-  const { modal } = App.useApp();
+  const notice = useNotice();
   return (title: string, content: ReactNode, onOk: () => Promise<unknown>, danger = false) =>
-    void modal.confirm({ title, content, okText: 'Confirmer', okButtonProps: danger ? { className: 'btn-strong' } : undefined, onOk });
+    void notice('confirm', { width: undefined, title, content, okText: 'Confirmer', okButtonProps: danger ? { className: 'btn-strong' } : undefined, onOk });
 }
+
+/** Fiche (`Descriptions`) sur deux colonnes à partir d'une largeur d'écran. Toutes les tailles sont dites : sinon Ant Design en met trois. */
+export const twoColumns = (from: 'sm' | 'xl') => {
+  const narrow = from === 'sm' ? 2 : 1;
+  return { xs: 1, sm: narrow, md: narrow, lg: narrow, xl: 2, xxl: 2, xxxl: 2 };
+};
 
 export const Section = ({ title, extra, children }: { title?: ReactNode; extra?: ReactNode; children: ReactNode }) => (
   <Card title={title} extra={extra} style={{ marginBottom: 16 }}>{children}</Card>

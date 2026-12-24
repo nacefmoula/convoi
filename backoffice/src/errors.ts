@@ -63,6 +63,11 @@ export function readable(field: string, value: number): string {
   const [, divisor, unit] = UNITS.find(([end]) => end.test(field)) ?? [null, 1, ''];
   return `${(value / divisor).toLocaleString('fr-FR')}${unit && `\u00a0${unit}`}`;
 }
+/** Nom d'un champ sans son article : « firstName » -> « Prénom » ; rien s'il n'est pas connu. */
+export function fieldLabel(field: string): string | undefined {
+  const label = FIELDS[field]?.replace(/^(Le champ |Les |Le |La |L’)/, '');
+  return label && label[0].toUpperCase() + label.slice(1);
+}
 /** « lines.0.quantity » -> « Ligne 1 : la quantité ». */
 function fieldName(path: string): string | undefined {
   const parts = path.split('.');
@@ -84,7 +89,7 @@ const fallback = (status: number) =>
   status >= 500 || status === 0 ? 'Le service ne répond pas pour le moment. Réessayez dans un instant.' : (BY_STATUS[status] ?? BY_STATUS[400]);
 
 /** Anglais ou jargon : à ne jamais montrer. */
-const TECHNICAL = /\b(must|should|property|cannot|unauthorized|forbidden|not found|internal|unexpected|request|requests|exception|error|failed|undefined|null|json|uuid|resource|too large|token)\b|exception:/i;
+const TECHNICAL = /\b(must|should|property|cannot|unauthorized|forbidden|not found|internal|unexpected|request|requests|exception|error|failed|undefined|null|json|uuid|resource|too large|token|timeout|E(?:CONN|HOST|TIMED|AI|NOT)\w+)\b|exception:/i;
 
 function translate(message: string, status: number): string {
   if (/uuid is expected/.test(message)) return 'Cette adresse ne correspond à aucun élément. Revenez à la liste.';

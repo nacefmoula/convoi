@@ -1,9 +1,9 @@
 import { TERMS } from './terms';
-import { Button, Drawer } from 'antd';
+import { Button } from 'antd';
 import { Container, Truck, UserRound } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { api, useAction, useApi } from '../api';
-import { DataTable, Loaded, ObjectCell, RowActions, Section, StatusTag } from '../components/ui';
+import { DataTable, Loaded, ObjectCell, RowActions, Section, SidePanel, StatusTag } from '../components/ui';
 import DriverCostPanel from './DriverCostPanel';
 import { Disclaimer, NoSettings } from './Disclaimer';
 import { eur, perKm } from './format';
@@ -47,9 +47,9 @@ export default function SheetsList() {
           </>
         )}
       </Loaded>
-      <Drawer title={opened?.title} size="min(1250px, 96vw)" open={opened !== null} onClose={() => setOpened(null)} destroyOnHidden>
+      <SidePanel title={opened?.title} size="min(1250px, 96vw)" open={opened !== null} onClose={() => setOpened(null)} destroyOnHidden>
         {opened?.kind === 'drivers' ? <DriverCostPanel id={opened.id} /> : opened && <VehicleCostPanel kind={opened.kind} id={opened.id} />}
-      </Drawer>
+      </SidePanel>
     </>
   );
 }

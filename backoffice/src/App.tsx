@@ -1,8 +1,9 @@
-import { Button, Result } from 'antd';
+import { Button } from 'antd';
 import type { ReactNode } from 'react';
 import { Link, Route, Routes } from 'react-router';
 import { AuthProvider, allowed, useUser } from './auth';
 import Shell from './components/Shell';
+import { PageMessage } from './components/ui';
 import { MENU } from './menu';
 import AssignmentsPage from './pages/AssignmentsPage';
 import AccountingPage from './pages/AccountingPage';
@@ -88,11 +89,7 @@ function Guard({ path, children }: { path: string; children: ReactNode }) {
 }
 
 const Message = ({ title }: { title: string }) => (
-  <Result
-    status="info"
-    title={title}
-    extra={<Link to="/"><Button type="primary">Tableau de bord</Button></Link>}
-  />
+  <PageMessage title={title}><Link to="/"><Button type="primary">Tableau de bord</Button></Link></PageMessage>
 );
 
 export default function App() {

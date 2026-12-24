@@ -29,7 +29,7 @@ export default function DocumentAlertsPage() {
           <>
             <Chips value={String(days)} onChange={(value) => filters.set({ days: Number(value) })}
               options={[{ value: '0', label: 'Expirés' }, ...[7, 30, 60, 90, 180, 365].map((value) => ({ value: String(value), label: `${value} jours` }))]} />
-            <Select allowClear placeholder="Document" options={options(DRIVER_DOCUMENTS)} value={type} onChange={(value) => filters.set({ type: value })} style={{ width: 180 }} />
+            <Select allowClear aria-label="Type de document" placeholder="Document" options={options(DRIVER_DOCUMENTS)} value={type} onChange={(value) => filters.set({ type: value })} style={{ width: 180 }} />
           </>
         )}
         empty="Aucune échéance sur cette période. Tout est à jour."

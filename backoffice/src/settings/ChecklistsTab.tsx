@@ -37,16 +37,16 @@ function ChecklistsForm({ lists }: { lists: Checklists }) {
       </p>
       <Flex gap={32} wrap>
         {TARGETS.map(({ key, title }) => (
-          <div key={key} style={{ flex: '1 1 340px', minWidth: 300 }}>
+          <div key={key} style={{ flex: '1 1 340px', minWidth: 'min(300px, 100%)' }}>
             <h3 style={{ marginTop: 0 }}>{title}</h3>
             <Flex vertical gap={8}>
               {draft[key].map((item, i) => (
                 <Flex key={item.code ?? `nouveau-${i}`} gap={4} align="center">
                   <Input aria-label={`${title}, point ${i + 1}`} maxLength={80} value={item.label} status={item.label.trim() ? undefined : 'error'}
                     onChange={(event) => edit(key, (items) => items.map((it, j) => (j === i ? { ...it, label: event.target.value } : it)))} />
-                  <Button type="text" icon={<ArrowUp />} aria-label="Monter" disabled={i === 0} onClick={() => move(key, i, -1)} />
-                  <Button type="text" icon={<ArrowDown />} aria-label="Descendre" disabled={i === draft[key].length - 1} onClick={() => move(key, i, 1)} />
-                  <Button type="text" danger icon={<Trash2 />} aria-label="Retirer ce point" disabled={draft[key].length === 1}
+                  <Button type="text" icon={<ArrowUp />} aria-label={`Monter le point ${i + 1}`} disabled={i === 0} onClick={() => move(key, i, -1)} />
+                  <Button type="text" icon={<ArrowDown />} aria-label={`Descendre le point ${i + 1}`} disabled={i === draft[key].length - 1} onClick={() => move(key, i, 1)} />
+                  <Button type="text" danger icon={<Trash2 />} aria-label={`Retirer le point ${i + 1}`} disabled={draft[key].length === 1}
                     onClick={() => edit(key, (items) => items.filter((_, j) => j !== i))} />
                 </Flex>
               ))}

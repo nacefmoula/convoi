@@ -45,7 +45,10 @@ function Content({ history }: { history: History }) {
             <LineChart name={`Note globale mensuelle de ${name}`} days={history.series.map((s) => `${s.month}-01`)} active={active} onActive={setActive} height={220}
               yDomain={[0, 10]} yFormat={(v) => String(v)} dots xLabel={(iso, withYear) => dayjs(iso).format(withYear ? 'MMM YY' : 'MMM')} tipTitle={(iso) => monthName(iso.slice(0, 7))}
               series={[{ key: 'note', label: 'note globale sur 10', color: BLUE, values: history.series.map((s) => s.rating?.globalScore ?? null), format: (v) => score(v) }]}
-              extra={(i) => history.series[i].rating?.ratedBy ? <div className="muted">Noté par {history.series[i].rating!.ratedBy!.firstName} {history.series[i].rating!.ratedBy!.lastName}</div> : null} />
+              extra={(i) => {
+                const by = history.series[i].rating?.ratedBy;
+                return by && <div className="muted">Noté par {by.firstName} {by.lastName}</div>;
+              }} />
           )}
       </Section>
       <Section title="Détail par mois">

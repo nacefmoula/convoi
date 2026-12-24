@@ -1,7 +1,7 @@
 import { Button, Col, Flex, Form, Row, Switch, Table } from 'antd';
 import { Info } from 'lucide-react';
 import { api, useAction, useApi } from '../api';
-import { Loaded, Section, StatusTag } from '../components/ui';
+import { Loaded, ScrollTable, Section, StatusTag } from '../components/ui';
 import { EuroInput, IntInput, PercentInput } from './fields';
 import { atMost } from '../limits';
 import { Disclaimer, NoSettings, REDUCTIONS_NOTE } from './Disclaimer';
@@ -93,7 +93,7 @@ function Content({ id, view }: { id: string; view: DriverCostView }) {
                 {sheet.reductionsAnnualCents === 0 && (
                   <p><StatusTag tone="gold" icon={Info}>{REDUCTIONS_NOTE}</StatusTag></p>
                 )}
-                <Table<ContributionLine>
+                <ScrollTable<ContributionLine>
                   size="small" rowKey="code" pagination={false} dataSource={employer.lines} scroll={{ x: 'max-content' }}
                   columns={[
                     { title: 'Cotisation patronale', dataIndex: 'label' },
@@ -109,7 +109,7 @@ function Content({ id, view }: { id: string; view: DriverCostView }) {
                     </>
                   )}
                 />
-                <Table
+                <ScrollTable
                   size="small" style={{ marginTop: 12 }} pagination={false} showHeader={false} rowKey="label"
                   dataSource={[
                     { label: 'Salaire brut annuel (primes comprises)', value: employer.grossAnnualCents },

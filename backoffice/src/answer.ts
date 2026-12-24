@@ -11,6 +11,13 @@ export class ApiError extends Error {
   }
 }
 
+/** Phrase à montrer pour une erreur : celle de l'API ; sinon (défaut du logiciel, refus du navigateur) une phrase générale. Le texte anglais ne va que dans la console. */
+export function errorText(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  console.error(error);
+  return 'Une erreur inattendue est survenue. Rechargez la page, puis réessayez.';
+}
+
 /** Code d'une réponse refusée (« CHARGE_DUPLICATE »…), quand l'API en donne un : l'écran peut alors proposer une suite. */
 export const errorCode = (error: unknown): string | undefined =>
   error instanceof ApiError ? (error.body as { code?: string } | null | undefined)?.code : undefined;

@@ -1,7 +1,7 @@
 // Transport d'une mission (km, jours, péages), prévu et réel : il alimente le résultat de gestion.
 // Prévu = saisi au bureau ou repris d'un calcul de trajet ; réel = figé à la livraison depuis le GPS, corrigeable ici.
 // Le calcul prend le réel s'il existe, sinon le prévu (valeur par valeur).
-import { Alert, Col, Form, InputNumber, Row, Select } from 'antd';
+import { Alert, Col, Form, InputNumber, Row, Select, type SelectProps } from 'antd';
 import type { ReturnMode } from '../cost/types';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
@@ -75,11 +75,11 @@ function ReturnFields({ span }: { span: number }) {
   );
 }
 
-/** Calcul de trajet à reprendre : seulement pour qui peut les lire (comptabilité, administration). */
-function CalculationSelect() {
+/** Calcul de trajet à reprendre : seulement pour qui peut les lire (comptabilité, administration). Le formulaire lui passe sa valeur, comme à tout champ. */
+function CalculationSelect(props: SelectProps<string>) {
   const { data, isFetching } = useApi<CalculationRow[]>('/cost/calculations', { params: { limit: 200 } });
   return (
-    <Select allowClear showSearch={{ optionFilterProp: 'label' }} loading={isFetching} placeholder="Aucun" style={{ width: '100%' }}
+    <Select allowClear showSearch={{ optionFilterProp: 'label' }} loading={isFetching} placeholder="Aucun" style={{ width: '100%' }} {...props}
       options={data?.map((c) => ({ value: c.id, label: `${c.label ?? `${c.origin} → ${c.destination}`} · ${dateTime(c.createdAt)}` }))} />
   );
 }
@@ -135,7 +135,7 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
         <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`Le GPS a été coupé en route : ${mission.gpsPartialKm} km relevés seulement`}
           description={mission.plannedKm == null ? 'Saisissez les kilomètres réels : sans eux, la mission n’est pas chiffrée.' : 'Les kilomètres prévus sont comptés à la place. Saisissez les kilomètres réels de l’aller pour confirmer.'} />
       )}
-      <Row gutter={16}>
+      <Row gutter={16} className="side-by-side">
         <Col span={12}><strong>Prévu</strong></Col>
         <Col span={12}><strong>Réel</strong> <span className="muted">(GPS à la livraison)</span></Col>
         <Col span={12}>

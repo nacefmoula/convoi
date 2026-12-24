@@ -39,7 +39,7 @@ function RemindersForm({ data }: { data: Response }) {
         {automatic && <Alert type="warning" showIcon title="Les clients recevront ces messages sans relecture. Vérifiez les textes ci-dessous." />}
       </Section>
       {data.values.levels.map(({ level, name }, i) => (
-        <Section key={level} title={`${level}. ${name}${level === 4 ? ' (projet en PDF)' : ''}`} extra={<Button size="small" type="link" onClick={() => form.setFieldsValue({ levels: data.values.levels.map((_, k) => (k === i ? data.defaults.levels[i] : form.getFieldValue(['levels', k]))) })}>Remettre le texte d’origine</Button>}>
+        <Section key={level} title={`${level}. ${name}${level === 4 ? ' (projet en PDF)' : ''}`} extra={<Button size="small" type="link" onClick={() => form.setFieldsValue({ levels: data.values.levels.map((_, k) => (k === i ? data.defaults.levels[i] : form.getFieldValue(['levels', k]) as ReminderSettings['levels'][number])) })}>Remettre le texte d’origine</Button>}>
           <Row gutter={16}>
             <Col xs={24} md={6}><Form.Item name={['levels', i, 'days']} label="Jours de retard" rules={required}><InputNumber min={1} max={365} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
             <Col xs={24} md={18}><Form.Item name={['levels', i, 'subject']} label="Objet" rules={required}><Input maxLength={200} /></Form.Item></Col>
