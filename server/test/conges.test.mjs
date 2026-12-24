@@ -138,6 +138,25 @@ describe('congés', () => {
     assert.ok(await prisma.auditLog.count({ where: { entity: 'Leave', entityId: other.id } }) >= 2);
   });
 
+  test('malade pendant un congé validé : la RH écourte le congé, puis l’arrêt s’enregistre', async () => {
+    const start = addDays(today(), -4);
+    const leave = await prisma.leave.create({ data: { driverId: bruno.id, type: 'CONGES_PAYES', startDate: start, endDate: addDays(today(), 10), days: 10, status: 'APPROVED' } });
+    const sick = () => api('POST', '/me/leaves', { token: bruno.token, body: { type: 'MALADIE', startDate: iso(today()), endDate: iso(addDays(today(), 6)) } });
+    const refused = await sick();
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.message, /appelez le bureau/);
+
+    const shorten = (endDate, token = rh, note = 'Arrêt maladie') => api('POST', `/leaves/${leave.id}/shorten`, { token, body: { endDate: iso(endDate), note } });
+    assert.equal((await shorten(addDays(today(), -1), exploitation)).status, 403);
+    assert.equal((await shorten(addDays(today(), 10))).status, 400);
+    assert.equal((await shorten(addDays(start, -1))).status, 400);
+    assert.equal((await shorten(addDays(today(), -1), rh, '')).status, 400, 'motif obligatoire');
+    const kept = ok(await shorten(addDays(today(), -1)));
+    assert.deepEqual([kept.status, kept.endDate.slice(0, 10), kept.startDate.slice(0, 10)], ['APPROVED', iso(addDays(today(), -1)), iso(start)]);
+    ok(await sick(), 201);
+    assert.equal(await prisma.auditLog.count({ where: { entity: 'Leave', entityId: leave.id, action: 'UPDATE' } }), 1);
+  });
+
   test('le conducteur retire sa demande en attente, pas celle d’un autre', async () => {
     const { items } = ok(await ask(alice.token, week(first)), 201);
     const id = items.find((l) => l.status === 'PENDING').id;

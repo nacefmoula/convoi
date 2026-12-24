@@ -76,7 +76,9 @@ export class LeavesService {
       const overlap = held.find((leave) => leave.startDate <= endDate && leave.endDate >= startDate);
       if (overlap) {
         const state = overlap.status === 'PENDING' ? 'en attente' : 'validé';
-        throw new ConflictException(`Vous avez déjà un congé ${state} du ${formatDay(overlap.startDate)} au ${formatDay(overlap.endDate)}`);
+        // Malade pendant ses congés : seul le bureau peut écourter le congé, pour libérer les jours de l'arrêt
+        const help = type === 'MALADIE' && overlap.type !== 'MALADIE' ? (overlap.status === 'PENDING' ? ' : retirez d’abord cette demande' : ' : appelez le bureau, qui l’écourtera pour enregistrer votre arrêt') : '';
+        throw new ConflictException(`Vous avez déjà un congé ${state} du ${formatDay(overlap.startDate)} au ${formatDay(overlap.endDate)}${help}`);
       }
       const after = await tx.leave.create({ data: { driverId, type, startDate, endDate, days, comment: comment?.trim() || null } });
       await this.audit.log({ actor: user, action: 'CREATE', entity: ENTITY, entityId: after.id, after }, tx);
@@ -155,6 +157,19 @@ export class LeavesService {
       if (before.type !== 'MALADIE') throw new BadRequestException('Seul un arrêt maladie peut être lié au travail');
       const after = await tx.leave.update({ where: { id }, data: { workRelated } });
       await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: id, before, after }, tx);
+    });
+    return this.get(id);
+  }
+
+  /** Écourte un congé validé, même commencé : les jours d'après ne sont plus pris, et peuvent recevoir un arrêt maladie. */
+  async shorten(id: string, newEnd: string, note: string, actor: AuthUser) {
+    const endDate = toDate(newEnd)!;
+    const rules = await this.settings.leaveRules();
+    await this.change(id, actor, (leave) => {
+      if (leave.status !== 'APPROVED') throw new ConflictException('Seul un congé validé peut être écourté');
+      if (endDate >= leave.endDate) throw new BadRequestException(`Le nouveau dernier jour doit précéder le ${formatDay(leave.endDate)}`);
+      if (endDate < leave.startDate) throw new BadRequestException('Aucun jour ne resterait : annulez plutôt ce congé');
+      return { endDate, days: this.counters.daysOf({ ...leave, endDate }, rules), decisionNote: note };
     });
     return this.get(id);
   }

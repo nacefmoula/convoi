@@ -48,6 +48,16 @@ export class RefuseLeaveDto {
   note: string;
 }
 
+/** Congé validé écourté : reprise anticipée, ou arrêt maladie pendant le congé. */
+export class ShortenLeaveDto {
+  /** Nouveau dernier jour, avant l'ancien. */
+  @IsDay()
+  endDate: string;
+
+  @IsString() @IsNotEmpty() @MaxLength(300)
+  note: string;
+}
+
 export class ListLeavesDto extends PaginationDto {
   @IsOptional() @IsEnum(LeaveStatus)
   status?: LeaveStatus;

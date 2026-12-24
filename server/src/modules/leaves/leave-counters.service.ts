@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Leave, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { formatDay, toDate, today } from '../../common/dates';
+import { assertDriverFileOpen } from '../../common/driver-file';
 import { CounterInput, LEAVE_NOTE, LEAVE_ROUNDING, LeaveCounter, LeaveRules, leaveCounter, leaveDays } from '../../common/leave-rights';
 import { lockRows } from '../../common/lock';
 import { workingDays } from '../../common/working-days';
@@ -147,8 +148,7 @@ export class LeaveCountersService {
 
   private async lock(tx: Db, driverId: string) {
     await lockRows(tx, 'Driver', [driverId]);
-    const driver = await tx.driver.findUnique({ where: { id: driverId } });
-    if (!driver) throw new NotFoundException('Conducteur introuvable');
-    return driver;
+    await assertDriverFileOpen(tx, driverId);
+    return tx.driver.findUniqueOrThrow({ where: { id: driverId } });
   }
 }

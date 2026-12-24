@@ -145,7 +145,7 @@ export function leaveCounter({ hiredAt, leftOn, opening, adjustments, approved, 
   const since = monthEnd ? addDays(opening.on, 1) : start;
   const hundredths = (a: { days: number; unit: LeaveUnit }) => convert(Math.round(a.days * 100), a.unit, unit);
   const paid = (list: LeaveLike[]) => list.filter((l) => l.type === 'CONGES_PAYES' && (!since || l.endDate >= since));
-  const cost = (l: LeaveLike) => countedDays(l.startDate, l.endDate, unit).filter((day) => !since || day >= since).length * 100;
+  const cost = (l: LeaveLike) => countedDays(l.startDate, l.endDate, unit).filter((day) => (!since || day >= since) && (!leftOn || day <= leftOn)).length * 100; // après la sortie, un congé validé n'est pas pris
   const pendingTotal = paid(pending).reduce((sum, l) => sum + cost(l), 0);
   if (!start) {
     const taken = paid(approved).reduce((sum, l) => sum + cost(l), 0);
