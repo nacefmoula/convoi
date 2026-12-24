@@ -21,17 +21,6 @@ jobs:
     name: API
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env: { POSTGRES_USER: convoi, POSTGRES_PASSWORD: essai, POSTGRES_DB: convoi_test }
-        ports: ['127.0.0.1:5432:5432']
-        options: --health-cmd "pg_isready -h 127.0.0.1 -U convoi -d convoi_test" --health-interval 3s --health-retries 20
-      mailpit:
-        image: axllent/mailpit:latest
-        ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']
-    env:
-      TEST_DATABASE_URL: postgresql://convoi:essai@127.0.0.1:5432/convoi_test?schema=public
     defaults: { run: { working-directory: server } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,7 +31,8 @@ jobs:
       - run: npx prisma generate
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm run test:e2e
+      - run: ../outils/tests-api.sh # base et boîte e-mail jetables
+        env: { COUVERTURE: '1' }
 
   backoffice:
     name: Back-office

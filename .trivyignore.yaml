@@ -1,0 +1,3 @@
+# Alertes écartées de Trivy (./controles.sh). Chaque ligne dit pourquoi, et jusqu'à quand : passé cette date, l'alerte revient.
+vulnerabilities: []
+misconfigurations: []

@@ -57,4 +57,4 @@ Le mTLS demande à chaque téléphone et à chaque poste de présenter son propr
 
 `./controles.sh` les lance sur un poste ; GitHub relance les mêmes à chaque envoi, sauf SonarQube et ZAP. **SonarQube reste local** : sa version en ligne enverrait le code à un tiers.
 
-Dans `server/package.json`, `overrides` remplace trois bibliothèques indirectes par leur version corrigée (`effect`, `deepmerge-ts`, `glob`). À retirer quand Prisma et NestJS les auront mises à jour.
+Dans `server/package.json`, `overrides` remplace quatre bibliothèques indirectes par leur version corrigée (`effect`, `deepmerge-ts`, `glob`, `minimatch`). À retirer quand Prisma et NestJS les auront mises à jour.
