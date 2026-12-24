@@ -15,6 +15,9 @@ complet="$(sed -n 's/^version: *//p' pubspec.yaml)"
 version="${complet%%+*}"
 sortie="build/app/outputs/flutter-apk/app-release.apk"
 rm -f "$sortie"
+# Gradle ne laisse rien tourner après cette fabrication (mémoire), sans toucher à ceux des autres projets du poste :
+# « gradlew --stop » arrêterait TOUS les démons Gradle de la même version, fabrications en cours comprises.
+export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.daemon=false"
 flutter build apk --release --target-platform "${PLATEFORMES:-android-arm,android-arm64}" \
   --dart-define=PRODUCTION=true --dart-define="API_URL=https://$domaine/api" --dart-define="APP_VERSION=$version"
 
@@ -29,7 +32,6 @@ grep -q 'usesCleartextTraffic.*=false' <<< "$manifeste" || { echo "Les connexion
 
 fichier="build/convoi-conducteur-$version.apk"
 cp "$sortie" "$fichier"
-(cd android && ./gradlew --stop > /dev/null 2>&1) || true
 echo
 echo "Application prête : mobile/$fichier ($(du -h "$fichier" | cut -f1), version $complet)"
 echo "Serveur           : https://$domaine"
