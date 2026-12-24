@@ -240,13 +240,15 @@ export function DataTable<T extends { id: string }>({ query, items, empty = 'Auc
 
 /** Cadre plus petit que son contenu : il reçoit le focus, pour défiler aux flèches du clavier. Renvoie de quoi arrêter la surveillance. */
 function scrollByKeys(frame: HTMLElement, label: string) {
-  const observer = new ResizeObserver(() => {
+  const check = () => {
     const cut = frame.scrollWidth > frame.clientWidth || frame.scrollHeight > frame.clientHeight;
     for (const [name, value] of [['tabindex', '0'], ['role', 'region'], ['aria-label', label]]) {
       if (cut) frame.setAttribute(name, value);
       else frame.removeAttribute(name);
     }
-  });
+  };
+  check(); // dès l'affichage, sans attendre la première mesure
+  const observer = new ResizeObserver(check);
   observer.observe(frame);
   if (frame.firstElementChild) observer.observe(frame.firstElementChild); // le contenu change de taille avec les données
   return () => observer.disconnect();
