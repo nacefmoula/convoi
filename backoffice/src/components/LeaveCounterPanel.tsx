@@ -1,5 +1,4 @@
 import { Alert, Button, Descriptions, Flex, Form, Input, InputNumber } from 'antd';
-import dayjs from 'dayjs';
 import { CalendarCheck, CalendarPlus, Clock, Palmtree } from 'lucide-react';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
@@ -78,24 +77,22 @@ export default function LeaveCounterPanel({ driverId }: { driverId: string }) {
   );
 }
 
-/** Date proposée : fin du mois dernier, celle du dernier bulletin de paie (jamais avant l'entrée du conducteur). */
-function lastPayslip(hiredAt: string | null) {
-  const end = dayjs().subtract(1, 'month').endOf('month').format('YYYY-MM-DD');
-  return hiredAt && end < toDay(hiredAt)! ? todayIso() : end;
-}
-
+/** Solde repris du bulletin de paie. La date n'est jamais proposée : elle décide des mois comptés, une date acceptée sans la lire fausserait le compteur. */
 export function OpeningForm({ driverId, detail, open, onClose }: { driverId: string; detail: LeaveCounterDetail; open: boolean; onClose: () => void }) {
   const { run, pending } = useAction();
   return (
     <FormModal<{ days?: number | null; on?: string | null }>
       title="Solde initial" open={open} onClose={onClose} pending={pending}
-      initialValues={{ days: detail.opening?.days, on: toDay(detail.opening?.on) ?? lastPayslip(detail.hiredAt) }}
-      onSubmit={(values) => run(() => api.put(`/drivers/${driverId}/leave-opening`, values.days == null ? { days: null, on: null } : values), 'Solde initial enregistré')}
+      initialValues={{ days: detail.opening?.days, on: toDay(detail.opening?.on) }}
+      onSubmit={(values) => run(() => api.put(`/drivers/${driverId}/leave-opening`, values.days == null ? { days: null, on: null } : values),
+        values.days == null ? 'Aucun solde initial : le compteur repart de la date d’entrée' : 'Solde initial enregistré')}
     >
       <Form.Item name="days" label={`Jours ${LEAVE_UNIT[detail.counter.unit]} restants à cette date`} extra="Le solde écrit sur le bulletin de paie. Laissez vide pour repartir de la date d’entrée.">
         <InputNumber min={-60} max={200} step={0.5} precision={2} decimalSeparator="," style={{ width: 160 }} />
       </Form.Item>
-      <Form.Item name="on" label="Date de ce solde" extra="Prenez le dernier jour du mois du bulletin de paie : le logiciel ajoute les droits et retire les congés à partir du lendemain." rules={required}>
+      <Form.Item name="on" label="Date de ce solde" dependencies={['days']}
+        extra="Le dernier jour du mois écrit sur le bulletin de paie (31/10/2026 pour le bulletin d’octobre 2026). Cette date change le calcul : les droits acquis et les congés pris sont comptés à partir du lendemain."
+        rules={[({ getFieldValue }) => ({ required: getFieldValue('days') != null, message: 'Indiquez la date du solde : sans elle, le compteur serait faux' })]}>
         <DayPicker max={todayIso()} min={toDay(detail.hiredAt) ?? undefined} />
       </Form.Item>
     </FormModal>
