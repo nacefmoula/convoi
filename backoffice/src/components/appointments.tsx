@@ -135,7 +135,7 @@ export function CloseAppointmentModal({ appointment, postponeOnly, pending, onCl
           </Radio.Group>
         </Form.Item>
       )}
-      <Form.Item noStyle shouldUpdate={(a, b) => a.outcome !== b.outcome}>
+      <Form.Item noStyle shouldUpdate={(a: { outcome?: string }, b: { outcome?: string }) => a.outcome !== b.outcome}>
         {({ getFieldValue }) => {
           const outcome = getFieldValue('outcome') as Outcome;
           if (outcome === 'DONE') {

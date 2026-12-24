@@ -52,8 +52,8 @@ export default function VehiclesPage({ kind }: { kind: VehicleKind }) {
         ]}
       />
       <FormModal title={text.create} open={creating} onClose={() => setCreating(false)} pending={pending} width={640} okText="Créer"
-        initialValues={{ status: 'AVAILABLE', ...(truck ? { mileageKm: 0 } : {}) }}
-        onSubmit={(values) => run(() => api.post(`/${kind}`, emptyToNull(values)), 'Enregistré')}>
+        initialValues={{ status: 'AVAILABLE', ...(truck ? { mileageKm: 0 } : { usefulLengthM: 13.6 }) }}
+        onSubmit={(values) => run(() => api.post(`/${kind}`, emptyToNull(values)), truck ? 'Camion créé' : 'Remorque créée')}>
         <VehicleFields kind={kind} />
       </FormModal>
     </>

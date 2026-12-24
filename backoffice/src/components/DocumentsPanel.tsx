@@ -40,8 +40,8 @@ export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIs
     <Section
       title={title}
       extra={
-        <Space>
-          {withIssueDate && <Space><Switch size="small" checked={archived} onChange={setArchived} />Documents archivés</Space>}
+        <Space wrap>
+          {withIssueDate && <Space><Switch size="small" checked={archived} onChange={setArchived} aria-labelledby="documents-archives" /><span id="documents-archives">Documents archivés</span></Space>}
           {canEdit && <Button type="primary" onClick={() => add()}>Ajouter un document</Button>}
         </Space>
       }
@@ -49,7 +49,7 @@ export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIs
       <DataTable<DocumentItem>
         query={query}
         items={documents}
-        empty="Aucun document enregistré"
+        empty="Aucun document enregistré."
         columns={[
           { title: 'Document', dataIndex: 'type', render: (value: string) => labels[value] ?? value },
           { title: 'N°', dataIndex: 'number', render: (value: string | null) => value || '-' },

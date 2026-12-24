@@ -1,7 +1,7 @@
-import { Button, Form } from 'antd';
+import { Button, Form, Input } from 'antd';
 import { Route } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api } from '../api';
+import { api, errorText } from '../api';
 import { useCan } from '../auth';
 import type { KmSource } from '../types';
 
@@ -52,6 +52,7 @@ export default function RouteKm({ name, sourceName, label, origin, destination, 
   const km = Form.useWatch(name, form) as number | null | undefined;
   const [state, setState] = useState<State>({ kind: 'idle' });
   const latest = useRef(0);
+  const estimated = useRef(''); // trajet dont les km viennent d'être estimés
   const from = origin.trim();
   const to = destination.trim();
   const ready = allowed && from.length >= 2 && to.length >= 2;
@@ -63,11 +64,13 @@ export default function RouteKm({ name, sourceName, label, origin, destination, 
     try {
       result = await api.post<Estimate>('/routing/estimate', { origin: from, destination: to });
     } catch (error) {
-      result = { ok: false, reason: 'UNAVAILABLE', message: `${error instanceof Error ? error.message : 'Calcul impossible.'} Vous pouvez saisir les km à la main.` };
+      result = { ok: false, reason: 'UNAVAILABLE', message: `${errorText(error)} Vous pouvez saisir les km à la main.` };
     }
     if (attempt !== latest.current) return; // une demande plus récente a pris le relais
     setState({ kind: 'done', estimate: result });
-    if (result.ok) form.setFieldsValue({ [name]: result.km, [sourceName]: 'ROUTE' });
+    if (!result.ok) return;
+    estimated.current = `${from}|${to}`;
+    form.setFieldsValue({ [name]: result.km, [sourceName]: 'ROUTE' });
   };
 
   // Les adresses changent : on recalcule après une pause, sauf si les km ont été saisis à la main
@@ -75,9 +78,12 @@ export default function RouteKm({ name, sourceName, label, origin, destination, 
   useEffect(() => {
     if (!ready || manual) {
       latest.current++;
+      estimated.current = '';
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- l'estimation affichée ne vaut plus
       setState({ kind: 'idle' });
       return;
     }
+    if (estimated.current === `${from}|${to}`) return; // « Calculer par itinéraire » vient de le faire
     const timer = setTimeout(() => void estimate(), 1000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seules les adresses déclenchent un nouveau calcul
@@ -95,7 +101,7 @@ export default function RouteKm({ name, sourceName, label, origin, destination, 
 
   return (
     <>
-      <Form.Item name={sourceName} hidden><input type="hidden" /></Form.Item>
+      <Form.Item name={sourceName} hidden><Input type="hidden" /></Form.Item>
       <Form.Item
         label={label}
         htmlFor={name}

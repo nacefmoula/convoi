@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { App, Button, Empty, Image, Skeleton } from 'antd';
 import { FileDown, Paperclip } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { api } from '../api';
+import { api, errorText } from '../api';
 
 /** Adresse temporaire d'un fichier protégé : l'API exige le jeton, une simple URL ne suffit pas. */
 function useFileUrl(id: string) {
@@ -15,6 +15,7 @@ function useFileUrl(id: string) {
   useEffect(() => {
     if (!blob) return;
     const created = URL.createObjectURL(blob);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- l'adresse se crée et se libère avec l'affichage
     setUrl(created);
     return () => URL.revokeObjectURL(created);
   }, [blob]);
@@ -24,7 +25,7 @@ function useFileUrl(id: string) {
 /** Photo ou page de PDF, agrandissable au clic. */
 export function FileView({ id, width = 160, height = 120, alt }: { id: string; width?: number | string; height?: number; alt: string }) {
   const { url, type, error } = useFileUrl(id);
-  if (error) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={error.message} />;
+  if (error) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={errorText(error)} />;
   if (!url) return <Skeleton.Node active style={{ width, height }} />;
   if (type === 'application/pdf') return <iframe src={url} title={alt} style={{ width, height, border: 0 }} />;
   return <Image src={url} alt={alt} width={width} height={height} style={{ objectFit: 'contain', background: 'var(--fill)', borderRadius: 10 }} />;
@@ -45,7 +46,7 @@ export function useOpenFile() {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
       tab.close();
-      void message.error((error as Error).message);
+      void message.error(errorText(error), 6);
     }
   };
 }
@@ -61,7 +62,7 @@ export function useDownload() {
       Object.assign(document.createElement('a'), { href: url, download: name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
-      void message.error((error as Error).message, 8);
+      void message.error(errorText(error), 8);
     } finally {
       setPending(false);
     }

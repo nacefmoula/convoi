@@ -135,7 +135,7 @@ function Detail({ equipment, canEdit, onDeleted }: { equipment: EquipmentDetail;
       >
         {vehicle && <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Il quitte ${vehicle.kind === 'truck' ? 'le camion' : 'la remorque'} ${vehicle.code} : l'affectation en cours est close.`} />}
         <Form.Item name="kind" label="Sur"><Radio.Group optionType="button" options={[{ value: 'truck', label: 'Un camion' }, { value: 'trailer', label: 'Une remorque' }]} /></Form.Item>
-        <Form.Item noStyle shouldUpdate={(a, b) => a.kind !== b.kind}>
+        <Form.Item noStyle shouldUpdate={(a: { kind?: string }, b: { kind?: string }) => a.kind !== b.kind}>
           {({ getFieldValue }) => getFieldValue('kind') === 'trailer'
             ? <Form.Item name="trailerId" label="Remorque" rules={required}><VehicleSelect kind="trailers" allowClear={false} /></Form.Item>
             : <Form.Item name="truckId" label="Camion" rules={required}><VehicleSelect kind="trucks" allowClear={false} /></Form.Item>}

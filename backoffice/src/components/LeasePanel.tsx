@@ -118,9 +118,9 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
                 <Form.Item name="monthlyRentCents" label="Loyer mensuel HT" rules={[...required, ...atMost('monthlyRentCents')]} style={{ flex: 1 }}
                   extra="Le même que sur la fiche coûts."><EuroInput /></Form.Item>
               </Flex>
-              <Form.Item noStyle shouldUpdate={(a, b) => a.rentStartDate !== b.rentStartDate || a.rentMonths !== b.rentMonths}>
+              <Form.Item noStyle shouldUpdate={(a: FormValues, b: FormValues) => a.rentStartDate !== b.rentStartDate || a.rentMonths !== b.rentMonths}>
                 {({ getFieldValue }) => {
-                  const end = endOf(getFieldValue('rentStartDate'), getFieldValue('rentMonths'));
+                  const end = endOf(getFieldValue('rentStartDate') as string | null, getFieldValue('rentMonths') as number | null);
                   return end && <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Fin du contrat : ${end.format('DD/MM/YYYY')}`} />;
                 }}
               </Form.Item>
@@ -130,7 +130,7 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
                     <Radio.Group optionType="button" options={[{ value: 'total', label: 'Au total (durée du contrat)' }, { value: 'year', label: 'Par an' }]} />
                   </Form.Item>
                   <Flex gap="middle">
-                    <Form.Item noStyle shouldUpdate={(a, b) => a.kmMode !== b.kmMode || a.rentMonths !== b.rentMonths || a.contractKm !== b.contractKm}>
+                    <Form.Item noStyle shouldUpdate={(a: FormValues, b: FormValues) => a.kmMode !== b.kmMode || a.rentMonths !== b.rentMonths || a.contractKm !== b.contractKm}>
                       {({ getFieldValue }) => {
                         const perYear = getFieldValue('kmMode') === 'year';
                         const months = getFieldValue('rentMonths') as number | undefined;
@@ -178,7 +178,7 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
                     <Radio value="EXTENDED">Prolongation <span className="muted">: nouvelle fin et nouveau loyer</span></Radio>
                   </Radio.Group>
                 </Form.Item>
-                <Form.Item noStyle shouldUpdate={(a, b) => a.outcome !== b.outcome}>
+                <Form.Item noStyle shouldUpdate={(a: EndValues, b: EndValues) => a.outcome !== b.outcome}>
                   {({ getFieldValue }) => {
                     const outcome = getFieldValue('outcome') as EndValues['outcome'];
                     if (outcome === 'EXTENDED') {

@@ -5,7 +5,7 @@ import { useId, useState, type ReactNode } from 'react';
 export interface Pick {
   value: string;
   title: string;
-  detail?: ReactNode;
+  detail?: string;
   icon: ReactNode;
 }
 
@@ -26,7 +26,7 @@ export default function PickCards({ value, onChange, options, label, big }: {
 }) {
   const name = useId();
   const [q, setQ] = useState('');
-  const shown = options.filter((o) => o.value === value || o.title.toLowerCase().includes(q.trim().toLowerCase()) || String(o.detail ?? '').toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = options.filter((o) => o.value === value || o.title.toLowerCase().includes(q.trim().toLowerCase()) || (o.detail ?? '').toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className={big ? 'picks picks-big' : 'picks'} role="radiogroup" aria-label={label}>
       {options.length > MANY && <Input className="picks-search" size="small" allowClear prefix={<Search />} placeholder="Chercher" aria-label={`Chercher : ${label}`} value={q} onChange={(e) => setQ(e.target.value)} />}

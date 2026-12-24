@@ -7,7 +7,7 @@ import { useApi } from '../api';
 import { day, fullName } from '../format';
 import { LEAVE_STATUS, LEAVE_TYPE } from '../labels';
 import type { Driver, Leave, Page } from '../types';
-import { Loaded } from './ui';
+import { Loaded, ScrollBox } from './ui';
 
 const iso = (date: Dayjs) => date.format('YYYY-MM-DD');
 
@@ -24,7 +24,7 @@ export default function LeaveCalendar() {
 
   return (
     <>
-      <Flex align="center" gap="small" style={{ marginBottom: 12 }}>
+      <Flex align="center" gap="small" wrap style={{ marginBottom: 12 }}>
         <Button icon={<ChevronLeft />} aria-label="Mois précédent" onClick={() => setMonth(month.subtract(1, 'month'))} />
         <strong className="calendar-month" aria-live="polite">{month.format('MMMM YYYY')}</strong>
         <Button icon={<ChevronRight />} aria-label="Mois suivant" onClick={() => setMonth(month.add(1, 'month'))} />
@@ -34,7 +34,7 @@ export default function LeaveCalendar() {
       </Flex>
       <Loaded query={drivers}>
         {({ items }) => (
-          <div className="calendar-scroll">
+          <ScrollBox className="calendar-scroll" label="Calendrier, à faire défiler avec les flèches">
             <div className="calendar" style={{ gridTemplateColumns: `200px repeat(${size}, minmax(30px, 1fr))` }}>
               <span className="calendar-name" />
               {all.map((date) => (
@@ -61,7 +61,7 @@ export default function LeaveCalendar() {
                 }),
               ])}
             </div>
-          </div>
+          </ScrollBox>
         )}
       </Loaded>
     </>

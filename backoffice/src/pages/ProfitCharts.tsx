@@ -47,7 +47,7 @@ function TruckBars({ data }: { data: Profitability }) {
           const share = (Math.abs(t.resultCents) / max) * 50;
           const text = `${signed(t.resultCents)}${t.resultPercent !== null ? ` (${t.resultPercent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %)` : ''}`;
           return (
-            <div key={t.truckId} role="listitem" aria-label={`${t.code} : ${text}`} style={{ display: 'grid', gridTemplateColumns: '84px 1fr 170px', gap: 12, alignItems: 'center' }}>
+            <div key={t.truckId} role="listitem" aria-label={`${t.code} : ${text}`} style={{ display: 'grid', gridTemplateColumns: '84px minmax(0, 1fr) minmax(0, 170px)', gap: 12, alignItems: 'center' }}>
               <strong>{t.code}</strong>
               <div aria-hidden style={{ position: 'relative', height: 18 }}>
                 <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 1, background: INK_2 }} />
@@ -84,7 +84,7 @@ function Trend({ date }: { date: string }) {
             { key: 'cost', label: 'Coûts estimés', color: CHART.vehicle, values: euros((p) => p.costCents), format: compact },
             { key: 'result', label: 'Résultat', color: CHART.structure, values: euros((p) => p.resultCents), format: compact },
           ]}
-          extra={(i) => (points[i].resultPercent === null ? null : <div className="muted">Marge : {points[i].resultPercent!.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %</div>)}
+          extra={(i) => (points[i].resultPercent === null ? null : <div className="muted">Marge : {points[i].resultPercent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %</div>)}
         />
       )}
       <p className="muted" style={{ marginBottom: 0 }}>Une semaine sans facture émise montre ses coûts sans chiffre d’affaires : les coûts d’une mission comptent à la période de sa première facture.</p>

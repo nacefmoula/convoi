@@ -68,7 +68,7 @@ export default function ProfitGaps({ data }: { data: Profitability }) {
               return (
                 <li key={g.reason}>
                   <Flex justify="space-between" align="center" gap="middle" wrap>
-                    <div style={{ flex: 1, minWidth: 260 }}>
+                    <div style={{ flex: 1, minWidth: 'min(260px, 100%)' }}>
                       <strong>{!who ? capital(g.reason) : sheet?.endedOn ? `${who} : missions après la fin de son contrat de location (${sheet.endedOn})` : closed ? `${who} : contrat de location terminé, sa fiche coûts ne compte plus` : `${who} : fiche coûts à remplir`}</strong>
                       <div>{what} sans coût{g.missions.length > 0 && ` : ${g.missions.slice(0, 4).join(', ')}${g.missions.length > 4 ? `… (+${g.missions.length - 4})` : ''}`}</div>
                     </div>

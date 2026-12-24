@@ -68,6 +68,7 @@ export default function AlertList() {
                 void navigate(path);
               };
               return (
+                // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- voir onClick
                 <div
                   key={alert.id}
                   className={['alert-row', isSos && 'alert-sos', path && 'clickable'].filter(Boolean).join(' ')}

@@ -47,6 +47,7 @@ export function SegmentedBar({ parts, height = 28, labels = false, name }: { par
         const px = (usable * p.value) / total;
         return (
           <Tooltip key={p.key} title={<><strong>{p.display}</strong> · {p.label} · {Math.round(share)} %</>}>
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- le détail d'une part s'affiche aussi au clavier */}
             <div className="seg-part" role="img" tabIndex={0} aria-label={`${p.label} : ${p.display}, ${Math.round(share)} %`} style={{ flexGrow: p.value, background: p.color, color: inkOn(p.color) }}>
               {labels && px >= 56 && `${Math.round(share)} %`}
             </div>
@@ -205,6 +206,7 @@ export function LineChart({ days, series, height = 220, yFormat, active, onActiv
   const tipLeft = active === null ? 0 : x(active);
   const flip = tipLeft > width * 0.6;
   return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions -- les valeurs se lisent aux flèches
     <div ref={ref} className="line-chart" style={{ height }} tabIndex={0} role="group" aria-label={`${name}. Flèches gauche et droite : parcourir les jours.`}
       onPointerMove={move} onPointerLeave={() => onActive(null)} onKeyDown={key} onBlur={() => onActive(null)}>
       {width > 0 && hasData && (
@@ -245,7 +247,7 @@ export function LineChart({ days, series, height = 220, yFormat, active, onActiv
           {series.map((s) => s.values[active] !== null && (
             <div key={s.key} className="chart-tip-row">
               <span aria-hidden className="chart-tip-key" style={{ background: s.color }} />
-              <strong>{s.format(s.values[active] as number)}</strong>
+              <strong>{s.format(s.values[active])}</strong>
               <span>{s.label}</span>
             </div>
           ))}

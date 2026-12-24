@@ -108,7 +108,7 @@ function Company({ settings }: { settings: CostSettings }) {
   }), 'Paramètres enregistrés');
   return (
     <Section title="Entreprise" extra={settings.toVerify && <ToVerifyBadge what="les paramètres de l’entreprise" onValidate={() => run(() => api.put(`/cost/settings/${settings.year}`, { toVerify: false }), 'Paramètres marqués comme vérifiés')} />}>
-      <Form layout="vertical" validateTrigger="onBlur" initialValues={settings} onFinish={(values) => void save(values)}>
+      <Form layout="vertical" validateTrigger="onBlur" initialValues={settings} onFinish={(values: Partial<CostSettings>) => void save(values)}>
         <Row gutter={12}>
           <Col span={12}><Form.Item name="workedDays" label="Jours travaillés par an" rules={required}><IntInput min={1} max={366} suffix="jours" /></Form.Item></Col>
           <Col span={12}><Form.Item name="annualHours" label="Heures par an" rules={[...required, ...atMost('annualHours')]}><IntInput min={1} suffix="h" /></Form.Item></Col>
@@ -176,7 +176,7 @@ function Fuel({ settings }: { settings: CostSettings }) {
           ]} />
         ) : <p className="muted">Aucun prix du gazole enregistré : saisissez celui de votre carte carburant.</p>}
       </Loaded>
-      <Form layout="vertical" validateTrigger="onBlur" initialValues={settings} onFinish={(values) => void save(values)}>
+      <Form layout="vertical" validateTrigger="onBlur" initialValues={settings} onFinish={(values: Partial<CostSettings>) => void save(values)}>
         <Row gutter={12}>
           <Col span={12}><Form.Item name="fuelMode" label="Prix de référence"><Segmented block options={[{ value: 'LIVE', label: 'Dernier prix relevé' }, { value: 'MANUAL', label: 'Prix de ma carte' }]} /></Form.Item></Col>
           <Col span={12}><Form.Item name="manualFuelPriceTtcMc" label="Prix de la carte (TTC par litre)" rules={atMost('manualFuelPriceTtcMc')} extra="Prix de repli si aucun prix n’est relevé"><McInput suffix="€/L" /></Form.Item></Col>

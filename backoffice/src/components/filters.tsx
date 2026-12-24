@@ -36,7 +36,11 @@ export function useFilters<T extends object>(page: string, initial: T): Filters<
 /** Recherche envoyée après une courte pause dans la frappe. */
 export function SearchField({ value, onChange, placeholder }: { value?: string; onChange: (value: string) => void; placeholder: string }) {
   const [text, setText] = useState(value ?? '');
-  useEffect(() => setText(value ?? ''), [value]); // « Effacer les filtres » vide aussi le champ
+  const [known, setKnown] = useState(value);
+  if (value !== known) { // « Effacer les filtres » vide aussi le champ
+    setKnown(value);
+    setText(value ?? '');
+  }
   useEffect(() => {
     if (text.trim() === (value ?? '')) return;
     const timer = setTimeout(() => onChange(text.trim()), 300);

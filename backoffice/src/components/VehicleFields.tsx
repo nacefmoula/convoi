@@ -22,7 +22,7 @@ export default function VehicleFields({ kind }: { kind: VehicleKind }) {
           ? <Form.Item name="model" label="Modèle" rules={required}><Input maxLength={60} /></Form.Item>
           : <Form.Item name="kind" label="Type" rules={required}><Input maxLength={60} placeholder="Tautliner, frigo, benne" /></Form.Item>}
       </Col>
-      {!truck && <Col span={12}><Form.Item name="usefulLengthM" label="Longueur utile" rules={required} initialValue={13.6} extra="13,60 m pour une semi standard : sert au taux de remplissage."><InputNumber min={1} max={30} precision={2} decimalSeparator="," suffix="m" style={{ width: '100%' }} /></Form.Item></Col>}
+      {!truck && <Col span={12}><Form.Item name="usefulLengthM" label="Longueur utile" rules={required} extra="13,60 m pour une semi standard : sert au taux de remplissage."><InputNumber min={1} max={30} precision={2} decimalSeparator="," suffix="m" style={{ width: '100%' }} /></Form.Item></Col>}
       <Col span={12}><Form.Item name="vin" label="VIN"><Input maxLength={30} /></Form.Item></Col>
       <Col span={12}><Form.Item name="firstRegisteredAt" label="Mise en circulation"><DayPicker /></Form.Item></Col>
       {truck && <Col span={12}><Form.Item name="mileageKm" label="Kilométrage" rules={required}><Kilometers /></Form.Item></Col>}

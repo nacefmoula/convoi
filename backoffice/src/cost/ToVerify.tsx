@@ -14,7 +14,7 @@ export function ToVerifyBadge({ onValidate, what = 'cette valeur' }: { onValidat
       description={`Confirmez que ${what} a été validé avec un professionnel du chiffre.`}
       okText="C’est vérifié"
       cancelText="Annuler"
-      onConfirm={onValidate}
+      onConfirm={() => void onValidate()}
     >
       <button type="button" className="badge-button" aria-label={`À vérifier : ${what}. Cliquer pour valider.`}>
         <StatusTag tone="gold" icon={ShieldQuestion}>À vérifier</StatusTag>

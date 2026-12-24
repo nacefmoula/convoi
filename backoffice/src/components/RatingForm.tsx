@@ -52,7 +52,7 @@ export default function RatingFormModal({ driverId, driverName, month, rating, c
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message="Cette note garde les coefficients de sa saisie"
+          title="Cette note garde les coefficients de sa saisie"
           description={(
             <>
               Ils diffèrent des coefficients actuels des Paramètres. Corriger les notes ne les change pas.
@@ -79,8 +79,8 @@ export default function RatingFormModal({ driverId, driverName, month, rating, c
             <strong>{RATING_CRITERION[criterion]}</strong>
             <span className="muted" style={{ display: 'block' }}>coefficient {used[criterion as RatingCriterion].toLocaleString('fr-FR')}{old && used[criterion as RatingCriterion] !== coefficients[criterion as RatingCriterion] ? ` (actuel : ${coefficients[criterion as RatingCriterion].toLocaleString('fr-FR')})` : ''}</span>
           </span>
-          <Form.Item name={['scores', criterion]} rules={[{ required: true, message: 'De 0 à 10' }]} aria-label={`Note ${RATING_CRITERION[criterion]}`}>
-            <InputNumber min={0} max={10} step={0.5} precision={1} decimalSeparator="," suffix="/ 10" style={{ width: '100%' }} />
+          <Form.Item name={['scores', criterion]} rules={[{ required: true, message: 'De 0 à 10' }]}>
+            <InputNumber aria-label={`Note ${RATING_CRITERION[criterion]}`} min={0} max={10} step={0.5} precision={1} decimalSeparator="," suffix="/ 10" style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item name={['comments', criterion]}>
             <Input maxLength={300} placeholder={byCriterion[criterion]?.comment ? undefined : 'Facultatif'} aria-label={`Remarque ${RATING_CRITERION[criterion]}`} />

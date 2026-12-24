@@ -246,6 +246,15 @@ b {
   font-size: 16px;
   font-weight: 600;
 }
+/* Choix en ligne plus large que l'écran d'un téléphone : il passe à la ligne */
+@media (max-width: 600px) {
+  .ant-segmented {
+    max-width: 100%;
+  }
+  .ant-segmented .ant-segmented-group {
+    flex-wrap: wrap;
+  }
+}
 @media (max-width: 900px) {
   .map-page {
     flex-direction: column;
@@ -731,10 +740,57 @@ b {
   font-size: 12px;
   text-align: left;
 }
+.header .user-button {
+  height: 48px;
+  padding-inline: 8px;
+}
 @media (max-width: 1100px) {
-  .header .ant-breadcrumb,
-  .user-text {
+  .header .ant-breadcrumb {
     display: none;
+  }
+}
+/* Lu par un lecteur d'écran, pas affiché. Sur un petit écran, les initiales remplacent le nom et le rôle. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .user-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.page-content {
+  padding: 16px 24px 24px;
+  overflow: auto;
+}
+/* Téléphone : tout l'en-tête tient sur une ligne, la recherche prend la place qui reste */
+@media (max-width: 600px) {
+  .header.ant-layout-header {
+    gap: 2px;
+    padding-inline: 8px;
+  }
+  .header > * {
+    flex: none;
+  }
+  .header .ant-select-auto-complete {
+    flex: 1;
+    min-width: 0;
+  }
+  .header .kbd,
+  .user-button > .ant-btn-icon,
+  .user-button > .lucide {
+    display: none;
+  }
+  .header .user-button {
+    padding-inline: 4px;
   }
 }
 
@@ -801,6 +857,56 @@ b {
 @keyframes pulse {
   50% {
     opacity: 0.35;
+  }
+}
+
+/* Journal d'audit : une valeur longue revient à la ligne, une liste a une ligne par élément */
+.audit-value {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+/* Message à la place de la page : le titre garde la taille donnée par Ant Design */
+.page-message {
+  margin: 0;
+  font: inherit;
+}
+/* Le titre reçoit le focus quand ce qui a ouvert une fenêtre n'existe plus : ce n'est pas une commande, pas de contour */
+main:focus,
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+/* Un lien dans une phrase ne se distingue pas par sa seule couleur */
+main p a:not(.ant-btn) {
+  text-decoration: underline;
+}
+/* Bouton lien dont le texte vient d'une saisie : il revient à la ligne */
+.ant-btn.link-text {
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  text-align: start;
+  white-space: normal;
+}
+/* Seuils repris des valeurs par défaut : à lire, même s'ils ne se modifient pas ici */
+.ant-select-disabled.ant-select-multiple .ant-select-selection-item {
+  color: var(--ink-2);
+}
+/* Téléphone : un champ par ligne, sauf quand deux colonnes se lisent ensemble (prévu et réel) */
+@media (max-width: 600px) {
+  .page-content {
+    padding-inline: 16px;
+  }
+  .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-block: 8px;
+  }
+  .status-tag {
+    white-space: normal;
+  }
+  .ant-form .ant-row:not(.ant-form-item-row, .side-by-side) > .ant-col {
+    flex: 0 0 100%;
+    max-width: 100%;
   }
 }
 
@@ -1450,7 +1556,7 @@ button.leave {
   padding-bottom: 12px;
 }
 .sim-lever .ant-slider {
-  margin-inline: 8px;
+  margin-inline: 16px;
 }
 .sim-trip {
   padding: 12px 16px;
