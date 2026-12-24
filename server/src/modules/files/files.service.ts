@@ -73,7 +73,7 @@ export class FilesService {
             removed.push(asset.storageKey);
           },
         }),
-        { timeout: 30_000 }, // un état des lieux enregistre de nombreuses photos
+        { timeout: 30_000, maxWait: 15_000 }, // un état des lieux enregistre de nombreuses photos
       );
     } catch (error) {
       await Promise.all(written.map((key) => this.storage.delete(key)));

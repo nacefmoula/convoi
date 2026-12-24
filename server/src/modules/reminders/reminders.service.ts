@@ -137,7 +137,8 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
    */
   private async deliver(invoiceId: string, level: number, actor: Actor, choice?: SendReminderDto) {
     const attachment = await this.invoices.pdf(invoiceId);
-    const reserved = await this.prisma.$transaction((tx) => this.reserve(tx, invoiceId, level, actor, choice));
+    const settings = await this.settings.reminders();
+    const reserved = await this.prisma.$transaction((tx) => this.reserve(tx, settings, invoiceId, level, actor, choice));
     const markSent = async (tx: Tx) => {
       const after = await tx.invoiceReminder.update({ where: { id: reserved.id }, data: { status: 'SENT', sentAt: new Date(), error: null } });
       await this.audit.log({ actor, action: 'SEND', entity: 'InvoiceReminder', entityId: reserved.id, after }, tx);
@@ -165,9 +166,9 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
     }
   }
 
-  private async reserve(tx: Tx, invoiceId: string, level: number, actor: Actor, choice?: SendReminderDto): Promise<InvoiceReminder> {
+  private async reserve(tx: Tx, settings: ReminderSettings, invoiceId: string, level: number, actor: Actor, choice?: SendReminderDto): Promise<InvoiceReminder> {
     await lockRows(tx, 'Invoice', [invoiceId]);
-    const [settings, row] = [await this.settings.reminders(), await this.find(tx, invoiceId)];
+    const row = await this.find(tx, invoiceId);
     const { rule, due, late } = check(row, settings, level, choice?.balanceDueCents);
     const to = choice?.to ?? row.client.email;
     if (!to) throw new BadRequestException('Ce client n’a pas d’adresse e-mail : indiquez un destinataire');
@@ -209,15 +210,15 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
 
   /** Projet de mise en demeure : un PDF à relire, signer et poster. Refaisable tant qu'il n'est pas indiqué comme envoyé. */
   async formalNotice(invoiceId: string, dto: FormalNoticeDto, actor: AuthUser) {
-    const invoicePdf = await this.invoices.pdf(invoiceId);
+    const [invoicePdf, settings, company] = await Promise.all([this.invoices.pdf(invoiceId), this.settings.reminders(), this.settings.company()]);
     await this.files.transaction(actor, async (tx, files) => {
       await lockRows(tx, 'Invoice', [invoiceId]);
-      const [settings, row] = [await this.settings.reminders(), await this.find(tx, invoiceId)];
+      const row = await this.find(tx, invoiceId);
       const { due, late } = check(row, settings, FORMAL_NOTICE, dto.balanceDueCents);
       const penaltyCents = dto.withPenalties ? latePenaltyCents(due, settings.penaltyRate, late) : null;
       const feeCents = dto.withFee ? RECOVERY_FEE_CENTS : null;
       const pdf = await renderFormalNotice({
-        company: await this.settings.company(),
+        company,
         client: (row.clientSnapshot as unknown as BilledClient | null) ?? billedClient(row.client),
         day: today(),
         subject: dto.subject.trim(),
@@ -330,7 +331,7 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
 
   private overdue(clientId?: string) {
     return this.prisma.invoice.findMany({
-      where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { not: 'PAID' }, dueDate: { lt: today() }, clientId },
+      where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { in: ['UNPAID', 'PARTIAL'] }, dueDate: { lt: today() }, clientId },
       include: INVOICE,
       orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
     });

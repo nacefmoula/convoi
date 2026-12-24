@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, CalendarClock, Check, CircleCheck, Clock, Download, File, Inbox, LocateOff, LogIn, LogOut, Moon, Navigation, Pause, Pencil, Plus, Send, Trash2, TriangleAlert, Truck, UserCheck, UserPlus, UserX, Wrench, X,
+  ArrowLeftRight, Calendar, CalendarClock, Check, CircleCheck, Clock, Download, File, Inbox, LocateOff, LogIn, LogOut, Moon, Navigation, Pause, Pencil, Plus, Send, Trash2, TriangleAlert, Truck, Undo2, UserCheck, UserPlus, UserX, Wrench, X,
   type LucideIcon, Lock,
 } from 'lucide-react';
 import type { Tone } from './tokens';
@@ -98,6 +98,7 @@ export const PAYMENT_STATUS: Labels = {
   UNPAID: { text: 'À payer', tone: 'gold', icon: Clock },
   PARTIAL: { text: 'Partiel', tone: 'gold', icon: Clock },
   PAID: { text: 'Payée', tone: 'green', icon: Check },
+  CREDITED: { text: 'Annulée par avoir', tone: 'neutral', icon: Undo2 },
 };
 /** Relance d'une facture. « À vérifier » : le serveur s'est arrêté pendant l'envoi, on ne sait pas si le message est parti. */
 export const REMINDER_STATUS: Labels = {

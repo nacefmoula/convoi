@@ -474,7 +474,7 @@ export interface Invoice extends Totals {
   issueDate: string | null;
   dueDate: string | null;
   vatExemptionNote: string | null;
-  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID' | 'CREDITED';
   paidAmount: string;
   creditedTtc: string;
   creditReason: string | null;

@@ -118,7 +118,7 @@ function Payment({ document: { remote, localPaymentStatus } }: { document: Penny
     <>
       {known ? <StatusTag labels={PENNYLANE_PAYMENT} value={remote.status!} /> : <StatusTag tone={paidThere ? 'green' : 'neutral'}>{paidThere ? 'Payée' : 'Lu dans Pennylane'}</StatusTag>}
       {remote.dueCents !== null && remote.dueCents > 0 && <div className="muted">reste {eur(remote.dueCents)}</div>}
-      {paidThere !== (localPaymentStatus === 'PAID') && <div className="muted">Ici : {PAYMENT_STATUS[localPaymentStatus!]?.text.toLowerCase()}</div>}
+      {paidThere !== ['PAID', 'CREDITED'].includes(localPaymentStatus ?? '') && <div className="muted">Ici : {PAYMENT_STATUS[localPaymentStatus!]?.text.toLowerCase()}</div>}
     </>
   );
 }

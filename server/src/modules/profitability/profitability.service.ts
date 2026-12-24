@@ -495,7 +495,7 @@ export class ProfitabilityService {
     // Un règlement ou un reste dû est TTC : on le ramène en HT au taux de sa facture (HT / TTC).
     const [payments, open] = await Promise.all([
       this.prisma.payment.findMany({ where: { paidOn: { gte: period.from, lte: period.to } }, select: { amount: true, invoice: { select: { totalHt: true, totalTtc: true } } } }),
-      this.prisma.invoice.findMany({ where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { not: 'PAID' } }, select: { totalHt: true, totalTtc: true, creditedTtc: true, paidAmount: true, issueDate: true } }),
+      this.prisma.invoice.findMany({ where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { in: ['UNPAID', 'PARTIAL'] } }, select: { totalHt: true, totalTtc: true, creditedTtc: true, paidAmount: true, issueDate: true } }),
     ]);
     const htShare = (i: { totalHt: Prisma.Decimal; totalTtc: Prisma.Decimal }) => (i.totalTtc.isZero() ? dec(1) : i.totalHt.div(i.totalTtc));
     const collectedCents = payments.reduce((s, p) => s + toCents(p.amount.mul(htShare(p.invoice))), 0);

@@ -7,7 +7,7 @@ import { ZipEntry, zipStream } from '../../common/zip';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BilledClient } from '../billing/document-pdf';
-import { vatByRate } from '../billing/totals';
+import { vatRatesOf } from '../billing/totals';
 import { PAYMENT_LABELS } from '../charges/charges.service';
 import { FilesService } from '../files/files.service';
 import { nameKey } from './pennylane-payload';
@@ -79,7 +79,7 @@ export class AccountingExportService {
       ...invoices.map((i) => {
         const sign = i.type === 'CREDIT_NOTE' ? -1 : 1;
         const client = (i.clientSnapshot as unknown as BilledClient | null) ?? i.client;
-        const rates = new Map(vatByRate(i.lines).map((r) => [r.rate, r]));
+        const rates = new Map(vatRatesOf(i).map((r) => [r.rate, r]));
         const money = (value?: Prisma.Decimal) => (value ? csvCents(sign * cents(value)) : '');
         return [
           i.number!, sign < 0 ? 'Avoir' : 'Facture', formatDay(i.issueDate!), i.dueDate ? formatDay(i.dueDate) : '', client.name, client.siret ?? '', client.vatNumber ?? '',
@@ -89,7 +89,7 @@ export class AccountingExportService {
       }),
     ]);
     yield csv('reglements.csv', [
-      ['Date', 'Facture', 'Client', 'Montant', 'Moyen', 'Référence'],
+      ['Date', 'Facture', 'Client', 'Montant (négatif : remboursement)', 'Moyen', 'Référence'],
       ...payments.map((p) => [formatDay(p.paidOn), p.invoice.number!, p.invoice.client.name, csvCents(cents(p.amount)), p.method ?? '', p.reference ?? '']),
     ]);
     yield csv('charges.csv', [

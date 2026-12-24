@@ -28,11 +28,31 @@ export function vatByRate(lines: AmountLine[]) {
     .sort((a, b) => b.rate - a.rate);
 }
 
-export function computeTotals(lines: AmountLine[]) {
-  const rates = vatByRate(lines);
+export type VatRate = ReturnType<typeof vatByRate>[number];
+
+/** Totaux d'une liste de taux déjà calculés. */
+export function totalsOf(rates: VatRate[]) {
   const totalHt = sum(rates.map((r) => r.base));
   const totalVat = sum(rates.map((r) => r.vat));
   const totalTtc = totalHt.plus(totalVat);
   if (totalTtc.gte(10_000_000_000)) throw new BadRequestException('Montant total trop élevé');
   return { totalHt, totalVat, totalTtc };
+}
+
+export const computeTotals = (lines: AmountLine[]) => totalsOf(vatByRate(lines));
+
+interface FrozenRate {
+  rate: number;
+  baseCents: number;
+  vatCents: number;
+}
+const toCents = (value: Prisma.Decimal) => value.times(100).toDecimalPlaces(0).toNumber();
+export const freezeRates = (rates: VatRate[]): FrozenRate[] => rates.map(({ rate, base, vat }) => ({ rate, baseCents: toCents(base), vatCents: toCents(vat) }));
+
+/** TVA par taux d'une facture ou d'un avoir : celle figée à l'émission si elle existe, sinon calculée sur les lignes. */
+export function vatRatesOf({ lines, vatRates }: { lines: AmountLine[]; vatRates?: Prisma.JsonValue | null }): VatRate[] {
+  if (!Array.isArray(vatRates)) return vatByRate(lines);
+  return (vatRates as unknown as FrozenRate[]).map(({ rate, baseCents, vatCents }) => ({
+    rate, base: new Prisma.Decimal(baseCents).div(100), vat: new Prisma.Decimal(vatCents).div(100),
+  }));
 }

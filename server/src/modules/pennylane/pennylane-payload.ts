@@ -1,6 +1,6 @@
 import { Charge, Prisma } from '@prisma/client';
 import { BilledClient } from '../billing/document-pdf';
-import { lineTotal, vatByRate } from '../billing/totals';
+import { lineTotal, vatRatesOf } from '../billing/totals';
 
 /** Ce que le logiciel écrit dans Pennylane, sans aucun appel. Champs : https://pennylane.readme.io (API Entreprise v2). */
 
@@ -42,6 +42,7 @@ interface InvoiceForPennylane {
   totalVat: Prisma.Decimal;
   totalTtc: Prisma.Decimal;
   creditReason: string | null;
+  vatRates?: Prisma.JsonValue | null;
   creditedInvoice: { number: string | null } | null;
   lines: { designation: string; quantity: Prisma.Decimal; unit: string | null; unitPriceHt: Prisma.Decimal; vatRate: Prisma.Decimal }[];
 }
@@ -53,7 +54,7 @@ interface InvoiceForPennylane {
 export function invoicePayload(invoice: InvoiceForPennylane, links: { fileId: string; customerId: string; creditedId?: string | null }) {
   const credit = invoice.type === 'CREDIT_NOTE';
   const sign = credit ? -1 : 1;
-  const vat = vatOfLines(invoice.lines);
+  const vat = vatOfLines(invoice.lines, invoice.vatRates);
   const label = credit ? `Avoir ${invoice.number} sur la facture ${invoice.creditedInvoice?.number ?? ''} - ${invoice.creditReason ?? ''}` : `Facture ${invoice.number}`;
   return {
     file_attachment_id: Number(links.fileId),
@@ -81,9 +82,9 @@ export function invoicePayload(invoice: InvoiceForPennylane, links: { fileId: st
 }
 
 /** TVA de chaque ligne, en centimes : la somme par taux est celle de la facture (l'écart d'arrondi va aux plus grands restes). */
-export function vatOfLines(lines: Pick<InvoiceForPennylane['lines'][number], 'quantity' | 'unitPriceHt' | 'vatRate'>[]): number[] {
+export function vatOfLines(lines: Pick<InvoiceForPennylane['lines'][number], 'quantity' | 'unitPriceHt' | 'vatRate'>[], vatRates?: Prisma.JsonValue | null): number[] {
   const result = lines.map(() => 0);
-  for (const { rate, vat } of vatByRate(lines)) {
+  for (const { rate, vat } of vatRatesOf({ lines, vatRates })) {
     const own = lines.flatMap((line, index) => {
       if (line.vatRate.toNumber() !== rate) return [];
       const exact = lineTotal(line).times(rate).toNumber(); // centimes
@@ -91,8 +92,9 @@ export function vatOfLines(lines: Pick<InvoiceForPennylane['lines'][number], 'qu
     });
     let missing = cents(vat) - own.reduce((sum, l) => sum + l.floor, 0);
     for (const line of [...own].sort((a, b) => b.rest - a.rest)) {
-      result[line.index] = line.floor + (missing > 0 ? 1 : 0);
-      if (missing > 0) missing--;
+      const step = Math.sign(missing); // négatif : l'avoir qui solde reprend un centime de TVA de moins que ses lignes
+      result[line.index] = line.floor + step;
+      missing -= step;
     }
   }
   return result;

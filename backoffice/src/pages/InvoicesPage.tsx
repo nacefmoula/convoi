@@ -90,9 +90,7 @@ const COLUMNS: TableProps<Invoice>['columns'] = [
   },
 ];
 
-/** Une facture entièrement annulée par un avoir n'a plus rien à payer. */
 export function PaymentTag({ invoice }: { invoice: Invoice }) {
   if (invoice.type !== 'INVOICE' || invoice.status !== 'ISSUED') return <>-</>;
-  if (Number(invoice.creditedTtc) >= Number(invoice.totalTtc)) return <StatusTag>Annulée par avoir</StatusTag>;
   return <StatusTag labels={PAYMENT_STATUS} value={invoice.paymentStatus} />;
 }

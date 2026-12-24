@@ -1,8 +1,8 @@
-import { Alert, Button, Col, Descriptions, Form, Input, InputNumber, Radio, Row, Select } from 'antd';
+import { Alert, App, Button, Col, Descriptions, Form, Input, InputNumber, Radio, Row, Select } from 'antd';
 import { Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { api, useAction, useApi } from '../api';
+import { api, errorCode, useAction, useApi } from '../api';
 import { PdfButton } from '../components/files';
 import { LinesEditor, LinesTable, NEW_LINE, toApiLines, toFormLines, TotalsBlock } from '../components/LinesEditor';
 import { ClientSelect, ContractSelect } from '../components/selects';
@@ -122,15 +122,47 @@ function Editor({ invoice }: { invoice?: Invoice }) {
   );
 }
 
+interface PaymentValues {
+  amount: number;
+  paidOn: string;
+  method?: string;
+  reference?: string;
+}
+
 function Issued({ invoice }: { invoice: Invoice }) {
   const navigate = useNavigate();
   const { run, pending } = useAction();
   const confirm = useConfirm();
-  const [paying, setPaying] = useState(false);
+  const { modal, message } = App.useApp();
+  const [paying, setPaying] = useState<'IN' | 'REFUND' | null>(null); // paiement reçu, ou remboursement d'un trop-perçu
   const [crediting, setCrediting] = useState(false);
   const isCredit = invoice.type === 'CREDIT_NOTE';
   const due = Number(invoice.balanceDue);
+  const overpaid = due < 0;
   const creditable = Number(invoice.totalTtc) > Number(invoice.creditedTtc);
+
+  /** Montant au-dessus du reste dû : soit une faute de frappe, soit le client a vraiment trop payé. On le demande, on ne corrige jamais tout seul. */
+  const pay = async (values: PaymentValues) => {
+    const send = (extra?: object) => api.post(`/invoices/${invoice.id}/payments`, { ...values, ...extra });
+    if (paying === 'REFUND') return run(() => send({ refund: true }), 'Remboursement enregistré');
+    let saved = false;
+    const done = await run(async () => {
+      try {
+        await send();
+      } catch (error) {
+        if (!(error instanceof Error) || errorCode(error) !== 'PAYMENT_ABOVE_DUE') throw error;
+        const more = euros(values.amount - Math.max(0, due));
+        if (!(await modal.confirm({
+          width: 480, title: 'Le montant dépasse le reste dû', okText: 'Oui, le client a trop payé', cancelText: 'Corriger le montant',
+          content: `Reste dû : ${euros(Math.max(0, due))}. Montant tapé : ${euros(values.amount)}. Si c’est bien la somme reçue, ${more} seront à rembourser au client.`,
+        }))) return;
+        await send({ confirmOverpayment: true });
+      }
+      saved = true;
+    });
+    if (done && saved) void message.success('Paiement enregistré');
+    return done && saved;
+  };
 
   const credit = ({ reason, scope, lines }: { reason: string; scope: 'ALL' | 'PART'; lines?: Line[] }) =>
     run(async () => {
@@ -148,10 +180,12 @@ function Issued({ invoice }: { invoice: Invoice }) {
       >
         <PdfButton path={`/invoices/${invoice.id}/pdf`} />
         <SendButton path={`/invoices/${invoice.id}/send`} email={invoice.client.email} />
-        {!isCredit && <Button type="primary" disabled={due <= 0} onClick={() => setPaying(true)}>Enregistrer un paiement</Button>}
+        {!isCredit && (overpaid
+          ? <Button type="primary" onClick={() => setPaying('REFUND')}>Enregistrer un remboursement</Button>
+          : <Button type="primary" disabled={due === 0} onClick={() => setPaying('IN')}>Enregistrer un paiement</Button>)}
       </PageHeader>
       {lateDays(invoice) > 0 && <Alert type="error" showIcon title={`Échéance dépassée : ${day(invoice.dueDate)}`} style={{ marginBottom: 16 }} />}
-      {due < 0 && !isCredit && <Alert type="warning" showIcon title={`Trop-perçu à rembourser : ${euros(-due)}`} style={{ marginBottom: 16 }} />}
+      {overpaid && !isCredit && <Alert type="warning" showIcon title={`Trop-perçu à rembourser au client : ${euros(-due)}`} style={{ marginBottom: 16 }} />}
       <Section>
         <Descriptions size="small" column={{ xs: 1, md: 2, xl: 4 }} style={{ marginBottom: 16 }}
           items={[
@@ -184,6 +218,7 @@ function Issued({ invoice }: { invoice: Invoice }) {
             empty="Aucun paiement"
             columns={[
               { title: 'Date', dataIndex: 'paidOn', render: day },
+              { title: 'Opération', render: (_, p) => (Number(p.amount) < 0 ? 'Remboursement au client' : 'Paiement reçu') },
               { title: 'Montant', dataIndex: 'amount', align: 'right', render: euros },
               { title: 'Mode', dataIndex: 'method', render: (v: string | null) => v || '-' },
               { title: 'Référence', dataIndex: 'reference', render: (v: string | null) => v || '-' },
@@ -192,8 +227,8 @@ function Issued({ invoice }: { invoice: Invoice }) {
                 render: (_, p) => (
                   <RowActions menu={[{
                     key: 'delete', label: 'Supprimer', icon: <Trash2 />, danger: true,
-                    onClick: () => confirm('Supprimer ce paiement ?', `${euros(p.amount)} du ${day(p.paidOn)}`,
-                      () => run(() => api.delete(`/invoices/${invoice.id}/payments/${p.id}`), 'Paiement supprimé'), true),
+                    onClick: () => confirm(Number(p.amount) < 0 ? 'Supprimer ce remboursement ?' : 'Supprimer ce paiement ?', `${euros(p.amount)} du ${day(p.paidOn)}`,
+                      () => run(() => api.delete(`/invoices/${invoice.id}/payments/${p.id}`), 'Ligne supprimée'), true),
                   }]} />
                 ),
               },
@@ -209,12 +244,15 @@ function Issued({ invoice }: { invoice: Invoice }) {
           ))}
         </Section>
       )}
-      <FormModal<{ amount: number; paidOn: string; method?: string; reference?: string }>
-        title="Enregistrer un paiement" open={paying} onClose={() => setPaying(false)} pending={pending}
-        initialValues={{ amount: due, paidOn: todayIso(), method: 'Virement' }}
-        onSubmit={(values) => run(() => api.post(`/invoices/${invoice.id}/payments`, values), 'Paiement enregistré')}>
-        <Form.Item name="amount" label="Montant reçu" rules={required}><InputNumber min={0.01} max={due} precision={2} decimalSeparator="," suffix="€" style={{ width: '100%' }} /></Form.Item>
-        <Form.Item name="paidOn" label="Reçu le" rules={required}><DayPicker /></Form.Item>
+      <FormModal<PaymentValues>
+        title={paying === 'REFUND' ? 'Enregistrer un remboursement' : 'Enregistrer un paiement'} open={paying !== null} onClose={() => setPaying(null)} pending={pending}
+        initialValues={{ amount: Math.abs(due), paidOn: todayIso(), method: 'Virement' }}
+        onSubmit={pay}>
+        <Form.Item name="amount" label={paying === 'REFUND' ? 'Montant remboursé' : 'Montant reçu'} rules={[
+          ...required,
+          { validator: (_, v?: number) => (paying === 'REFUND' && v != null && v > -due ? Promise.reject(new Error(`Trop-perçu : ${euros(-due)} au plus`)) : Promise.resolve()) },
+        ]}><InputNumber min={0.01} max={9_999_999} precision={2} decimalSeparator="," suffix="€" style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="paidOn" label={paying === 'REFUND' ? 'Remboursé le' : 'Reçu le'} rules={required}><DayPicker max={todayIso()} /></Form.Item>
         <Form.Item name="method" label="Mode"><Select options={['Virement', 'Chèque', 'Prélèvement', 'Carte', 'Espèces'].map((value) => ({ value }))} /></Form.Item>
         <Form.Item name="reference" label="Référence"><Input maxLength={100} /></Form.Item>
       </FormModal>

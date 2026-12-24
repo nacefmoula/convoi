@@ -139,6 +139,7 @@ enum PaymentStatus {
   UNPAID
   PARTIAL
   PAID
+  CREDITED // annulée par un ou plusieurs avoirs : plus rien à payer, sans avoir été réglée
 }
 
 enum ExpenseCategory {
@@ -833,6 +834,7 @@ model Invoice {
   paidAt            DateTime?     @db.Date
   creditedTtc       Decimal       @default(0) @db.Decimal(12, 2) // cumul des avoirs émis sur cette facture
   creditReason      String? // avoir : motif
+  vatRates          Json? // TVA par taux figée à l'émission [{ rate, baseCents, vatCents }], seulement quand elle diffère du calcul sur les lignes
   disputedAt        DateTime? // litige en cours : les relances sont suspendues
   disputeReason     String?
   pdfId             String?       @unique
@@ -849,7 +851,7 @@ model Invoice {
   @@index([clientId, issueDate])
 }
 
-/// Règlement reçu ; paidAmount et paymentStatus de la facture en découlent.
+/// Règlement reçu (montant positif) ou remboursement d'un trop-perçu (montant négatif) ; paidAmount et paymentStatus de la facture en découlent.
 model Payment {
   id        String   @id @default(uuid())
   invoiceId String

@@ -10,7 +10,8 @@ import { AuditService } from '../audit/audit.service';
 import { billedClient } from '../billing/document-pdf';
 import { MailService } from '../billing/mail.service';
 import { SendDocumentDto } from '../billing/send.dto';
-import { computeTotals } from '../billing/totals';
+import { creditRates } from '../billing/credit';
+import { AmountLine, computeTotals, freezeRates, totalsOf } from '../billing/totals';
 import { FilesService } from '../files/files.service';
 import { missingCompanyFields } from '../settings/company';
 import { SettingsService } from '../settings/settings.service';
@@ -53,13 +54,24 @@ export class InvoicesService {
       this.prisma.invoice.findMany({
         where,
         include: { client: INCLUDE.client, creditedInvoice: INCLUDE.creditedInvoice },
-        orderBy: { createdAt: 'desc' },
+        // Brouillons en tête (à finir), puis de la plus récente à la plus ancienne, dans l'ordre des numéros
+        orderBy: [{ status: 'asc' }, { issueDate: { sort: 'desc', nulls: 'first' } }, { number: 'desc' }, { createdAt: 'desc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
       this.prisma.invoice.count({ where }),
     ]);
     return { items: items.map(withBalance), total, page, pageSize };
+  }
+
+  /** Toutes les factures émises dont il reste quelque chose à encaisser, avoirs déduits, de la plus ancienne échéance à la plus récente. */
+  async unpaid() {
+    const invoices = await this.prisma.invoice.findMany({
+      where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { in: ['UNPAID', 'PARTIAL'] } },
+      include: { client: INCLUDE.client, creditedInvoice: INCLUDE.creditedInvoice },
+      orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
+    });
+    return invoices.map(withBalance).filter((invoice) => invoice.balanceDue?.gt(0));
   }
 
   async get(id: string) {
@@ -125,7 +137,7 @@ export class InvoicesService {
       if (lines) await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
       const after = await tx.invoice.update({
         where: { id },
-        data: { ...fields, ...(lines ? { ...computeTotals(lines), lines: { create: withPositions(lines) } } : {}) },
+        data: { ...fields, ...(lines ? { ...(await this.totals(tx, before.creditedInvoiceId, lines)), lines: { create: withPositions(lines) } } : {}) },
         include: { lines: true },
       });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Invoice', entityId: id, before, after }, tx);
@@ -180,17 +192,20 @@ export class InvoicesService {
    * le numéro n'est pas consommé. `issueDate` : toujours le jour même, sauf pour les données de démonstration.
    */
   async issue(id: string, actor: AuthUser, issueDate = today()) {
+    // Lus avant la transaction : dedans, ils demanderaient une deuxième connexion à la base (test « transactions »)
+    const [company, { invoiceFooter }] = await Promise.all([this.settings.company(), this.settings.templates()]);
     await this.files.transaction(actor, async (tx, files) => {
-      const before = await this.lockDraft(tx, id);
-      const { lines } = before;
-      const isCredit = before.type === 'CREDIT_NOTE';
+      const draft = await this.lockDraft(tx, id);
+      const { lines } = draft;
+      const isCredit = draft.type === 'CREDIT_NOTE';
+      if (isCredit) await this.lockIssued(tx, draft.creditedInvoiceId!); // d'autres avoirs ont pu être émis depuis le brouillon
+      const before = { ...draft, ...(await this.totals(tx, draft.creditedInvoiceId, lines)) };
       if (!lines.length || before.totalTtc.lte(0)) throw new BadRequestException('Le total de la facture est nul');
       const unpriced = lines.find((line) => line.waybillId && line.unitPriceHt.isZero());
       if (unpriced) throw new BadRequestException(`Prix manquant : ${unpriced.designation}`);
       if (lines.some((line) => line.vatRate.isZero()) && !before.vatExemptionNote?.trim()) {
         throw new BadRequestException('TVA à 0 % : indiquez la mention d’exonération (vatExemptionNote)');
       }
-      const company = await this.settings.company();
       const missing = isProduction() ? missingCompanyFields(company) : []; // la démonstration garde « À COMPLÉTER » bien visible
       if (missing.length) throw new ConflictException(`Informations de la société à compléter avant d'émettre (Paramètres › Société) : ${missing.join(', ')}`);
       if (isCredit) await this.applyCredit(tx, before.creditedInvoiceId!, before.totalTtc, actor);
@@ -206,15 +221,19 @@ export class InvoicesService {
           number,
           issueDate,
           status: 'ISSUED',
+          totalHt: before.totalHt,
+          totalVat: before.totalVat,
+          totalTtc: before.totalTtc,
+          vatRates: before.vatRates,
           dueDate: isCredit ? null : addDays(issueDate, contract?.paymentTermsDays ?? client.paymentTermsDays),
           clientSnapshot: { ...billedClient(client) },
         },
         include: FOR_PDF,
       });
-      const pdf = await renderInvoice(invoice, company, (key) => this.files.content(key), (await this.settings.templates()).invoiceFooter);
+      const pdf = await renderInvoice(invoice, company, (key) => this.files.content(key), invoiceFooter);
       const pdfId = await files.add({ buffer: pdf, originalname: `${number}.pdf`, size: pdf.length });
       const after = await tx.invoice.update({ where: { id }, data: { pdfId }, include: { lines: true } });
-      await this.audit.log({ actor, action: 'UPDATE', entity: 'Invoice', entityId: id, before, after }, tx);
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Invoice', entityId: id, before: draft, after }, tx);
     });
     return this.get(id);
   }
@@ -247,14 +266,24 @@ export class InvoicesService {
 
   // ---------- règlements ----------
 
-  async addPayment(id: string, dto: CreatePaymentDto, actor: AuthUser) {
+  /**
+   * Paiement reçu, ou remboursement d'un trop-perçu (`refund`), enregistré en négatif.
+   * Un montant supérieur au reste dû est refusé (code `PAYMENT_ABOVE_DUE`), sauf confirmation : le client a vraiment trop payé.
+   */
+  async addPayment(id: string, { refund, confirmOverpayment, ...dto }: CreatePaymentDto, actor: AuthUser) {
     const paidOn = toDate(dto.paidOn) as Date;
     if (paidOn > today()) throw new BadRequestException('La date de règlement est dans le futur');
     await this.prisma.$transaction(async (tx) => {
       const invoice = await this.lockIssued(tx, id);
       const due = withBalance(invoice).balanceDue!;
-      if (due.lt(dto.amount)) throw new ConflictException(`Montant supérieur au reste dû (${due.toFixed(2)} €)`);
-      const payment = await tx.payment.create({ data: { ...dto, paidOn, invoiceId: id } });
+      if (refund) {
+        if (due.gte(0)) throw new ConflictException('Rien à rembourser : cette facture n’a pas de trop-perçu');
+        if (due.neg().lt(dto.amount)) throw new ConflictException(`Montant supérieur au trop-perçu (${money(due.neg())})`);
+      } else if (due.lt(dto.amount) && !confirmOverpayment) {
+        const message = due.gt(0) ? `Montant supérieur au reste dû (${money(due)})` : 'Cette facture n’a plus rien à payer';
+        throw new ConflictException({ statusCode: 409, code: 'PAYMENT_ABOVE_DUE', message });
+      }
+      const payment = await tx.payment.create({ data: { ...dto, amount: refund ? -dto.amount : dto.amount, paidOn, invoiceId: id } });
       await this.audit.log({ actor, action: 'CREATE', entity: 'Payment', entityId: payment.id, after: payment }, tx);
       await this.refreshPayment(tx, id, actor);
     });
@@ -284,12 +313,28 @@ export class InvoicesService {
   ) {
     const invoice = await tx.invoice.create({
       data: {
-        ...extra, clientId, contractId, vatExemptionNote, ...computeTotals(lines), lines: { create: withPositions(lines) },
+        ...extra, clientId, contractId, vatExemptionNote, ...(await this.totals(tx, extra.creditedInvoiceId, lines)), lines: { create: withPositions(lines) },
       },
       include: { lines: true },
     });
     await this.audit.log({ actor, action: 'CREATE', entity: 'Invoice', entityId: invoice.id, after: invoice }, tx);
     return invoice.id;
+  }
+
+  /**
+   * Totaux d'une facture, ou d'un avoir : celui-ci suit les taux de TVA de la facture d'origine et ce qui reste à créditer.
+   * `vatRates` n'est gardé que si l'arrondi diffère du calcul sur les lignes.
+   */
+  private async totals(tx: Tx, creditedInvoiceId: string | null | undefined, lines: AmountLine[]) {
+    const computed = computeTotals(lines);
+    if (!creditedInvoiceId) return { ...computed, vatRates: Prisma.DbNull };
+    const invoice = await tx.invoice.findUniqueOrThrow({
+      where: { id: creditedInvoiceId },
+      select: { vatRates: true, lines: true, creditNotes: { where: { status: 'ISSUED' }, select: { vatRates: true, lines: true } } },
+    });
+    const rates = creditRates(invoice, invoice.creditNotes, lines);
+    const totals = totalsOf(rates);
+    return { ...totals, vatRates: totals.totalVat.eq(computed.totalVat) ? Prisma.DbNull : (freezeRates(rates) as unknown as Prisma.InputJsonValue) };
   }
 
   /** Client actif, contrat du client, lettres de voiture du client et pas déjà facturées ailleurs. */
@@ -342,7 +387,7 @@ export class InvoicesService {
     const creditedTtc = invoice.creditedTtc.plus(amount);
     if (creditedTtc.gt(invoice.totalTtc)) {
       const left = invoice.totalTtc.minus(invoice.creditedTtc).toFixed(2);
-      throw new ConflictException(`Avoir supérieur au montant restant de la facture (${left} €)`);
+      throw new ConflictException(`Avoir supérieur au montant restant de la facture (${left.replace('.', ',')} €)`);
     }
     await tx.invoice.update({ where: { id: invoiceId }, data: { creditedTtc } });
     await this.refreshPayment(tx, invoiceId, actor, invoice);
@@ -353,9 +398,10 @@ export class InvoicesService {
     const before = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { payments: { orderBy: { paidOn: 'desc' } } } });
     const { payments, ...invoice } = before;
     const paidAmount = payments.reduce((total, p) => total.plus(p.amount), new Prisma.Decimal(0));
+    const cancelled = invoice.creditedTtc.gte(invoice.totalTtc);
     const settled = paidAmount.plus(invoice.creditedTtc).gte(invoice.totalTtc);
-    const paymentStatus: PaymentStatus = settled ? 'PAID' : paidAmount.gt(0) ? 'PARTIAL' : 'UNPAID';
-    const paidAt = settled ? (payments[0]?.paidOn ?? null) : null;
+    const paymentStatus: PaymentStatus = cancelled ? 'CREDITED' : settled ? 'PAID' : paidAmount.gt(0) ? 'PARTIAL' : 'UNPAID';
+    const paidAt = paymentStatus === 'PAID' ? (payments.find((p) => p.amount.gt(0))?.paidOn ?? null) : null;
     const after = await tx.invoice.update({ where: { id }, data: { paidAmount, paymentStatus, paidAt } });
     await this.audit.log(
       { actor, action: 'UPDATE', entity: 'Invoice', entityId: id, before: initial ?? invoice, after },
@@ -363,6 +409,8 @@ export class InvoicesService {
     );
   }
 }
+
+const money = (value: Prisma.Decimal) => `${value.toFixed(2).replace('.', ',')} €`;
 
 /** Reste dû après règlements et avoirs (négatif : trop-perçu à rembourser) ; null hors facture émise. */
 function withBalance<
