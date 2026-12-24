@@ -66,3 +66,13 @@ Le mTLS demande à chaque téléphone et à chaque poste de présenter son propr
 **Ce que le serveur installe.** La branche `valide` n'avance que lorsque tous ces contrôles ont réussi sur `main` ; elle ne se pousse jamais à la main. Si l'abonnement GitHub le permet, protégez `main` et `valide` (*Settings › Rules*) pour que ce soit impossible autrement.
 
 Dans `server/package.json`, `overrides` remplace quatre bibliothèques indirectes par leur version corrigée (`effect`, `deepmerge-ts`, `glob`, `minimatch`). À retirer quand Prisma et NestJS les auront mises à jour.
+
+## 8. Back-office en un seul fichier JavaScript
+
+**En place.** Environ 660 Ko à télécharger à la première visite, puis gardés par le navigateur jusqu'à la version suivante (le nom du fichier change avec son contenu).
+
+**Pourquoi.** Découpé page par page, le site demanderait des morceaux disparus aux bureaux restés ouverts pendant une mise à jour : une page qui ne s'ouvre plus, peut-être pendant un SOS. Un outil ouvert toute la journée gagne peu à être découpé.
+
+## 9. Colonnes gardées mais inutilisées
+
+`Device.refreshTokenHash` (remplacée par la table `Session`), `Appointment.acknowledgedAt` et `Warning.acknowledgedAt` (l'accusé se lit sur le message), `Driver.leaveBalance` (remplacée par le compteur de congés). Les supprimer empêcherait `retour-arriere` de remettre une ancienne version. **À supprimer** par une migration quand aucune version antérieure à celle-ci ne risque plus d'être remise.

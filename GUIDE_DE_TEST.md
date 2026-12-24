@@ -265,6 +265,8 @@ Parcourez tous les écrans de l'application, y compris Profil : **aucune note de
 **Pourquoi** : le bureau crée les missions, le conducteur les voit sur son téléphone.
 **Faites** : **Missions → Nouvelle mission** : client, ville et date de chargement, ville et date de livraison, contact (nom, téléphone) au chargement et à la livraison. Laissez-la sans conducteur → elle apparaît dans « À traiter » (« sans conducteur ») ; cliquez **Affecter** pour choisir un conducteur.
 **Vous devez voir** : la mission apparaît dans l'onglet **Missions** du conducteur concerné (B4), avec les étapes horodatées au fur et à mesure.
+**Conducteur empêché en route** (malade, téléphone perdu) : terminez d'abord son service depuis la carte, puis, dans le menu **…** de la mission, **Confier à un autre conducteur…** (les étapes déjà faites restent) ou **Déclarer livrée…** avec l'heure réelle.
+**Vous devez voir** : impossible tant que le premier conducteur est en service ; une heure de livraison dans le futur ou avant la dernière étape est refusée.
 
 ### C3 bis. Mètres de plancher et groupage
 **Pourquoi** : savoir si la semi est bien remplie, et partager le coût d'un trajet entre plusieurs clients.
@@ -319,6 +321,7 @@ Vous pouvez **lire** (pas modifier) les clients pour rattacher les lettres de vo
 ### D4. Congés
 **Faites** : **Congés** → ouvrez la demande « à valider » (ou celle de B8) → **Valider** ou **Refuser** (motif obligatoire pour refuser/annuler). Essayez le calendrier des congés.
 **Vous devez voir** : un congé validé passe dans les jours **pris** ; annulé, il est rendu au conducteur ; les demandes en attente sont déjà déduites du **restant**. Une demande qui dépasse le solde porte l'étiquette « Dépasse le solde » ; elle peut être validée quand même.
+**Retour plus tôt que prévu** : sur un congé validé, **Écourter…** : nouveau dernier jour et motif ; les jours non pris reviennent dans le compteur.
 
 ### D4 bis. Compteur de congés
 **Pourquoi** : savoir combien de jours il reste à chacun, sans attendre le bulletin de paie. C'est une **estimation** : le bulletin de paie fait foi.
@@ -584,6 +587,8 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 - la base est vide : aucun conducteur, aucune facture ; seuls les points de contrôle des états des lieux et les taux publics 2026 (« à vérifier ») sont déjà là ;
 - une facture ne peut pas être émise tant qu'une mention légale est « À COMPLÉTER » (en démonstration, la mention reste visible sur le PDF) ;
 - `./production.sh essai-restauration` se termine par « Essai réussi » ;
+- `./production.sh etat` montre la version installée et la date des dernières sauvegardes ; une copie abîmée est annoncée là et dans « À traiter » ;
+- `./production.sh restaurer` montre la date de la sauvegarde avant de demander confirmation ; la base actuelle est mise de côté, pas effacée ;
 - une mise à jour qui échoue remet toute seule la version d'avant, avec les données d'aujourd'hui, et le dit à la fin ;
 - pendant un redémarrage, les visiteurs lisent « Le site revient dans un instant » au lieu d'une page d'erreur ;
 - `./controles.sh securite` se termine par « Tout est bon » (pour la personne qui développe ; choix de sécurité expliqués dans `docs/DECISIONS.md`) ;

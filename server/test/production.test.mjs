@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { TLSSocket } from 'node:tls';
 import { tmpdir } from 'node:os';
@@ -102,6 +102,8 @@ describe('API de production sur une base vierge', () => {
     await owner.$executeRawUnsafe(`GRANT CREATE ON DATABASE "${url.pathname.slice(1)}" TO ${role}`);
     await owner.$executeRawUnsafe(`CREATE SCHEMA ${role} AUTHORIZATION ${role}`);
     writeFileSync(join(dist, 'index.html'), '<!doctype html><title>back-office</title>');
+    mkdirSync(join(dist, 'assets'));
+    writeFileSync(join(dist, 'assets', 'page-a1b2.js'), '1');
     // Faux serveur d'e-mails : avec ou sans chiffrement, il note tout ce qu'il reçoit
     const pem = (name) => join(dist, name);
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=smtp-essai', '-addext', 'subjectAltName=IP:127.0.0.2', '-keyout', pem('cle.pem'), '-out', pem('cert.pem')], { stdio: 'pipe' });
@@ -168,6 +170,15 @@ describe('API de production sur une base vierge', () => {
       assert.equal(response.headers.get('x-frame-options'), 'DENY');
       assert.equal(response.headers.get('x-powered-by'), null);
     }
+  });
+
+  test('fichiers du site : gardés par le navigateur ; page relue à chaque visite, y compris par un service de surveillance', async () => {
+    const [file, page, watched, gone] = [await fetch(`${ROOT}/assets/page-a1b2.js`), await fetch(ROOT), await fetch(ROOT, { method: 'HEAD' }), await fetch(`${ROOT}/assets/ancienne-c3d4.js`)];
+    assert.match(file.headers.get('cache-control'), /max-age=31536000, immutable/);
+    assert.equal(page.headers.get('cache-control'), 'no-cache');
+    assert.equal(watched.status, 200);
+    assert.equal(gone.status, 404, 'un fichier disparu ne doit pas être remplacé par la page');
+    assert.doesNotMatch(await gone.text(), /ENOENT|\/tmp|node_modules/, 'chemin du serveur');
   });
 
   test('CORS : le site seulement', async () => {

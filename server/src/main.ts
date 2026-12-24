@@ -16,10 +16,12 @@ function serveBackoffice(app: NestExpressApplication, dist?: string) {
   if (!existsSync(join(root, 'index.html'))) {
     throw new Error(`Back-office non compilé (${root}) : lancez « npm run build » dans backoffice/`);
   }
-  // Les fichiers de /assets portent un hash dans leur nom : cache long. index.html : jamais en cache.
+  // Fichiers de /assets : leur nom change avec leur contenu, le navigateur les garde. index.html : relu à chaque visite.
+  app.useStaticAssets(join(root, 'assets'), { prefix: '/assets', index: false, maxAge: '1y', immutable: true, fallthrough: false });
   app.useStaticAssets(root, { index: false, maxAge: '1h' });
   app.use((req: { method: string; path: string }, res: { sendFile: (p: string, o: object) => void }, next: () => void) => {
-    const page = req.method === 'GET' && !req.path.startsWith('/api');
+    // HEAD aussi : c'est ainsi que les services de surveillance interrogent une page
+    const page = ['GET', 'HEAD'].includes(req.method) && !req.path.startsWith('/api');
     if (!page) return next();
     res.sendFile(join(root, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } });
   });
