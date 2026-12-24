@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../app_name.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -76,7 +77,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Image.asset(dark ? 'assets/logo-convoi-blanc.png' : 'assets/logo-convoi.png', height: 96, semanticLabel: 'Convoi'),
+                      child: Image.asset(dark ? 'assets/logo-convoi-blanc.png' : 'assets/logo-convoi.png', height: 96, semanticLabel: appName),
                     ),
                     const SizedBox(height: 32),
                     Text(activation ? 'Activer mon compte' : 'Connexion', style: text.headlineMedium),

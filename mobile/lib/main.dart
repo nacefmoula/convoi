@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'access.dart';
+import 'app_name.dart';
 import 'data.dart';
 import 'external.dart';
 import 'feel.dart';
@@ -124,7 +125,7 @@ class ConvoiApp extends ConsumerWidget {
     ref.watch(bellProvider);
     final message = ref.watch(messageToShowProvider);
     return MaterialApp.router(
-      title: 'Convoi Conducteur',
+      title: appName,
       scaffoldMessengerKey: _messages,
       debugShowCheckedModeBanner: false,
       locale: const Locale('fr'),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app_name.dart';
 import '../biometrics.dart';
 import '../data.dart';
 import '../session.dart';
@@ -92,7 +93,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     if (_asking) return;
     setState(() => _asking = true);
     final session = ref.read(sessionProvider.notifier);
-    final known = await ref.read(biometricServiceProvider).authenticate('Déverrouiller Convoi Conducteur');
+    final known = await ref.read(biometricServiceProvider).authenticate('Déverrouiller $appName');
     if (!mounted) return;
     setState(() => _asking = false);
     known ? session.unlock() : await session.passwordInstead();
