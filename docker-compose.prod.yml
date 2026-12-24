@@ -24,7 +24,7 @@ x-sauvegarde: &sauvegarde
   environment:
     TZ: Europe/Paris
     PGHOST: postgres
-    PGUSER: convoi
+    PGUSER: postgres
     PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manque dans .env.production}
     PGDATABASE: convoi
     RESTIC_PASSWORD: ${BACKUP_PASSWORD:?BACKUP_PASSWORD manque dans .env.production}
@@ -42,19 +42,21 @@ services:
     <<: *commun
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: convoi
+      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manque dans .env.production}
-      POSTGRES_DB: convoi
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?API_DB_PASSWORD manque dans .env.production}
     # Réglages pour 8 Go de mémoire partagés avec l'API
     command: postgres -c shared_buffers=1GB -c effective_cache_size=3GB -c work_mem=16MB -c maintenance_work_mem=256MB -c max_connections=50
     cap_add: [CHOWN, DAC_READ_SEARCH, FOWNER, SETGID, SETUID] # au démarrage seulement : le serveur tourne ensuite sous son propre compte
     shm_size: 256m
     mem_limit: 2500m
     networks: [interne] # aucun port ouvert, aucun accès à Internet
-    volumes: ["base:/var/lib/postgresql/data"]
+    volumes:
+      - base:/var/lib/postgresql/data
+      - ./deploiement/base:/docker-entrypoint-initdb.d:ro,z
     stop_grace_period: 60s
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U convoi -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -76,7 +78,7 @@ services:
       - fichiers:/donnees/fichiers
       - etat:/donnees/etat:ro
     environment:
-      DATABASE_URL: postgresql://convoi:${POSTGRES_PASSWORD}@postgres:5432/convoi?schema=public
+      DATABASE_URL: postgresql://convoi:${API_DB_PASSWORD}@postgres:5432/convoi?schema=public
       PUBLIC_URL: https://${DOMAINE:?DOMAINE manque dans .env.production}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}

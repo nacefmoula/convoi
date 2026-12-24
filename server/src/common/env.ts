@@ -65,7 +65,7 @@ function validateProduction(env: Record<string, unknown>) {
     errors.push('DATABASE_URL : adresse illisible');
   }
   if (database && isWeak(decodeURIComponent(database.password), 16)) {
-    errors.push('mot de passe de la base (POSTGRES_PASSWORD) : absent, de démonstration ou trop simple (16 caractères au moins)');
+    errors.push('mot de passe de la base (API_DB_PASSWORD) : absent, de démonstration ou trop simple (16 caractères au moins)');
   }
 
   // Une seule adresse publique, en HTTPS : c'est aussi la seule origine acceptée par l'API

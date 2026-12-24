@@ -20,16 +20,21 @@ for argument in "$@"; do
 done
 BASE="$PGDATABASE"; ESSAI="${BASE}_restauration"; ANCIENNE="${BASE}_avant_restauration_$(date +%Y%m%d_%H%M%S)"
 DOSSIER="$TRAVAIL/restauration"
+PROPRIETAIRE=convoi # le compte de l'API, sans droits d'administrateur
 export PGDATABASE=postgres
 sql() { psql -X -q -A -t -v ON_ERROR_STOP=1 "$@"; }
 nettoyer() { rm -rf "$DOSSIER"; sql -c "DROP DATABASE IF EXISTS \"$ESSAI\" WITH (FORCE)" 2>/dev/null || true; }
 trap nettoyer EXIT
 nettoyer
 
-# Tout est relu à part avant de remplacer quoi que ce soit : il faut la place d'une copie de plus
+# Tout est relu à part avant de remplacer quoi que ce soit : il faut la place d'une copie de plus, et d'une seconde sur un serveur neuf
 taille=$(restic -q --no-lock -r "$SOURCE" stats "$NUMERO" --host convoi --mode restore-size --json | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p')
+if [ "$MODE" = remise ]; then
+  absents=$((${taille:-0} - $(du -sk /fichiers | cut -f1) * 1024))
+  [ "$absents" -le 0 ] || taille=$((taille + absents))
+fi
 libre=$(df -Pk "$TRAVAIL" | awk 'NR == 2 { print $4 }')
-[ $((${taille:-0} * 12 / 10240 + 1000000)) -lt "$libre" ] || { echo "Place insuffisante : la sauvegarde fait $((${taille:-0} / 1000000)) Mo, il en faut 20 % de plus et 1 Go de marge ; $((libre / 1000)) Mo sont libres. Rien n'a été modifié."; exit 1; }
+[ $((${taille:-0} * 12 / 10240 + 1000000)) -lt "$libre" ] || { echo "Place insuffisante : il faut environ $((${taille:-0} * 12 / 10000000 + 1000)) Mo, $((libre / 1000)) Mo sont libres. Rien n'a été modifié."; exit 1; }
 
 dire "Lecture de la sauvegarde ($NUMERO)..."
 restic -q --no-lock -r "$SOURCE" restore "$NUMERO" --host convoi --target "$DOSSIER"
@@ -38,8 +43,8 @@ restic --no-lock -r "$SOURCE" snapshots "$NUMERO" --compact | sed -n '3p'
 mkdir -p "$DOSSIER/fichiers"
 
 dire "Restauration dans une base à part ($ESSAI)..."
-sql -c "CREATE DATABASE \"$ESSAI\""
-pg_restore --exit-on-error --no-owner --jobs=2 --dbname="$ESSAI" "$DOSSIER$TRAVAIL/base.dump"
+sql -c "CREATE DATABASE \"$ESSAI\" OWNER \"$PROPRIETAIRE\"" -c "REVOKE CONNECT ON DATABASE \"$ESSAI\" FROM PUBLIC"
+pg_restore --exit-on-error --no-owner --role="$PROPRIETAIRE" --jobs=2 --dbname="$ESSAI" "$DOSSIER$TRAVAIL/base.dump"
 
 dire "Contrôle..."
 compter() { sql -d "$ESSAI" -c "SELECT count(*) FROM \"$1\""; }

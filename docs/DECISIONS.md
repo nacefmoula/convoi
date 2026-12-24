@@ -44,7 +44,7 @@ Le mTLS demande à chaque téléphone et à chaque poste de présenter son propr
 
 ## 6. Conteneurs sans droits d'administrateur
 
-**En place.** L'API, les sauvegardes et la base tournent chacune sous un compte ordinaire, sans aucun privilège Linux au-delà du strict nécessaire (`cap_drop: [ALL]`), et sans pouvoir en gagner (`no-new-privileges`). L'API, Caddy et les sauvegardes ne peuvent écrire que dans leurs volumes (`read_only`).
+**En place.** L'API, les sauvegardes et la base tournent chacune sous un compte ordinaire, sans aucun privilège Linux au-delà du strict nécessaire (`cap_drop: [ALL]`), et sans pouvoir en gagner (`no-new-privileges`). Dans PostgreSQL, l'API a son propre compte, propriétaire de sa seule base ; le compte d'administrateur ne sert qu'aux sauvegardes. L'API, Caddy et les sauvegardes ne peuvent écrire que dans leurs volumes (`read_only`).
 
 **Pourquoi.** Une faille dans l'un d'eux ne donne pas la main sur le serveur ni sur les autres.
 
@@ -62,5 +62,7 @@ Le mTLS demande à chaque téléphone et à chaque poste de présenter son propr
 | OWASP ZAP | Site en marche, vu de l'extérieur |
 
 `./controles.sh` les lance sur un poste ; GitHub relance les mêmes à chaque envoi, sauf SonarQube et ZAP. **SonarQube reste local** : sa version en ligne enverrait le code à un tiers.
+
+**Ce que le serveur installe.** La branche `valide` n'avance que lorsque tous ces contrôles ont réussi sur `main` ; elle ne se pousse jamais à la main. Si l'abonnement GitHub le permet, protégez `main` et `valide` (*Settings › Rules*) pour que ce soit impossible autrement.
 
 Dans `server/package.json`, `overrides` remplace quatre bibliothèques indirectes par leur version corrigée (`effect`, `deepmerge-ts`, `glob`, `minimatch`). À retirer quand Prisma et NestJS les auront mises à jour.

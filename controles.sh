@@ -53,7 +53,7 @@ code() {
   etape "API : tests" ./outils/tests-api.sh
 }
 
-SCRIPTS=(production.sh demarrer.sh controles.sh outils/*.sh mobile/construire-apk.sh deploiement/api-demarrage.sh deploiement/sauvegarde/*.sh)
+SCRIPTS=(production.sh demarrer.sh controles.sh outils/*.sh mobile/construire-apk.sh deploiement/api-demarrage.sh deploiement/base/*.sh deploiement/sauvegarde/*.sh)
 REGLES=(typescript javascript react nodejs expressjs jwt owasp-top-ten security-audit sql-injection command-injection xss secrets dockerfile docker-compose github-actions)
 FAILLES=(--quiet --timeout 60m --cache-dir /cache)
 
@@ -80,6 +80,7 @@ image() {
   docker volume create convoi-trivy > /dev/null
   # L'image est donnée dans un fichier : l'outil n'a pas accès à Docker
   docker save "$1" -o "$COPIE/image.tar" || { echo "Image introuvable : $1"; exit 1; }
+  chmod 644 "$COPIE/image.tar"
   # Seules les failles qui ont une correction : les autres ne dépendent pas de nous
   etape "Image $1 (Trivy)" connecte -v convoi-trivy:/cache "$TRIVY" "${FAILLES[@]}" image --input image.tar --scanners vuln --ignore-unfixed --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml
 }

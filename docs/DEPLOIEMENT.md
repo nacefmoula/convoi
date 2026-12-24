@@ -70,7 +70,9 @@ Depuis votre ordinateur, ouvrez un terminal (sous Windows : « PowerShell »).
 ssh-keygen -t ed25519
 ```
 
-**Copier la clé sur le serveur**, puis se connecter :
+**Se connecter une première fois** avec le mot de passe reçu (`ssh ubuntu@<adresse IP>`) : certains hébergeurs demandent aussitôt d'en choisir un autre. Puis `exit`.
+
+**Copier la clé sur le serveur**, puis se reconnecter :
 
 ```
 ssh-copy-id ubuntu@<adresse IP>
@@ -92,6 +94,8 @@ sudo apt update && sudo apt upgrade -y
 sudo apt install -y unattended-upgrades git
 sudo dpkg-reconfigure -plow unattended-upgrades
 ```
+
+La dernière commande ouvre un écran bleu avec une question : choisissez « Oui » (*Yes*) avec les flèches, puis Entrée.
 
 **Pare-feu** : seuls la connexion au serveur (SSH) et le site (80 et 443) restent ouverts.
 
@@ -144,7 +148,7 @@ Copiez la ligne affichée. Sur GitHub, ouvrez le dépôt : *Settings › Deploy 
 
 ```
 printf 'Host github.com\n  IdentityFile ~/.ssh/convoi\n' >> ~/.ssh/config
-git clone git@github.com:<compte>/<dépôt>.git ~/Convoi
+git clone --branch valide git@github.com:<compte>/<dépôt>.git ~/Convoi
 cd ~/Convoi
 ```
 
@@ -167,7 +171,7 @@ Toutes les commandes suivantes se tapent dans ce dossier. `./production.sh` sans
 nano .env.production
 ```
 
-La première commande crée le fichier `.env.production` et y tire au hasard les quatre secrets. Dans le fichier, complétez les lignes **À REMPLIR** :
+La première commande crée le fichier `.env.production` et y tire au hasard les cinq secrets. Dans le fichier, complétez les lignes **À REMPLIR** :
 
 - `DOMAINE` : `app.convoi.example` (sans `https://`) ;
 - `ACME_EMAIL` : une adresse que vous lisez ;
@@ -198,8 +202,10 @@ La réponse doit être « Réglages corrects ». Sinon, la liste de ce qui manqu
 Ouvrez `https://<votre domaine>` : la page de connexion s'affiche, avec le cadenas. Créez ensuite votre compte :
 
 ```
-./production.sh admin creer --email <votre e-mail> --prenom <Prénom> --nom <Nom>
+./production.sh admin creer --email <votre e-mail> --prenom "<Prénom>" --nom "<Nom>"
 ```
+
+Gardez les guillemets : sans eux, un nom en plusieurs mots serait coupé au premier.
 
 Un **code d'activation** s'affiche. Sur le site, cliquez sur **« Première connexion : j'ai un code d'activation »**, saisissez le code et choisissez votre mot de passe. Le code ne sert qu'une fois, pendant 7 jours.
 
@@ -260,7 +266,7 @@ Chaque dimanche, une partie des copies du serveur est relue. Si le disque les a 
 ./production.sh refaire-sauvegardes
 ```
 
-Une sauvegarde neuve est faite tout de suite. Vos données et les copies hors du serveur ne sont pas touchées. Si le message revient, le disque du serveur est en cause : prévenez l'hébergeur.
+Une sauvegarde neuve est faite tout de suite, à la place des copies abîmées : les sauvegardes des jours passés ne restent alors que hors du serveur. Vos données et les copies hors du serveur ne sont pas touchées. Si le message revient, le disque du serveur est en cause : prévenez l'hébergeur.
 
 ### Remettre une sauvegarde en place
 
@@ -384,6 +390,8 @@ sudo apt update && sudo apt upgrade -y
 sudo reboot                                   # le site redémarre tout seul
 ```
 
+Si le site ne revient pas après ces correctifs (très rare), `./production.sh journaux` dit quel service est en cause ; transmettez ces messages. La sauvegarde faite juste avant garde vos données.
+
 ---
 
 ## 13. En cas de panne
@@ -393,7 +401,7 @@ Commencez toujours par `./production.sh etat`, puis `./production.sh journaux ap
 | Ce que vous voyez | Cause probable | Quoi faire |
 |---|---|---|
 | Le site ne s'ouvre pas du tout | Domaine ou pare-feu | Étape 3 (`ping`), puis `sudo ufw status` : 80 et 443 doivent être ouverts |
-| « Connexion non sécurisée » | Certificat pas encore créé | `./production.sh journaux caddy` ; vérifiez que le domaine mène au serveur, puis `./production.sh demarrer` |
+| « Connexion non sécurisée » | Certificat pas encore créé | `./production.sh journaux caddy` ; vérifiez que le domaine mène au serveur, puis `./production.sh arreter` et `./production.sh demarrer` : le certificat est redemandé tout de suite |
 | « Configuration de production refusée » | Une ligne de `.env.production` | Le message dit laquelle ; corrigez, puis `./production.sh demarrer` |
 | Page 502 après une mise à jour, ou « P3009 » dans les journaux | Mise à jour interrompue (connexion au serveur coupée, par exemple) | `./production.sh retour-arriere` : la version d'avant est remise, sans perte de données. Si la mise à jour a abîmé la base, le script donne la date et le numéro de la sauvegarde faite juste avant, et la commande `./production.sh restaurer` à taper. **Tout ce qui a été saisi après cette date est alors retiré du site** |
 | « Service indisponible » (page 502 ou 503) | L'API ou la base est arrêtée | `./production.sh etat`, puis `./production.sh demarrer` : aucune donnée n'est effacée. Si « postgres » reste arrêté, regardez la place sur le disque. Ne remettez pas une sauvegarde pour cela |
@@ -403,6 +411,8 @@ Commencez toujours par `./production.sh etat`, puis `./production.sh journaux ap
 | « Des copies sont abîmées » sur le tableau de bord | Défaut du disque | `./production.sh refaire-sauvegardes` ([étape 9](#9-les-sauvegardes)) |
 
 **Être prévenu d'une panne.** Inscrivez l'adresse `https://<votre domaine>/health` dans un service de surveillance (UptimeRobot, Better Stack...). Elle répond « ok » quand tout va bien (elle signale aussi un disque plein) ; sinon, vous recevez un e-mail.
+
+**Être prévenu d'une sauvegarde manquée.** Créez un contrôle quotidien sur un service comme healthchecks.io, et collez l'adresse qu'il donne dans `BACKUP_PING_URL` (`.env.production`), puis `./production.sh demarrer`. Elle est appelée après chaque sauvegarde réussie ; si elle ne l'est pas, le service vous écrit. Sans cela, un échec ne se voit que sur le tableau de bord de l'administrateur.
 
 **Un téléphone est perdu ou volé** : sur la fiche du conducteur, onglet « Appareils », révoquez l'appareil. Il est déconnecté tout de suite, et ne pourra plus se reconnecter. Le mot de passe du conducteur, lui, marche toujours sur un autre appareil : si quelqu'un a pu le voir, créez aussi un « Nouveau code d'activation » (menu « … » de la fiche) ; l'ancien mot de passe ne sert alors plus à rien.
 
@@ -416,6 +426,7 @@ Commencez toujours par `./production.sh etat`, puis `./production.sh journaux ap
 - [ ] `https://<votre domaine>/docs` n'affiche pas la documentation technique, seulement le site.
 - [ ] Un e-mail d'essai (un **devis** envoyé à votre propre adresse, pas une facture : une facture émise prend un numéro officiel) arrive bien, et pas dans les indésirables.
 - [ ] `./production.sh essai-restauration --distant` se termine par « Essai réussi ».
+- [ ] Une surveillance est en place : l'adresse `/health` du site, et `BACKUP_PING_URL` pour les sauvegardes (étape 13).
 - [ ] Une copie de `.env.production` et de la clé Android est rangée hors du serveur.
 - [ ] Un conducteur s'est connecté sur un vrai téléphone, a démarré un service, scanné une lettre de voiture et terminé son service.
 - [ ] Le bouton SOS a été essayé, et l'alerte est bien arrivée au bureau.

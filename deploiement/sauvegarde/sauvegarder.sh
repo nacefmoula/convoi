@@ -57,9 +57,9 @@ etape "effacement des anciennes bases" effacer_anciennes_bases
 # Rotation : les copies plus anciennes sont effacées (jamais la dernière, même si les sauvegardes se sont arrêtées)
 etape "effacement des anciennes copies du serveur" restic -q -r "$DEPOT" forget --host convoi --group-by host --keep-within "${BACKUP_KEEP_DAYS_LOCAL:-7}d" --prune
 
-# Une fois par semaine, relecture d'une partie des données. Des copies abîmées sont relues en entier chaque nuit, et signalées jusqu'à
+# Une fois par semaine, relecture d'un dixième des données, un autre à chaque fois : tout est relu en dix semaines. Des copies abîmées sont relues en entier chaque nuit, et signalées jusqu'à
 # leur remplacement : une sauvegarde faite dans un dépôt abîmé peut être inutilisable.
-if [ -f "$ABIME" ]; then set -- --read-data; elif [ "$(date +%u)" = 7 ]; then set -- --read-data-subset=10%; else set --; fi
+if [ -f "$ABIME" ]; then set -- --read-data; elif [ "$(date +%u)" = 7 ]; then set -- "--read-data-subset=$(($(date +%s) / 604800 % 10 + 1))/10"; else set --; fi
 if [ $# -gt 0 ]; then
   if restic -q -r "$DEPOT" check "$@"; then rm -f "$ABIME"; else
     touch "$ABIME"

@@ -98,6 +98,7 @@ function serveur(panne = '') {
     appels: () => readFileSync(join(faux, 'appels'), 'utf8').trim().split('\n').filter(Boolean),
     image: () => readFileSync(join(faux, 'image'), 'utf8').trim(),
     code: () => git(site, 'rev-parse', '--short=10', 'HEAD'),
+    reculerOrigine: () => git(origine, 'reset', '-q', '--hard', 'HEAD~1'),
     oublierImages: () => writeFileSync(join(faux, 'images'), ''),
     arreter: () => writeFileSync(join(faux, 'arrete'), ''),
     arreterCaddy: () => writeFileSync(join(faux, 'caddy_arrete'), ''),
@@ -272,6 +273,16 @@ describe('./production.sh mettre-a-jour', () => {
     s.panne('caddy');
     assert.match(s.lancer(['mettre-a-jour']).texte, /serveur web refusé[\s\S]*Rien n'a changé/);
     assert.equal(s.image(), s.ancienne);
+  });
+
+  test('la version « valide » est en retard sur celle en place : rien ne s’installe', () => {
+    const s = serveur();
+    s.lancer(['mettre-a-jour']);
+    s.reculerOrigine();
+    const r = s.lancer(['mettre-a-jour']);
+    assert.equal(r.code, 1);
+    assert.match(r.texte, /plus récente que la dernière version validée/);
+    assert.equal(s.image(), s.nouvelle);
   });
 
   test('retour arrière : prévient quand la base a été modifiée depuis', () => {

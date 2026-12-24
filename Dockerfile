@@ -17,15 +17,26 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --prefer-of
 COPY server/ ./
 RUN npx prisma generate && npm run build
 
-FROM node:22-alpine
+FROM node:22-alpine AS bibliotheques
 WORKDIR /app
 RUN apk add --no-cache openssl
-# Aucune donnée de l'entreprise ne part chez l'éditeur de l'outil de base de données
-ENV NODE_ENV=production CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1
 COPY server/package.json server/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund --prefer-offline --fetch-retries=5
 COPY server/prisma ./prisma
 RUN npx prisma generate
+
+# Ce qui tourne vraiment : sans npm ni outil de construction, inutiles ici et souvent touchés par des failles
+FROM node:22-alpine
+WORKDIR /app
+# Cette valeur change chaque semaine (./production.sh) : les correctifs du système sont alors repris
+ARG CORRECTIFS=
+RUN echo "Correctifs du système : $CORRECTIFS" && apk upgrade --no-cache && apk add --no-cache openssl \
+  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn* /opt/yarn*
+# Aucune donnée de l'entreprise ne part chez l'éditeur de l'outil de base de données
+ENV NODE_ENV=production CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1
+COPY server/package.json ./
+COPY server/prisma ./prisma
+COPY --from=bibliotheques /app/node_modules ./node_modules
 COPY --from=compilation /app/dist ./dist
 COPY --from=site /app/dist ./site
 COPY deploiement/api-demarrage.sh ./demarrage.sh

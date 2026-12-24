@@ -79,7 +79,7 @@ preparer() {
       case "$ligne" in *=a_generer) echo "${ligne%a_generer}$(openssl rand -hex 32)" ;; *) echo "$ligne" ;; esac
     done < .env.production.example > "$REGLAGES"
   )
-  echo "$REGLAGES créé, avec quatre secrets tirés au hasard."
+  echo "$REGLAGES créé, avec cinq secrets tirés au hasard."
   echo "Complétez maintenant les lignes « À REMPLIR » : nano $REGLAGES"
   echo "Gardez-en une copie hors de ce serveur : sans BACKUP_PASSWORD, aucune sauvegarde ne peut être relue."
 }
@@ -97,7 +97,11 @@ verifier() {
   done
   grep -Eq "^BACKUP_REMOTE=[\"']?[^\"' ]" "$REGLAGES" || echo "ATTENTION : BACKUP_REMOTE est vide, les sauvegardes ne quittent pas ce serveur. S'il est perdu, tout est perdu."
   images_presentes || construire
-  compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile > /dev/null 2>&1 || erreur "Réglage du serveur web refusé (deploiement/Caddyfile, DOMAINE, ACME_EMAIL) : ./production.sh journaux caddy"
+  mkdir -p "$ETAT"
+  compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile > "$ETAT/caddy.log" 2>&1 || {
+    grep -i error "$ETAT/caddy.log" | tail -2 >&2
+    erreur "Réglage du serveur web refusé (message ci-dessus) : contrôlez DOMAINE et ACME_EMAIL dans $REGLAGES."
+  }
   compose run --rm --no-deps -T api node -e "try { require('./dist/common/env.js').validateEnv(process.env); console.log('Réglages corrects.') } catch (error) { console.error(error.message); process.exit(1) }"
 }
 
@@ -107,9 +111,10 @@ construire() {
   dire "Construction de la version $CONVOI_VERSION (quelques minutes la première fois)"
   # CONVOI_HORS_LIGNE=1 : réutilise les images de base déjà présentes, si le téléchargement est impossible ou trop lent
   if [ "${CONVOI_HORS_LIGNE:-}" = 1 ]; then compose build; return; fi
+  local correctifs; correctifs="CORRECTIFS=$(date +%G-%V)"
   # Base de données et serveur web : derniers correctifs de sécurité
   compose pull --quiet postgres caddy || echo "Correctifs de la base et du serveur web non téléchargés : les images déjà présentes sont gardées."
-  compose build --pull
+  compose build --pull --build-arg "$correctifs"
 }
 
 # Une modification de la base est-elle en train de se faire ?
@@ -201,7 +206,7 @@ lancer_version() { compose up -d --remove-orphans && attendre && noter version "
 # Une modification de la base qui échoue est annulée en entier par PostgreSQL, mais Prisma en garde la trace et refuse ensuite tout
 # démarrage (erreur P3009), même celui de l'ancienne version. On note qu'elle est annulée : aucune donnée n'est touchée.
 debloquer_base() {
-  local base=(compose exec -T postgres psql -U convoi -d convoi -Atc) noms nom
+  local base=(compose exec -T postgres psql -U postgres -d convoi -Atc) noms nom
   noms="$("${base[@]}" 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL' 2> /dev/null)" || return 0
   [ -n "$noms" ] || return 0
   compose stop api
@@ -252,6 +257,9 @@ mettre_a_jour() {
   local branche cible avant="$CONVOI_VERSION"
   branche="$(sed -n 's/^CONVOI_BRANCHE=//p' "$REGLAGES")"
   cible="$(git rev-parse --verify --quiet "${1:-origin/${branche:-main}}^{commit}")" || erreur "Version introuvable : ${1:-origin/${branche:-main}}. La branche « valide » n'existe qu'après des contrôles réussis sur GitHub (onglet Actions)."
+  if [ -z "${1:-}" ] && [ "$(git rev-parse --short=10 "$cible")" != "$avant" ] && git merge-base --is-ancestor "$cible" "$avant" 2> /dev/null; then
+    erreur "La version en place ($avant) est plus récente que la dernière version validée : rien à installer. Pour revenir en arrière : ./production.sh retour-arriere."
+  fi
   local pareil=; [ "$(git rev-parse --short=10 "$cible")" != "$avant" ] || pareil=1
   local sain=sain
   if ! repond; then
