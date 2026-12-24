@@ -18,12 +18,16 @@ const LABELS: Record<string, string> = {
   plannedKmSource: 'Origine des km prévus', costCalculationId: 'Calcul de trajet', actualsFrozenAt: 'Réel relevé le', gpsPartialKm: 'Km relevés avant la coupure du GPS',
   waybillId: 'Lettre de voiture', hasReserve: 'Avec réserve', scannedAt: 'Envoyée le', clientHint: 'Client indiqué par le conducteur', hasDamage: 'Dégât signalé', signedAt: 'Signé le', immobilized: 'Véhicule immobilisé',
   firstRegisteredAt: 'Mise en circulation', nextMaintenanceAt: 'Prochain entretien', mileage: 'Kilométrage',
+  discardedAt: 'Écartée le', discardedById: 'Écartée par', discardReason: 'Motif de la mise à l’écart', distinctAt: 'Comparée le', comparees: 'Lettres comparées', doublon: 'Doublon', retiredOn: 'Hors du parc depuis le',
+  // Données personnelles : ce que l'effacement de la nuit a retiré
+  anonymizedAt: 'Anonymisé le', journal: 'Lignes du journal effacées', connexions: 'Connexions effacées', adressesIp: 'Adresses IP effacées', positionsSos: 'Positions de SOS effacées', positionsGpsCoupe: 'Positions « GPS coupé » effacées',
+  auditMonths: 'Journal d’audit (mois)', connectionMonths: 'Connexions et adresses IP (mois)', sosPositionMonths: 'Position d’un SOS (mois)', departedDriverMonths: 'Conducteur parti (mois)',
   // Devis, factures, règlements, frais
   issueDate: 'Date d’émission', totalHt: 'Total HT', totalVat: 'Total TVA', totalTtc: 'Total TTC', paidAmount: 'Déjà réglé', paidAt: 'Réglée le', paymentStatus: 'Paiement', creditedTtc: 'Avoirs TTC',
   creditReason: 'Motif de l’avoir', creditedInvoiceId: 'Facture d’origine', clientSnapshot: 'Client à l’émission', disputedAt: 'Litige depuis le', disputeReason: 'Motif du litige', quoteId: 'Devis', pdfId: 'PDF',
   level: 'Niveau', toEmail: 'Destinataire', sentAt: 'Envoyé le', automatic: 'Automatique', amountDueCents: 'Reste dû', penaltyCents: 'Pénalités', feeCents: 'Indemnité', daysLate: 'Jours de retard',
   cancelledAt: 'Annulé le', cancelledById: 'Annulé par', cancelReason: 'Motif de l’annulation', receiptId: 'Justificatif', reimbursedAt: 'Remboursée le', rejectionReason: 'Motif du refus',
-  settingsYear: 'Année des paramètres', totalCostCents: 'Prix de revient', marginCents: 'Marge', fuelPriceDay: 'Jour du prix du gazole', fuelPriceNetMc: 'Gazole net', fuelPriceTtcMc: 'Gazole TTC', fuelPriceSource: 'Origine du prix du gazole',
+  includedInEstimate: 'Déjà dans le prix de revient estimé', vatRates: 'TVA par taux', uncertainAt: 'Réponse perdue le', settingsYear: 'Année des paramètres', totalCostCents: 'Prix de revient', marginCents: 'Marge', fuelPriceDay: 'Jour du prix du gazole', fuelPriceNetMc: 'Gazole net', fuelPriceTtcMc: 'Gazole TTC', fuelPriceSource: 'Origine du prix du gazole',
   // Personnel
   decidedAt: 'Décidé le', decidedById: 'Décidé par', decisionNote: 'Motif de la décision', workRelated: 'Lié au travail', effectiveOn: 'Date d’effet',
   leaveBalance: 'Solde de congés', leaveOpeningDays: 'Solde initial', leaveOpeningOn: 'Date du solde initial', leaveOpeningUnit: 'Unité du solde initial',

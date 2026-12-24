@@ -227,7 +227,7 @@ export const AUDIT_ENTITY: Record<string, string> = {
   Assignment: 'Affectation', Inspection: 'État des lieux', Breakdown: 'Panne', MaintenanceRequest: 'Demande de maintenance',
   Mission: 'Mission', LoadGroup: 'Chargement groupé', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement', InvoiceReminder: 'Relance de facture',
   Expense: 'Note de frais', Charge: 'Charge de la société', ChargeNature: 'Nature de charge', PennylaneItem: 'Envoi vers Pennylane', AccountingExport: 'Export comptable', Leave: 'Congé', LeaveAdjustment: 'Ajustement de congés', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
-  Appointment: 'Rendez-vous', Warning: 'Avertissement', MonthlyRating: 'Notation mensuelle', Device: 'Appareil', AlertUserState: 'Liste des notifications', ExpenseCategoryOption: 'Catégorie de frais',
+  Appointment: 'Rendez-vous', Warning: 'Avertissement', MonthlyRating: 'Notation mensuelle', Device: 'Appareil', Session: 'Session', AlertUserState: 'Liste des notifications', ExpenseCategoryOption: 'Catégorie de frais',
   Equipment: 'Matériel', EquipmentAssignment: 'Affectation de matériel', EquipmentControl: 'Contrôle de matériel', DutySession: 'Service',
   CostCalculation: 'Calcul de trajet', CostYearSettings: 'Paramètres du prix de revient', CostContribution: 'Cotisation patronale', CostTravelRate: 'Barème de déplacement',
   AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', PersonalData: 'Données personnelles (purge)', AuditLog: "Journal d'audit",
