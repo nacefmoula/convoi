@@ -167,7 +167,7 @@ void main() {
     expect(find.text('GPS actif'), findsOneWidget);
 
     await at(50);
-    expect(find.text('Reims'), findsOneWidget);
+    expect(find.text('Lyon'), findsOneWidget, reason: 'le chargement, tant que la marchandise n\'est pas à bord');
     expect(find.textContaining("revient à l'arrêt"), findsOneWidget);
     await at(0);
     expect(find.textContaining("revient à l'arrêt"), findsNothing);

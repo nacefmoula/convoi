@@ -180,14 +180,33 @@ void main() {
       expect(awake.on, isTrue, reason: 'écran allumé pendant le service');
       gps.add(Place(latitude: 45, longitude: 4, at: DateTime.now(), speedKmh: 70));
       await tester.pumpAndSettle();
-      expect(find.text('Reims'), findsOneWidget);
-      expect(find.text('4 boulevard des Malteries'), findsOneWidget);
+      // Pas encore chargé : c'est le chargement que le conducteur doit rejoindre
+      expect(find.text('Chargement'), findsOneWidget);
+      expect(find.text('Lyon'), findsOneWidget);
+      expect(find.text('80 avenue de la Carrière'), findsOneWidget);
       expect(find.text('Ensuite : Je suis arrivé'), findsOneWidget);
-      expect(tester.widget<Text>(find.text('Reims')).style!.fontSize, greaterThanOrEqualTo(40));
+      expect(find.text('Reims'), findsNothing);
+      expect(tester.widget<Text>(find.text('Lyon')).style!.fontSize, greaterThanOrEqualTo(40));
       // Rien de ce qui est dessous ne reçoit un toucher : ni saisie, ni photo
       expect(find.text('Mon service').hitTestable(), findsNothing);
       expect(find.text('Accueil').hitTestable(), findsNothing);
       expect(find.byType(SosButton).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('camion chargé : l\'écran réduit montre la livraison', (tester) async {
+      inService();
+      api.mission = 'IN_PROGRESS';
+      for (final step in ['enroute', 'arrived', 'loaded']) {
+        api.stamps[step] = DateTime.now().toUtc().toIso8601String();
+      }
+      await start(tester);
+      gps.add(Place(latitude: 45, longitude: 4, at: DateTime.now(), speedKmh: 70));
+      await tester.pumpAndSettle();
+      expect(find.text('Livraison'), findsOneWidget);
+      expect(find.text('Reims'), findsOneWidget);
+      expect(find.text('4 boulevard des Malteries'), findsOneWidget);
+      expect(find.text('Ensuite : Livré'), findsOneWidget);
+      expect(find.text('Lyon'), findsNothing);
     });
 
     testWidgets('l\'écran peut s\'éteindre hors service', (tester) async {

@@ -104,7 +104,7 @@ class _SosNotice extends ConsumerWidget {
   }
 }
 
-/// Au-delà de 10 km/h : statut, destination, heure, étape suivante et SOS. Rien d'autre :
+/// Au-delà de 10 km/h : statut, prochaine destination (chargement, puis livraison), heure, étape suivante et SOS. Rien d'autre :
 /// l'écran couvre toute l'application, donc ni saisie ni photo tant que le camion roule.
 class DrivingScreen extends ConsumerWidget {
   const DrivingScreen({super.key});
@@ -129,11 +129,13 @@ class DrivingScreen extends ConsumerWidget {
                     const OfflineBanner(),
                     const SizedBox(height: 32),
                     if (mission != null) ...[
-                      Text(mission.deliveryCity, style: text.headlineMedium!.copyWith(fontSize: 44), textAlign: TextAlign.center),
+                      Text(mission.toLoad ? 'Chargement' : 'Livraison', style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),
+                      const SizedBox(height: 4),
+                      Text(mission.toLoad ? mission.pickupCity : mission.deliveryCity, style: text.headlineMedium!.copyWith(fontSize: 44), textAlign: TextAlign.center),
                       const SizedBox(height: 8),
-                      Text(mission.deliveryAddress, style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),
+                      Text(mission.toLoad ? mission.pickupAddress : mission.deliveryAddress, style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),
                       const SizedBox(height: 12),
-                      Text(hour(mission.deliveryAt), style: text.headlineMedium!.copyWith(fontSize: 40), textAlign: TextAlign.center),
+                      Text(hour(mission.toLoad ? mission.pickupAt : mission.deliveryAt), style: text.headlineMedium!.copyWith(fontSize: 40), textAlign: TextAlign.center),
                       if (next != null && next != MissionStep.start) ...[
                         const SizedBox(height: 24),
                         Text('Ensuite : ${next.button}', style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),

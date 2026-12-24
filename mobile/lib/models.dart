@@ -191,6 +191,9 @@ class Mission {
       ];
 
   bool get open => status == MissionStatus.planned || status == MissionStatus.inProgress;
+
+  /// La marchandise n'est pas encore à bord : la prochaine destination est le chargement, pas la livraison.
+  bool get toLoad => open && loadedAt == null;
 }
 
 class Waybill {

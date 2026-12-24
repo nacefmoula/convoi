@@ -229,7 +229,7 @@ class MissionCard extends StatelessWidget {
       Text(
         switch (mission.status) {
           MissionStatus.delivered => 'Livrée ${moment(mission.deliveredAt ?? mission.deliveryAt)}',
-          _ when going => 'Livraison ${moment(mission.deliveryAt)}',
+          _ when going && !mission.toLoad => 'Livraison ${moment(mission.deliveryAt)}',
           _ => 'Chargement ${moment(mission.pickupAt)}',
         },
         style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: Convoi.of(context).ink),
