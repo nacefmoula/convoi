@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:convoi_conducteur/api.dart';
@@ -111,6 +112,130 @@ void main() {
     test('jeton expiré et bureau en panne : passager, pas « votre session a expiré »', () async {
       routes = {'/me/duty/current': protected, '/auth/refresh': (_) => (503, {'message': 'Service Unavailable'})};
       await expectLater(api.get('/me/duty/current'), throwsA(isA<ApiException>().having((e) => e.status, 'code', 503)));
+    });
+
+    group('jeton de renouvellement à usage unique', () {
+      var renewals = 0;
+
+      /// Chaque renouvellement donne un nouveau couple ; un jeton déjà servi est refusé, comme par le bureau.
+      Future<(int, Object?)> rotate(HttpRequest request) async {
+        final sent = (jsonDecode(await utf8.decoder.bind(request).join()) as Map)['refreshToken'];
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        if (sent != (renewals == 0 ? 'r' : 'r$renewals')) return (401, {'message': 'Session expirée'});
+        renewals++;
+        return (200, {'accessToken': 'a$renewals', 'refreshToken': 'r$renewals'});
+      }
+
+      (int, Object?) recent(HttpRequest request) => request.headers.value('authorization') == 'Bearer a$renewals' && renewals > 0 ? (200, {}) : (401, {'message': 'Unauthorized'});
+      setUp(() => renewals = 0);
+
+      test('le nouveau jeton est enregistré avant que la demande reparte', () async {
+        String? kept;
+        routes = {
+          '/auth/refresh': rotate,
+          '/me/missions': (request) {
+            if (request.headers.value('authorization') == 'Bearer a1') kept = store.data['refreshToken'];
+            return recent(request);
+          },
+        };
+        await api.get('/me/missions');
+        expect(kept, 'r1');
+        expect((store.data['accessToken'], store.data['refreshToken']), ('a1', 'r1'));
+      });
+
+      test('serveur plus ancien, sans nouveau jeton : l\'ancien est gardé', () async {
+        routes = {'/auth/refresh': (_) => (200, {'accessToken': 'neuf'}), '/me/duty/current': protected};
+        await api.get('/me/duty/current');
+        expect(store.data['refreshToken'], 'r');
+      });
+
+      test('positions, SOS et lectures refusées en même temps : un seul renouvellement, tout repart', () async {
+        var expired = false;
+        api.onExpired = () => expired = true;
+        routes = {'/auth/refresh': rotate, for (final path in ['/me/positions', '/me/sos', '/me/missions', '/me/messages']) path: recent};
+        await Future.wait([
+          api.post('/me/positions', {'positions': <Object>[]}), api.post('/me/sos', {'nature': 'ACCIDENT'}), api.get('/me/missions'), api.get('/me/messages'),
+        ]);
+        expect(tokens.where((t) => t.$1 == '/auth/refresh'), hasLength(1));
+        expect(expired, isFalse);
+        expect(store.data['refreshToken'], 'r1');
+      });
+
+      test('refus arrivé en retard, après le renouvellement : la demande repart sans en refaire un', () async {
+        final arrived = Completer<void>(), answer = Completer<void>();
+        routes = {
+          '/auth/refresh': rotate,
+          '/me/missions': recent,
+          '/me/positions': (request) async {
+            if (request.headers.value('authorization') == 'Bearer vieux') {
+              arrived.complete();
+              await answer.future;
+            }
+            return recent(request);
+          },
+        };
+        final slow = api.post('/me/positions', {'positions': <Object>[]});
+        await arrived.future;
+        await api.get('/me/missions');
+        answer.complete();
+        await slow;
+        expect(tokens.where((t) => t.$1 == '/auth/refresh'), hasLength(1));
+      });
+
+      test('coupure pendant le renouvellement : session gardée, et le même jeton sert au nouvel essai', () async {
+        var cut = true, expired = false;
+        api.onExpired = () => expired = true;
+        routes = {'/auth/refresh': (request) => cut ? null : rotate(request), '/me/positions': recent};
+        await expectLater(api.post('/me/positions', {'positions': <Object>[]}), throwsA(isA<ApiException>().having((e) => e.offline, 'hors ligne', isTrue)));
+        expect((expired, store.data['accessToken'], store.data['refreshToken']), (false, 'vieux', 'r'));
+        cut = false;
+        await api.post('/me/positions', {'positions': <Object>[]});
+        expect(store.data['refreshToken'], 'r1');
+      });
+
+      test('seul un 401 au renouvellement ferme la session', () async {
+        var expired = 0;
+        api.onExpired = () => expired++;
+        for (final (code, closes) in [(403, 0), (429, 0), (500, 0), (401, 1)]) {
+          routes = {'/auth/refresh': (_) => (code, {'message': 'non'}), '/me/positions': recent};
+          await expectLater(api.post('/me/positions'), throwsA(isA<ApiException>().having((e) => e.temporary, '$code : les positions sont gardées', isTrue)));
+          expect(expired, closes, reason: '$code');
+        }
+      });
+
+      test('déconnexion pendant le renouvellement : aucun jeton n\'est réécrit', () async {
+        routes = {
+          '/me/missions': recent,
+          '/auth/refresh': (request) {
+            store.data.removeWhere((key, _) => key.endsWith('Token'));
+            return rotate(request);
+          },
+        };
+        await expectLater(api.get('/me/missions'), throwsA(isA<ApiException>()));
+        expect(store.data.keys, ['server']);
+      });
+
+      test('un SOS n\'attend pas la fin d\'un long envoi repris', () async {
+        final again = Completer<void>(), finish = Completer<void>();
+        routes = {
+          '/auth/refresh': rotate,
+          '/me/sos': recent,
+          '/me/waybills': (request) async {
+            await request.drain<void>();
+            if (request.headers.value('authorization') == 'Bearer a1') {
+              again.complete();
+              await finish.future;
+            }
+            return recent(request);
+          },
+        };
+        final letter = api.upload('/me/waybills', {'number': '1'}, [Upload('pages', Uint8List(10))]);
+        await again.future;
+        store.data['accessToken'] = 'vieux'; // le SOS part avec un jeton refusé, lui aussi
+        await api.post('/me/sos', {'nature': 'ACCIDENT'}).timeout(const Duration(seconds: 2));
+        finish.complete();
+        await letter;
+      });
     });
 
     test('une demande de l\'ancien conducteur ne repart jamais avec la session du suivant', () async {
