@@ -84,7 +84,7 @@ class HomeScreen extends ConsumerWidget {
 
     Future<void> open(Access item) async {
       await context.push('/autorisation/${item.index}');
-      ref.invalidate(accessProvider);
+      if (context.mounted) ref.invalidate(accessProvider);
     }
 
     bool missing(Access item) => access[item] != null && access[item] != AccessState.granted;

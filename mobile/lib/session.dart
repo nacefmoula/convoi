@@ -36,7 +36,20 @@ class SessionController extends AsyncNotifier<Session> {
 
   @override
   Future<Session> build() async {
-    _api.onExpired = () => _forget();
+    _api.onExpired = _forget;
+    for (var tries = 1; ; tries++) {
+      try {
+        return await _saved();
+      } catch (error) {
+        debugPrint('Session illisible : $error');
+        // Le stockage du téléphone peut être occupé un instant ; ensuite, mieux vaut la connexion qu'un écran de lancement sans fin
+        if (tries == 3) return const Session();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+    }
+  }
+
+  Future<Session> _saved() async {
     final saved = await _store.read('user');
     if (saved == null) return const Session();
     final user = User.fromJson(jsonDecode(saved) as Map<String, dynamic>);

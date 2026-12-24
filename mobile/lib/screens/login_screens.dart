@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../app_name.dart';
+import '../errors.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -52,8 +53,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       widget.activation
           ? await session.activate(_email.text, _code.text, _password.text)
           : await session.login(_email.text, _password.text);
-    } on ApiException catch (error) {
-      if (mounted) setState(() { _error = error.message; _unreachable = error.unreachable; });
+    } catch (error) {
+      if (mounted) setState(() { _error = humanError(error); _unreachable = error is ApiException && error.unreachable; });
     } finally {
       if (mounted) setState(() => _pending = false);
     }

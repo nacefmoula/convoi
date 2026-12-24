@@ -132,7 +132,12 @@ final missionsProvider = FutureProvider<List<Mission>>((ref) async {
 
 final waybillsProvider = FutureProvider<List<Waybill>>((ref) async {
   if (await connectedUser(ref) == null) return const [];
-  return listOf((await ref.watch(apiProvider).get('/me/waybills') as Json)['items'], Waybill.fromJson);
+  try {
+    return listOf((await ref.watch(apiProvider).get('/me/waybills') as Json)['items'], Waybill.fromJson);
+  } catch (_) {
+    if (ref.mounted) _repeat(ref); // la mission doit finir par savoir que sa lettre est partie
+    rethrow;
+  }
 });
 
 /// Congés : solde et demandes, les mêmes sur tous les appareils du conducteur.
@@ -176,10 +181,18 @@ class SosController extends AsyncNotifier<Sos?> {
   @override
   Future<Sos?> build() async {
     if (await connectedUser(ref) == null) return null;
-    final sos = switch ((await _api.get('/me/sos/current') as Json)['sos']) { final Json sos => Sos.fromJson(sos), _ => null };
-    final timer = Timer(Duration(seconds: sos == null ? 30 : 5), ref.invalidateSelf);
-    ref.onDispose(timer.cancel);
-    return sos;
+    var again = const Duration(seconds: 10);
+    try {
+      final sos = switch ((await _api.get('/me/sos/current') as Json)['sos']) { final Json sos => Sos.fromJson(sos), _ => null };
+      again = Duration(seconds: sos == null ? 30 : 5);
+      return sos;
+    } finally {
+      // Même après un échec : une longue coupure laisserait sinon « SOS envoyé » affiché alors que le bureau a répondu
+      if (ref.mounted) {
+        final timer = Timer(again, ref.invalidateSelf);
+        ref.onDispose(timer.cancel);
+      }
+    }
   }
 
   /// [requestId] : garder le même pour réessayer après une coupure, le bureau ne verra qu'un SOS.

@@ -12,10 +12,23 @@ import 'package:convoi_conducteur/photos.dart';
 
 class FakeStore implements Store {
   final data = <String, String>{};
+
+  /// Nombre de lectures et d'écritures que le téléphone va refuser.
+  int failures = 0;
+  void _check() => failures > 0 ? throw StateError('Stockage illisible (${failures--})') : null;
+
   @override
-  Future<String?> read(String key) async => data[key];
+  Future<String?> read(String key) async {
+    _check();
+    return data[key];
+  }
+
   @override
-  Future<void> write(String key, String value) async => data[key] = value;
+  Future<void> write(String key, String value) async {
+    _check();
+    data[key] = value;
+  }
+
   @override
   Future<void> delete(String key) async => data.remove(key);
 }
@@ -57,6 +70,9 @@ class FakeApi implements Api {
     address = value;
   }
 
+  /// Services démarrés.
+  int starts = 0;
+
   /// Adresses e-mail présentées à la connexion.
   final logins = <String>[];
 
@@ -75,7 +91,11 @@ class FakeApi implements Api {
 
   /// Prochaines réponses en erreur, par route (« /me/positions »…).
   final refusals = <String, List<ApiException>>{};
+
+  /// Bug ou réponse illisible : erreur qui n'est pas une [ApiException], par route.
+  final broken = <String, Object>{};
   void _refuse(String path) {
+    if (broken[path] case final error?) throw error;
     if (offline) throw ApiException('Pas de connexion avec le bureau.', unreachable: true);
     if (refusals[path] case [final first, ...]) {
       refusals[path]!.removeAt(0);
@@ -191,7 +211,7 @@ class FakeApi implements Api {
   Future<dynamic> _get(String path) async {
     if (path == '/me/missions' || path == '/me/duty/current') await hold?.future;
     // Hors ligne, seul le service est coupé d'office ; une autre route se refuse avec [refusals]
-    if (path == '/me/duty/current' || refusals.containsKey(path)) _refuse(path);
+    if (path == '/me/duty/current' || refusals.containsKey(path) || broken.containsKey(path)) _refuse(path);
     final todo = [for (final target in ['truck', 'trailer']) if (!inspected.contains(target)) target];
     final items = [{'code': 'C1', 'label': 'Pneus et feux OK'}];
     return jsonDecode(jsonEncode(switch (path) {
@@ -260,11 +280,15 @@ class FakeApi implements Api {
     switch (path) {
       case '/me/sos':
         sosCalls.add((body! as Map).cast());
+        await sending?.future;
+        if (broken[path] case final error?) throw error;
         if (offline) throw ApiException('Pas de connexion avec le bureau.');
         return sos = {'id': 's1', 'sosNature': sosCalls.last['nature'], 'status': 'OPEN', 'createdAt': DateTime.now().toIso8601String(), 'photos': <dynamic>[]};
       case '/me/maintenance-requests':
         requests.insert(0, _repair(body! as Map));
       case '/me/duty/start':
+        starts++;
+        await sending?.future;
         if (inspected.length < 2) throw ApiException('État des lieux obligatoire', status: 409);
         onDuty = active = true;
         startedAt = DateTime.now();
@@ -291,7 +315,7 @@ class FakeApi implements Api {
     return _duty;
   }
 
-  /// Tant qu'il n'est pas terminé, l'envoi des photos est en cours.
+  /// Tant qu'il n'est pas terminé, l'envoi des photos, le SOS ou le démarrage est en cours.
   Completer<void>? sending;
 
   @override

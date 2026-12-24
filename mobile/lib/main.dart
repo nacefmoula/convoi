@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,7 +33,33 @@ import 'session.dart';
 import 'theme.dart';
 import 'tracking.dart';
 
-void main() => runApp(const ProviderScope(child: ConvoiApp()));
+void main() {
+  // Écran impossible à construire (bug) : une phrase simple au lieu du rectangle gris de Flutter
+  if (kReleaseMode) ErrorWidget.builder = (_) => const BrokenView();
+  runApp(const ProviderScope(child: ConvoiApp()));
+}
+
+class BrokenView extends StatelessWidget {
+  const BrokenView({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Directionality(
+        textDirection: TextDirection.ltr,
+        child: ColoredBox(
+          color: Color(0xFFF4F6F8),
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                "Cette partie n'a pas pu s'afficher. Fermez l'application, rouvrez-la, et prévenez le bureau si cela continue.",
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Inter', fontSize: 17, color: Color(0xFF111111)),
+              ),
+            ),
+          ),
+        ),
+      );
+}
 
 /// Chemin imposé par l'état du compte : connexion, formation, autorisations, puis l'accueil.
 String? guard(AsyncValue<Session> session, String path) {

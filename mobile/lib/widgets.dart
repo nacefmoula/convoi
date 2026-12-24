@@ -139,7 +139,7 @@ class ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final child = pending ? SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3, color: look?.foreground)) : Text(label, textAlign: TextAlign.center);
+    final child = pending ? SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3, color: look?.foreground, semanticsLabel: '$label : en cours')) : Text(label, textAlign: TextAlign.center);
     final style = look == null ? null : FilledButton.styleFrom(backgroundColor: look!.background, foregroundColor: look!.foreground, disabledBackgroundColor: look!.background.withValues(alpha: .6));
     if (look == null || pending) return FilledButton(style: style, onPressed: pending ? null : onPressed, child: child);
     return FilledButton.icon(style: style, onPressed: onPressed, icon: Icon(look!.icon), label: child);
