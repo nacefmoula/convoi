@@ -44,6 +44,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   int? _fuel, _adBlue;
   bool? _hasDamage;
   final _damage = <Uint8List>[];
+  final _sendId = SendId(); // renvoyé après une coupure : enregistré une seule fois
   final _comment = TextEditingController();
   final _signature = SignatureController();
   bool _pending = false;
@@ -158,8 +159,13 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
         throw ApiException('Le bureau a changé votre affectation pendant la saisie. Revenez en arrière et recommencez avec le bon véhicule.');
       }
       final signature = await _signature.png();
+      final requestId = _sendId.forContent([
+        assignment.id, for (final MapEntry(:key, :value) in _answers.entries) ...[key, value], _mileage.text, _confirmedKm, _fuel, _adBlue, _hasDamage, _comment.text, //
+        ..._photos.values.map(identityHashCode), ..._damage.map(identityHashCode),
+      ]);
       final send = ref.read(apiProvider).upload('/me/inspections', {
         'assignmentId': assignment.id,
+        'requestId': requestId,
         'target': widget.truck ? 'truck' : 'trailer',
         'checklist': jsonEncode([for (final MapEntry(:key, :value) in _answers.entries) {'code': key, 'ok': value}]),
         if (widget.truck) ...{'mileageKm': _mileage.text, 'mileageConfirmed': _confirmedKm == int.parse(_mileage.text), 'fuelPercent': _fuel, 'adBluePercent': _adBlue},

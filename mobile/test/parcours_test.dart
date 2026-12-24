@@ -424,6 +424,42 @@ void main() {
     expect(sent[2], isNot(sent[0]), reason: 'la réserve ajoutée ne doit pas être ignorée par le bureau');
   });
 
+  testWidgets('état des lieux : renvoyé après une coupure, il garde le même identifiant ; corrigé entre-temps, il en change', (tester) async {
+    Future<void> settle() async { // le message d'erreur s'efface, minuteries réelles comprises
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> sign() async {
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Signer et envoyer'));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await settle();
+    }
+
+    await start(tester);
+    await tap(tester, 'Démarrer mon service');
+    api.offline = true;
+    await inspect(tester, truck: true);
+    await settle();
+    await sign();
+    await tester.binding.handlePopRoute(); // retour à l'étape des dégâts
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Rétroviseur rayé');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Continuer');
+    api.offline = false;
+    await sign();
+    final sent = api.uploads.map((u) => u.$2['requestId']).toList();
+    expect(sent, hasLength(3));
+    expect(sent[1], sent[0]);
+    expect(sent[2], isNot(sent[0]));
+    expect(api.inspected, ['truck']);
+  });
+
   testWidgets('note de frais : photo d\'abord, envoi repris sans doublon', (tester) async {
     await start(tester);
     await tap(tester, 'Profil');

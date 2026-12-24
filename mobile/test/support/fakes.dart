@@ -329,6 +329,7 @@ class FakeApi implements Api {
       expenses.insert(0, {...fields, 'categoryLabel': ?label, 'status': 'PENDING', 'rejectionReason': null});
     }
     if (path == '/me/breakdowns') breakdowns.insert(0, _repair(fields));
+    if (path == '/me/inspections' && offline) throw ApiException('Pas de connexion avec le bureau.');
     if (path == '/me/inspections') inspected.add(fields['target']! as String);
     if (path == '/me/waybills') {
       if (offline) throw ApiException('Pas de connexion avec le bureau.');
