@@ -1035,6 +1035,7 @@ model PennylaneItem {
   attempts       Int             @default(0)
   nextAttemptAt  DateTime        @default(now())
   claimedAt      DateTime?
+  uncertainAt    DateTime? // réponse perdue pendant une création : Pennylane l'a peut-être enregistrée
   error          String? // message en clair, jamais de jeton
   fileRemoteId   String? // PDF déjà déposé : pas redéposé après une coupure
   remoteId       String? // facture dans Pennylane

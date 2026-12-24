@@ -1,7 +1,7 @@
 // Outils communs aux essais de la liaison Pennylane : API démarrée avec un jeton factice et le faux Pennylane.
 import assert from 'node:assert/strict';
 import { after, afterEach, before } from 'node:test';
-import { api, device, login, run, startApi, stopApi } from './helpers.mjs';
+import { api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
 import { TOKEN, simulator } from './pennylane-simule.mjs';
 
 export const ok = (response, status = 200) => {
@@ -73,7 +73,9 @@ export async function send(...ids) {
   await settled();
   return response;
 }
-export const again = async () => {
+/** Relance la file. `early` : sans attendre les 5 minutes qui suivent une réponse perdue. */
+export const again = async ({ early = false } = {}) => {
+  if (!early) await prisma.pennylaneItem.updateMany({ where: { uncertainAt: { not: null } }, data: { uncertainAt: new Date(Date.now() - 6 * 60_000) } });
   ok(await compta('POST', '/pennylane/run'));
   await settled();
 };
