@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, VehicleStatus } from '@prisma/client';
 import { addDays, parisDay, parisMidnight, toDate, today } from '../../common/dates';
 import { daysOff } from '../../common/working-days';
+import { toCents } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CostFuelService } from '../cost/cost-fuel.service';
 import { CostSettingsService } from '../cost/cost-settings.service';
@@ -11,7 +12,7 @@ import { profitOf } from '../quotes/quote-profit';
 import { DoubleDays } from './double-days';
 import { CostingRun, MissionCost } from './mission-costing';
 import { Period, PeriodKind, periodLabel, periodOf } from './period';
-import { REVENUE_LINE, Revenue, add, allocateRevenue, dec, sum, toCents } from './revenue';
+import { REVENUE_LINE, Revenue, add, allocateRevenue, dec, sum } from './revenue';
 
 export const TITLE = 'Résultat de gestion (estimé)';
 export const DISCLAIMER = 'Outil de gestion, ne remplace pas la comptabilité officielle.';

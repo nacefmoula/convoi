@@ -1,10 +1,10 @@
 import { Charge, Prisma } from '@prisma/client';
+import { toCents } from '../../common/money';
 import { BilledClient } from '../billing/document-pdf';
 import { lineTotal, vatRatesOf } from '../billing/totals';
 
 /** Ce que le logiciel écrit dans Pennylane, sans aucun appel. Champs : https://pennylane.readme.io (API Entreprise v2). */
 
-const cents = (value: Prisma.Decimal) => value.times(100).toDecimalPlaces(0).toNumber();
 /** Montant en texte, comme demandé par Pennylane : « 1234.56 ». */
 export const amount = (value: number) => (value / 100).toFixed(2);
 const day = (date: Date) => date.toISOString().slice(0, 10);
@@ -63,9 +63,9 @@ export function invoicePayload(invoice: InvoiceForPennylane, links: { fileId: st
     currency: 'EUR',
     date: day(invoice.issueDate!),
     deadline: day(invoice.dueDate ?? invoice.issueDate!),
-    currency_amount_before_tax: amount(sign * cents(invoice.totalHt)),
-    currency_tax: amount(sign * cents(invoice.totalVat)),
-    currency_amount: amount(sign * cents(invoice.totalTtc)),
+    currency_amount_before_tax: amount(sign * toCents(invoice.totalHt)),
+    currency_tax: amount(sign * toCents(invoice.totalVat)),
+    currency_amount: amount(sign * toCents(invoice.totalTtc)),
     ...(credit && links.creditedId ? { credited_invoice_id: Number(links.creditedId) } : {}),
     invoice_lines: invoice.lines.map((line, i) => ({
       label: line.designation.slice(0, 250),
@@ -74,7 +74,7 @@ export function invoicePayload(invoice: InvoiceForPennylane, links: { fileId: st
       raw_currency_unit_price: line.unitPriceHt.times(sign).toFixed(2),
       vat_rate: VAT_CODES[line.vatRate.toString()],
       currency_tax: amount(sign * vat[i]),
-      currency_amount: amount(sign * (cents(lineTotal(line)) + vat[i])),
+      currency_amount: amount(sign * (toCents(lineTotal(line)) + vat[i])),
     })),
   };
 }
@@ -88,12 +88,11 @@ export function vatOfLines(lines: Pick<InvoiceForPennylane['lines'][number], 'qu
       const exact = lineTotal(line).times(rate).toNumber(); // centimes
       return [{ index, floor: Math.floor(exact + 1e-9), rest: exact - Math.floor(exact + 1e-9) }];
     });
-    let missing = cents(vat) - own.reduce((sum, l) => sum + l.floor, 0);
-    for (const line of [...own].sort((a, b) => b.rest - a.rest)) {
-      const step = Math.sign(missing); // négatif : l'avoir qui solde reprend un centime de TVA de moins que ses lignes
-      result[line.index] = line.floor + step;
-      missing -= step;
-    }
+    let missing = toCents(vat) - own.reduce((sum, l) => sum + l.floor, 0);
+    for (const line of own) result[line.index] = line.floor;
+    // Un centime par ligne et par tour, dans un sens ou dans l'autre : l'avoir qui solde une facture rattrape l'arrondi de tous les précédents
+    const order = [...own].sort((a, b) => b.rest - a.rest);
+    for (let i = 0; missing && order.length; i++, missing -= Math.sign(missing)) result[order[i % order.length].index] += Math.sign(missing);
   }
   return result;
 }

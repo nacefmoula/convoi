@@ -235,9 +235,11 @@ export class QuotesService {
     if (!to) throw new BadRequestException('Ce client n’a pas d’adresse e-mail : indiquez un destinataire');
     const subject = `Devis ${quote.number} - Convoi`;
     const text = dto.message ?? `Bonjour,\n\nVeuillez trouver ci-joint le devis ${quote.number}.\n\nCordialement,\nConvoi`;
-    await this.mail.send({ to, subject, text, attachment: await this.pdf(id) });
-    await this.audit.log({ actor, action: 'SEND', entity: ENTITY, entityId: id, after: { to, subject } });
-    if (quote.status === 'DRAFT') await this.setStatus(id, 'SENT', actor);
+    await this.mail.sendOnce(id, { to, subject, text, attachment: await this.pdf(id) }, async (doubt) => {
+      await this.audit.log({ actor, action: 'SEND', entity: ENTITY, entityId: id, after: { to, subject, ...doubt } });
+      // Même sans confirmation : le client l'a peut-être, son contenu ne doit plus changer sous le même numéro
+      if (quote.status === 'DRAFT') await this.setStatus(id, 'SENT', actor);
+    });
     return { sent: true, to };
   }
 

@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import type { Response } from 'express';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { parisDay } from '../../common/dates';
 import { SingleFile, UploadedFileData } from '../files/upload';
 import { CancelChargeDto, ChargeFiltersDto, ChargeTotalsDto, CreateChargeDto, CreateNatureDto, ListChargesDto, UpdateChargeDto, UpdateNatureDto } from './charges.dto';
 import { ChargesService } from './charges.service';
@@ -36,7 +37,7 @@ export class ChargesController {
   @Header('Content-Type', 'text/csv; charset=utf-8')
   async export(@Query() filters: ChargeFiltersDto, @CurrentUser() actor: AuthUser, @Res({ passthrough: true }) response: Response) {
     const csv = await this.charges.exportCsv(filters, actor);
-    response.setHeader('Content-Disposition', `attachment; filename="charges-${new Date().toISOString().slice(0, 10)}.csv"`);
+    response.setHeader('Content-Disposition', `attachment; filename="charges-${parisDay(new Date())}.csv"`);
     return csv;
   }
 

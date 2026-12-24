@@ -9,6 +9,7 @@ import {
   FORMAL_NOTICE, RECOVERY_FEE_CENTS, ReminderLevel, daysLate, latePenaltyCents, limitationDate, limitationStep, nextReminder,
 } from '../../common/reminders';
 import { daysOff } from '../../common/working-days';
+import { toCents } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
 import { deliveryOf, DELIVERY_SELECT } from '../alerts/invoice-limitation';
 import { AuditService } from '../audit/audit.service';
@@ -38,7 +39,6 @@ const SENDING_MS = 2 * 60_000;
 const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 /** Montant pour un e-mail ou un courrier : espaces ordinaires (celles d'Intl s'affichent mal dans certaines messageries). */
 export const formatCents = (cents: number) => euros.format(cents / 100).replace(/[\u00a0\u202f]/g, ' ');
-const toCents = (value: Prisma.Decimal) => value.times(100).toDecimalPlaces(0).toNumber();
 
 const INVOICE = {
   client: true,

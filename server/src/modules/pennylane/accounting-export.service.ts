@@ -5,6 +5,7 @@ import { csvCents, csvFile } from '../../common/csv';
 import { formatDay } from '../../common/dates';
 import { textKey } from '../../common/text-key';
 import { ZipEntry, zipStream } from '../../common/zip';
+import { toCents } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BilledClient } from '../billing/document-pdf';
@@ -14,7 +15,6 @@ import { FilesService } from '../files/files.service';
 import { PennylaneService } from './pennylane.service';
 
 const RATES = [20, 10, 5.5, 2.1, 0];
-const cents = (value: Prisma.Decimal) => value.times(100).toDecimalPlaces(0).toNumber();
 const rateLabel = (rate: number) => `${String(rate).replace('.', ',')} %`;
 
 /**
@@ -34,7 +34,7 @@ export class AccountingExportService {
   async summary(month: string) {
     const { invoices, charges, payments } = await this.read(month);
     const of = (type: string) => invoices.filter((i) => i.type === type);
-    const total = (type: string) => of(type).reduce((sum, i) => sum + cents(i.totalTtc), 0);
+    const total = (type: string) => of(type).reduce((sum, i) => sum + toCents(i.totalTtc), 0);
     return {
       month,
       invoices: of('INVOICE').length,
@@ -45,7 +45,7 @@ export class AccountingExportService {
       chargesTtcCents: charges.reduce((sum, c) => sum + c.amountTtcCents, 0),
       chargesWithoutReceipt: charges.filter((c) => !c.receipt).length,
       payments: payments.length,
-      paymentsCents: payments.reduce((sum, p) => sum + cents(p.amount), 0),
+      paymentsCents: payments.reduce((sum, p) => sum + toCents(p.amount), 0),
     };
   }
 
@@ -80,7 +80,7 @@ export class AccountingExportService {
         const sign = i.type === 'CREDIT_NOTE' ? -1 : 1;
         const client = (i.clientSnapshot as unknown as BilledClient | null) ?? i.client;
         const rates = new Map(vatRatesOf(i).map((r) => [r.rate, r]));
-        const money = (value?: Prisma.Decimal) => (value ? csvCents(sign * cents(value)) : '');
+        const money = (value?: Prisma.Decimal) => (value ? csvCents(sign * toCents(value)) : '');
         return [
           i.number!, sign < 0 ? 'Avoir' : 'Facture', formatDay(i.issueDate!), i.dueDate ? formatDay(i.dueDate) : '', client.name, client.siret ?? '', client.vatNumber ?? '',
           ...RATES.map((r) => money(rates.get(r)?.base)), ...RATES.filter((r) => r).map((r) => money(rates.get(r)?.vat)),
@@ -90,7 +90,7 @@ export class AccountingExportService {
     ]);
     yield csv('reglements.csv', [
       ['Date', 'Facture', 'Client', 'Montant (négatif : remboursement)', 'Moyen', 'Référence'],
-      ...payments.map((p) => [formatDay(p.paidOn), p.invoice.number!, p.invoice.client.name, csvCents(cents(p.amount)), p.method ?? '', p.reference ?? '']),
+      ...payments.map((p) => [formatDay(p.paidOn), p.invoice.number!, p.invoice.client.name, csvCents(toCents(p.amount)), p.method ?? '', p.reference ?? '']),
     ]);
     yield csv('charges.csv', [
       ['Date', 'Nature', 'Fournisseur', 'Montant TTC', 'TVA', 'Moyen de paiement', 'Payé par', 'Commentaire', 'Justificatif'],

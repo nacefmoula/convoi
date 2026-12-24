@@ -4,6 +4,7 @@ import { PennylaneItem, Prisma } from '@prisma/client';
 import { textKey } from '../../common/text-key';
 import { AuthUser } from '../../common/auth/auth-user';
 import { formatDay, toDate } from '../../common/dates';
+import { toCents } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { scanToPdf } from '../billing/scans';
@@ -58,7 +59,6 @@ type ItemRow = Prisma.PennylaneItemGetPayload<{ include: typeof DOCUMENT }>;
 /** L'envoi doit attendre un autre document (avoir dont la facture d'origine n'est pas encore partie). */
 class WaitingError extends Error {}
 
-const cents = (value: Prisma.Decimal) => value.times(100).toDecimalPlaces(0).toNumber();
 
 /**
  * Envoi des factures, des avoirs et des charges vers Pennylane, en sens unique. Une file en base, traitée un document à la fois :
@@ -428,7 +428,7 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
       return done(await this.client.importCustomerInvoice(invoicePayload(invoice, { fileId, customerId, creditedId })), false);
     } catch (error) {
       if (!(error instanceof PennylaneError) || error.kind !== 'CONFLICT') throw error;
-      const existing = (await this.findInvoice(invoice)) ?? (await this.fromConflict(error, (id) => this.client.customerInvoice(id), cents(invoice.totalTtc)));
+      const existing = (await this.findInvoice(invoice)) ?? (await this.fromConflict(error, (id) => this.client.customerInvoice(id), toCents(invoice.totalTtc)));
       if (existing) return done(existing, true);
       throw error;
     }
@@ -440,7 +440,7 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
     if (own) return own;
     const same = await this.byNumber(invoice.number!);
     if (!same.length) return null;
-    const match = same.find((r) => sameAmount(r, cents(invoice.totalTtc)));
+    const match = same.find((r) => sameAmount(r, toCents(invoice.totalTtc)));
     if (match) return match;
     throw new PennylaneError(`Une facture ${invoice.number} existe déjà dans Pennylane avec un autre montant : vérifiez avec votre comptable`, 'PERMANENT');
   }
@@ -618,7 +618,7 @@ const invoiceRow = (i: TodoInvoice) => ({
   label: i.number!,
   party: i.client.name,
   date: i.issueDate!,
-  amountTtcCents: cents(i.totalTtc) * (i.type === 'CREDIT_NOTE' ? -1 : 1),
+  amountTtcCents: toCents(i.totalTtc) * (i.type === 'CREDIT_NOTE' ? -1 : 1),
 });
 const chargeRow = (c: ChargeRow): ReturnType<typeof invoiceRow> => ({
   id: c.id,

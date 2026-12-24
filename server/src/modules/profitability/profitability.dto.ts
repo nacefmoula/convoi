@@ -1,4 +1,5 @@
-import { IsIn, IsOptional, Matches } from 'class-validator';
+import { IsIn, IsOptional } from 'class-validator';
+import { IsDay } from '../../common/validation';
 import { PeriodKind } from './period';
 
 export class ProfitabilityQueryDto {
@@ -7,7 +8,7 @@ export class ProfitabilityQueryDto {
   period: PeriodKind = 'month';
 
   /** Un jour de la période voulue (AAAA-MM-JJ) ; aujourd'hui par défaut. */
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date : AAAA-MM-JJ attendu' })
+  @IsOptional() @IsDay()
   date?: string;
 }
 
@@ -16,6 +17,6 @@ export class TrendQueryDto {
   @IsOptional() @IsIn(['day', 'week', 'month', 'year'])
   period?: PeriodKind;
 
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date : AAAA-MM-JJ attendu' })
+  @IsOptional() @IsDay()
   date?: string;
 }
