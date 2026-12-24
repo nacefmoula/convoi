@@ -2,7 +2,7 @@ import { Alert, App, Button, Descriptions, Flex, Tabs } from 'antd';
 import { Ban, KeyRound, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { api, emptyToNull, useAction, useApi } from '../api';
+import { api, emptyToNull, errorCode, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import DriverCostPanel from '../cost/DriverCostPanel';
 import ActivationCode from '../components/ActivationCode';
@@ -36,7 +36,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
   const canSeeCosts = useCan('COMPTA'); // salaires : administrateur et comptabilité seulement
   const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
-  const { modal } = App.useApp();
+  const { modal, message } = App.useApp();
   const { run, pending } = useAction();
   const confirm = useConfirm();
 
@@ -50,6 +50,25 @@ function DriverDetail({ driver }: { driver: Driver }) {
       modal.info({ title: "Code d'activation", width: 480, content: <ActivationCode {...activation} /> });
     }),
   );
+
+  /** Suspendre ou sortir quelqu'un qui conduit arrête son service et libère son camion : le bureau confirme d'abord. */
+  const save = async (values: Partial<Driver>) => {
+    const send = (stopWork?: boolean) => api.patch(`/drivers/${driver.id}`, { ...emptyToNull(values), stopWork });
+    let saved = false;
+    const done = await run(async () => {
+      try {
+        await send();
+        saved = true;
+      } catch (error) {
+        if (!(error instanceof Error) || errorCode(error) !== 'DRIVER_WORKING') throw error;
+        if (!(await modal.confirm({ width: 480, title: 'Ce conducteur travaille en ce moment', content: `${error.message}. Continuer ?`, okText: 'Arrêter et enregistrer', okButtonProps: { danger: true }, cancelText: 'Revenir au formulaire' }))) return;
+        await send(true);
+        saved = true;
+      }
+    });
+    if (done && saved) void message.success('Conducteur modifié');
+    return done && saved;
+  };
 
   return (
     <>
@@ -118,7 +137,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
         pending={pending}
         width={640}
         initialValues={{ ...driver, birthDate: toDay(driver.birthDate), hiredAt: toDay(driver.hiredAt), leftOn: toDay(driver.leftOn) }}
-        onSubmit={(values) => run(() => api.patch(`/drivers/${driver.id}`, emptyToNull(values)), 'Conducteur modifié')}
+        onSubmit={save}
       >
         <DriverFields withStatus />
       </FormModal>

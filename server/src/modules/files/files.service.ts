@@ -3,6 +3,7 @@ import { Prisma, Role } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { buffer } from 'node:stream/consumers';
 import { AuthUser } from '../../common/auth/auth-user';
+import { canReadLeaseDocuments, isLeaseDocument } from '../../common/lease';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from './storage.service';
 import { UploadedFileData, detectFileType } from './upload';
@@ -15,7 +16,7 @@ export interface FileOps {
 const LINKS = {
   driverDocument: { select: { id: true } },
   driverPhoto: { select: { id: true } },
-  vehicleDocument: { select: { id: true } },
+  vehicleDocument: { select: { id: true, type: true } },
   truckPhoto: { select: { id: true } },
   trailerPhoto: { select: { id: true } },
   inspectionPhoto: { select: { id: true } },
@@ -104,6 +105,8 @@ function canRead(user: AuthUser, file: Prisma.FileAssetGetPayload<{ include: typ
     return vehiclePhoto || (user.driverId !== null && file.ownerDriverId === user.driverId);
   }
   if (file.driverDocument || file.driverPhoto) return user.role === Role.RH || user.role === Role.EXPLOITATION;
+  // Contrat de location : comme l'écran LLD / LOA (parc et compta), jamais l'exploitation
+  if (file.vehicleDocument && isLeaseDocument(file.vehicleDocument.type)) return canReadLeaseDocuments(user.role);
   if (file.vehicleDocument || vehiclePhoto || file.inspectionPhoto || file.inspectionSignature || file.breakdown || file.equipmentControl) {
     return user.role === Role.PARC || user.role === Role.EXPLOITATION;
   }

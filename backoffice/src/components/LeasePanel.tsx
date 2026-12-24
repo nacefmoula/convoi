@@ -87,7 +87,7 @@ export default function LeasePanel({ kind, id, canEdit }: { kind: 'trucks' | 'tr
                     "À utiliser seulement pour corriger une erreur de saisie. Le véhicule repasse en « achat » sur la fiche coûts, à revoir par la comptabilité. Pour un contrat réellement terminé (restitution, rachat, prolongation), utilisez « Terminer le contrat » : l'historique est gardé. L'ancien contrat reste lisible dans le journal d'audit.",
                     () => run(() => api.delete(path), 'Contrat supprimé'), true,
                   )} />}
-            {canEdit && <DocumentsPanel path={`/${kind}/${id}/documents`} itemPath="/vehicle-documents" labels={LEASE_DOCUMENTS} canEdit={canEdit} required={['CONTRAT_LOCATION']} title="Documents du contrat" />}
+            {(canEdit || lease) && <DocumentsPanel path={`${path}/documents`} addPath={`/${kind}/${id}/documents`} itemPath="/vehicle-documents" labels={LEASE_DOCUMENTS} canEdit={canEdit} required={['CONTRAT_LOCATION']} title="Documents du contrat" />}
 
             <FormModal<FormValues>
               title={editing ? 'Modifier le contrat' : 'Déclarer un contrat LLD / LOA'}

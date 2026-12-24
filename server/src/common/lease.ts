@@ -1,4 +1,10 @@
+import { Role, VehicleDocumentType } from '@prisma/client';
 import { daysBetween, addDays } from './dates';
+
+/** Documents du contrat de location : ils suivent les droits de l'écran LLD / LOA, pas ceux des autres documents du véhicule. */
+const LEASE_DOCUMENTS: VehicleDocumentType[] = ['CONTRAT_LOCATION', 'ECHEANCIER_LOCATION', 'AVENANT_LOCATION'];
+export const isLeaseDocument = (type: VehicleDocumentType) => LEASE_DOCUMENTS.includes(type);
+export const canReadLeaseDocuments = (role: Role) => role === 'PARC' || role === 'COMPTA' || role === 'SUPER_ADMIN';
 
 /** Paliers d'alerte de fin de contrat (jours restants). Le jour de l'échéance et au-delà alerte aussi. */
 export const LEASE_THRESHOLDS = [90, 30];

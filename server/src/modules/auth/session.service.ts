@@ -51,9 +51,9 @@ export class SessionService {
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      include: { driver: { select: { id: true } } },
+      include: { driver: { select: { id: true, status: true } } },
     });
-    if (!user || !user.isActive || user.tokenVersion !== payload.tv) throw expired;
+    if (!user || !user.isActive || (user.driver && user.driver.status !== 'ACTIVE') || user.tokenVersion !== payload.tv) throw expired;
 
     let device = null;
     if (payload.did) {

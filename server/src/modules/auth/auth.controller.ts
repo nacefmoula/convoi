@@ -1,11 +1,11 @@
 import { Body, Controller, Get, HttpCode, Ip, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ThrottlerGuard } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { Authenticated, CurrentUser, Public, Roles } from '../../common/auth/decorators';
 import { ActivateDto, ChangePasswordDto, LoginDto, RefreshDto } from './auth.dto';
 import { AuthService } from './auth.service';
+import { LoginThrottlerGuard } from './login-throttler.guard';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -14,7 +14,7 @@ export class AuthController {
 
   @Post('login')
   @Public()
-  @UseGuards(ThrottlerGuard) // limite les essais de mots de passe
+  @UseGuards(LoginThrottlerGuard) // limite les essais de mots de passe
   @HttpCode(200)
   login(@Body() dto: LoginDto, @Ip() ip: string) {
     return this.auth.login(dto, ip);
@@ -22,7 +22,7 @@ export class AuthController {
 
   @Post('activate')
   @Public()
-  @UseGuards(ThrottlerGuard)
+  @UseGuards(LoginThrottlerGuard)
   @HttpCode(204)
   activate(@Body() dto: ActivateDto, @Ip() ip: string) {
     return this.auth.activate(dto, ip);
@@ -38,7 +38,7 @@ export class AuthController {
   /** Comptes du bureau. Un conducteur qui a perdu son mot de passe reçoit un nouveau code d'activation. */
   @Post('password')
   @Roles(Role.EXPLOITATION, Role.RH, Role.PARC, Role.COMPTA)
-  @UseGuards(ThrottlerGuard)
+  @UseGuards(LoginThrottlerGuard)
   @ApiBearerAuth()
   @HttpCode(200)
   changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto) {

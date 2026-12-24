@@ -476,9 +476,21 @@ model DutySession {
   endedAt      DateTime?
 
   positions GpsPosition[]
+  pauses    DutyPause[]
 
   @@index([driverId, startedAt])
   @@index([status])
+}
+
+/// Toutes les pauses d'un service : aucune position prise pendant l'une d'elles n'est enregistrée, même reçue bien plus tard.
+model DutyPause {
+  id            String      @id @default(uuid())
+  dutySessionId String
+  dutySession   DutySession @relation(fields: [dutySessionId], references: [id], onDelete: Cascade)
+  startedAt     DateTime
+  endedAt       DateTime? // vide : pause en cours
+
+  @@index([dutySessionId])
 }
 
 model GpsPosition {

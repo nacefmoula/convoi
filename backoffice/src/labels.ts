@@ -1,6 +1,6 @@
 import {
   ArrowLeftRight, Calendar, CalendarClock, Check, CircleCheck, Clock, Download, File, Inbox, LocateOff, LogIn, LogOut, Moon, Navigation, Pause, Pencil, Plus, Send, Trash2, TriangleAlert, Truck, UserCheck, UserPlus, UserX, Wrench, X,
-  type LucideIcon,
+  type LucideIcon, Lock,
 } from 'lucide-react';
 import type { Tone } from './tokens';
 import type { Role } from './types';
@@ -211,6 +211,7 @@ export const AUDIT_ACTION: Labels = {
   UPDATE: { text: 'Modification', tone: 'neutral', icon: Pencil },
   DELETE: { text: 'Suppression', tone: 'gold', icon: Trash2 },
   LOGIN: { text: 'Connexion', tone: 'neutral', icon: LogIn },
+  LOGIN_BLOCKED: { text: 'Connexion bloquée', tone: 'gold', icon: Lock },
   ACTIVATE: { text: 'Activation', tone: 'green', icon: UserCheck },
   REVOKE: { text: 'Révocation', tone: 'gold', icon: X },
   SEND: { text: 'Envoi', tone: 'blueLight', icon: Send },

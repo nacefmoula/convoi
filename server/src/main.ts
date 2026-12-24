@@ -2,12 +2,12 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { isProduction } from './common/env';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
+import { StrictValidationPipe } from './common/strict-validation.pipe';
 import { securityHeaders } from './common/security-headers';
 
 /** Sert le build du back-office (backoffice/dist) ; toute page inconnue renvoie index.html (React Router). */
@@ -36,7 +36,7 @@ async function bootstrap() {
   app.use(securityHeaders({ https: production }));
   app.setGlobalPrefix('api');
   // Validation de toutes les entrées : les champs inconnus sont refusés
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.useGlobalPipes(new StrictValidationPipe());
   app.useGlobalFilters(new PrismaExceptionFilter(app.getHttpAdapter()));
   // En production, seul le site lui-même peut appeler l'API depuis un navigateur (l'application mobile n'est pas concernée)
   const origins = production ? config.getOrThrow<string>('PUBLIC_URL') : config.get<string>('CORS_ORIGINS', 'http://localhost:5173');

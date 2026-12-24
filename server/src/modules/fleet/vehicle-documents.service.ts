@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { VehicleDocumentType } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { toDate } from '../../common/dates';
+import { isLeaseDocument } from '../../common/lease';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { AuditService } from '../audit/audit.service';
@@ -22,9 +23,15 @@ export class VehicleDocumentsService {
     private readonly alerts: AlertsService,
   ) {}
 
-  async list(kind: VehicleKind, vehicleId: string, includeArchived = false) {
+  async list(kind: VehicleKind, vehicleId: string, reader: AuthUser) {
     await this.vehicles.find(kind, vehicleId);
-    return this.vehicles.documents(kind, [vehicleId], includeArchived);
+    return this.vehicles.documents(kind, [vehicleId], { reader });
+  }
+
+  /** Documents du contrat LLD / LOA seulement : la comptabilité les lit sans voir le reste du dossier du véhicule. */
+  async leaseDocuments(kind: VehicleKind, vehicleId: string) {
+    await this.vehicles.find(kind, vehicleId);
+    return (await this.vehicles.documents(kind, [vehicleId])).filter((doc) => isLeaseDocument(doc.type));
   }
 
   /** Ajouter un document du même type archive l'ancien (renouvellement). */
@@ -91,7 +98,7 @@ export class VehicleDocumentsService {
   private async present(id: string) {
     const document = await this.find(id);
     const kind: VehicleKind = document.truckId ? 'truck' : 'trailer';
-    const all = await this.vehicles.documents(kind, [(document.truckId ?? document.trailerId)!], true);
+    const all = await this.vehicles.documents(kind, [(document.truckId ?? document.trailerId)!], { includeArchived: true });
     return all.find((d) => d.id === id);
   }
 

@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
-import { ApiError, reach, readBlob, readJson } from './answer';
+import { ApiError, errorCode, reach, readBlob, readJson } from './answer';
 import { humanMessage } from './errors';
 import { lightenForm } from './photos';
 import type { SessionUser } from './types';
 
-export { ApiError };
+export { ApiError, errorCode };
 
 /** Jetons conservés dans le navigateur : la session survit à un rechargement et vaut pour tous les onglets. */
 const KEY = 'convoi.session';

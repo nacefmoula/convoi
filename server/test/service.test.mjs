@@ -218,7 +218,7 @@ describe('affectations, service et GPS', () => {
     const session = await prisma.dutySession.findFirstOrThrow({ where: { driverId: bruno.id, status: 'ACTIVE' } });
     const past = new Date(Date.now() - 600_000);
     await prisma.gpsPosition.deleteMany({ where: { dutySessionId: session.id } });
-    await prisma.dutySession.update({ where: { id: session.id }, data: { startedAt: past, pausedAt: null, resumedAt: null } });
+    await prisma.dutySession.update({ where: { id: session.id }, data: { startedAt: past, pausedAt: null, resumedAt: null, pauses: { deleteMany: {} } } });
 
     const onMap = async () =>
       ok(await api('GET', '/gps/live', { token: exploitation }), 200).find((d) => d.driver.id === bruno.id);

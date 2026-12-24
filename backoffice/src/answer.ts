@@ -11,6 +11,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Code d'une réponse refusée (« CHARGE_DUPLICATE »…), quand l'API en donne un : l'écran peut alors proposer une suite. */
+export const errorCode = (error: unknown): string | undefined =>
+  error instanceof ApiError ? (error.body as { code?: string } | null | undefined)?.code : undefined;
+
 const lost = (): never => {
   throw new ApiError(0, 'Connexion impossible. Vérifiez votre accès à Internet, puis réessayez.');
 };

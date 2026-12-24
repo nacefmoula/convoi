@@ -4,6 +4,7 @@ import { Prisma, VehicleStatus } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { toDate } from '../../common/dates';
 import { requireNoImmobilizingBreakdown } from '../../common/breakdown-check';
+import { canReadLeaseDocuments, isLeaseDocument } from '../../common/lease';
 import { lockRows } from '../../common/lock';
 import { expiryStatus, worstStatus } from '../../common/expiry';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -39,7 +40,7 @@ export class VehiclesService {
     return db[kind] as unknown as Prisma.TruckDelegate;
   }
 
-  async list(kind: VehicleKind, query: ListVehiclesDto) {
+  async list(kind: VehicleKind, query: ListVehiclesDto, reader: AuthUser) {
     const contains = query.q ? { contains: query.q, mode: 'insensitive' as const } : undefined;
     const where: Prisma.TruckWhereInput = {
       status: query.status,
@@ -54,7 +55,7 @@ export class VehiclesService {
       }),
       this.model(kind).count({ where }),
     ]);
-    const documents = await this.documents(kind, rows.map((r) => r.id));
+    const documents = await this.documents(kind, rows.map((r) => r.id), { reader });
     const items = rows.map((row) => {
       const own = documents.filter((d) => d[VEHICLE[kind].key] === row.id);
       return { ...row, documentStatus: worstStatus(own.map((d) => d.status)) };
@@ -63,10 +64,10 @@ export class VehiclesService {
   }
 
   /** Fiche complète : documents et affectations en cours ou à venir. */
-  async get(kind: VehicleKind, id: string) {
+  async get(kind: VehicleKind, id: string, reader?: AuthUser) {
     const vehicle = await this.find(kind, id);
     const [documents, assignments] = await Promise.all([
-      this.documents(kind, [id]),
+      this.documents(kind, [id], { reader }),
       this.prisma.assignment.findMany({
         where: { [VEHICLE[kind].key]: id, status: { in: ['PLANNED', 'ACTIVE'] }, endAt: { gte: new Date() } },
         orderBy: { startAt: 'asc' },
@@ -144,7 +145,8 @@ export class VehiclesService {
     return this.get(kind, id);
   }
 
-  async documents(kind: VehicleKind, ids: string[], includeArchived = false) {
+  /** `reader` : les documents du contrat de location ne sont pas renvoyés à qui n'a pas l'écran LLD / LOA. */
+  async documents(kind: VehicleKind, ids: string[], { includeArchived = false, reader }: { includeArchived?: boolean; reader?: AuthUser } = {}) {
     const [documents, thresholds] = await Promise.all([
       this.prisma.vehicleDocument.findMany({
         where: { [VEHICLE[kind].key]: { in: ids }, archivedAt: includeArchived ? undefined : null },
@@ -152,7 +154,9 @@ export class VehiclesService {
       }),
       this.settings.alertThresholds(),
     ]);
-    return documents.map((doc) => ({ ...doc, ...expiryStatus(doc.expiresAt, thresholds) }));
+    return documents
+      .filter((doc) => !reader || !isLeaseDocument(doc.type) || canReadLeaseDocuments(reader.role))
+      .map((doc) => ({ ...doc, ...expiryStatus(doc.expiresAt, thresholds) }));
   }
 
   async find(kind: VehicleKind, id: string) {
