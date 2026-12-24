@@ -11,6 +11,10 @@ import { SettingsService } from '../settings/settings.service';
 import { purgePersonalData } from './retention';
 
 const EVERY_MS = 24 * 3_600_000;
+/** Lignes du journal qui décrivent la personne : leur contenu part avec elle. */
+const PERSONAL = ['Appointment', 'Device', 'DriverCostSheet', 'DriverDocument', 'DriverNote', 'Expense', 'Leave', 'LeaveAdjustment', 'MonthlyRating', 'Warning'];
+/** Lignes de l'entreprise où d'anciennes versions ont recopié le nom du conducteur : seul ce nom part. */
+const WITH_NAME = ['Assignment', 'Breakdown', 'DutySession', 'Inspection', 'MaintenanceRequest', 'Mission', 'Waybill'];
 const NAMES = { select: { firstName: true, lastName: true } } as const;
 
 /** Protection des données : effacement automatique au bout des durées réglées, anonymisation d'un conducteur parti. */
@@ -54,7 +58,8 @@ export class PrivacyService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /**
    * Conducteur parti : efface son identité, ses documents et ses données RH, sans retour possible. Restent, sans son nom, ce que
-   * l'entreprise doit garder : missions, lettres de voiture, factures, notes de frais (justificatifs comptables), dates de congés, états des lieux.
+   * l'entreprise doit garder : missions, lettres de voiture, factures, notes de frais (justificatifs comptables), dates de congés, états des lieux,
+   * et son coût annuel (sans lui, le résultat des années passées changerait).
    */
   async anonymizeDriver(id: string, early: boolean, actor: AuthUser) {
     const { departedDriverMonths } = await this.settings.retention();
@@ -109,8 +114,12 @@ export class PrivacyService implements OnApplicationBootstrap, OnModuleDestroy {
       await tx.fileAsset.updateMany({ where: { ownerDriverId: id }, data: { originalName: 'document' } });
 
       // Journal : la trace (qui, quand, quelle action) reste ; les valeurs copiées et ses adresses IP partent
-      const traces = [id, driver.userId, ...messages, ...[driver.documents, driver.notes, driver.warnings, driver.appointments, driver.ratings, driver.leaves, driver.leaveAdjustments, driver.devices, driver.expenses, driver.alerts].flatMap((rows) => rows.map((row) => row.id))];
-      await tx.auditLog.updateMany({ where: { entityId: { in: traces } }, data: { before: Prisma.DbNull, after: Prisma.DbNull } });
+      await tx.auditLog.updateMany({ where: { entityId: { in: [id, driver.userId, ...messages, ...driver.alerts.map((a) => a.id)] } }, data: { before: Prisma.DbNull, after: Prisma.DbNull } });
+      // Par conducteur, et non par identifiant : un document ou une note supprimés avant aujourd'hui y ont laissé leur contenu
+      await tx.$executeRaw`UPDATE "AuditLog" SET "before" = NULL, "after" = NULL WHERE "entity" IN (${Prisma.join(PERSONAL)}) AND (${id} IN ("before"->>'driverId', "after"->>'driverId'))`;
+      await tx.$executeRaw`UPDATE "AuditLog" SET "before" = "before" - 'driver', "after" = "after" - 'driver' WHERE "entity" IN (${Prisma.join(WITH_NAME)}) AND (${id} IN ("before"->>'driverId', "after"->>'driverId'))`;
+      // Calculs de trajet enregistrés : son nom y est affiché
+      await tx.$executeRaw`UPDATE "CostCalculation" SET "result" = jsonb_set("result", '{driver,name}', to_jsonb(${`Conducteur anonymisé ${id.slice(0, 4)}`}::text), false) WHERE "driverId" = ${id}`;
       await tx.auditLog.updateMany({ where: { userId: driver.userId }, data: { ip: null } });
       await this.audit.log({ actor, action: 'ANONYMIZE', entity: 'Driver', entityId: id }, tx);
     });

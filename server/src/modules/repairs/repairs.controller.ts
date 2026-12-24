@@ -4,7 +4,7 @@ import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
-import { UploadedFileData } from '../files/upload';
+import { UPLOAD, UploadedFileData } from '../files/upload';
 import { AskMaintenanceDto, CloseBreakdownDto, CloseRepairDto, CreateMaintenanceDto, DeclareBreakdownDto, ListRepairsDto } from './repairs.dto';
 import { MAX_BREAKDOWN_PHOTOS, RepairsService } from './repairs.service';
 
@@ -22,7 +22,7 @@ export class MyRepairsController {
   }
 
   @Post('breakdowns')
-  @UseInterceptors(FilesInterceptor('photos', MAX_BREAKDOWN_PHOTOS, { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FilesInterceptor('photos', MAX_BREAKDOWN_PHOTOS, UPLOAD))
   @ApiConsumes('multipart/form-data')
   declare(@Body() dto: DeclareBreakdownDto, @UploadedFiles() photos: UploadedFileData[] | undefined, @CurrentUser() user: AuthUser) {
     return this.repairs.declare(dto, photos ?? [], user);

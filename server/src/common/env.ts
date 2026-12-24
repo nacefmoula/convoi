@@ -83,7 +83,9 @@ function validateProduction(env: Record<string, unknown>) {
   if (!Number(env.SMTP_PORT)) errors.push('SMTP_PORT : 587 ou 465 attendu');
   if (!text(env.SMTP_USER)) errors.push('SMTP_USER manquant');
   if (text(env.SMTP_PASSWORD).length < 6 || /a_completer/i.test(text(env.SMTP_PASSWORD))) errors.push('SMTP_PASSWORD manquant');
-  if (!/@[a-z0-9-]+\.[a-z.]+/i.test(text(env.MAIL_FROM))) errors.push("MAIL_FROM : adresse d'expédition attendue");
+  if (!/@[a-z0-9-]+\.[a-z.]+/i.test(text(env.MAIL_FROM)) || /@(exemple|example)\./i.test(text(env.MAIL_FROM))) {
+    errors.push("MAIL_FROM : adresse d'expédition attendue (celle de l'exemple est à remplacer)");
+  }
 
   if (errors.length) throw new Error(`Configuration de production refusée :\n  - ${errors.join('\n  - ')}`);
 }

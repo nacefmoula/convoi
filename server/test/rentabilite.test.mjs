@@ -130,8 +130,9 @@ describe('journées d’un camion', () => {
 
   test('à la livraison : une mission de nuit prévue un jour reste à un jour, une mission en retard compte ses jours', async () => {
     const others = [];
-    const service = Object.assign(Object.create(MissionsService.prototype), { prisma: { mission: { findMany: async () => others } } });
-    const both = (plannedDays, from, to) => service.daysAtDelivery({ id: 'x', loadGroupId: null, plannedDays }, 'marc', 'camion', new Date(`2026-03-${from}:00Z`), new Date(`2026-03-${to}:00Z`));
+    const service = Object.create(MissionsService.prototype);
+    const db = { mission: { findMany: async () => others } };
+    const both = (plannedDays, from, to) => service.daysAtDelivery(db, { id: 'x', loadGroupId: null, plannedDays }, 'marc', 'camion', new Date(`2026-03-${from}:00Z`), new Date(`2026-03-${to}:00Z`));
     const days = async (...args) => (await both(...args)).actualDays;
     const done = (id, from, to, data) => ({ id, driverId: 'marc', truckId: 'camion', loadGroupId: null, startedAt: new Date(`2026-03-${from}:00Z`), deliveredAt: new Date(`2026-03-${to}:00Z`), actualDays: null, actualDriverDays: null, plannedDays: 1, ...data });
     assert.equal(await days(1, '02T19:00', '03T03:30'), 1, 'partie le soir, livrée dans la nuit');

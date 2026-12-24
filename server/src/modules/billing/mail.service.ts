@@ -1,4 +1,4 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createTransport } from 'nodemailer';
 import type { Logger as MailLogger } from 'nodemailer/lib/shared';
@@ -35,7 +35,27 @@ const silent = () => {};
 export class MailService {
   private readonly logger = new Logger(MailService.name);
 
+  private readonly sending = new Set<string>();
+
   constructor(private readonly config: ConfigService) {}
+
+  /**
+   * Envoi d'un document à la demande d'une personne. `record` écrit la trace, y compris quand la réponse s'est perdue (`doubt`) : le message est
+   * peut-être parti, il faut que cela se voie. Deux clics en même temps ne font qu'un e-mail.
+   */
+  async sendOnce(documentId: string, mail: Mail, record: (doubt?: { confirmed: false }) => Promise<unknown>) {
+    if (this.sending.has(documentId)) throw new ConflictException('Ce document est déjà en cours d’envoi');
+    this.sending.add(documentId);
+    try {
+      await this.send(mail);
+      await record();
+    } catch (error) {
+      if (error instanceof MailUnconfirmed) await record({ confirmed: false });
+      throw error;
+    } finally {
+      this.sending.delete(documentId);
+    }
+  }
 
   async send({ attachment, ...mail }: Mail) {
     const port = Number(this.config.get('SMTP_PORT', 1025));
@@ -65,15 +85,21 @@ export class MailService {
       });
     } catch (error) {
       // Code et réponse du serveur seulement : jamais l'adresse du client, le contenu ni le mot de passe
-      const { code, responseCode } = error as { code?: string; responseCode?: number };
+      const { code, responseCode, message } = error as { code?: string; responseCode?: number; message?: string };
       this.logger.error(`E-mail non envoyé : ${code ?? 'erreur'}${responseCode ? ` (réponse ${responseCode})` : ''}`);
       // Une réponse du serveur est un refus certain ; sans réponse après l'envoi du contenu, on ne sait pas
       if (handedOver && !responseCode) throw new MailUnconfirmed();
-      throw new ServiceUnavailableException(
-        responseCode && responseCode >= 500 && code === 'EENVELOPE'
-          ? "L'e-mail n'est pas parti : l'adresse du destinataire est refusée. Vérifiez-la."
-          : "L'e-mail n'est pas parti : le service d'envoi ne répond pas. Réessayez plus tard ou prévenez votre administrateur.",
-      );
+      throw new ServiceUnavailableException(`L'e-mail n'est pas parti : ${reasonOf(code, responseCode, message)}`);
     }
   }
+}
+
+/** Ce qui a bloqué, et quoi faire. Un refus définitif (réponse 5xx) ne se règle pas en réessayant : il faut le dire. */
+function reasonOf(code?: string, responseCode = 0, message = ''): string {
+  if (responseCode === 552 || (code === 'EMESSAGE' && /size/i.test(message))) {
+    return 'le PDF est trop lourd pour le service d’envoi. Téléchargez-le et transmettez-le autrement (lien, clé, courrier).';
+  }
+  if (responseCode >= 500 && code === 'EENVELOPE') return "l'adresse du destinataire est refusée. Vérifiez-la.";
+  if (responseCode >= 500) return `le service d'envoi l'a refusé (réponse ${responseCode}). Réessayer ne changera rien : prévenez votre administrateur.`;
+  return "le service d'envoi ne répond pas. Réessayez plus tard ou prévenez votre administrateur.";
 }

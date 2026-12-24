@@ -7,6 +7,8 @@ const SECRET_KEYS = ['password', 'passwordHash', 'activationCodeHash', 'refreshT
 /** Positions GPS : dans le journal, elles survivraient à leur purge à 60 jours. */
 const POSITION_KEYS = ['latitude', 'longitude', 'speedKmh', 'heading', 'accuracyM'];
 const EXCLUDED = new Set([...SECRET_KEYS, ...POSITION_KEYS]);
+/** Conducteur joint à une mission, une affectation… : son identifiant y est déjà, son nom survivrait à son anonymisation. */
+const isJoinedDriver = (key: string, value: unknown) => key === 'driver' && typeof value === 'object' && value !== null && 'user' in value;
 
 export interface AuditEntry {
   actor: { id: string | null; ip: string | null };
@@ -49,7 +51,7 @@ export const forDisplay = (value: unknown): Prisma.JsonValue | null => (toJson(v
 function toJson(value: unknown): Prisma.InputJsonValue | undefined {
   if (value === undefined || value === null) return undefined;
   const text = JSON.stringify(value, (key, v: unknown) => {
-    if (EXCLUDED.has(key)) return undefined;
+    if (EXCLUDED.has(key) || isJoinedDriver(key, v)) return undefined;
     return typeof v === 'bigint' ? v.toString() : v;
   });
   return JSON.parse(text) as Prisma.InputJsonValue;

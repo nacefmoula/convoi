@@ -5,6 +5,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { purgePersonalData, RETENTION_DEFAULTS } from '../dist/modules/privacy/retention.js';
 import { addDays, today } from '../dist/common/dates.js';
+import { CRITERIA } from '../dist/common/rating.js';
+import { day } from './conducteur.mjs';
 import { api, device, login, prisma, run, startApi, stopApi, uploads } from './helpers.mjs';
 
 const ok = (response, status = 200) => {
@@ -107,7 +109,23 @@ describe('conducteur parti', () => {
     assert.equal(files.length, 2);
     assert.ok(files.every((f) => onDisk(f.storageKey)));
 
-    ok(await api('PATCH', `/drivers/${driver.id}`, { token: tokens.rh, body: { status: 'LEFT', leftOn: today().toISOString().slice(0, 10) } }));
+    // Ce que des éléments supprimés ou modifiés avant son départ ont laissé dans le journal et dans les calculs de trajet
+    const old = ok(await upload(`/drivers/${driver.id}/documents`, { type: 'AUTRE', number: secret }), 201);
+    ok(await api('DELETE', `/driver-documents/${old.id}`, { token: tokens.rh }), 204);
+    const month = today().toISOString().slice(0, 7);
+    const scores = CRITERIA.map((criterion) => ({ criterion, score: 2, comment: `Note ${secret}` }));
+    ok(await api('PUT', `/ratings/drivers/${driver.id}/${month}`, { token: tokens.rh, body: { scores } }));
+    ok(await api('DELETE', `/ratings/drivers/${driver.id}/${month}`, { token: tokens.rh }));
+    ok(await api('PUT', `/cost/drivers/${driver.id}`, { token: tokens.compta, body: { baseMonthlyCents: 234_567, note: secret } }));
+    const code = `V${String(run).slice(-7)}`;
+    const truck = ok(await api('POST', '/trucks', { token: tokens.parc, body: { code, plate: code, brand: 'DAF', model: 'XF' } }), 201);
+    const assignment = ok(await api('POST', '/assignments', { token: tokens.exploitation, body: { from: day(0), to: day(3), driverId: driver.id, truckId: truck.id } }), 201);
+    ok(await api('PATCH', `/assignments/${assignment.id}`, { token: tokens.exploitation, body: { to: day(4) } }));
+    const joined = { id: assignment.id, driverId: driver.id, driver: { id: driver.id, user: { firstName: secret, lastName: secret } }, truckId: truck.id };
+    const legacy = await prisma.auditLog.create({ data: { action: 'UPDATE', entity: 'Assignment', entityId: assignment.id, before: joined, after: joined } }); // écrit par une ancienne version
+    const calculation = await prisma.costCalculation.create({ data: { driverId: driver.id, origin: 'Lyon', destination: 'Dijon', returnMode: 'VIDE', settingsYear: 2026, fuelPriceTtcMc: 1, fuelPriceNetMc: 1, totalCostCents: 100, input: {}, result: { driver: { id: driver.id, name: `${secret} Nom` }, trip: { km: 200 } } } });
+
+    ok(await api('PATCH', `/drivers/${driver.id}`, { token: tokens.rh, body: { status: 'LEFT', stopWork: true, leftOn: today().toISOString().slice(0, 10) } }));
     const early = await anonymize();
     assert.deepEqual([early.status, early.body.code], [409, 'KEEP_LONGER']);
     assert.ok(!ok(await api('GET', '/settings/retention', { token: tokens.admin })).due.some((d) => d.id === driver.id));
@@ -135,7 +153,27 @@ describe('conducteur parti', () => {
     assert.equal(trace[0].action, 'CREATE', 'les lignes restent : qui, quand, quelle action');
     assert.deepEqual([trace.at(-1).action, trace.at(-1).before, trace.at(-1).after], ['ANONYMIZE', null, null]);
 
+    assert.equal(await prisma.auditLog.count({ where: { entity: 'DriverCostSheet', after: { path: ['baseMonthlyCents'], equals: 234_567 } } }), 0, 'son salaire');
+    const { before: kept } = await prisma.auditLog.findUniqueOrThrow({ where: { id: legacy.id } });
+    assert.deepEqual(kept, { id: assignment.id, driverId: driver.id, truckId: truck.id }, 'l’affectation reste, sans son nom');
+    const { result } = await prisma.costCalculation.findUniqueOrThrow({ where: { id: calculation.id } });
+    assert.deepEqual([result.driver.name.startsWith('Conducteur anonymisé'), result.trip.km], [true, 200]);
+
     assert.equal((await anonymize()).status, 409, 'une seule fois');
+    // Plus rien ne s'ajoute à sa fiche
+    const later = {
+      photo: () => upload(`/drivers/${driver.id}/photo`, {}),
+      document: () => upload(`/drivers/${driver.id}/documents`, { type: 'PERMIS_CE', number: 'X', expiresAt: '2030-01-01' }),
+      note: () => api('POST', `/drivers/${driver.id}/notes`, { token: tokens.rh, body: { body: 'x' } }),
+      avertissement: () => api('POST', '/warnings', { token: tokens.rh, body: { driverId: driver.id, reason: 'x', occurredAt: '2026-01-10' } }),
+      rendezVous: () => api('POST', '/appointments', { token: tokens.rh, body: { driverIds: [driver.id], kind: 'OTHER', subject: 'x', scheduledAt: addDays(new Date(), 2).toISOString() } }),
+      notation: () => api('PUT', `/ratings/drivers/${driver.id}/${month}`, { token: tokens.rh, body: { scores } }),
+      fiche: () => api('PUT', `/cost/drivers/${driver.id}`, { token: tokens.compta, body: { note: 'x' } }),
+      conges: () => api('POST', `/drivers/${driver.id}/leave-adjustments`, { token: tokens.rh, body: { days: 1, reason: 'x' } }),
+      compte: () => api('PATCH', `/users/${userId}`, { token: tokens.admin, body: { lastName: secret } }),
+      code: () => api('POST', `/drivers/${driver.id}/activation-code`, { token: tokens.rh }),
+    };
+    for (const [name, call] of Object.entries(later)) assert.equal((await call()).status, 409, name);
     assert.equal((await api('PATCH', `/drivers/${driver.id}`, { token: tokens.rh, body: { status: 'ACTIVE' } })).status, 409);
     assert.equal((await api('POST', '/auth/login', { body: { email, password: 'Demo1234!', device: device() } })).status, 401);
   });

@@ -5,7 +5,7 @@ import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
 import { SettingsService } from '../settings/settings.service';
 import { LeaveCountersService } from './leave-counters.service';
-import { ApproveLeaveDto, CountLeaveDto, CreateLeaveDto, LeaveAdjustmentDto, LeaveOpeningDto, LeavePeriodDto, LeaveRulesDto, ListLeavesDto, RefuseLeaveDto, WorkRelatedDto } from './leaves.dto';
+import { ApproveLeaveDto, CountLeaveDto, CreateLeaveDto, LeaveAdjustmentDto, LeaveOpeningDto, LeavePeriodDto, LeaveRulesDto, ListLeavesDto, ShortenLeaveDto, RefuseLeaveDto, WorkRelatedDto } from './leaves.dto';
 import { LeavesService } from './leaves.service';
 
 /** Côté conducteur : possible hors service, depuis n'importe lequel de ses appareils. */
@@ -64,6 +64,13 @@ export class LeavesController {
   @Get('leaves/counters')
   listCounters() {
     return this.counters.list();
+  }
+
+  /** Écourte un congé validé (arrêt maladie pendant le congé, retour anticipé) : les jours suivants redeviennent libres. */
+  @Post('leaves/:id/shorten')
+  @HttpCode(200)
+  shorten(@Param('id', ParseUUIDPipe) id: string, @Body() { endDate, note }: ShortenLeaveDto, @CurrentUser() actor: AuthUser) {
+    return this.leaves.shorten(id, endDate, note, actor);
   }
 
   @Get('leaves/rules')

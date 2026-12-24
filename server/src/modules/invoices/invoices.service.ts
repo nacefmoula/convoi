@@ -3,7 +3,7 @@ import { PaymentStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, formatDay, toDate, today } from '../../common/dates';
 import { isProduction } from '../../common/env';
-import { lockRows } from '../../common/lock';
+import { lockKey, lockRows } from '../../common/lock';
 import { nextNumber } from '../../common/numbering';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -11,7 +11,7 @@ import { billedClient } from '../billing/document-pdf';
 import { MailService } from '../billing/mail.service';
 import { SendDocumentDto } from '../billing/send.dto';
 import { creditRates } from '../billing/credit';
-import { AmountLine, computeTotals, freezeRates, totalsOf } from '../billing/totals';
+import { AmountLine, computeTotals, freezeRates, totalsOf, vatByRate } from '../billing/totals';
 import { FilesService } from '../files/files.service';
 import { missingCompanyFields } from '../settings/company';
 import { SettingsService } from '../settings/settings.service';
@@ -189,9 +189,9 @@ export class InvoicesService {
 
   /**
    * Numéro, date, PDF définitif et gel du client, en une seule transaction : si une étape échoue,
-   * le numéro n'est pas consommé. `issueDate` : toujours le jour même, sauf pour les données de démonstration.
+   * le numéro n'est pas consommé. `on` : toujours le jour même, sauf pour les données de démonstration.
    */
-  async issue(id: string, actor: AuthUser, issueDate = today()) {
+  async issue(id: string, actor: AuthUser, on?: Date) {
     // Lus avant la transaction : dedans, ils demanderaient une deuxième connexion à la base (test « transactions »)
     const [company, { invoiceFooter }] = await Promise.all([this.settings.company(), this.settings.templates()]);
     await this.files.transaction(actor, async (tx, files) => {
@@ -214,6 +214,9 @@ export class InvoicesService {
         where: { id },
         select: { client: true, contract: true },
       });
+      // Lue une fois son tour venu : à minuit, les numéros et les dates restent dans le même ordre
+      await lockKey(tx, 'invoice-number');
+      const issueDate = on ?? today();
       const number = await nextNumber(tx, isCredit ? 'AV' : 'F', issueDate);
       const invoice = await tx.invoice.update({
         where: { id },
@@ -259,8 +262,9 @@ export class InvoicesService {
     const text =
       dto.message ??
       fillTemplate((await this.settings.templates()).invoiceEmail, { document: label, numero: invoice.number ?? '', client: invoice.client.name });
-    await this.mail.send({ to, subject, text, attachment: await this.pdf(id) });
-    await this.audit.log({ actor, action: 'SEND', entity: 'Invoice', entityId: id, after: { to, subject } });
+    await this.mail.sendOnce(id, { to, subject, text, attachment: await this.pdf(id) }, (doubt) =>
+      this.audit.log({ actor, action: 'SEND', entity: 'Invoice', entityId: id, after: { to, subject, ...doubt } }),
+    );
     return { sent: true, to };
   }
 
@@ -323,18 +327,17 @@ export class InvoicesService {
 
   /**
    * Totaux d'une facture, ou d'un avoir : celui-ci suit les taux de TVA de la facture d'origine et ce qui reste à créditer.
-   * `vatRates` n'est gardé que si l'arrondi diffère du calcul sur les lignes.
+   * `vatRates` n'est gardé que si l'arrondi d'un des taux diffère du calcul sur les lignes (deux écarts peuvent se compenser dans le total).
    */
   private async totals(tx: Tx, creditedInvoiceId: string | null | undefined, lines: AmountLine[]) {
-    const computed = computeTotals(lines);
-    if (!creditedInvoiceId) return { ...computed, vatRates: Prisma.DbNull };
+    if (!creditedInvoiceId) return { ...computeTotals(lines), vatRates: Prisma.DbNull };
     const invoice = await tx.invoice.findUniqueOrThrow({
       where: { id: creditedInvoiceId },
       select: { vatRates: true, lines: true, creditNotes: { where: { status: 'ISSUED' }, select: { vatRates: true, lines: true } } },
     });
     const rates = creditRates(invoice, invoice.creditNotes, lines);
-    const totals = totalsOf(rates);
-    return { ...totals, vatRates: totals.totalVat.eq(computed.totalVat) ? Prisma.DbNull : (freezeRates(rates) as unknown as Prisma.InputJsonValue) };
+    const same = vatByRate(lines).every(({ vat }, i) => vat.eq(rates[i].vat)); // mêmes taux, dans le même ordre
+    return { ...totalsOf(rates), vatRates: same ? Prisma.DbNull : (freezeRates(rates) as unknown as Prisma.InputJsonValue) };
   }
 
   /** Client actif, contrat du client, lettres de voiture du client et pas déjà facturées ailleurs. */
@@ -398,6 +401,7 @@ export class InvoicesService {
     const before = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { payments: { orderBy: { paidOn: 'desc' } } } });
     const { payments, ...invoice } = before;
     const paidAmount = payments.reduce((total, p) => total.plus(p.amount), new Prisma.Decimal(0));
+    if (paidAmount.gte(MAX_AMOUNT)) throw new BadRequestException('Total des règlements trop élevé : vérifiez les montants saisis');
     const cancelled = invoice.creditedTtc.gte(invoice.totalTtc);
     const settled = paidAmount.plus(invoice.creditedTtc).gte(invoice.totalTtc);
     const paymentStatus: PaymentStatus = cancelled ? 'CREDITED' : settled ? 'PAID' : paidAmount.gt(0) ? 'PARTIAL' : 'UNPAID';
@@ -410,6 +414,7 @@ export class InvoicesService {
   }
 }
 
+const MAX_AMOUNT = 10_000_000_000; // au-delà, la base refuse
 const money = (value: Prisma.Decimal) => `${value.toFixed(2).replace('.', ',')} €`;
 
 /** Reste dû après règlements et avoirs (négatif : trop-perçu à rembourser) ; null hors facture émise. */

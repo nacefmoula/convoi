@@ -2,7 +2,9 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DriverDocument, DriverDocumentType } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, toDate, today } from '../../common/dates';
+import { assertDriverFileOpen } from '../../common/driver-file';
 import { expiryStatus } from '../../common/expiry';
+import { lockRows } from '../../common/lock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { AuditService } from '../audit/audit.service';
@@ -43,8 +45,9 @@ export class DocumentsService {
 
   /** Ajouter un document du même type archive l'ancien (renouvellement). */
   async create(driverId: string, dto: CreateDriverDocumentDto, file: UploadedFileData | undefined, actor: AuthUser) {
-    await this.ensureDriver(driverId);
     const created = await this.files.transaction(actor, async (tx, files) => {
+      await lockRows(tx, 'Driver', [driverId]); // deux envois du même type : le second archive bien le premier
+      await assertDriverFileOpen(tx, driverId);
       if (dto.type !== DriverDocumentType.AUTRE) {
         const previous = await tx.driverDocument.findMany({ where: { driverId, type: dto.type, archivedAt: null } });
         for (const before of previous) {

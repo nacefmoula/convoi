@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { toCents } from '../../common/money';
 
 /** Niveau de marge : rouge si négative, orange sous le seuil d'alerte des paramètres, sinon normal. */
 export type MarginLevel = 'NEGATIVE' | 'LOW' | 'OK';
@@ -12,7 +13,6 @@ export interface Profit {
   level: MarginLevel;
 }
 
-const toCents = (euros: Prisma.Decimal.Value) => new Prisma.Decimal(euros).mul(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP).toNumber();
 
 /**
  * Prix de vente d'une ligne (HT, en centimes) et marge sur son prix de revient.

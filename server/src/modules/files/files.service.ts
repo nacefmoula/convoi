@@ -59,7 +59,7 @@ export class FilesService {
               data: {
                 storageKey,
                 mimeType,
-                originalName: upload.originalname.slice(0, 200),
+                originalName: Array.from(upload.originalname).slice(0, 200).join(''), // par caractère : un emoji compte pour deux codes et ne se coupe pas
                 sizeBytes: upload.size,
                 uploadedById: actor.id,
                 ownerDriverId: options.ownerDriverId,

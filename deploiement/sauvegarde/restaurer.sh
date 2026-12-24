@@ -3,7 +3,7 @@
 #   restaurer.sh essai  [--distant] [numéro]   restaure à part, contrôle tout, puis efface : rien n'est modifié
 #   restaurer.sh remise [--distant] [--forcer] [numéro]   la même chose, puis remplace la base et les fichiers (l'API doit être arrêtée)
 # --forcer : continue même si des fichiers manquent dans la sauvegarde (ils sont listés).
-# Sans numéro : la sauvegarde la plus récente. L'ancienne base est gardée 30 jours sous le nom « <base>_avant_restauration »
+# Sans numéro : la sauvegarde la plus récente. La base remplacée est gardée 30 jours sous le nom « <base>_avant_restauration_<date> »
 # (elle contient des données personnelles : la sauvegarde de nuit l'efface ensuite, voir sauvegarder.sh).
 # shellcheck source=deploiement/sauvegarde/commun.sh
 . /outils/commun.sh
@@ -18,7 +18,7 @@ for argument in "$@"; do
     *) NUMERO="$argument" ;;
   esac
 done
-BASE="$PGDATABASE"; ESSAI="${BASE}_restauration"; ANCIENNE="${BASE}_avant_restauration"
+BASE="$PGDATABASE"; ESSAI="${BASE}_restauration"; ANCIENNE="${BASE}_avant_restauration_$(date +%Y%m%d_%H%M%S)"
 DOSSIER="$TRAVAIL/restauration"
 export PGDATABASE=postgres
 sql() { psql -X -q -A -t -v ON_ERROR_STOP=1 "$@"; }
@@ -27,8 +27,8 @@ trap nettoyer EXIT
 nettoyer
 
 dire "Lecture de la sauvegarde ($NUMERO)..."
-restic -q -r "$SOURCE" restore "$NUMERO" --host convoi --target "$DOSSIER"
-restic -r "$SOURCE" snapshots "$NUMERO" --compact | sed -n '3p'
+restic -q --no-lock -r "$SOURCE" restore "$NUMERO" --host convoi --target "$DOSSIER"
+restic --no-lock -r "$SOURCE" snapshots "$NUMERO" --compact | sed -n '3p'
 [ -s "$DOSSIER$TRAVAIL/base.dump" ] || { echo "Cette sauvegarde ne contient pas de base."; exit 1; }
 mkdir -p "$DOSSIER/fichiers"
 
@@ -60,10 +60,11 @@ dire "Remise en place..."
 # Les fichiers d'abord : un fichier ne change jamais de contenu, le réécrire est sans danger ; aucun n'est effacé
 cp -a "$DOSSIER/fichiers/." /fichiers/
 controler_fichiers /fichiers || { echo "Les fichiers n'ont pas pu être remis (disque plein ?) : la base n'a pas été modifiée."; exit 1; }
+# L'échange se fait d'un seul bloc : coupé au mauvais moment, il laisse la base d'avant en place, jamais un site sans base
+set -- -c "ALTER DATABASE \"$ESSAI\" RENAME TO \"$BASE\""
 if [ "$(sql -c "SELECT count(*) FROM pg_database WHERE datname = '$BASE'")" = 1 ]; then
-  sql -c "DROP DATABASE IF EXISTS \"$ANCIENNE\" WITH (FORCE)"
-  sql -c "ALTER DATABASE \"$BASE\" RENAME TO \"$ANCIENNE\""
-  sql -c "COMMENT ON DATABASE \"$ANCIENNE\" IS '$(date +%F)'"
+  sql -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$BASE'" > /dev/null
+  set -- -c "ALTER DATABASE \"$BASE\" RENAME TO \"$ANCIENNE\"" -c "COMMENT ON DATABASE \"$ANCIENNE\" IS '$(date +%F)'" "$@"
 fi
-sql -c "ALTER DATABASE \"$ESSAI\" RENAME TO \"$BASE\""
+sql --single-transaction "$@"
 dire "Restauration terminée. La base d'avant est gardée 30 jours sous le nom $ANCIENNE."

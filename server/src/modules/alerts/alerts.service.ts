@@ -12,6 +12,7 @@ import { AlertType, Prisma, RequestStatus, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { daysBetween, today } from '../../common/dates';
 import { leaseEnd } from '../../common/lease';
+import { lockRows } from '../../common/lock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
@@ -284,15 +285,13 @@ export class AlertsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Prise en charge ou clôture par une personne. */
   async handle(id: string, status: 'IN_PROGRESS' | 'CLOSED', user: AuthUser, note?: string) {
-    const before = await this.prisma.alert.findUnique({ where: { id } });
-    if (!before) throw new NotFoundException('Alerte introuvable');
-    if (!MANAGEABLE[user.role].includes(before.type)) throw new ForbiddenException('Accès refusé pour votre rôle');
-    if (before.status === 'CLOSED') throw new BadRequestException('Cette alerte est déjà close');
-    if (before.breakdownId || before.maintenanceRequestId) {
-      throw new ConflictException('Traitez-la dans « Maintenance » : l’alerte suivra');
-    }
-
     await this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'Alert', [id]); // deux personnes sur le même SOS : une alerte close ne se rouvre pas
+      const before = await tx.alert.findUnique({ where: { id } });
+      if (!before) throw new NotFoundException('Alerte introuvable');
+      if (!MANAGEABLE[user.role].includes(before.type)) throw new ForbiddenException('Accès refusé pour votre rôle');
+      if (before.status === 'CLOSED') throw new BadRequestException('Cette alerte est déjà close');
+      if (before.breakdownId || before.maintenanceRequestId) throw new ConflictException('Traitez-la dans « Maintenance » : l’alerte suivra');
       const after = await tx.alert.update({
         where: { id },
         data: { status, handledById: user.id, resolutionNote: note, closedAt: status === 'CLOSED' ? new Date() : null },

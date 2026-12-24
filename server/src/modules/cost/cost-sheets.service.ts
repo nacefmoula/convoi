@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma, VehicleCostSheet } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { toDate } from '../../common/dates';
+import { assertDriverFileOpen } from '../../common/driver-file';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CostFuelService, FuelReference } from './cost-fuel.service';
@@ -82,7 +83,7 @@ export class CostSheetsService {
   }
 
   async saveDriver(id: string, dto: UpdateDriverSheetDto, actor: AuthUser) {
-    await this.findDriver(id);
+    await assertDriverFileOpen(this.prisma, id);
     const data = { ...dto } as Prisma.DriverCostSheetUncheckedUpdateInput;
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.driverCostSheet.findUnique({ where: { driverId: id } });

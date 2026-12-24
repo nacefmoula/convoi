@@ -1,9 +1,9 @@
 // Chiffre d'affaires d'une période : factures émises HT moins avoirs, rattachés aux missions par leurs lettres de voiture.
 import { InvoiceType, Prisma } from '@prisma/client';
+import { splitExactly } from '../../common/loading';
+import { toCents } from '../../common/money';
 
 export const dec = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value);
-/** Euros (Decimal) vers centimes entiers. */
-export const toCents = (euros: Prisma.Decimal.Value) => dec(euros).mul(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP).toNumber();
 export const add = <K>(map: Map<K, number>, key: K, value: number) => map.set(key, (map.get(key) ?? 0) + value);
 export const sum = (values: Iterable<number>) => [...values].reduce((total, value) => total + value, 0);
 
@@ -37,9 +37,11 @@ function shares(document: IssuedDocument, totalCents: number, originals: Map<str
   }
   // Un avoir n'a pas de lettre de voiture : on le répartit comme la facture d'origine
   const lines = originals.get(document.creditedInvoiceId ?? '') ?? [];
-  const base = sum(lines.map(lineCents));
-  if (base <= 0) return [];
-  return lines.flatMap((line) => (line.waybill?.missionId ? [{ missionId: line.waybill.missionId, cents: Math.round((totalCents * lineCents(line)) / base) }] : []));
+  const weights = lines.map(lineCents);
+  if (sum(weights) <= 0) return [];
+  // Partage exact : aucun centime ne reste « non rattaché » à cause des arrondis
+  const parts = splitExactly(totalCents, weights);
+  return lines.flatMap((line, i) => (line.waybill?.missionId ? [{ missionId: line.waybill.missionId, cents: parts[i] }] : []));
 }
 
 /** `originals` : lignes des factures d'origine des avoirs, par identifiant de facture. */

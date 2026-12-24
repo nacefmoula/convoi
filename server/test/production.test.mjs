@@ -29,7 +29,7 @@ const complete = () => ({
   SMTP_PORT: '587',
   SMTP_USER: 'facturation@exemple.fr',
   SMTP_PASSWORD: hex(8),
-  MAIL_FROM: 'Convoi <facturation@exemple.fr>',
+  MAIL_FROM: 'Convoi <facturation@transport-essai.fr>',
 });
 
 describe('configuration de production', () => {
@@ -51,6 +51,7 @@ describe('configuration de production', () => {
     'identifiant SMTP absent': { SMTP_USER: '' },
     'mot de passe SMTP absent': { SMTP_PASSWORD: '' },
     'expéditeur absent': { MAIL_FROM: '' },
+    'expéditeur de l’exemple': { MAIL_FROM: 'Convoi <facturation@exemple.fr>' },
     'Pennylane simulé': { PENNYLANE_API_URL: 'http://127.0.0.1:4555/' },
   };
   for (const [name, change] of Object.entries(refused)) {
@@ -305,6 +306,9 @@ describe('API de production sur une base vierge', () => {
     assert.deepEqual(await state(), { local: 'ok', remote: 'off' });
     writeFileSync(backup, JSON.stringify({ local: hoursAgo(2), remote: hoursAgo(50) }));
     assert.deepEqual(await state(), { local: 'ok', remote: 'late' });
+    writeFileSync(backup, JSON.stringify({ local: hoursAgo(1), remote: hoursAgo(1), damaged: true }));
+    assert.deepEqual(await state(), { local: 'damaged', remote: 'ok' });
+    assert.equal(typeof (await api('GET', '/health/backup', { token: accessToken })).body.diskLow, 'boolean');
     // L'adresse publique, faite pour la surveillance, ne dit rien des sauvegardes
     for (const path of [`${BASE}/health`, `${ROOT}/health`]) assert.deepEqual(await (await fetch(path)).json(), { status: 'ok' });
 

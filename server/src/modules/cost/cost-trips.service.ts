@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -11,6 +11,8 @@ import { ListCalculationsDto, TripDto } from './cost.dto';
 import { computeTrip, employerCost, structureShareCents, vehicleCost } from './engine';
 
 export const DISCLAIMER = 'Estimation de gestion. Les taux sociaux et fiscaux doivent être validés par votre expert-comptable.';
+
+const MAX_STORED_CENTS = 2_000_000_000; // 20 millions d'euros : au-delà, une faute de frappe que la base refuserait
 
 const missing = (what: string) =>
   new ConflictException({ statusCode: 409, code: 'COST_SHEET_MISSING', message: `Fiche coûts manquante : ${what}` });
@@ -94,6 +96,7 @@ export class CostTripsService {
   /** Calcule et enregistre : le résultat est figé avec l'année des paramètres et le prix du gazole du jour. */
   async save(dto: TripDto, actor: AuthUser) {
     const result = await this.compute(dto);
+    if (Math.abs(result.trip.total.totalCents) > MAX_STORED_CENTS) throw new BadRequestException('Coût du trajet démesuré : vérifiez les péages, les frais et les km saisis');
     const input = JSON.parse(JSON.stringify(dto)) as Prisma.InputJsonObject;
     return this.prisma.$transaction(async (tx) => {
       const after = await tx.costCalculation.create({

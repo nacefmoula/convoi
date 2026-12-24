@@ -2,6 +2,7 @@
 # Contrôles de qualité et de sécurité, sur un poste ou sur GitHub. Aucun ne modifie le code ni n'envoie quoi que ce soit à l'extérieur.
 #   ./controles.sh code               types, règles d'écriture et tests rapides (API, back-office, mobile)
 #   ./controles.sh securite           failles, secrets oubliés, scripts, Dockerfile
+#   ./controles.sh sauvegardes        essais réels de sauvegarde et de restauration (Docker, une minute)
 #   ./controles.sh image <nom>        failles d'une image Docker déjà construite
 #   ./controles.sh sonar              SonarQube en local, sur http://localhost:9010 (2 Go de mémoire, 3 minutes)
 #   ./controles.sh sonar-arret        arrête SonarQube et efface ses données
@@ -69,6 +70,7 @@ case "${1:-}" in
   code) code; bilan ;;
   securite) securite; bilan ;;
   image) [ -n "${2:-}" ] || { echo "Nom de l'image ?"; exit 1; }; image "$2"; bilan ;;
+  sauvegardes) exec ./outils/tests-sauvegarde.sh ;;
   sonar|sonar-arret) exec ./outils/sonar.sh "$1" ;;
-  *) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 1 ;;
+  *) sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac

@@ -9,14 +9,15 @@ export interface UploadedFileData {
   size: number;
 }
 
-const UPLOAD_OPTIONS = {
-  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+/** Réglages communs à tous les envois : 10 Mo par fichier. */
+export const UPLOAD = {
+  limits: { fileSize: 10 * 1024 * 1024 },
   defParamCharset: 'utf8', // noms de fichiers accentués
 };
 
 /** Un seul fichier, dans le champ « file », 10 Mo maximum. */
 export const SingleFile = () =>
-  applyDecorators(UseInterceptors(FileInterceptor('file', UPLOAD_OPTIONS)), ApiConsumes('multipart/form-data'));
+  applyDecorators(UseInterceptors(FileInterceptor('file', { ...UPLOAD, limits: { ...UPLOAD.limits, files: 1 } })), ApiConsumes('multipart/form-data'));
 
 /** Base des formulaires avec fichier : sert à afficher le champ dans Swagger. */
 export class WithFileDto {

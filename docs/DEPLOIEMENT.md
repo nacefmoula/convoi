@@ -171,7 +171,7 @@ La première commande crée le fichier `.env.production` et y tire au hasard les
 
 - `DOMAINE` : `app.convoi.example` (sans `https://`) ;
 - `ACME_EMAIL` : une adresse que vous lisez ;
-- `SMTP_…` et `MAIL_FROM` : les réglages d'envoi donnés par votre fournisseur d'e-mails ;
+- `SMTP_…` et `MAIL_FROM` : les réglages d'envoi donnés par votre fournisseur d'e-mails (l'adresse d'exemple de `MAIL_FROM` est refusée) ;
 - `BACKUP_REMOTE`, `BACKUP_ACCESS_KEY`, `BACKUP_SECRET_KEY`, `BACKUP_REGION` : voir l'[étape 9](#9-les-sauvegardes).
 
 Un mot de passe qui contient `$`, `#` ou un espace s'écrit entre apostrophes : `SMTP_PASSWORD='mon$ecret'`.
@@ -250,7 +250,17 @@ Appliquez avec `./production.sh demarrer`, puis lancez une première sauvegarde 
 
 La dernière ligne doit être « Essai réussi : cette sauvegarde est utilisable ».
 
-Si une sauvegarde manque, l'administrateur le voit sur son tableau de bord, dans « À traiter ».
+Si une sauvegarde manque, l'administrateur le voit sur son tableau de bord, dans « À traiter ». `./production.sh etat` donne aussi la date des dernières copies.
+
+### Des copies sont signalées « abîmées »
+
+Chaque dimanche, une partie des copies du serveur est relue. Si le disque les a abîmées, l'administrateur est prévenu, et aucune mise à jour ne s'installe tant qu'elles ne sont pas remplacées :
+
+```
+./production.sh refaire-sauvegardes
+```
+
+Une sauvegarde neuve est faite tout de suite. Vos données et les copies hors du serveur ne sont pas touchées. Si le message revient, le disque du serveur est en cause : prévenez l'hébergeur.
 
 ### Remettre une sauvegarde en place
 
@@ -259,13 +269,11 @@ Si une sauvegarde manque, l'administrateur le voit sur son tableau de bord, dans
 ./production.sh restaurer <numéro>          # sans numéro : la plus récente
 ```
 
-Le site s'arrête pendant l'opération. Les données d'avant ne sont pas effacées : elles restent dans une base à part, `convoi_avant_restauration`.
+Le site s'arrête pendant l'opération. Les données d'avant ne sont pas effacées : elles restent 30 jours dans une base à part, dont le nom s'affiche à la fin (`convoi_avant_restauration_` suivi de la date et de l'heure), même après plusieurs restaurations de suite.
 
 **Attention aux factures.** Une facture émise après la sauvegarde disparaît, et son numéro serait donné à la suivante. Avant d'en émettre une nouvelle, comparez avec les factures déjà envoyées par e-mail et prévenez votre expert-comptable.
 
 **Attention aux données effacées depuis.** Un conducteur anonymisé, une note RH supprimée ou des positions purgées après la date de la sauvegarde reviennent avec elle. Les durées de conservation s'appliquent de nouveau toutes seules au redémarrage ; en revanche, **refaites à la main les anonymisations** (*Conducteurs*, menu « … », « Anonymiser… »). Tenez-en une petite liste (date et numéro interne, sans le nom), et gardez-la hors du logiciel.
-
-La base mise de côté, `convoi_avant_restauration`, est effacée automatiquement au bout de 30 jours.
 
 ### Le serveur est perdu : repartir ailleurs
 
@@ -363,7 +371,18 @@ Si un problème apparaît après coup :
 ./production.sh retour-arriere --avec-base    # le logiciel ET les données d'avant : ce qui a été saisi depuis est perdu
 ```
 
-Une fois par mois, mettez aussi à jour le serveur lui-même : `sudo apt update && sudo apt upgrade -y`, puis `sudo reboot`. Le site redémarre tout seul.
+Si la mise à jour avait modifié la base, le script vous prévient : quelques écrans de l'ancien logiciel peuvent alors afficher une erreur sur ce qui a été saisi depuis. Dans ce cas, réinstallez la dernière version (`mettre-a-jour`) ou revenez aussi aux données d'avant.
+
+**Connexion au serveur coupée pendant une mise à jour ?** Reconnectez-vous et lancez `./production.sh demarrer` : une mise à jour coupée avant l'installation est annulée toute seule, et le site n'a pas bougé.
+
+**Une fois par mois**, installez les correctifs de sécurité, même sans nouvelle version du logiciel :
+
+```
+./production.sh sauvegarder
+./production.sh demarrer                      # base de données, serveur web et images : derniers correctifs (coupure d'une minute environ)
+sudo apt update && sudo apt upgrade -y
+sudo reboot                                   # le site redémarre tout seul
+```
 
 ---
 
@@ -380,9 +399,10 @@ Commencez toujours par `./production.sh etat`, puis `./production.sh journaux ap
 | « Service indisponible » (page 502 ou 503) | L'API ou la base est arrêtée | `./production.sh etat`, puis `./production.sh demarrer` : aucune donnée n'est effacée. Si « postgres » reste arrêté, regardez la place sur le disque. Ne remettez pas une sauvegarde pour cela |
 | Les e-mails ne partent pas | Réglages SMTP | `./production.sh journaux api` : cherchez « E-mail non envoyé » |
 | « Trop d'essais » à la connexion | Protection contre les pirates | Attendre 15 minutes, puis réessayer. Si le mot de passe est oublié, créez aussi un nouveau code d'activation : il ne raccourcit pas l'attente |
-| Le disque est plein | Beaucoup de photos | `./production.sh etat` ; agrandir le disque chez l'hébergeur |
+| « Le disque du serveur est presque plein » sur le tableau de bord, ou « disque plein » dans les journaux | Beaucoup de photos, ou d'anciennes images Docker | `./production.sh etat`, puis `docker system df`. Tout de suite : `docker builder prune -af` et `sudo journalctl --vacuum-size=200M` libèrent de la place sans toucher à vos données. Ensuite : agrandir le disque chez l'hébergeur. **N'utilisez jamais `docker volume prune`** : vos données sont dans des volumes |
+| « Des copies sont abîmées » sur le tableau de bord | Défaut du disque | `./production.sh refaire-sauvegardes` ([étape 9](#9-les-sauvegardes)) |
 
-**Être prévenu d'une panne.** Inscrivez l'adresse `https://<votre domaine>/health` dans un service de surveillance (UptimeRobot, Better Stack...). Elle répond « ok » quand tout va bien ; sinon, vous recevez un e-mail.
+**Être prévenu d'une panne.** Inscrivez l'adresse `https://<votre domaine>/health` dans un service de surveillance (UptimeRobot, Better Stack...). Elle répond « ok » quand tout va bien (elle signale aussi un disque plein) ; sinon, vous recevez un e-mail.
 
 **Un téléphone est perdu ou volé** : sur la fiche du conducteur, onglet « Appareils », révoquez l'appareil. Il est déconnecté tout de suite, et ne pourra plus se reconnecter. Le mot de passe du conducteur, lui, marche toujours sur un autre appareil : si quelqu'un a pu le voir, créez aussi un « Nouveau code d'activation » (menu « … » de la fiche) ; l'ancien mot de passe ne sert alors plus à rien.
 

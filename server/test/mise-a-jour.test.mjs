@@ -32,12 +32,15 @@ repond() { # la version en place démarre-t-elle ?
 if [ "$1" != compose ]; then
   case "$1 $2" in
     "image inspect") shift 2; for image in "$@"; do grep -qx "\${image##*:}" "$FAUX/images" || exit 1; done ;;
-    "inspect -f") case "$3" in *Config.Image*) echo "Convoi-api:$en_place" ;; *)
+    "inspect -f") case "$3" in
+      *Config.Image*) echo "Convoi-api:$en_place" ;;
+      *RestartCount*) echo x >> "$FAUX/arrets"; if repond && ! panne muette; then echo 5; else wc -l < "$FAUX/arrets"; fi ;; # 5 : arrêts d'une panne passée
+      *)
       # Démarrage lent de la nouvelle version : 100 contrôles sans réponse (« longue » : la base est en cours de modification ; « muette » : non)
       if [ "$en_place" != "$ancienne" ] && { panne longue || panne muette; }; then
         echo x >> "$FAUX/controles"
-        if panne longue && [ "$(wc -l < "$FAUX/controles")" -gt 100 ]; then echo "healthy 0"; else echo "starting 0"; fi
-      elif repond; then echo "healthy 0"; else echo "starting 5"; fi ;;
+        if panne longue && [ "$(wc -l < "$FAUX/controles")" -gt 100 ]; then echo healthy; else echo starting; fi
+      elif repond; then echo healthy; else echo starting; fi ;;
     esac ;;
   esac
   exit 0
@@ -47,7 +50,10 @@ case "$*" in
   "ps -aq api") echo conteneur ;;
   "ps -q --status running caddy") [ -f "$FAUX/caddy_arrete" ] || echo conteneur ;;
   *"SELECT count(*) FROM _prisma_migrations"*) if panne longue; then echo 1; else echo 0; fi ;;
-  build*) panne construction && exit 1; note "construire $CONVOI_VERSION"; echo "$CONVOI_VERSION" >> "$FAUX/images" ;;
+  "pull --quiet postgres caddy") panne construction && exit 1; exit 0 ;;
+  "run --rm --no-deps -T caddy caddy validate"*) panne caddy && exit 1; exit 0 ;;
+  *"finished_at IS NOT NULL"*) cat "$FAUX/migrations" 2>/dev/null ;;
+  build*) panne coupure && kill -KILL "$PPID"; panne construction && exit 1; note "construire $CONVOI_VERSION"; echo "$CONVOI_VERSION" >> "$FAUX/images" ;;
   "exec -T api node -e fetch"*) repond; exit ;;
   "up -d postgres") ;;
   "up -d"*) note "lancer $CONVOI_VERSION"; echo "$CONVOI_VERSION" > "$FAUX/image"; touch "$FAUX/lance"; rm -f "$FAUX/arrete" ;;
@@ -92,9 +98,12 @@ function serveur(panne = '') {
     appels: () => readFileSync(join(faux, 'appels'), 'utf8').trim().split('\n').filter(Boolean),
     image: () => readFileSync(join(faux, 'image'), 'utf8').trim(),
     code: () => git(site, 'rev-parse', '--short=10', 'HEAD'),
+    oublierImages: () => writeFileSync(join(faux, 'images'), ''),
     arreter: () => writeFileSync(join(faux, 'arrete'), ''),
     arreterCaddy: () => writeFileSync(join(faux, 'caddy_arrete'), ''),
     panne: (nom) => writeFileSync(join(faux, 'panne'), nom),
+    reglages: (texte) => writeFileSync(join(site, '.env.production'), `CONVOI_BRANCHE=main\n${texte}\n`, { mode: 0o600 }),
+    migrations: (...noms) => writeFileSync(join(faux, 'migrations'), `${noms.join('\n')}\n`),
     precedente: () => { const f = join(site, 'deploiement/etat/precedente'); return existsSync(f) ? readFileSync(f, 'utf8').trim() : ''; },
   };
 }
@@ -224,6 +233,54 @@ describe('./production.sh mettre-a-jour', () => {
     const muette = serveur('muette');
     assert.equal(muette.lancer(['mettre-a-jour']).code, 1);
     assert.equal(muette.image(), muette.ancienne);
+  });
+
+  test('connexion perdue pendant la construction : la commande suivante annule la mise à jour, le site garde sa version', () => {
+    const s = serveur('coupure');
+    assert.notEqual(s.lancer(['mettre-a-jour']).code, 0);
+    assert.deepEqual([s.image(), s.code()], [s.ancienne, s.nouvelle], 'le code est en avance sur le site');
+    s.panne('');
+    const r = s.lancer(['demarrer']);
+    assert.equal(r.code, 0, r.texte);
+    assert.match(r.texte, /a été coupée avant l'installation : elle est annulée/);
+    assert.deepEqual([s.image(), s.code()], [s.ancienne, s.ancienne]);
+    // La mise à jour peut alors être refaite normalement
+    assert.equal(s.lancer(['mettre-a-jour']).code, 0);
+    assert.deepEqual([s.image(), s.precedente()], [s.nouvelle, s.ancienne]);
+  });
+
+  test('« demarrer » sans Internet : la version déjà construite est lancée ; jamais construite : refus clair', () => {
+    const s = serveur('construction');
+    const r = s.lancer(['demarrer']);
+    assert.equal(r.code, 0, r.texte);
+    assert.match(r.texte, /version déjà construite est utilisée/);
+    assert.deepEqual(s.appels(), [`lancer ${s.ancienne}`]);
+    s.oublierImages();
+    assert.match(s.lancer(['demarrer']).texte, /ERREUR : Construction impossible/);
+  });
+
+  test('réglages refusés avant tout démarrage : heure et durées des sauvegardes, serveur web', () => {
+    const s = serveur();
+    for (const [texte, attendu] of [['BACKUP_TIME=2h30', /BACKUP_TIME/], ['BACKUP_TIME=25:00', /BACKUP_TIME/], ['BACKUP_KEEP_DAYS=0', /BACKUP_KEEP_DAYS/], ['BACKUP_KEEP_DAYS_LOCAL=sept', /BACKUP_KEEP_DAYS_LOCAL/]]) {
+      s.reglages(texte);
+      const r = s.lancer(['verifier']);
+      assert.equal(r.code, 1, texte);
+      assert.match(r.texte, attendu);
+    }
+    s.reglages("BACKUP_TIME='03:15'\nBACKUP_KEEP_DAYS=30");
+    assert.equal(s.lancer(['verifier']).code, 0);
+    s.panne('caddy');
+    assert.match(s.lancer(['mettre-a-jour']).texte, /serveur web refusé[\s\S]*Rien n'a changé/);
+    assert.equal(s.image(), s.ancienne);
+  });
+
+  test('retour arrière : prévient quand la base a été modifiée depuis', () => {
+    const s = serveur();
+    s.lancer(['mettre-a-jour']);
+    s.migrations('20261224190000_nouvelle');
+    const r = s.lancer(['retour-arriere'], { CONVOI_OUI: '1' });
+    assert.equal(r.code, 0, r.texte);
+    assert.match(r.texte, /ATTENTION : la base a été modifiée depuis .* \(1 modification/);
   });
 
   test('mise à jour coupée et base abîmée : la sauvegarde est remise avec le logiciel d’avant, pas avec celui qui l’a abîmée', () => {

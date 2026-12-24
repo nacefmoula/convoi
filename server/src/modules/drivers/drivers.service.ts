@@ -2,7 +2,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { toDate, today } from '../../common/dates';
+import { assertDriverFileOpen } from '../../common/driver-file';
 import { Thresholds, expiryStatus, worstStatus } from '../../common/expiry';
+import { lockRows } from '../../common/lock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { AuditService } from '../audit/audit.service';
@@ -120,8 +122,9 @@ export class DriversService {
   }
 
   async setPhoto(id: string, file: UploadedFileData, actor: AuthUser) {
-    await this.find(id);
     await this.files.transaction(actor, async (tx, files) => {
+      await lockRows(tx, 'Driver', [id]);
+      await assertDriverFileOpen(tx, id);
       const before = await tx.driver.findUniqueOrThrow({ where: { id } });
       const photoId = await files.add(file, { ownerDriverId: id, imageOnly: true });
       const after = await tx.driver.update({ where: { id }, data: { photoId } });

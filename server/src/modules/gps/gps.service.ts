@@ -10,23 +10,14 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { DutyPause, DutySession } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
+import { isPlausible } from '../../common/gps-distance';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PositionDto } from './gps.dto';
 import { purgeOldPositions } from './purge';
 
-/**
- * Zone plausible pour un poids lourd Convoi : la France métropolitaine, avec une marge large sur l'Europe (de l'Islande à la Turquie, de la
- * Méditerranée au cap Nord). Un point hors de ce cadre, dont le (0, 0) d'un GPS qui n'a pas encore de signal, est ignoré.
- * Ni la précision ni les sauts ne sont filtrés ici : le calcul des km s'en charge (`common/gps-distance.ts`).
- */
-const EUROPE = { minLat: 34, maxLat: 72, minLon: -25, maxLon: 45 };
-export function isPlausible({ latitude, longitude }: Pick<PositionDto, 'latitude' | 'longitude'>): boolean {
-  if (latitude === 0 && longitude === 0) return false;
-  return latitude >= EUROPE.minLat && latitude <= EUROPE.maxLat && longitude >= EUROPE.minLon && longitude <= EUROPE.maxLon;
-}
-
 const CLOCK_TOLERANCE_MS = 60_000; // décalage accepté entre l'horloge du téléphone et celle du serveur
+const LATE_MS = 24 * 3_600_000; // service terminé : délai pour recevoir les positions restées dans le téléphone
 const SYSTEM = { id: null, ip: null };
 const POSITION = {
   latitude: true,
@@ -68,13 +59,21 @@ export class GpsService implements OnApplicationBootstrap, OnModuleDestroy {
     this.timers.forEach(clearInterval);
   }
 
-  /** Positions acceptées seulement pendant le service, depuis l'appareil qui l'a démarré. */
+  /**
+   * Positions relevées pendant le service, depuis l'appareil qui l'a démarré. Envoyées en retard (zone sans réseau, service clos entre-temps
+   * par le bureau), celles d'avant la fin comptent encore ; jamais celles d'après.
+   */
   async receive(positions: PositionDto[], user: AuthUser) {
-    const session = await this.prisma.dutySession.findFirst({
-      where: { driverId: user.driverId!, status: { not: 'ENDED' } },
-      include: { pauses: true },
-    });
-    if (!session) throw new ConflictException("Aucun service en cours : aucune position n'est enregistrée");
+    const driverId = user.driverId!;
+    const session =
+      (await this.prisma.dutySession.findFirst({ where: { driverId, status: { not: 'ENDED' } }, include: { pauses: true } })) ??
+      (await this.prisma.dutySession.findFirst({
+        where: { driverId, deviceId: user.deviceId!, endedAt: { gte: new Date(Date.now() - LATE_MS) } },
+        include: { pauses: true },
+        orderBy: { startedAt: 'desc' },
+      }));
+    const none = () => new ConflictException("Aucun service en cours : aucune position n'est enregistrée");
+    if (!session) throw none();
     if (session.deviceId !== user.deviceId) {
       throw new ForbiddenException('Le service a été démarré sur un autre appareil : lui seul envoie la position');
     }
@@ -83,6 +82,7 @@ export class GpsService implements OnApplicationBootstrap, OnModuleDestroy {
       .map((p) => ({ ...p, recordedAt: new Date(p.recordedAt) }))
       // Un point refusé est ignoré, le reste du lot est enregistré
       .filter((p) => isPlausible(p) && duringService(session, p.recordedAt));
+    if (session.endedAt && !kept.length) throw none();
     const { count } = await this.prisma.gpsPosition.createMany({
       data: kept.map((p) => ({ ...p, dutySessionId: session.id, driverId: session.driverId })),
       skipDuplicates: true, // un lot renvoyé après une coupure réseau
@@ -208,8 +208,9 @@ export class GpsService implements OnApplicationBootstrap, OnModuleDestroy {
 }
 
 /** Vrai si la mesure a été prise pendant le service, hors de toute pause (la dernière comme les précédentes). */
-function duringService({ startedAt, pauses }: DutySession & { pauses: DutyPause[] }, at: Date): boolean {
+function duringService({ startedAt, endedAt, pauses }: DutySession & { pauses: DutyPause[] }, at: Date): boolean {
   const time = at.getTime();
   if (time < startedAt.getTime() - CLOCK_TOLERANCE_MS || time > Date.now() + CLOCK_TOLERANCE_MS) return false;
+  if (endedAt && at > endedAt) return false;
   return !pauses.some((pause) => at > pause.startedAt && (!pause.endedAt || at < pause.endedAt));
 }

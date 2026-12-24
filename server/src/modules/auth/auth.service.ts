@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, UnauthorizedExcept
 import { DriverStatus, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays } from '../../common/dates';
+import { lockKey } from '../../common/lock';
 import { networkOf } from '../../common/network';
 import { hashPassword, passwordProblem, verifyPassword } from '../../common/password';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -54,10 +55,13 @@ export class AuthService {
     if (existing?.revokedAt) {
       throw new ForbiddenException("Cet appareil a été révoqué. Contactez l'exploitation.");
     }
-    const saved = await this.prisma.device.upsert({
-      where: key,
-      create: { driverId, ...device, lastSeenAt: new Date() },
-      update: { name: device.name, platform: device.platform, lastSeenAt: new Date() },
+    const saved = await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `device:${driverId}:${device.installationId}`); // deux connexions du même appareil neuf en même temps
+      return tx.device.upsert({
+        where: key,
+        create: { driverId, ...device, lastSeenAt: new Date() },
+        update: { name: device.name, platform: device.platform, lastSeenAt: new Date() },
+      });
     });
     return saved.id;
   }

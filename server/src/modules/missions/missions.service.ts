@@ -9,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateMissionDto, ListMissionsDto, MissionTransportDto, PlannedTransportDto, UpdateMissionDto } from './missions.dto';
 import { GROUP_KEYS, groupMismatch, leaveGroup } from './load-groups.service';
+import { activeInvoiceLine } from '../waybills/invoiced';
 import { missionLoads } from './mission-loads';
 import { nextMissionReference } from './reference';
 
@@ -17,6 +18,9 @@ const FROZEN: MissionStatus[] = ['DELIVERED', 'CANCELLED'];
 
 export type MissionStep = 'start' | 'enroute' | 'arrived' | 'loaded' | 'deliver';
 const LABEL = { enRouteAt: 'en route', arrivedAt: 'arrivé au chargement' };
+/** Heure enregistrée par chaque étape intermédiaire, et celle qu'elle exige avant elle. */
+const STAMP: Partial<Record<MissionStep, 'enRouteAt' | 'arrivedAt' | 'loadedAt'>> = { enroute: 'enRouteAt', arrived: 'arrivedAt', loaded: 'loadedAt' };
+const PREVIOUS: Partial<Record<MissionStep, 'enRouteAt' | 'arrivedAt'>> = { arrived: 'enRouteAt', loaded: 'arrivedAt' };
 
 const INCLUDE = {
   client: { select: { id: true, name: true } },
@@ -29,7 +33,7 @@ const FOR_DRIVER = { client: { select: { name: true } } } satisfies Prisma.Missi
 /** Km, jours, péages, camion : données de gestion du bureau, jamais montrées au conducteur. */
 const DRIVER_HIDDEN = {
   plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true, returnMode: true, returnLoadedKm: true,
-  actualKm: true, actualDays: true, actualDriverDays: true, actualTollsCents: true, actualsFrozenAt: true, gpsPartialKm: true, truckId: true, trailerId: true, loadGroupId: true,
+  actualKm: true, actualDays: true, actualDriverDays: true, actualTollsCents: true, actualsFrozenAt: true, gpsPartialKm: true, relayedAt: true, truckId: true, trailerId: true, loadGroupId: true,
 } as const;
 
 /**
@@ -77,7 +81,7 @@ export class MissionsService {
     const deliveryAt = new Date(dto.deliveryAt);
     this.checkDates(pickupAt, deliveryAt);
     await this.checkClient(dto.clientId);
-    if (dto.driverId) await this.checkDriver(dto.driverId);
+    if (dto.driverId) await this.checkDriver(this.prisma, dto.driverId);
     const planned = await this.planned(dto);
     const { plannedKmSource: _source, ...fields } = dto;
 
@@ -100,13 +104,35 @@ export class MissionsService {
   }
 
   async update(id: string, dto: UpdateMissionDto, actor: AuthUser) {
-    const before = await this.editable(id);
     const pickupAt = dto.pickupAt ? new Date(dto.pickupAt) : undefined;
     const deliveryAt = dto.deliveryAt ? new Date(dto.deliveryAt) : undefined;
-    this.checkDates(pickupAt ?? before.pickupAt, deliveryAt ?? before.deliveryAt);
     if (dto.clientId) await this.checkClient(dto.clientId);
     const { plannedKmSource: _source, ...fields } = dto;
-    return this.change(before, { ...fields, ...(await this.planned(dto)), ...kmSource(dto.plannedKm, dto.plannedKmSource), pickupAt, deliveryAt }, actor);
+    const data = { ...fields, ...(await this.planned(dto)), ...kmSource(dto.plannedKm, dto.plannedKmSource), pickupAt, deliveryAt };
+    await this.change(id, actor, async (before, tx) => {
+      this.checkOpen(before);
+      this.checkDates(pickupAt ?? before.pickupAt, deliveryAt ?? before.deliveryAt);
+      if (dto.clientId && dto.clientId !== before.clientId) await this.moveWaybills(tx, id, dto.clientId, actor);
+      return data;
+    });
+    return this.get(id);
+  }
+
+  /**
+   * La mission change de client : ses lettres de voiture suivent et repassent « à affecter », le bureau confirme leur rattachement.
+   * Refusé si l'une d'elles est déjà facturée à l'ancien client.
+   */
+  private async moveWaybills(tx: Prisma.TransactionClient, missionId: string, clientId: string, actor: AuthUser) {
+    const where = { missionId, OR: [{ clientId: null }, { clientId: { not: clientId } }] };
+    await lockRows(tx, 'Waybill', (await tx.waybill.findMany({ where, select: { id: true } })).map((w) => w.id));
+    if (await tx.invoiceLine.count({ where: { waybill: where, ...activeInvoiceLine(tx) } })) {
+      throw new ConflictException('Une lettre de voiture de cette mission est déjà facturée à son client actuel : le client de la mission ne se change plus');
+    }
+    for (const before of await tx.waybill.findMany({ where })) {
+      const status = before.status === 'DISCARDED' ? 'DISCARDED' : 'TO_ASSIGN';
+      const after = await tx.waybill.update({ where: { id: before.id }, data: { clientId, contractId: null, status, assignedAt: null, assignedById: null } });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Waybill', entityId: before.id, before, after }, tx);
+    }
   }
 
   /**
@@ -114,48 +140,62 @@ export class MissionsService {
    * un km GPS douteux. `null` efface une valeur : le calcul retombe alors sur le prévu.
    */
   async setTransport(id: string, dto: MissionTransportDto, actor: AuthUser) {
-    const before = await this.find(id);
-    if (before.status === 'CANCELLED') throw new ConflictException('Mission annulée : non modifiable');
     for (const [key, vehicle] of [['truckId', 'truck'], ['trailerId', 'trailer']] as const) {
       const value = dto[key];
       if (value && !(await (this.prisma[vehicle] as typeof this.prisma.truck).count({ where: { id: value } }))) {
         throw new NotFoundException(vehicle === 'truck' ? 'Camion introuvable' : 'Remorque introuvable');
       }
     }
-    const { client: _client, driver: _driver, ...mission } = before;
     // Le mode de retour est toujours renseigné (à vide par défaut) : un `null` envoyé est ignoré
     const { returnMode, plannedKmSource, ...rest } = dto;
     // Des km réels saisis au bureau remplacent le relevé GPS incomplet : il n'y a plus rien à vérifier
     const checked = typeof dto.actualKm === 'number' ? { gpsPartialKm: null } : {};
-    return this.change(mission, { ...rest, ...checked, ...kmSource(dto.plannedKm, plannedKmSource), ...(returnMode ? { returnMode } : {}) }, actor);
+    await this.change(id, actor, (before) => {
+      if (before.status === 'CANCELLED') throw new ConflictException('Mission annulée : non modifiable');
+      return { ...rest, ...checked, ...kmSource(dto.plannedKm, plannedKmSource), ...(returnMode ? { returnMode } : {}) };
+    });
+    return this.get(id);
   }
 
+  /**
+   * Confie la mission à un conducteur, ou la remet « à affecter ». Déjà commencée, elle peut seulement être reprise par un autre conducteur,
+   * une fois le service du premier terminé (départ, maladie, relais) : elle reste en cours, avec ses étapes déjà faites.
+   * Chargement groupé : un seul camion, donc le conducteur change pour toutes ses missions à la fois.
+   */
   async assign(id: string, driverId: string | null, actor: AuthUser) {
-    const before = await this.editable(id);
-    if (before.status === 'IN_PROGRESS') throw new ConflictException('La mission est déjà commencée');
-    if (driverId) await this.checkDriver(driverId);
-    const data = { driverId, status: driverId ? 'PLANNED' : 'DRAFT' } as const;
-    if (!before.loadGroupId) return this.change(before, data, actor);
-    // Chargement groupé : un seul camion, donc le conducteur change pour toutes ses missions à la fois
     await this.prisma.$transaction(async (tx) => {
-      const members = await tx.mission.findMany({ where: { loadGroupId: before.loadGroupId, status: { not: 'CANCELLED' } } });
-      const begun = members.find((m) => m.status === 'IN_PROGRESS' || m.status === 'DELIVERED');
-      if (begun) throw new ConflictException(`La mission ${begun.reference} du même chargement est déjà commencée : dégroupez d’abord`);
-      for (const member of members) {
-        const after = await tx.mission.update({ where: { id: member.id }, data });
-        await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: member.id, before: member, after }, tx);
+      const mission = await this.lock(tx, id);
+      this.checkOpen(mission);
+      if (driverId) await this.checkDriver(tx, driverId);
+      if (driverId === mission.driverId) return;
+      const members = mission.loadGroupId ? await tx.mission.findMany({ where: { loadGroupId: mission.loadGroupId, status: { not: 'CANCELLED' } } }) : [mission];
+      const delivered = members.find((m) => m.status === 'DELIVERED');
+      if (delivered) throw new ConflictException(`La mission ${delivered.reference} du même chargement est déjà livrée : dégroupez d’abord`);
+      if (members.some((m) => m.status === 'IN_PROGRESS')) await this.checkRelay(tx, mission.driverId, driverId);
+      for (const before of members) {
+        const data = before.status === 'IN_PROGRESS' ? { driverId, relayedAt: new Date() } : { driverId, status: driverId ? ('PLANNED' as const) : ('DRAFT' as const) };
+        const after = await tx.mission.update({ where: { id: before.id }, data });
+        await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: before.id, before, after }, tx);
       }
     });
     return this.get(id);
   }
 
+  /** Mission commencée : jamais sans conducteur, et jamais retirée à quelqu'un qui est en train de la faire. */
+  private async checkRelay(tx: Prisma.TransactionClient, from: string | null, to: string | null) {
+    if (!to) throw new ConflictException('La mission est déjà commencée : confiez-la à un autre conducteur, ou annulez-la');
+    if (from && (await tx.dutySession.count({ where: { driverId: from, status: { not: 'ENDED' } } }))) {
+      throw new ConflictException('La mission est déjà commencée et son conducteur est en service : terminez d’abord son service depuis la carte');
+    }
+  }
+
   /** Seule une mission jamais commencée se supprime ; sinon on l'annule. */
   async remove(id: string, actor: AuthUser) {
-    const before = await this.find(id);
-    if (before.startedAt || (await this.prisma.waybill.count({ where: { missionId: id } }))) {
-      throw new ConflictException('Mission commencée : annulez-la au lieu de la supprimer');
-    }
     await this.prisma.$transaction(async (tx) => {
+      const before = await this.lock(tx, id);
+      if (before.startedAt || (await tx.waybill.count({ where: { missionId: id } }))) {
+        throw new ConflictException('Mission commencée : annulez-la au lieu de la supprimer');
+      }
       await tx.mission.delete({ where: { id } });
       await this.audit.log({ actor, action: 'DELETE', entity: ENTITY, entityId: id, before }, tx);
       await leaveGroup(tx, this.audit, before, actor);
@@ -193,29 +233,25 @@ export class MissionsService {
    */
   async progress(id: string, step: MissionStep, user: AuthUser) {
     const driverId = user.driverId!;
-    const before = await this.getMine(id, driverId);
-    if (before.status !== (step === 'start' ? 'PLANNED' : 'IN_PROGRESS')) {
-      throw new ConflictException(step === 'start' ? 'Cette mission ne peut pas être démarrée' : "Cette mission n'est pas en cours");
-    }
-    // Chaque étape intermédiaire exige la précédente, et ne se refait pas
-    const previous: Partial<Record<MissionStep, 'enRouteAt' | 'arrivedAt'>> = { arrived: 'enRouteAt', loaded: 'arrivedAt' };
-    const stamp: Partial<Record<MissionStep, 'enRouteAt' | 'arrivedAt' | 'loadedAt'>> = { enroute: 'enRouteAt', arrived: 'arrivedAt', loaded: 'loadedAt' };
-    const field = stamp[step];
-    if (field && before[field]) throw new ConflictException('Étape déjà enregistrée');
-    const need = previous[step];
-    if (need && !before[need]) throw new ConflictException(`Étape précédente manquante : ${LABEL[need]}`);
-    if (!(await this.prisma.dutySession.count({ where: { driverId, status: 'ACTIVE' } }))) {
-      throw new ConflictException('Démarrez (ou reprenez) votre service avant');
-    }
-    const now = new Date();
-    // `before` n'a pas les champs de gestion (masqués au conducteur) : on relit la ligne complète pour le journal
-    const mission = await this.prisma.mission.findUniqueOrThrow({ where: { id } });
-    const data: Prisma.MissionUncheckedUpdateInput =
-      step === 'start' ? { status: 'IN_PROGRESS', startedAt: now }
-      : step === 'deliver' ? { status: 'DELIVERED', deliveredAt: now, ...(await this.freezeActuals(mission, driverId, now)) }
-      : { [field!]: now };
     // Le conducteur n'est jamais bloqué : s'il livre avec un autre camion que le reste du groupe, le bureau est averti (missionLoads)
-    await this.change(mission, data, user, { driver: true });
+    await this.change(id, user, async (before, tx) => {
+      if (before.driverId !== driverId) throw new NotFoundException('Mission introuvable');
+      if (before.status !== (step === 'start' ? 'PLANNED' : 'IN_PROGRESS')) {
+        throw new ConflictException(step === 'start' ? 'Cette mission ne peut pas être démarrée' : "Cette mission n'est pas en cours");
+      }
+      // Chaque étape intermédiaire exige la précédente, et ne se refait pas
+      const field = STAMP[step];
+      if (field && before[field]) throw new ConflictException('Étape déjà enregistrée');
+      const need = PREVIOUS[step];
+      if (need && !before[need]) throw new ConflictException(`Étape précédente manquante : ${LABEL[need]}`);
+      if (!(await tx.dutySession.count({ where: { driverId, status: 'ACTIVE' } }))) {
+        throw new ConflictException('Démarrez (ou reprenez) votre service avant');
+      }
+      const now = new Date();
+      if (field) return { [field]: now };
+      if (step === 'start') return { status: 'IN_PROGRESS', startedAt: now };
+      return { status: 'DELIVERED', deliveredAt: now, ...(await this.freezeActuals(tx, before, driverId, now)) };
+    }, { driver: true });
     return this.getMine(id, driverId);
   }
 
@@ -225,29 +261,31 @@ export class MissionsService {
    * Fige à la livraison ce qui a vraiment été fait : km d'après le GPS du conducteur pendant la mission, jours (`daysAtDelivery`),
    * camion et remorque du service en cours. Rien de ce qui manque n'est inventé : sans position GPS, ou si le GPS a été coupé en route
    * (`gpsPartialKm`, « km à vérifier »), `actualKm` reste vide et le calcul garde le prévu. Le bureau peut corriger ensuite.
+   * Mission reprise en cours de route : seuls les km du deuxième conducteur sont relevés, il manque ceux du premier.
    */
-  private async freezeActuals(mission: Mission, driverId: string, now: Date): Promise<Prisma.MissionUncheckedUpdateInput> {
+  private async freezeActuals(tx: Prisma.TransactionClient, mission: Mission, driverId: string, now: Date): Promise<Prisma.MissionUncheckedUpdateInput> {
     const from = mission.startedAt ?? now;
-    const [positions, pauses, duty] = await Promise.all([
-      this.prisma.gpsPosition.findMany({
-        where: { driverId, recordedAt: { gte: from, lte: now } },
-        select: { latitude: true, longitude: true, recordedAt: true },
-      }),
-      this.prisma.dutyPause.findMany({
-        where: { dutySession: { driverId }, startedAt: { lte: now }, OR: [{ endedAt: null }, { endedAt: { gte: from } }] },
-        select: { startedAt: true, endedAt: true },
-      }),
-      this.prisma.dutySession.findFirst({
-        where: { driverId, status: 'ACTIVE' },
-        select: { assignment: { select: { truckId: true, trailerId: true } } },
-      }),
-    ]);
-    const { km, partial } = missionPath(positions, from, now, mission.plannedKm, pauses);
+    const seenFrom = mission.relayedAt ?? from;
+    const positions = await tx.gpsPosition.findMany({
+      where: { driverId, recordedAt: { gte: seenFrom, lte: now } },
+      select: { latitude: true, longitude: true, recordedAt: true },
+    });
+    const pauses = await tx.dutyPause.findMany({
+      where: { dutySession: { driverId }, startedAt: { lte: now }, OR: [{ endedAt: null }, { endedAt: { gte: seenFrom } }] },
+      select: { startedAt: true, endedAt: true },
+    });
+    const duty = await tx.dutySession.findFirst({
+      where: { driverId, status: 'ACTIVE' },
+      select: { assignment: { select: { truckId: true, trailerId: true } } },
+    });
+    const path = missionPath(positions, seenFrom, now, mission.plannedKm, pauses);
+    const km = path.km;
+    const partial = path.partial || (mission.relayedAt !== null && positions.length > 0);
     const truckId = duty?.assignment.truckId ?? null;
     return {
       actualKm: km > 0 && !partial ? km : null,
       gpsPartialKm: partial ? km : null,
-      ...(await this.daysAtDelivery(mission, driverId, truckId, from, now)),
+      ...(await this.daysAtDelivery(tx, mission, driverId, truckId, from, now)),
       actualsFrozenAt: now,
       truckId,
       trailerId: duty?.assignment.trailerId ?? null,
@@ -263,12 +301,12 @@ export class MissionsService {
    *   conducteur changer de camion dans la journée.
    * - Les missions d'un même chargement groupé gardent chacune leur durée : leur trajet commun n'est compté qu'une fois, au chiffrage.
    */
-  private async daysAtDelivery(mission: Mission, driverId: string, truckId: string | null, from: Date, now: Date): Promise<Pick<Mission, 'actualDays' | 'actualDriverDays'>> {
+  private async daysAtDelivery(tx: Prisma.TransactionClient, mission: Mission, driverId: string, truckId: string | null, from: Date, now: Date): Promise<Pick<Mission, 'actualDays' | 'actualDriverDays'>> {
     const planned = mission.plannedDays;
     if (planned === 0) return { actualDays: null, actualDriverDays: null };
     const day = (instant: Date) => new Date(`${parisDay(instant)}T00:00:00Z`);
     const [first, last] = [day(from), day(now)];
-    const others = await this.prisma.mission.findMany({
+    const others = await tx.mission.findMany({
       where: {
         id: { not: mission.id }, status: 'DELIVERED', startedAt: { lte: now }, deliveredAt: { gte: addDays(first, -60) },
         AND: [
@@ -321,17 +359,42 @@ export class MissionsService {
     };
   }
 
-  private async change(before: Mission, data: Prisma.MissionUncheckedUpdateInput, actor: AuthUser, { driver = false } = {}) {
-    // Une mission annulée quitte son chargement : elle ne doit plus porter une part du coût
-    const leaving = data.status === 'CANCELLED' && before.loadGroupId !== null;
+  /**
+   * Modifie une mission : `edit` vérifie son état et rend les valeurs à écrire, une fois la mission verrouillée et relue. Deux gestes au même
+   * instant (le conducteur livre, le bureau annule) passent donc l'un après l'autre, et le second voit ce que le premier a fait.
+   */
+  private async change(
+    id: string,
+    actor: AuthUser,
+    edit: (before: Mission, tx: Prisma.TransactionClient) => Prisma.MissionUncheckedUpdateInput | Promise<Prisma.MissionUncheckedUpdateInput>,
+    { driver = false } = {},
+  ) {
     await this.prisma.$transaction(async (tx) => {
-      if (before.loadGroupId) await lockRows(tx, 'LoadGroup', [before.loadGroupId]);
-      const after: Mission = await tx.mission.update({ where: { id: before.id }, data: leaving ? { ...data, loadGroupId: null } : data });
+      const before = await this.lock(tx, id, { group: !driver });
+      const data = await edit(before, tx);
+      // Une mission annulée quitte son chargement : elle ne doit plus porter une part du coût
+      const leaving = data.status === 'CANCELLED' && before.loadGroupId !== null;
+      const after = await tx.mission.update({ where: { id }, data: leaving ? { ...data, loadGroupId: null } : data });
       if (after.loadGroupId && !driver) await this.keepTogether(tx, before, after);
-      await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: before.id, before, after }, tx);
+      await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: id, before, after }, tx);
       if (leaving) await leaveGroup(tx, this.audit, before, actor);
     });
-    return this.get(before.id);
+  }
+
+  /**
+   * Verrouille la mission jusqu'à la fin de la transaction, puis la relit. Chargement groupé : lui d'abord, puis toutes ses missions
+   * (même ordre partout, sinon deux demandes pourraient s'attendre l'une l'autre).
+   */
+  private async lock(tx: Prisma.TransactionClient, id: string, { group = true } = {}): Promise<Mission> {
+    const seen = group ? await tx.mission.findUnique({ where: { id }, select: { loadGroupId: true } }) : null;
+    const loadGroupId = seen?.loadGroupId ?? null;
+    if (loadGroupId) await lockRows(tx, 'LoadGroup', [loadGroupId]);
+    const others = loadGroupId ? await tx.mission.findMany({ where: { loadGroupId }, select: { id: true } }) : [];
+    await lockRows(tx, 'Mission', [...new Set([id, ...others.map((m) => m.id)])]);
+    const mission = await tx.mission.findUnique({ where: { id } });
+    if (!mission) throw new NotFoundException('Mission introuvable');
+    if (group && mission.loadGroupId !== loadGroupId) throw new ConflictException('Cette mission vient de changer : réessayez');
+    return mission;
   }
 
   /** Chargement groupé = un seul trajet : une de ses missions ne change pas seule de conducteur, de camion ou de dates. */
@@ -342,11 +405,8 @@ export class MissionsService {
     if (reason) throw new ConflictException(`${after.reference} fait partie du chargement ${group.reference}. ${reason}. Retirez-la d’abord du chargement`);
   }
 
-  private async editable(id: string) {
-    const mission = await this.prisma.mission.findUnique({ where: { id } });
-    if (!mission) throw new NotFoundException('Mission introuvable');
-    if (FROZEN.includes(mission.status)) throw new ConflictException('Mission livrée ou annulée : non modifiable');
-    return mission;
+  private checkOpen({ status }: Mission) {
+    if (FROZEN.includes(status)) throw new ConflictException('Mission livrée ou annulée : non modifiable');
   }
 
   private checkDates(pickupAt: Date, deliveryAt: Date) {
@@ -359,8 +419,10 @@ export class MissionsService {
     }
   }
 
-  private async checkDriver(id: string) {
-    const driver = await this.prisma.driver.findUnique({ where: { id }, select: { status: true } });
+  /** Dans une transaction, la fiche est verrouillée : elle ne peut pas être suspendue au même instant. */
+  private async checkDriver(db: Prisma.TransactionClient, id: string) {
+    if (db !== this.prisma) await lockRows(db, 'Driver', [id]);
+    const driver = await db.driver.findUnique({ where: { id }, select: { status: true } });
     if (!driver) throw new NotFoundException('Conducteur introuvable');
     if (driver.status !== 'ACTIVE') throw new ConflictException('Ce conducteur est suspendu ou sorti');
   }

@@ -1,11 +1,12 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DutySession, InspectionType, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { checkDriverDocuments } from '../../common/driver-documents-check';
+import { isPlausible } from '../../common/gps-distance';
 import { lockRows } from '../../common/lock';
 import { lockAssignments } from '../../common/overlap';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AssignmentFull, AssignmentsService, presentAssignment } from '../assignments/assignments.service';
+import { AssignmentFull, AssignmentsService, assignmentForDriver } from '../assignments/assignments.service';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { ListSessionsDto, StartDutyDto } from './duty.dto';
@@ -61,7 +62,7 @@ export class DutyService {
     }
 
     return {
-      assignment: assignment && presentAssignment(assignment),
+      assignment: assignment && assignmentForDriver(assignment),
       documents: documentChecks,
       inspections,
       checklists: { truck: checklists.truck, trailer: checklists.trailer },
@@ -72,6 +73,7 @@ export class DutyService {
 
   async start(user: AuthUser, position: StartDutyDto) {
     const driverId = user.driverId!;
+    if (!isPlausible(position)) throw new BadRequestException('Votre position n’est pas encore connue : attendez que le GPS trouve le signal, puis réessayez');
     const { canStart, blockers, assignment } = await this.checks(driverId);
     if (!canStart || !assignment) {
       throw new ConflictException({ statusCode: 409, message: blockers.join(' ; '), blockers });

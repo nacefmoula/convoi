@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { toCents } from '../../common/money';
 
 export interface AmountLine {
   quantity: Prisma.Decimal.Value;
@@ -46,7 +47,6 @@ interface FrozenRate {
   baseCents: number;
   vatCents: number;
 }
-const toCents = (value: Prisma.Decimal) => value.times(100).toDecimalPlaces(0).toNumber();
 export const freezeRates = (rates: VatRate[]): FrozenRate[] => rates.map(({ rate, base, vat }) => ({ rate, baseCents: toCents(base), vatCents: toCents(vat) }));
 
 /** TVA par taux d'une facture ou d'un avoir : celle figée à l'émission si elle existe, sinon calculée sur les lignes. */

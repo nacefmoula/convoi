@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, SosNature } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
+import { isPlausible } from '../../common/gps-distance';
 import { lockRows } from '../../common/lock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -46,12 +47,14 @@ export class SosService {
       .then((sos) => ({ sos }));
   }
 
-  /** Un SOS part toujours, même sans GPS : on reprend alors la dernière position du service en cours. */
-  async create({ nature, latitude, longitude, requestId }: CreateSosDto, user: AuthUser) {
+  /** Un SOS part toujours, même sans GPS (ou avec une position impossible) : on reprend alors la dernière position du service en cours. */
+  async create({ nature, requestId, ...sent }: CreateSosDto, user: AuthUser) {
     const driverId = user.driverId!;
-    if ((latitude === undefined) !== (longitude === undefined)) {
+    if ((sent.latitude === undefined) !== (sent.longitude === undefined)) {
       throw new BadRequestException('Envoyez la latitude et la longitude, ou aucune des deux');
     }
+    const known = sent.latitude !== undefined && sent.longitude !== undefined && isPlausible({ latitude: sent.latitude, longitude: sent.longitude });
+    const { latitude, longitude } = known ? sent : {};
     const dedupeKey = requestId ? `sos:${driverId}:${requestId}` : null;
     const driver = await this.prisma.driver.findUniqueOrThrow({
       where: { id: driverId },

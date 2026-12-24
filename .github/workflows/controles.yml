@@ -75,5 +75,6 @@ jobs:
         run: |
           docker build --tag Convoi-api:controle .
           docker build --tag Convoi-sauvegarde:controle deploiement/sauvegarde
+          ./outils/tests-sauvegarde.sh Convoi-sauvegarde:controle
           ./controles.sh image Convoi-api:controle
           ./controles.sh image Convoi-sauvegarde:controle
