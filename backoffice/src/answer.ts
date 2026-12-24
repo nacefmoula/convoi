@@ -11,6 +11,13 @@ export class ApiError extends Error {
   }
 }
 
+/** Phrase à montrer pour une erreur : celle de l'API ; sinon (défaut du logiciel, refus du navigateur) une phrase générale. Le texte anglais ne va que dans la console. */
+export function errorText(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  console.error(error);
+  return 'Une erreur inattendue est survenue. Rechargez la page, puis réessayez.';
+}
+
 const lost = (): never => {
   throw new ApiError(0, 'Connexion impossible. Vérifiez votre accès à Internet, puis réessayez.');
 };
