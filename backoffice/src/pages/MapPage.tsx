@@ -6,7 +6,7 @@ import { useApi } from '../api';
 import { GuideButton } from '../components/PageGuide';
 import SosDetail from '../components/SosDetail';
 import LiveMap, { dutyState } from '../components/LiveMap';
-import { Chips, EmptyState, Loaded, StatusTag, usePageTitle } from '../components/ui';
+import { Chips, EmptyState, Loaded, ScrollBox, StatusTag, usePageTitle } from '../components/ui';
 import { dateTime, fromNow, fullName, period } from '../format';
 import { DUTY_STATUS } from '../labels';
 import { TONES } from '../tokens';
@@ -77,36 +77,38 @@ export default function MapPage() {
             ]}
           />
         </div>
-        <div className="map-rows">
-          {live.isPending && <Skeleton active avatar style={{ padding: 16 }} />}
-          {live.isError && <Loaded query={live}>{() => null}</Loaded>}
-          {live.data && !shown.length && <EmptyState icon={MapPinOff} text="Aucun conducteur dans cette vue." />}
-          {live.data && shown.map(({ driver, session }) => {
-            const mission = session && missionOf(driver.id);
-            return (
-              <button
-                key={driver.id}
-                type="button"
-                className={session && session.sessionId === selected ? 'map-row map-row-on' : 'map-row'}
-                disabled={!session}
-                aria-pressed={!!session && session.sessionId === selected}
-                onMouseEnter={() => setHovered(session?.sessionId)}
-                onMouseLeave={() => setHovered(undefined)}
-                onClick={() => select(session!.sessionId === selected ? undefined : session!.sessionId)}
-              >
-                <Avatar style={{ flex: 'none', fontWeight: 600, ...TONES[session ? 'blue' : 'neutral'] }}>{driver.firstName[0]}{driver.lastName[0]}</Avatar>
-                <span className="map-row-text">
-                  <strong>{fullName(driver)}</strong>
-                  {session && <span>{session.truck.code}{session.trailer && ` + ${session.trailer.code}`}{mission && `, ${mission.pickupCity} → ${mission.deliveryCity}`}</span>}
-                </span>
-                <span className="map-row-state">
-                  <StatusTag labels={DUTY_STATUS} value={session ? dutyState(session) : 'OFF'} />
-                  {session && <span className="muted">{session.position ? fromNow(session.position.recordedAt) : 'Aucune position'}</span>}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <ScrollBox className="map-rows" label="Conducteurs, à faire défiler avec les flèches">
+          <div>
+            {live.isPending && <Skeleton active avatar style={{ padding: 16 }} />}
+            {live.isError && <Loaded query={live}>{() => null}</Loaded>}
+            {live.data && !shown.length && <EmptyState icon={MapPinOff} text="Aucun conducteur dans cette vue." />}
+            {live.data && shown.map(({ driver, session }) => {
+              const mission = session && missionOf(driver.id);
+              return (
+                <button
+                  key={driver.id}
+                  type="button"
+                  className={session && session.sessionId === selected ? 'map-row map-row-on' : 'map-row'}
+                  disabled={!session}
+                  aria-pressed={!!session && session.sessionId === selected}
+                  onMouseEnter={() => setHovered(session?.sessionId)}
+                  onMouseLeave={() => setHovered(undefined)}
+                  onClick={() => select(session!.sessionId === selected ? undefined : session!.sessionId)}
+                >
+                  <Avatar style={{ flex: 'none', fontWeight: 600, ...TONES[session ? 'blue' : 'neutral'] }}>{driver.firstName[0]}{driver.lastName[0]}</Avatar>
+                  <span className="map-row-text">
+                    <strong>{fullName(driver)}</strong>
+                    {session && <span>{session.truck.code}{session.trailer && ` + ${session.trailer.code}`}{mission && `, ${mission.pickupCity} → ${mission.deliveryCity}`}</span>}
+                  </span>
+                  <span className="map-row-state">
+                    <StatusTag labels={DUTY_STATUS} value={session ? dutyState(session) : 'OFF'} />
+                    {session && <span className="muted">{session.position ? fromNow(session.position.recordedAt) : 'Aucune position'}</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </ScrollBox>
       </aside>
       <div className="map-area">
         <LiveMap
