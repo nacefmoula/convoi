@@ -32,6 +32,8 @@ export default function LeaveCalendar() {
         <span className="calendar-key"><i className="leave leave-APPROVED"><Check aria-hidden /></i> Validé</span>
         <span className="calendar-key"><i className="leave leave-PENDING"><Clock aria-hidden /></i> En attente</span>
       </Flex>
+      {/* Sans les congés, une grille vide ferait croire que personne n'est absent */}
+      {calendar.isError && !calendar.data && <Loaded query={calendar}>{() => null}</Loaded>}
       <Loaded query={drivers}>
         {({ items }) => (
           <ScrollBox className="calendar-scroll" label="Calendrier, à faire défiler avec les flèches">
