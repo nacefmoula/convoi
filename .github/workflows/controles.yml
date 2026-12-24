@@ -1,0 +1,89 @@
+# Contrôles automatiques à chaque envoi sur GitHub : rien n'est déployé, aucun secret n'est utilisé.
+# Les mêmes contrôles se lancent sur un poste avec ./controles.sh.
+name: Contrôles
+
+on:
+  push:
+    branches: [main, v1-production]
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1' # chaque lundi : une faille publiée depuis se voit même sans modification du code
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: convoi, POSTGRES_PASSWORD: essai, POSTGRES_DB: convoi_test }
+        ports: ['127.0.0.1:5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U convoi -d convoi_test" --health-interval 3s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:latest
+        ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']
+    env:
+      TEST_DATABASE_URL: postgresql://convoi:essai@127.0.0.1:5432/convoi_test?schema=public
+    defaults: { run: { working-directory: server } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - run: npm ci --no-fund
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:e2e
+
+  backoffice:
+    name: Back-office
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults: { run: { working-directory: backoffice } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: backoffice/package-lock.json }
+      - run: npm ci --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  mobile:
+    name: Application mobile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with: { channel: stable, flutter-version: 3.50.3, cache: true }
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+
+  securite:
+    name: Sécurité
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 } # tout l'historique : un secret effacé reste lisible dans les anciens commits
+      - run: ./controles.sh securite
+      - name: Image de production, avec ses paquets système
+        run: |
+          docker build --tag Convoi-api:controle .
+          docker build --tag Convoi-sauvegarde:controle deploiement/sauvegarde
+          ./controles.sh image Convoi-api:controle
+          ./controles.sh image Convoi-sauvegarde:controle
