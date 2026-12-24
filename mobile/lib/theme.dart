@@ -84,6 +84,8 @@ ThemeData convoiTheme(Brightness brightness) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true, fillColor: c.card, contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
       labelStyle: TextStyle(letterSpacing: 0, color: c.ink2), border: border(c.line), enabledBorder: border(c.line), focusedBorder: border(c.blue, 2),
+      // Le rouge par défaut n'a pas assez de contraste sur le fond de page
+      errorStyle: TextStyle(letterSpacing: 0, color: c.redText),
     ),
   );
 }

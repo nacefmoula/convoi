@@ -24,6 +24,9 @@ class Phone {
   final api = FakeApi(), store = FakeStore(), bio = FakeBiometrics(), ringer = FakeRinger();
   final camera = FakeCamera(), drafts = FakeDrafts();
 
+  /// Toutes les autorisations sont déjà données ; `access.asked.clear()` : aucune n'a encore été demandée.
+  final access = FakeAccess({for (final a in Access.values) a: AccessState.granted})..asked.addAll(Access.values);
+
   /// Nombre de fois où le suivi GPS a démarré.
   int listened = 0;
   late final gps = StreamController<Place>.broadcast(onListen: () => listened++);
@@ -48,7 +51,6 @@ class Phone {
     tester.platformDispatcher.textScaleFactorTestValue = scale;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    final access = FakeAccess({for (final a in Access.values) a: AccessState.granted})..asked.addAll(Access.values);
     await tester.pumpWidget(ProviderScope(
       // Une clé neuve : l'application repart vraiment de zéro
       key: UniqueKey(),
