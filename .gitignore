@@ -1,5 +1,6 @@
 node_modules/
 dist/
+coverage/
 .env
 .env.production
 *.log
@@ -9,6 +10,7 @@ server/uploads/
 docs/*
 !docs/DEPLOIEMENT.md
 !docs/AUDIT.md
+!docs/DECISIONS.md
 
 # Version en place sur un serveur (production.sh)
 deploiement/etat/

@@ -13,6 +13,7 @@ import { nextNumber } from '../src/common/numbering';
 import { CRITERIA, addMonthsTo, globalScore, monthOf } from '../src/common/rating';
 import { hashPassword } from '../src/common/password';
 import { workingDays } from '../src/common/working-days';
+import { textKey } from '../src/common/text-key';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { AuditService } from '../src/modules/audit/audit.service';
 import { MailService } from '../src/modules/billing/mail.service';
@@ -265,7 +266,7 @@ async function seedBilling() {
         const fileId = await ops.add({ buffer, originalname: filename, size: buffer.length }, { ownerDriverId: driver.id });
         pages.push({ kind, position, fileId });
       }
-      await tx.waybill.create({ data: { ...data, id, driverId: driver.id, pages: { create: pages } } });
+      await tx.waybill.create({ data: { ...data, numberKey: textKey(data.number) || null, id, driverId: driver.id, pages: { create: pages } } });
     });
   };
   const missionId = async (n: number) =>

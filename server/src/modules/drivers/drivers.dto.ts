@@ -1,5 +1,5 @@
 import { DriverStatus } from '@prisma/client';
-import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
 import { IsDay, Optional } from '../../common/validation';
 
@@ -68,6 +68,10 @@ export class UpdateDriverDto {
   /** Un conducteur suspendu ou sorti ne peut plus se connecter. */
   @Optional() @IsEnum(DriverStatus)
   status?: DriverStatus;
+
+  /** Suspendu ou sorti alors qu'il est en service ou affecté : confirme que son service et ses affectations s'arrêtent maintenant. */
+  @Optional() @IsBoolean()
+  stopWork?: boolean;
 }
 
 export class ListDriversDto extends PaginationDto {

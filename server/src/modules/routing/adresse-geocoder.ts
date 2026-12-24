@@ -1,17 +1,20 @@
 import { GeoPoint, Geocoder, ServiceUnavailableError } from './routing.types';
 
-/** API Adresse officielle (Base Adresse Nationale) : gratuite, sans clé, adresses françaises. */
-export const DEFAULT_GEOCODER_URL = 'https://api-adresse.data.gouv.fr';
+/**
+ * Géocodage de la Géoplateforme (IGN, Base Adresse Nationale) : gratuit, sans clé, adresses françaises. Il remplace l'API Adresse de
+ * data.gouv.fr, dont l'arrêt est annoncé ; les réponses ont la même forme.
+ */
+export const DEFAULT_GEOCODER_URL = 'https://data.geopf.fr/geocodage';
 /** En dessous, la correspondance est trop incertaine pour y fonder un calcul de km. */
 const MIN_SCORE = 0.4;
 
 export class AdresseGeocoder implements Geocoder {
-  readonly name = 'API Adresse (data.gouv.fr)';
+  readonly name = 'Géoplateforme (IGN)';
 
   constructor(private readonly baseUrl = DEFAULT_GEOCODER_URL) {}
 
   async geocode(address: string, signal: AbortSignal): Promise<GeoPoint | null> {
-    const url = new URL('/search/', this.baseUrl);
+    const url = new URL(`${this.baseUrl.replace(/\/+$/, '')}/search/`);
     url.searchParams.set('q', address);
     url.searchParams.set('limit', '1');
     let body: unknown;

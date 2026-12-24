@@ -1,0 +1,9 @@
+# Recherche de secrets oubliés (./controles.sh securite), dans tout l'historique Git.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Faux jeton du simulateur Pennylane, utilisé seulement par les tests"
+condition = "AND"
+paths = ['''server/test/pennylane-simule\.mjs''']
+regexes = ['''jeton-de-test-jamais-affiche-0123456789''']

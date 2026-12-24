@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'access.dart';
+import 'app_name.dart';
 import 'data.dart';
 import 'external.dart';
 import 'feel.dart';
@@ -30,7 +33,33 @@ import 'session.dart';
 import 'theme.dart';
 import 'tracking.dart';
 
-void main() => runApp(const ProviderScope(child: ConvoiApp()));
+void main() {
+  // Écran impossible à construire (bug) : une phrase simple au lieu du rectangle gris de Flutter
+  if (kReleaseMode) ErrorWidget.builder = (_) => const BrokenView();
+  runApp(const ProviderScope(child: ConvoiApp()));
+}
+
+class BrokenView extends StatelessWidget {
+  const BrokenView({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Directionality(
+        textDirection: TextDirection.ltr,
+        child: ColoredBox(
+          color: Color(0xFFF4F6F8),
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                "Cette partie n'a pas pu s'afficher. Fermez l'application, rouvrez-la, et prévenez le bureau si cela continue.",
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Inter', fontSize: 17, color: Color(0xFF111111)),
+              ),
+            ),
+          ),
+        ),
+      );
+}
 
 /// Chemin imposé par l'état du compte : connexion, formation, autorisations, puis l'accueil.
 String? guard(AsyncValue<Session> session, String path) {
@@ -74,7 +103,8 @@ final routerProvider = Provider((ref) {
             StatefulShellBranch(routes: [GoRoute(path: path, builder: (_, _) => screen)]),
         ],
       ),
-      GoRoute(path: '/sos', builder: (_, _) => const SosScreen()),
+      // Sans transition : ouvert depuis l'écran verrouillé, l'application apparaîtrait dessous pendant l'animation
+      GoRoute(path: '/sos', pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: const SosScreen())),
       GoRoute(path: '/service', builder: (_, _) => const StartDutyScreen()),
       GoRoute(path: '/camion', builder: (_, _) => const ChooseVehicleScreen()),
       GoRoute(path: '/localisation', builder: (_, _) => const LocationRequiredScreen()),
@@ -110,6 +140,26 @@ final routerProvider = Provider((ref) {
   return router;
 });
 
+/// L'écran SOS est affiché (ou la demande d'accès à l'appareil photo, ouverte par lui). Il passe devant l'écran réduit de
+/// conduite, les messages et le verrou. Lu dans le navigateur : toujours juste, même si la session se ferme entre-temps.
+final sosOpenProvider = NotifierProvider<SosOpen, bool>(SosOpen.new);
+
+class SosOpen extends Notifier<bool> {
+  @override
+  bool build() {
+    final pages = ref.watch(routerProvider).routerDelegate;
+    bool onTop() => pages.currentConfiguration.matches.reversed
+        .map((page) => page.matchedLocation).skipWhile((path) => path.startsWith('/autorisation/')).firstOrNull == '/sos';
+    void update() => ref.mounted && state != onTop() ? state = onTop() : null;
+    void moved() => SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks
+        ? SchedulerBinding.instance.addPostFrameCallback((_) => update()) // écran en construction : rien ne se change maintenant
+        : update();
+    pages.addListener(moved);
+    ref.onDispose(() => pages.removeListener(moved));
+    return onTop();
+  }
+}
+
 class ConvoiApp extends ConsumerWidget {
   const ConvoiApp({super.key});
 
@@ -123,8 +173,17 @@ class ConvoiApp extends ConsumerWidget {
     ref.watch(keepAwakeProvider);
     ref.watch(bellProvider);
     final message = ref.watch(messageToShowProvider);
+    final Widget? cover;
+    if (locked && !sosOpen) {
+      // Le verrou d'abord : rien de l'application n'est lisible ni touchable avant l'empreinte, le visage ou le mot de passe
+      cover = const LockScreen();
+    } else if (driving && !sosOpen) {
+      cover = const DrivingScreen();
+    } else {
+      cover = message == null ? null : MessageAlert(message, key: ValueKey(message.id));
+    }
     return MaterialApp.router(
-      title: 'Convoi Conducteur',
+      title: appName,
       scaffoldMessengerKey: _messages,
       debugShowCheckedModeBanner: false,
       locale: const Locale('fr'),
@@ -138,11 +197,8 @@ class ConvoiApp extends ConsumerWidget {
       // L'écran en cours est gardé dessous : il revient tel quel à l'arrêt
       builder: (context, child) => LockWatcher(
         child: Stack(children: [
-          child!,
-          if (message != null) Positioned.fill(child: MessageAlert(message, key: ValueKey(message.id))),
-          if (driving && !sosOpen) const Positioned.fill(child: DrivingScreen()),
-          // Tout en haut : rien de l'application n'est lisible ni touchable avant l'empreinte ou le visage
-          if (locked) const Positioned.fill(child: LockScreen()),
+          ExcludeFocus(excluding: cover != null, child: child!),
+          if (cover != null) Positioned.fill(child: cover),
         ]),
       ),
     );

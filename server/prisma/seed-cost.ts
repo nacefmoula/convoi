@@ -98,7 +98,7 @@ interface HistoryPrice { day: string; zone: string; priceTtcMc: number; stationC
  * Idempotent : un prix n'est ajouté que si la zone n'a encore rien ce jour-là ; rien d'existant n'est modifié.
  */
 async function seedFuelHistory() {
-  let prices: HistoryPrice[] = [];
+  let prices: HistoryPrice[];
   let origin: 'LIVE' | 'DEMO' = 'LIVE';
   try {
     prices = (JSON.parse(readFileSync(HISTORY_FILE, 'utf8')) as { prices: HistoryPrice[] }).prices;

@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { CostContribution, CostTravelRate, CostYearSettings, Prisma } from '@prisma/client';
+import { CostContribution, CostTravelRate, CostYearSettings } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { parisDay } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -87,7 +87,7 @@ export class CostSettingsService {
         throw new BadRequestException({ statusCode: 400, code: 'PMSS_REQUIRED', message: 'Nouvelle année : le plafond mensuel de la Sécurité sociale (pmssMonthlyCents) est obligatoire' });
       }
       const after = before
-        ? await tx.costYearSettings.update({ where: { year }, data: dto as Prisma.CostYearSettingsUncheckedUpdateInput })
+        ? await tx.costYearSettings.update({ where: { year }, data: dto })
         : await tx.costYearSettings.create({ data: { ...(dto as Omit<UpdateYearSettingsDto, 'pmssMonthlyCents'>), year, pmssMonthlyCents: dto.pmssMonthlyCents! } });
       await this.audit.log({ actor, action: before ? 'UPDATE' : 'CREATE', entity: 'CostYearSettings', entityId: String(year), before, after }, tx);
       return after;
@@ -163,7 +163,7 @@ export class CostSettingsService {
       const before = await tx.costContribution.findUnique({ where: { id } });
       if (!before) throw new NotFoundException('Cotisation introuvable');
       if (dto.year !== undefined) await this.requireYear(dto.year);
-      const after = await tx.costContribution.update({ where: { id }, data: dto as Prisma.CostContributionUncheckedUpdateInput });
+      const after = await tx.costContribution.update({ where: { id }, data: dto });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'CostContribution', entityId: id, before, after }, tx);
       return after;
     });
@@ -197,7 +197,7 @@ export class CostSettingsService {
       const before = await tx.costTravelRate.findUnique({ where: { id } });
       if (!before) throw new NotFoundException('Tarif introuvable');
       if (dto.year !== undefined) await this.requireYear(dto.year);
-      const after = await tx.costTravelRate.update({ where: { id }, data: dto as Prisma.CostTravelRateUncheckedUpdateInput });
+      const after = await tx.costTravelRate.update({ where: { id }, data: dto });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'CostTravelRate', entityId: id, before, after }, tx);
       return after;
     });

@@ -83,10 +83,11 @@ export class SettingsController {
   /** Identité et mentions légales, reprises dans les PDF. Les factures déjà émises ne changent pas. */
   @Patch('company')
   async setCompany(@Body() dto: UpdateCompanyDto, @CurrentUser() actor: AuthUser) {
-    const changes = Object.entries(dto)
-      .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => [key, value ?? COMPANY_DEFAULTS[key as keyof Company]]);
-    await this.save('company', { ...(await this.settings.company()), ...Object.fromEntries(changes) }, actor);
+    const company = { ...(await this.settings.company()) };
+    for (const [key, value] of Object.entries(dto) as [keyof Company, string | null | undefined][]) {
+      if (value !== undefined) company[key] = value ?? COMPANY_DEFAULTS[key];
+    }
+    await this.save('company', company, actor);
     return this.settings.company();
   }
 

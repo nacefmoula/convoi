@@ -148,6 +148,14 @@ git clone git@github.com:<compte>/<dépôt>.git ~/Convoi
 cd ~/Convoi
 ```
 
+À la première connexion, une question s'affiche : « *The authenticity of host 'github.com' can't be established* », suivie d'une **empreinte** (*fingerprint*). Elle permet de vérifier que c'est bien GitHub qui répond. Comparez-la à celle-ci :
+
+```
+SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU
+```
+
+Si elle est identique, tapez `yes` puis Entrée ; la question ne revient plus. Si elle est différente, tapez `no` et arrêtez-vous là : les empreintes officielles sont publiées sur la page « GitHub's SSH key fingerprints » de la documentation de GitHub.
+
 Toutes les commandes suivantes se tapent dans ce dossier. `./production.sh` sans rien derrière affiche la liste de ce qu'il sait faire.
 
 ---
@@ -255,6 +263,10 @@ Le site s'arrête pendant l'opération. Les données d'avant ne sont pas effacé
 
 **Attention aux factures.** Une facture émise après la sauvegarde disparaît, et son numéro serait donné à la suivante. Avant d'en émettre une nouvelle, comparez avec les factures déjà envoyées par e-mail et prévenez votre expert-comptable.
 
+**Attention aux données effacées depuis.** Un conducteur anonymisé, une note RH supprimée ou des positions purgées après la date de la sauvegarde reviennent avec elle. Les durées de conservation s'appliquent de nouveau toutes seules au redémarrage ; en revanche, **refaites à la main les anonymisations** (*Conducteurs*, menu « … », « Anonymiser… »). Tenez-en une petite liste (date et numéro interne, sans le nom), et gardez-la hors du logiciel.
+
+La base mise de côté, `convoi_avant_restauration`, est effacée automatiquement au bout de 30 jours.
+
 ### Le serveur est perdu : repartir ailleurs
 
 1. Refaites les étapes 2 à 6 sur un nouveau serveur.
@@ -265,6 +277,8 @@ Le site s'arrête pendant l'opération. Les données d'avant ne sont pas effacé
 ---
 
 ## 10. L'application Android
+
+> **iPhone et iPad : aucune application n'est livrée.** Le code est prévu pour, mais il n'a jamais été compilé ni essayé sur iPhone. Il faudrait un Mac, un compte développeur Apple (payant) et une période d'essai. Les conducteurs qui ont un iPhone utilisent la tablette Android de la cabine.
 
 L'application se fabrique sur un ordinateur de développement (Flutter et le SDK Android installés), **pas sur le serveur**.
 
@@ -336,7 +350,7 @@ Connecté en administrateur, dans cet ordre :
 ./production.sh mettre-a-jour
 ```
 
-Le script prépare la nouvelle version (le site continue de tourner), fait une sauvegarde, installe, puis attend que le site réponde. Le site est coupé moins d'une minute.
+Le script prépare la nouvelle version (le site continue de tourner), fait une sauvegarde, installe, puis attend que le site réponde. Le site est coupé moins d'une minute, sauf si la base doit être réorganisée : le script l'annonce (« La base est en cours de modification ») et attend jusqu'à 30 minutes. Ne coupez rien pendant ce temps.
 
 **Si la mise à jour échoue, la version d'avant est remise toute seule**, avec vos données d'aujourd'hui. Le message final est « La mise à jour a échoué ; la version … est de nouveau en place et le site répond ». Vous pouvez continuer à travailler : transmettez les messages à la personne qui suit le logiciel.
 
@@ -370,7 +384,7 @@ Commencez toujours par `./production.sh etat`, puis `./production.sh journaux ap
 
 **Être prévenu d'une panne.** Inscrivez l'adresse `https://<votre domaine>/health` dans un service de surveillance (UptimeRobot, Better Stack...). Elle répond « ok » quand tout va bien ; sinon, vous recevez un e-mail.
 
-**Un téléphone est perdu ou volé** : sur la fiche du conducteur, onglet « Appareils », révoquez l'appareil. Il est déconnecté tout de suite.
+**Un téléphone est perdu ou volé** : sur la fiche du conducteur, onglet « Appareils », révoquez l'appareil. Il est déconnecté tout de suite, et ne pourra plus se reconnecter. Le mot de passe du conducteur, lui, marche toujours sur un autre appareil : si quelqu'un a pu le voir, créez aussi un « Nouveau code d'activation » (menu « … » de la fiche) ; l'ancien mot de passe ne sert alors plus à rien.
 
 **Un secret a fui** (`.env.production` lu par quelqu'un) : remplacez `JWT_ACCESS_SECRET` et `JWT_REFRESH_SECRET` par deux nouveaux résultats de `openssl rand -hex 32`, changez le mot de passe SMTP, la clé de stockage et le jeton Pennylane chez leurs fournisseurs, puis `./production.sh demarrer`. Tout le monde devra se reconnecter.
 

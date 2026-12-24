@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WaybillStatus } from '@prisma/client';
-import { Allow, IsBoolean, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { Allow, IsBoolean, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
 import { EmptyAsNull, ToBoolean } from '../../common/validation';
 
@@ -57,6 +57,12 @@ export class AssignWaybillDto {
   /** Mètres de plancher (MPL). Absent : ceux de la mission. */
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(99.99)
   loadingMeters?: number | null;
+}
+
+export class DiscardWaybillDto {
+  /** Pourquoi elle est écartée : doublon, envoyée par erreur… */
+  @IsString() @IsNotEmpty() @MaxLength(300)
+  reason: string;
 }
 
 export class ListWaybillsDto extends PaginationDto {

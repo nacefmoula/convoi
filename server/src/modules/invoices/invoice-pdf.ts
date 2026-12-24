@@ -75,6 +75,7 @@ export async function renderInvoice(
     company,
     client: (invoice.clientSnapshot as unknown as BilledClient | null) ?? invoice.client,
     lines: invoice.lines,
+    vatRates: invoice.vatRates,
     totals: invoice,
     mentions,
   });

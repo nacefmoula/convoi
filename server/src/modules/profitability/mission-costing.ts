@@ -6,20 +6,22 @@
 import { CostReturnMode, CostYearSettings, Mission } from '@prisma/client';
 import { formatDay, parisDay } from '../../common/dates';
 import { loadWeights, splitExactly } from '../../common/loading';
+import { groupDays } from '../../common/truck-calendar';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CostFuelService, FuelReference } from '../cost/cost-fuel.service';
 import { driverInput, vehicleInput } from '../cost/cost-inputs';
 import { CostSettingsService, YearPack } from '../cost/cost-settings.service';
 import { MC_PER_CENT, computeTrip, employerCost, mulDiv, structureShareCents, vehicleCost } from '../cost/engine';
 import type { VehicleCost } from '../cost/engine';
+import { FleetWindow, fleetWindows, trucksSharingStructure } from './fleet-days';
 
 export type MissionTransport = Pick<
   Mission,
-  'plannedKm' | 'plannedDays' | 'plannedTollsCents' | 'actualKm' | 'actualDays' | 'actualTollsCents' | 'driverId' | 'pickupAt' | 'deliveryAt' | 'deliveredAt' | 'returnMode' | 'returnLoadedKm' | 'gpsPartialKm'
+  'plannedKm' | 'plannedDays' | 'plannedTollsCents' | 'actualKm' | 'actualDays' | 'actualDriverDays' | 'actualTollsCents' | 'driverId' | 'pickupAt' | 'deliveryAt' | 'deliveredAt' | 'returnMode' | 'returnLoadedKm' | 'gpsPartialKm'
 >;
 
 /** Mission d'un chargement groupé, avec de quoi partager le coût. */
-export type GroupedMission = MissionTransport & Pick<Mission, 'id' | 'reference' | 'loadingMeters'>;
+export type GroupedMission = MissionTransport & Pick<Mission, 'id' | 'reference' | 'loadingMeters' | 'startedAt'>;
 
 export interface MissionCost {
   /** `MISSING` : la mission n'a pas pu être chiffrée (le coût compte alors 0 et l'écran le dit). */
@@ -38,7 +40,9 @@ export interface MissionCost {
   /** Taux de km à vide appliqué (en ppm), seulement en mode « taux moyen ». */
   returnRatePpm: number | null;
   totalKm: number;
+  /** Jours du camion, et ceux du conducteur (les mêmes, sauf relais ou changement de camion dans la journée). */
   days: number;
+  driverDays: number;
   tollsCents: number;
   costCents: number;
   /** Part d'entretien estimée comprise dans le coût, par véhicule (remplacée par les interventions réelles s'il y en a). */
@@ -59,11 +63,11 @@ export interface MissionCost {
  *   (`returnLoadedKm`, sinon autant que l'aller : moitié-moitié).
  */
 export function missionTrip(i: {
-  km: number; days: number; tollsCents: number; returnMode: CostReturnMode; returnLoadedKm: number | null;
+  km: number; days: number; driverDays?: number; tollsCents: number; returnMode: CostReturnMode; returnLoadedKm: number | null;
   ckMc: number; ccCentsPerDay: number; cjCentsPerDay: number; emptyKmRatePpm: number;
 }) {
   return computeTrip({
-    mode: i.returnMode, outKm: i.km, returnKm: i.km, outDays: i.days, returnDays: 0, tollsCents: i.tollsCents, returnTollsCents: 0, extraFeesCents: 0,
+    mode: i.returnMode, outKm: i.km, returnKm: i.km, outDays: i.days, returnDays: 0, driverDays: i.driverDays, tollsCents: i.tollsCents, returnTollsCents: 0, extraFeesCents: 0,
     ckMc: i.ckMc, ccCentsPerDay: i.ccCentsPerDay, cjCentsPerDay: i.cjCentsPerDay,
     emptyKmRatePpm: i.emptyKmRatePpm,
     share: i.returnMode === 'CHARGE' ? { basis: 'KM', otherKm: i.returnLoadedKm ?? i.km } : undefined,
@@ -82,7 +86,7 @@ export function sheetGap(sheet: { active: boolean; leaseEndedOn: Date | null } |
 }
 
 const missing = (reason: string, truckId: string | null, trailerId: string | null): MissionCost => ({
-  status: 'MISSING', reason, kmToCheck: false, basis: 'PREVU', km: 0, returnMode: 'VIDE', returnKm: 0, returnRatePpm: null, totalKm: 0, days: 0, tollsCents: 0, costCents: 0, maintenanceTruckCents: 0, maintenanceTrailerCents: 0, truckId, trailerId,
+  status: 'MISSING', reason, kmToCheck: false, basis: 'PREVU', km: 0, returnMode: 'VIDE', returnKm: 0, returnRatePpm: null, totalKm: 0, days: 0, driverDays: 0, tollsCents: 0, costCents: 0, maintenanceTruckCents: 0, maintenanceTrailerCents: 0, truckId, trailerId,
 });
 
 /** Une exécution du calcul : garde en mémoire fiches, paramètres et prix du gazole pour ne pas les relire à chaque mission. */
@@ -94,7 +98,7 @@ export class CostingRun {
   private readonly drivers = new Map<string, Awaited<ReturnType<CostingRun['loadDriver']>>>();
   private readonly vehicles = new Map<string, VehicleCost>();
   private readonly employers = new Map<string, ReturnType<typeof employerCost>>();
-  private activeTrucks: number | null = null;
+  private fleet: Promise<Map<string, FleetWindow>> | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -142,9 +146,9 @@ export class CostingRun {
     return this.drivers.get(id)!;
   }
 
-  private async structureShare(settings: CostYearSettings) {
-    this.activeTrucks ??= await this.prisma.truck.count({ where: { status: { not: 'RETIRED' } } });
-    return structureShareCents(settings.structureCostCents, this.activeTrucks);
+  /** Jours de présence de chaque camion dans le parc (lus une seule fois). */
+  fleetDays() {
+    return (this.fleet ??= fleetWindows(this.prisma));
   }
 
   /** Coûts d'un véhicule au gazole d'un jour (mis en mémoire). Erreur : fiche coûts absente, ou contrat terminé avant ce jour. */
@@ -157,9 +161,11 @@ export class CostingRun {
     if (gap || !vehicle.costSheet) return { error: gap! };
     const fuel = await this.fuelOn(pack.settings, day);
     if (!fuel) return { error: 'prix du gazole manquant' };
-    const key = `${kind}|${id}|${year}|${fuel.day ?? day}`;
+    // Les frais de structure se partagent entre les camions du parc CE JOUR-LÀ
+    const sharing = kind === 'truck' ? trucksSharingStructure((await this.fleetDays()).values(), day) : 0;
+    const key = `${kind}|${id}|${year}|${fuel.day ?? day}|${sharing}`;
     if (!this.vehicles.has(key)) {
-      const share = kind === 'truck' ? await this.structureShare(pack.settings) : 0;
+      const share = kind === 'truck' ? structureShareCents(pack.settings.structureCostCents, sharing) : 0;
       this.vehicles.set(key, vehicleCost(vehicleInput(vehicle.costSheet, pack.settings, fuel.net.netMc, share)));
     }
     return { cost: this.vehicles.get(key)!, code: vehicle.code };
@@ -198,20 +204,21 @@ export class CostingRun {
 
     const daysKnown = mission.actualDays ?? mission.plannedDays;
     const days = daysKnown ?? 1;
+    const driverDays = mission.actualDriverDays ?? days;
     const tolls = mission.actualTollsCents ?? mission.plannedTollsCents ?? 0;
     const ckMc = truck.cost.ck.totalMc + (trailer?.cost.ck.totalMc ?? 0);
     const cjCentsPerDay = truck.cost.cj.perDayCents + (trailer?.cost.cj.perDayCents ?? 0);
     const mode = mission.returnMode;
-    const ratePpm = (await this.pack(year))!.settings.emptyKmRatePpm;
+    const ratePpm = (await this.pack(year)).settings.emptyKmRatePpm;
     const trip = missionTrip({
-      km, days, tollsCents: tolls, returnMode: mode, returnLoadedKm: mission.returnLoadedKm, ckMc, ccCentsPerDay: employer.perDayCents, cjCentsPerDay, emptyKmRatePpm: ratePpm,
+      km, days, driverDays, tollsCents: tolls, returnMode: mode, returnLoadedKm: mission.returnLoadedKm, ckMc, ccCentsPerDay: employer.perDayCents, cjCentsPerDay, emptyKmRatePpm: ratePpm,
     });
     return {
       status: 'OK',
       reason: [partial && `km à vérifier : ${partial}, les ${km} km prévus sont comptés`, daysKnown === null && 'jours non renseignés : 1 jour compté'].filter(Boolean).join(' ; ') || null,
       kmToCheck: partial !== null,
       basis: actual ? 'REEL' : 'PREVU',
-      km, returnMode: mode, returnKm: trip.emptyKm, returnRatePpm: mode === 'TAUX_MOYEN' ? ratePpm : null, totalKm: trip.total.km, days, tollsCents: tolls,
+      km, returnMode: mode, returnKm: trip.emptyKm, returnRatePpm: mode === 'TAUX_MOYEN' ? ratePpm : null, totalKm: trip.total.km, days, driverDays, tollsCents: tolls,
       costCents: trip.total.totalCents,
       // L'entretien estimé suit les km réellement comptés (retour compris), comme le CK dont il fait partie
       maintenanceTruckCents: mulDiv(trip.total.km * truck.cost.ck.maintenanceMc, 1, MC_PER_CENT),
@@ -221,22 +228,25 @@ export class CostingRun {
   }
 
   /**
-   * Chargement groupé : les missions décrivent toutes le même trajet. Son coût est calculé UNE fois (la plus grande valeur de km, de jours
-   * et de péages parmi elles, le réel primant sur le prévu mission par mission), puis partagé au prorata des mètres de plancher ; s'il en
-   * manque, à parts égales. La somme des parts est exactement le coût du trajet, au centime.
+   * Chargement groupé : les missions décrivent toutes le même trajet. Son coût est calculé UNE fois (la plus grande valeur de km et de péages
+   * parmi elles, le réel primant sur le prévu mission par mission ; les jours du premier départ au dernier jour, voir `groupDays`), puis
+   * partagé au prorata des mètres de plancher ; s'il en manque, à parts égales. La somme des parts est exactement le coût du trajet, au centime.
    */
   async groupCosts(reference: string, missions: GroupedMission[], vehicles: (mission: GroupedMission) => { truckId: string | null; trailerId: string | null }): Promise<Map<string, MissionCost>> {
     const members = [...missions].sort((a, b) => a.reference.localeCompare(b.reference));
     const kmOf = (m: GroupedMission) => m.actualKm ?? m.plannedKm ?? -1;
     const leader = members.reduce((best, m) => (kmOf(m) > kmOf(best) ? m : best));
     const largest = (values: (number | null)[]) => values.reduce<number | null>((max, v) => (v !== null && (max === null || v > max) ? v : max), null);
-    const latest = new Date(Math.max(...members.map((m) => (m.deliveredAt ?? m.deliveryAt ?? m.pickupAt).getTime())));
+    const endOf = (m: GroupedMission) => m.deliveredAt ?? m.deliveryAt ?? m.pickupAt;
+    const latest = new Date(Math.max(...members.map((m) => endOf(m).getTime())));
+    const daysOf = (count: (m: GroupedMission) => number | null) => groupDays(members.map((m) => ({ start: m.startedAt ?? m.pickupAt, end: endOf(m), days: count(m) })));
+    const days = daysOf((m) => m.actualDays ?? m.plannedDays);
     const known = [leader, ...members].map(vehicles);
     const whole = await this.cost(
       {
         ...leader,
         driverId: leader.driverId ?? members.find((m) => m.driverId)?.driverId ?? null,
-        actualDays: largest(members.map((m) => m.actualDays ?? m.plannedDays)), plannedDays: null,
+        actualDays: days, plannedDays: null, actualDriverDays: daysOf((m) => m.actualDriverDays ?? m.actualDays ?? m.plannedDays),
         actualTollsCents: largest(members.map((m) => m.actualTollsCents ?? m.plannedTollsCents)), plannedTollsCents: null,
         deliveredAt: latest,
       },

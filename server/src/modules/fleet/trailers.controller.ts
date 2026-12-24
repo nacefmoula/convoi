@@ -20,14 +20,14 @@ export class TrailersController {
 
   @Get()
   @Roles(Role.PARC, Role.EXPLOITATION)
-  list(@Query() query: ListVehiclesDto) {
-    return this.vehicles.list('trailer', query);
+  list(@Query() query: ListVehiclesDto, @CurrentUser() user: AuthUser) {
+    return this.vehicles.list('trailer', query, user);
   }
 
   @Get(':id')
   @Roles(Role.PARC, Role.EXPLOITATION)
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.vehicles.get('trailer', id);
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.vehicles.get('trailer', id, user);
   }
 
   @Post()
@@ -59,8 +59,8 @@ export class TrailersController {
 
   @Get(':id/documents')
   @Roles(Role.PARC, Role.EXPLOITATION)
-  listDocuments(@Param('id', ParseUUIDPipe) id: string) {
-    return this.documents.list('trailer', id);
+  listDocuments(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.documents.list('trailer', id, user);
   }
 
   @Post(':id/documents')

@@ -9,6 +9,7 @@ import SettingsPanel from '../cost/SettingsPanel';
 import ChecklistsTab from '../settings/ChecklistsTab';
 import DocumentsTab from '../settings/DocumentsTab';
 import ExpenseCategoriesTab from '../settings/ExpenseCategoriesTab';
+import PrivacyTab from '../settings/PrivacyTab';
 import RemindersTab from '../settings/RemindersTab';
 import TemplatesTab from '../settings/TemplatesTab';
 import UsersTab from '../settings/UsersTab';
@@ -58,6 +59,7 @@ export default function SettingsPage() {
             { key: 'modeles', label: 'Modèles de documents', children: <TemplatesTab /> },
             { key: 'relances', label: 'Relances', children: <RemindersTab /> },
             { key: 'notation', label: 'Notation', children: <RatingTab /> },
+            { key: 'donnees', label: 'Données personnelles', children: <PrivacyTab /> },
           ] : []),
           { key: 'prix-de-revient', label: 'Prix de revient', children: <SettingsPanel /> },
         ]}

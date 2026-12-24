@@ -6,7 +6,8 @@ import { describe, test, before, after } from 'node:test';
 import { api, device, login, pdf, pdfText, prisma, run, runScript, startApi, stopApi } from './helpers.mjs';
 import { parisDay } from '../dist/common/dates.js';
 import { missionPath, pathKm } from '../dist/common/gps-distance.js';
-import { excessDays, freeDays, shiftsBetween } from '../dist/common/truck-calendar.js';
+import { excessDays, freeDays, groupDays, shiftsBetween } from '../dist/common/truck-calendar.js';
+import { trucksSharingStructure } from '../dist/modules/profitability/fleet-days.js';
 import { MissionsService } from '../dist/modules/missions/missions.service.js';
 import { missionTrip } from '../dist/modules/profitability/mission-costing.js';
 import { periodOf } from '../dist/modules/profitability/period.js';
@@ -82,6 +83,22 @@ describe('fonctions pures', () => {
     assert.equal(read(road.slice(0, 285), null).partial, true);
     assert.deepEqual(read([]), { km: 0, partial: false }, 'aucune position : on garde simplement le prévu');
   });
+
+  test('touche « Pause » : le trou s’explique, même quand les km prévus étaient trop larges', () => {
+    const at = (minutes) => new Date(Date.UTC(2026, 11, 1, 8, minutes));
+    const drive = (first, count, from = 0) => Array.from({ length: count }, (_, i) => ({ latitude: 45 + (from + i) * 0.012, longitude: 5, recordedAt: at(first + i) }));
+    // 319 km, 45 minutes de pause au milieu, 400 km prévus
+    const points = [...drive(0, 120), ...drive(165, 121, 119)];
+    const read = (pauses, sorted = points, to = 285) => missionPath(sorted, at(0), at(to), 400, pauses);
+    assert.deepEqual([read([]).km, read([]).partial], [319, true], 'sans la pause, on ne peut pas savoir');
+    assert.deepEqual(read([{ startedAt: at(120), endedAt: at(164) }]), { km: 319, partial: false });
+    // Pause encore ouverte à la livraison, ou commencée avant la mission
+    assert.equal(read([{ startedAt: at(120), endedAt: at(164) }, { startedAt: at(286), endedAt: null }], points, 330).partial, false);
+    // La pause n'explique qu'une partie du trou : téléphone éteint une demi-heure de plus
+    assert.equal(read([{ startedAt: at(120), endedAt: at(134) }]).partial, true);
+    // Le camion a roulé pendant la « pause » : les km manquent vraiment
+    assert.equal(read([{ startedAt: at(120), endedAt: at(164) }], [...drive(0, 120), ...drive(165, 121, 160)]).partial, true);
+  });
 });
 
 describe('journées d’un camion', () => {
@@ -114,18 +131,50 @@ describe('journées d’un camion', () => {
   test('à la livraison : une mission de nuit prévue un jour reste à un jour, une mission en retard compte ses jours', async () => {
     const others = [];
     const service = Object.assign(Object.create(MissionsService.prototype), { prisma: { mission: { findMany: async () => others } } });
-    const days = (plannedDays, from, to) => service.daysAtDelivery({ id: 'x', loadGroupId: null, plannedDays }, 'camion', new Date(`2026-03-${from}:00Z`), new Date(`2026-03-${to}:00Z`));
+    const both = (plannedDays, from, to) => service.daysAtDelivery({ id: 'x', loadGroupId: null, plannedDays }, 'marc', 'camion', new Date(`2026-03-${from}:00Z`), new Date(`2026-03-${to}:00Z`));
+    const days = async (...args) => (await both(...args)).actualDays;
+    const done = (id, from, to, data) => ({ id, driverId: 'marc', truckId: 'camion', loadGroupId: null, startedAt: new Date(`2026-03-${from}:00Z`), deliveredAt: new Date(`2026-03-${to}:00Z`), actualDays: null, actualDriverDays: null, plannedDays: 1, ...data });
     assert.equal(await days(1, '02T19:00', '03T03:30'), 1, 'partie le soir, livrée dans la nuit');
     assert.equal(await days(null, '02T19:00', '03T03:30'), 1);
     assert.equal(await days(2, '02T19:00', '03T03:30'), null, 'deux jours prévus, retour compris : le prévu reste');
-    assert.equal(await days(1, '02T07:00', '03T16:00'), 2, 'livrée le lendemain après-midi : deux jours');
+    assert.deepEqual(await both(1, '02T07:00', '03T16:00'), { actualDays: 2, actualDriverDays: null }, 'livrée le lendemain après-midi : deux jours, pour le camion et pour le conducteur');
     assert.equal(await days(0, '02T07:00', '04T16:00'), null);
-    others.push({ id: 'y', loadGroupId: null, startedAt: new Date('2026-03-02T19:00:00Z'), deliveredAt: new Date('2026-03-03T03:30:00Z'), actualDays: null, plannedDays: 1 });
+    others.push(done('y', '02T19:00', '03T03:30'));
     assert.equal(await days(null, '03T08:00', '03T16:00'), 1, 'la nuit d’avant ne prend pas la journée d’après');
     // Chargement groupé de deux missions : un seul trajet, donc une seule journée prise
-    others.length = 0;
-    for (const id of ['a', 'b']) others.push({ id, loadGroupId: 'g', startedAt: new Date('2026-03-02T19:00:00Z'), deliveredAt: new Date('2026-03-03T03:30:00Z'), actualDays: 1, plannedDays: 1 });
+    others.splice(0, 1, ...['a', 'b'].map((id) => done(id, '02T19:00', '03T03:30', { loadGroupId: 'g', actualDays: 1 })));
     assert.equal(await days(null, '03T08:00', '03T16:00'), 1);
+    // Même jour, même camion et même conducteur : la journée est déjà comptée, pour les deux
+    others.splice(0, 2, done('z', '03T06:00', '03T11:00'));
+    assert.deepEqual(await both(null, '03T13:00', '03T17:00'), { actualDays: 0, actualDriverDays: null });
+    // Un autre conducteur a pris le relais : la journée du camion est comptée, pas la sienne
+    others[0].driverId = 'karim';
+    assert.deepEqual(await both(null, '03T13:00', '03T17:00'), { actualDays: 0, actualDriverDays: 1 });
+    // Il a changé de camion : sa journée est comptée, pas celle du second camion
+    Object.assign(others[0], { driverId: 'marc', truckId: 'autre' });
+    assert.deepEqual(await both(null, '03T13:00', '03T17:00'), { actualDays: 1, actualDriverDays: 0 });
+    assert.deepEqual(await both(1, '03T13:00', '03T17:00'), { actualDays: 1, actualDriverDays: null }, 'un jour prévu par le bureau reste ; l’écran signalera le jour en trop');
+  });
+
+  test('chargement groupé : missions ensemble, décalées, de nuit, ou corrigées par le bureau', () => {
+    const part = (from, to, days) => ({ start: new Date(`2026-03-${from}:00Z`), end: new Date(`2026-03-${to}:00Z`), days });
+    assert.equal(groupDays([part('02T07:00', '04T16:00', 3), part('02T09:00', '04T15:00', 3)]), 3, 'ensemble');
+    assert.equal(groupDays([part('02T07:00', '04T16:00', 3), part('03T07:00', '05T16:00', 3)]), 4, 'lundi-mercredi et mardi-jeudi');
+    assert.equal(groupDays([part('02T07:00', '05T16:00', 4), part('03T07:00', '04T16:00', 2)]), 4, 'l’une contient l’autre');
+    assert.equal(groupDays([part('02T07:00', '04T16:00', 4), part('03T07:00', '05T16:00', 4)]), 4, 'la durée totale saisie sur chacune n’est pas ajoutée au décalage');
+    assert.equal(groupDays([part('02T20:00', '03T05:00', 1), part('03T00:30', '03T08:00', 1)]), 1, 'une nuit de travail');
+    assert.equal(groupDays([part('02T07:00', '04T16:00', 3), part('03T07:00', '05T16:00', 0)]), 3, '« 0 jour » : déjà comptée, elle n’allonge rien');
+    assert.equal(groupDays([part('02T07:00', '04T16:00', 0), part('03T07:00', '05T16:00', 0)]), 0);
+    assert.equal(groupDays([part('02T07:00', '04T16:00', null), part('03T07:00', '05T16:00', 2)]), 2);
+    assert.equal(groupDays([part('02T07:00', '04T16:00', null)]), null);
+  });
+
+  test('frais de structure : partagés entre les camions du parc ce jour-là', () => {
+    const truck = (id, createdOn, from = createdOn, retiredOn = null) => ({ id, createdOn, from, to: null, retiredOn });
+    const fleet = [truck('a', '2026-01-10'), truck('b', '2026-01-10', '2026-01-02'), truck('c', '2026-01-10', '2026-01-10', '2026-03-15'), truck('d', '2026-06-01')];
+    const count = (on) => trucksSharingStructure(fleet, on);
+    assert.deepEqual(['2026-01-03', '2026-01-10', '2026-03-14', '2026-03-15', '2026-05-31', '2026-06-01'].map(count), [3, 3, 3, 2, 2, 3]);
+    assert.equal(trucksSharingStructure([], '2026-01-03'), 0);
   });
 });
 
@@ -560,6 +609,19 @@ describe('figement à la livraison', () => {
       ok(await api('PATCH', `/missions/${cut.id}/transport`, { token: tokens.exploitation, body: { actualKm: 399 } }));
       const fixed = await pending(cut.id);
       assert.deepEqual([fixed.costNote, fixed.transport.actualKm, fixed.transport.gpsPartialKm], [null, 399, null]);
+
+      // Une heure de « Pause », camion immobile, et des km prévus trop larges : les km du GPS sont les bons
+      const minutes = (i) => new Date(now - 18_000_000 + i * 60_000);
+      await prisma.gpsPosition.deleteMany({ where: { dutySessionId: session.id } });
+      await prisma.gpsPosition.createMany({
+        data: Array.from({ length: 300 }, (_, i) => i).filter((i) => i < 120 || i > 180).map((i) => ({
+          dutySessionId: session.id, driverId: louis.id, latitude: 45 + (i < 120 ? i : i - 62) * 0.012, longitude: 5, recordedAt: minutes(i),
+        })),
+      });
+      assert.equal((await deliver({ plannedKm: 400, plannedDays: 1 }, 5)).actualKm, null, 'une heure sans GPS, sans explication');
+      await prisma.dutyPause.create({ data: { dutySessionId: session.id, startedAt: minutes(120), endedAt: minutes(180) } });
+      const rested = await deliver({ plannedKm: 400, plannedDays: 1 }, 5);
+      assert.deepEqual([rested.actualKm > 300 && rested.actualKm < 330, rested.gpsPartialKm], [true, null]);
     } finally {
       await prisma.mission.deleteMany({ where: { id: { in: [...started, mission.id] } } });
       await prisma.gpsPosition.deleteMany({ where: { dutySessionId: session.id } });

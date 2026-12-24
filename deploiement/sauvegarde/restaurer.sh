@@ -3,7 +3,9 @@
 #   restaurer.sh essai  [--distant] [numéro]   restaure à part, contrôle tout, puis efface : rien n'est modifié
 #   restaurer.sh remise [--distant] [--forcer] [numéro]   la même chose, puis remplace la base et les fichiers (l'API doit être arrêtée)
 # --forcer : continue même si des fichiers manquent dans la sauvegarde (ils sont listés).
-# Sans numéro : la sauvegarde la plus récente. L'ancienne base est gardée sous le nom « <base>_avant_restauration ».
+# Sans numéro : la sauvegarde la plus récente. L'ancienne base est gardée 30 jours sous le nom « <base>_avant_restauration »
+# (elle contient des données personnelles : la sauvegarde de nuit l'efface ensuite, voir sauvegarder.sh).
+# shellcheck source=deploiement/sauvegarde/commun.sh
 . /outils/commun.sh
 MODE="${1:-}"; shift || true
 case "$MODE" in essai|remise) ;; *) echo "Usage : restaurer.sh essai|remise [--distant] [numéro]"; exit 1 ;; esac
@@ -61,6 +63,7 @@ controler_fichiers /fichiers || { echo "Les fichiers n'ont pas pu être remis (d
 if [ "$(sql -c "SELECT count(*) FROM pg_database WHERE datname = '$BASE'")" = 1 ]; then
   sql -c "DROP DATABASE IF EXISTS \"$ANCIENNE\" WITH (FORCE)"
   sql -c "ALTER DATABASE \"$BASE\" RENAME TO \"$ANCIENNE\""
+  sql -c "COMMENT ON DATABASE \"$ANCIENNE\" IS '$(date +%F)'"
 fi
 sql -c "ALTER DATABASE \"$ESSAI\" RENAME TO \"$BASE\""
-dire "Restauration terminée. La base d'avant est gardée sous le nom $ANCIENNE."
+dire "Restauration terminée. La base d'avant est gardée 30 jours sous le nom $ANCIENNE."

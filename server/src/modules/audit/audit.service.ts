@@ -10,7 +10,7 @@ const EXCLUDED = new Set([...SECRET_KEYS, ...POSITION_KEYS]);
 
 export interface AuditEntry {
   actor: { id: string | null; ip: string | null };
-  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'ACTIVATE' | 'REVOKE' | 'SEND' | 'EXPORT';
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'LOGIN_BLOCKED' | 'ACTIVATE' | 'REVOKE' | 'SEND' | 'EXPORT' | 'ANONYMIZE';
   entity: string; // nom du modèle Prisma
   entityId?: string;
   before?: unknown;
@@ -48,10 +48,9 @@ export const forDisplay = (value: unknown): Prisma.JsonValue | null => (toJson(v
 
 function toJson(value: unknown): Prisma.InputJsonValue | undefined {
   if (value === undefined || value === null) return undefined;
-  return JSON.parse(
-    JSON.stringify(value, (key, v) => {
-      if (EXCLUDED.has(key)) return undefined;
-      return typeof v === 'bigint' ? v.toString() : v;
-    }),
-  );
+  const text = JSON.stringify(value, (key, v: unknown) => {
+    if (EXCLUDED.has(key)) return undefined;
+    return typeof v === 'bigint' ? v.toString() : v;
+  });
+  return JSON.parse(text) as Prisma.InputJsonValue;
 }

@@ -1,9 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ExpenseCategory, ExpenseStatus } from '@prisma/client';
-import { Transform } from 'class-transformer';
+import { ExpenseStatus } from '@prisma/client';
 import { Allow, ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
-import { EmptyAsNull, IsDay } from '../../common/validation';
+import { EmptyAsNull, FromText, IsDay } from '../../common/validation';
+
+/** Montant saisi au clavier : la virgule est acceptée, un champ vide ne vaut pas zéro. */
+const Euros = () => FromText((text) => (text.trim() === '' ? null : Number(text.trim().replace(',', '.'))));
 
 /** Formulaire multipart envoyé par le conducteur, avec la photo du justificatif dans « file ». */
 export class CreateExpenseDto {
@@ -12,14 +14,14 @@ export class CreateExpenseDto {
   category: string;
 
   /** Montant TTC en euros ; la virgule est acceptée. */
-  @Transform(({ obj, key }) => Number(String(obj[key]).trim().replace(',', '.')))
+  @Euros()
   @IsNumber({ maxDecimalPlaces: 2, allowNaN: false }, { message: 'Montant invalide : deux décimales au plus' })
   @Min(0.01) @Max(5000)
   amountTtc: number;
 
   /** TVA de la note, si le justificatif l'indique (facultatif) : le résultat de gestion en déduit le montant HT. */
   @EmptyAsNull() @IsOptional()
-  @Transform(({ obj, key }) => (obj[key] == null || obj[key] === '' ? null : Number(String(obj[key]).trim().replace(',', '.'))))
+  @Euros()
   @IsNumber({ maxDecimalPlaces: 2, allowNaN: false }, { message: 'TVA invalide : deux décimales au plus' })
   @Min(0) @Max(5000)
   vatAmount?: number | null;

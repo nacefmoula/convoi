@@ -11,7 +11,8 @@ const sameLabel = (a: string, b: string) => a.trim().toLocaleLowerCase('fr') ===
 /**
  * Catégories de frais proposées au conducteur. Les six d'origine se renomment et se désactivent ;
  * celles ajoutées dans les Paramètres aussi, et ne se suppriment que tant qu'aucune note ne les utilise.
- * Pour le résultat de gestion, une catégorie ajoutée compte comme « Autre » (la note garde `category = AUTRE`).
+ * Pour le résultat de gestion, une catégorie ajoutée s'ajoute aux coûts comme « Autre » (la note garde `category = AUTRE`), sauf si elle est
+ * marquée « déjà comprise dans l'estimation » (`includedInEstimate` : un gazole pris à l'étranger est déjà dans le prix de revient).
  */
 @Injectable()
 export class ExpenseCategoriesService {
@@ -68,7 +69,7 @@ export class ExpenseCategoriesService {
     return option.system ? { category: code as ExpenseCategory, customCategoryId: null } : { category: ExpenseCategory.AUTRE, customCategoryId: option.id };
   }
 
-  async create(label: string, actor: AuthUser) {
+  async create({ label, includedInEstimate }: { label: string; includedInEstimate?: boolean }, actor: AuthUser) {
     const name = label.trim();
     return this.prisma.$transaction(async (tx) => {
       const all = await tx.expenseCategoryOption.findMany();
@@ -77,23 +78,27 @@ export class ExpenseCategoriesService {
       const base = 'X_' + name.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
       let code = base;
       for (let n = 2; codes.has(code); n++) code = `${base}_${n}`;
-      const created = await tx.expenseCategoryOption.create({ data: { code, label: name, position: Math.max(0, ...all.map((o) => o.position)) + 1 } });
+      const created = await tx.expenseCategoryOption.create({ data: { code, label: name, includedInEstimate, position: Math.max(0, ...all.map((o) => o.position)) + 1 } });
       await this.audit.log({ actor, action: 'CREATE', entity: ENTITY, entityId: created.id, after: created }, tx);
       return { ...created, used: 0 };
     });
   }
 
-  async update(id: string, dto: { label?: string; active?: boolean }, actor: AuthUser) {
+  async update(id: string, dto: { label?: string; active?: boolean; includedInEstimate?: boolean }, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
       const all = await tx.expenseCategoryOption.findMany();
       const before = all.find((o) => o.id === id);
       if (!before) throw new NotFoundException('Catégorie introuvable');
+      // Pour les six d'origine, c'est le prix de revient qui décide : il compte déjà carburant, péages, repas et hébergement
+      if (before.system && dto.includedInEstimate !== undefined && dto.includedInEstimate !== before.includedInEstimate) {
+        throw new ConflictException('Pour une catégorie d’origine, ce choix est fixé par le prix de revient');
+      }
       const label = dto.label?.trim();
       if (label && all.some((o) => o.id !== id && sameLabel(o.label, label))) throw new ConflictException('Une catégorie porte déjà ce nom');
       if (dto.active === false && before.active && all.filter((o) => o.active).length === 1) {
         throw new ConflictException('Au moins une catégorie doit rester proposée aux conducteurs');
       }
-      const after = await tx.expenseCategoryOption.update({ where: { id }, data: { label, active: dto.active } });
+      const after = await tx.expenseCategoryOption.update({ where: { id }, data: { label, active: dto.active, includedInEstimate: dto.includedInEstimate } });
       await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: id, before, after }, tx);
     });
     return (await this.listAll()).find((o) => o.id === id)!;

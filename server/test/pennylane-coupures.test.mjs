@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { prisma } from './helpers.mjs';
-import { again, client, compta, find, invoice, remoteOf, send, settled, setup, sim, status } from './pennylane-aide.mjs';
+import { again, compta, find, invoice, ok, remoteOf, send, settled, setup, sim, status } from './pennylane-aide.mjs';
 
 setup({ enabled: true });
 
@@ -21,6 +21,32 @@ describe('coupures et doublons', () => {
     assert.equal(remoteOf(doc.id).length, 1);
     assert.equal((await find('SENT', doc.id)).status, 'SENT');
     assert.equal((await status()).problem, null);
+  });
+
+  test('recherche de Pennylane en retard : ni « Relancer » ni « Renvoyer » ne créent un doublon', async () => {
+    const doc = await invoice();
+    sim.state.acceptTwins = true;
+    sim.state.failure = (method, path) => (path === '/customer_invoices/import' ? 'cut-after' : undefined);
+    await send(doc.id);
+    sim.state.failure = () => undefined;
+    const [created] = remoteOf(doc.id);
+    sim.state.unindexed.add(created.id);
+    const { itemId, error } = await find('QUEUE', doc.id);
+    assert.match(error, /peut-être abouti/);
+    for (let i = 0; i < 3; i++) {
+      await again({ early: true });
+      ok(await compta('POST', `/pennylane/items/${itemId}/retry`));
+      await settled();
+    }
+    assert.equal(remoteOf(doc.id).length, 1, 'rien n’est renvoyé pendant les 5 minutes');
+    const { nextAttemptAt } = await find('QUEUE', doc.id);
+    assert.ok(new Date(nextAttemptAt) - Date.now() > 4 * 60_000, nextAttemptAt);
+
+    sim.state.unindexed.clear();
+    await again();
+    sim.state.acceptTwins = false;
+    assert.equal(remoteOf(doc.id).length, 1);
+    assert.equal((await find('SENT', doc.id)).status, 'SENT');
   });
 
   test('réponse perdue à chaque étape : un seul client, une seule facture', async () => {

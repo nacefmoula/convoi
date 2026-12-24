@@ -66,6 +66,8 @@ export interface Driver {
   status: 'ACTIVE' | 'SUSPENDED' | 'LEFT';
   /** Dernier jour travaillé, si la personne est sortie ou va partir. */
   leftOn: string | null;
+  /** Identité, documents et données RH effacés. */
+  anonymizedAt?: string | null;
   documentStatus: DocumentState | null;
   documents: DocumentItem[];
 }
@@ -201,6 +203,8 @@ export interface Mission {
   returnLoadedKm?: number | null;
   actualKm?: number | null;
   actualDays?: number | null;
+  /** Jours du conducteur, seulement s'ils diffèrent de ceux du camion. */
+  actualDriverDays?: number | null;
   actualTollsCents?: number | null;
   actualsFrozenAt?: string | null;
   /** GPS coupé en route : km relevés, trop faibles ; le prévu est compté tant que le réel n'est pas saisi. */
@@ -404,7 +408,9 @@ export interface Waybill {
   clientHint: string | null;
   hasReserve: boolean;
   reserveReason: string | null;
-  status: 'TO_ASSIGN' | 'ASSIGNED';
+  status: 'TO_ASSIGN' | 'ASSIGNED' | 'DISCARDED';
+  discardedAt: string | null;
+  discardReason: string | null;
   scannedAt: string;
   driver: DriverRef;
   client: NameRef | null;
@@ -413,8 +419,8 @@ export interface Waybill {
   loadingMeters?: string | null;
   pages: { id: string; kind: 'DOCUMENT' | 'CARGO' | 'RESERVE'; position: number; fileId: string }[];
   invoiced: boolean;
-  /** Autres lettres de même numéro (même mission ou même conducteur) : doublon possible. */
-  twins: { id: string; scannedAt: string }[];
+  /** Autres lettres qui sont peut-être la même, scannée une deuxième fois. */
+  twins: { id: string; number: string | null; scannedAt: string }[];
 }
 
 export interface Line {
@@ -474,7 +480,7 @@ export interface Invoice extends Totals {
   issueDate: string | null;
   dueDate: string | null;
   vatExemptionNote: string | null;
-  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID' | 'CREDITED';
   paidAmount: string;
   creditedTtc: string;
   creditReason: string | null;
@@ -897,6 +903,8 @@ export interface ProfitMissionRow extends ProfitFigures {
   returnRatePpm: number | null;
   totalKm: number;
   days: number;
+  /** Jours du conducteur : les mêmes, sauf relais ou changement de camion dans la journée. */
+  driverDays: number;
   tollsCents: number;
   transport: ProfitTransport;
   /** Chargement groupé : part de cette mission dans le coût du trajet. */
@@ -910,7 +918,9 @@ export interface ProfitTransport {
   plannedTollsCents: number | null;
   actualKm: number | null;
   actualDays: number | null;
+  actualDriverDays: number | null;
   actualTollsCents: number | null;
+  loadingMeters: number | null;
   costCalculationId: string | null;
   returnMode: ReturnMode;
   returnLoadedKm: number | null;
@@ -989,6 +999,8 @@ export interface ExpenseCategoryOption {
   label: string;
   active: boolean;
   system: boolean;
+  /** Déjà dans le prix de revient estimé : jamais ajoutée au résultat de gestion. */
+  includedInEstimate: boolean;
   used: number;
 }
 
@@ -1008,7 +1020,7 @@ export interface TemplateSettings {
   variables: Record<TemplateKey, Record<string, string>>;
 }
 
-/** État des sauvegardes (`GET /health`, en production) : dernière copie sur le serveur, et hors du serveur. */
+/** État des sauvegardes (`GET /health/backup`, en production) : dernière copie sur le serveur, et hors du serveur. */
 export interface BackupHealth {
   local: 'ok' | 'late' | 'none';
   remote: 'ok' | 'late' | 'none' | 'off';

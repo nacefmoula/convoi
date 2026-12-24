@@ -1,6 +1,7 @@
 #!/bin/sh
 # Une sauvegarde : base + fichiers, chiffrée sur le serveur, puis copiée hors du serveur.
 #   sauvegarder.sh [étiquette]
+# shellcheck source=deploiement/sauvegarde/commun.sh
 . /outils/commun.sh
 ETIQUETTE="${1:-quotidienne}"
 trap 'rm -rf "$TRAVAIL"/base.dump' EXIT
@@ -18,6 +19,14 @@ maintenant() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
 ancien=$(sed -n 's/.*"remote":"\([^"]*\)".*/\1/p' "$ETAT" 2>/dev/null || true)
 LOCAL=$(maintenant)
 if distant; then ecrire_etat "$LOCAL" "$(echo "$ancien" | grep -v off || true)"; else ecrire_etat "$LOCAL" off; fi
+
+# Base mise de côté par une restauration : effacée au bout de 30 jours (sans date connue, on les compte à partir d'aujourd'hui)
+sql() { psql -X -q -A -t -v ON_ERROR_STOP=1 "$@"; }
+ANCIENNE="${PGDATABASE}_avant_restauration"
+case "$(sql -c "SELECT CASE WHEN shobj_description(oid, 'pg_database') IS NULL THEN 'dater' WHEN shobj_description(oid, 'pg_database')::date < current_date - 30 THEN 'effacer' END FROM pg_database WHERE datname = '$ANCIENNE'")" in
+  dater) sql -c "COMMENT ON DATABASE \"$ANCIENNE\" IS '$(date +%F)'" ;;
+  effacer) sql -c "DROP DATABASE \"$ANCIENNE\" WITH (FORCE)"; dire "Base d'avant la restauration effacée (plus de 30 jours)." ;;
+esac
 
 # Rotation : les copies plus anciennes sont effacées (jamais la dernière, même si les sauvegardes se sont arrêtées)
 restic -q -r "$DEPOT" forget --host convoi --group-by host --keep-within "${BACKUP_KEEP_DAYS_LOCAL:-7}d" --prune

@@ -3,6 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:local_auth_android/local_auth_android.dart';
+import 'package:local_auth_darwin/local_auth_darwin.dart';
+
+import 'app_name.dart';
+
+/// Réponse du système : reconnu ; non reconnu ou fenêtre fermée ; bloqué un moment après trop d'essais ;
+/// « Mot de passe » touché dans la fenêtre de l'iPhone.
+enum Recognition { yes, no, tooMany, password }
 
 /// Empreinte ou visage du téléphone. L'application ne lit ni ne garde aucune donnée biométrique :
 /// elle demande seulement au système « est-ce bien le propriétaire ? » et reçoit oui ou non.
@@ -10,12 +18,13 @@ abstract class BiometricService {
   /// Le téléphone a une empreinte ou un visage enregistré. Sans cela, l'option n'est pas proposée.
   Future<bool> available();
 
-  /// Ouvre la fenêtre du système. Vrai seulement si la personne est reconnue ; refus, annulation ou erreur = faux.
-  Future<bool> authenticate(String reason);
+  /// Ouvre la fenêtre du système. Ne lance jamais d'erreur.
+  Future<Recognition> authenticate(String reason);
 }
 
 class LocalBiometrics implements BiometricService {
-  final _auth = LocalAuthentication();
+  LocalBiometrics([LocalAuthentication? auth]) : _auth = auth ?? LocalAuthentication();
+  final LocalAuthentication _auth;
 
   @override
   Future<bool> available() async {
@@ -29,16 +38,28 @@ class LocalBiometrics implements BiometricService {
   }
 
   @override
-  Future<bool> authenticate(String reason) async {
+  Future<Recognition> authenticate(String reason) async {
     try {
-      // biometricOnly : pas de code PIN du téléphone, la connexion par mot de passe reste le secours
-      return await _auth.authenticate(localizedReason: reason, biometricOnly: true);
-    } on LocalAuthException {
-      return false;
-    } catch (_) {
-      return false;
+      // biometricOnly : pas de code PIN du téléphone, le mot de passe du compte reste le secours
+      final known = await _auth.authenticate(localizedReason: reason, authMessages: windowTexts, biometricOnly: true);
+      return known ? Recognition.yes : Recognition.no;
+    } on LocalAuthException catch (error) {
+      return switch (error.code) {
+        LocalAuthExceptionCode.temporaryLockout || LocalAuthExceptionCode.biometricLockout => Recognition.tooMany,
+        LocalAuthExceptionCode.userRequestedFallback => Recognition.password,
+        _ => Recognition.no,
+      };
+    } catch (error) {
+      debugPrint('Empreinte ou visage : $error');
+      return Recognition.no;
     }
   }
+
+  /// Textes de la fenêtre du système : sans eux, elle s'affiche en anglais.
+  static const windowTexts = [
+    AndroidAuthMessages(signInTitle: appName, signInHint: 'Empreinte ou visage', cancelButton: 'Annuler'),
+    IOSAuthMessages(localizedFallbackTitle: 'Mot de passe'),
+  ];
 }
 
 final biometricServiceProvider = Provider<BiometricService>((ref) => LocalBiometrics());
@@ -48,6 +69,3 @@ final biometricAvailableProvider = FutureProvider.autoDispose<bool>((ref) => ref
 
 /// Délai sans activité (ou passé en arrière-plan) au bout duquel l'application se reverrouille.
 final lockDelayProvider = Provider((ref) => const Duration(minutes: 5));
-
-/// L'heure, à part pour que les tests puissent avancer le temps passé en arrière-plan.
-final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);

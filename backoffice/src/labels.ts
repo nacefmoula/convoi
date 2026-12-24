@@ -1,6 +1,6 @@
 import {
-  ArrowLeftRight, Calendar, CalendarClock, Check, CircleCheck, Clock, Download, File, Inbox, LocateOff, LogIn, LogOut, Moon, Navigation, Pause, Pencil, Plus, Send, Trash2, TriangleAlert, Truck, UserCheck, UserPlus, UserX, Wrench, X,
-  type LucideIcon,
+  ArrowLeftRight, Calendar, CalendarClock, Check, CircleCheck, Clock, Download, File, Inbox, LocateOff, LogIn, LogOut, Moon, Navigation, Pause, Pencil, Plus, Send, Trash2, TriangleAlert, Truck, Undo2, UserCheck, UserPlus, UserX, Wrench, X,
+  type LucideIcon, Lock,
 } from 'lucide-react';
 import type { Tone } from './tokens';
 import type { Role } from './types';
@@ -81,6 +81,7 @@ export const DUTY_STATUS: Labels = {
 export const WAYBILL_STATUS: Labels = {
   TO_ASSIGN: { text: 'À affecter', tone: 'gold', icon: Inbox },
   ASSIGNED: { text: 'Affectée', tone: 'green', icon: Check },
+  DISCARDED: { text: 'Écartée', tone: 'neutral', icon: X },
 };
 export const QUOTE_STATUS: Labels = {
   DRAFT: { text: 'Brouillon', tone: 'neutral', icon: File },
@@ -98,6 +99,7 @@ export const PAYMENT_STATUS: Labels = {
   UNPAID: { text: 'À payer', tone: 'gold', icon: Clock },
   PARTIAL: { text: 'Partiel', tone: 'gold', icon: Clock },
   PAID: { text: 'Payée', tone: 'green', icon: Check },
+  CREDITED: { text: 'Annulée par avoir', tone: 'neutral', icon: Undo2 },
 };
 /** Relance d'une facture. « À vérifier » : le serveur s'est arrêté pendant l'envoi, on ne sait pas si le message est parti. */
 export const REMINDER_STATUS: Labels = {
@@ -211,10 +213,12 @@ export const AUDIT_ACTION: Labels = {
   UPDATE: { text: 'Modification', tone: 'neutral', icon: Pencil },
   DELETE: { text: 'Suppression', tone: 'gold', icon: Trash2 },
   LOGIN: { text: 'Connexion', tone: 'neutral', icon: LogIn },
+  LOGIN_BLOCKED: { text: 'Connexion bloquée', tone: 'gold', icon: Lock },
   ACTIVATE: { text: 'Activation', tone: 'green', icon: UserCheck },
   REVOKE: { text: 'Révocation', tone: 'gold', icon: X },
   SEND: { text: 'Envoi', tone: 'blueLight', icon: Send },
   EXPORT: { text: 'Export', tone: 'gold', icon: Download },
+  ANONYMIZE: { text: 'Anonymisation', tone: 'gold', icon: UserX },
 };
 /** Journal d'audit : nom du modèle de l'API vers un libellé lisible (les autres s'affichent tels quels). */
 export const AUDIT_ENTITY: Record<string, string> = {
@@ -226,7 +230,7 @@ export const AUDIT_ENTITY: Record<string, string> = {
   Appointment: 'Rendez-vous', Warning: 'Avertissement', MonthlyRating: 'Notation mensuelle', Device: 'Appareil', AlertUserState: 'Liste des notifications', ExpenseCategoryOption: 'Catégorie de frais',
   Equipment: 'Matériel', EquipmentAssignment: 'Affectation de matériel', EquipmentControl: 'Contrôle de matériel', DutySession: 'Service',
   CostCalculation: 'Calcul de trajet', CostYearSettings: 'Paramètres du prix de revient', CostContribution: 'Cotisation patronale', CostTravelRate: 'Barème de déplacement',
-  AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', AuditLog: "Journal d'audit",
+  AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', PersonalData: 'Données personnelles (purge)', AuditLog: "Journal d'audit",
 };
 
 /** LLD / LOA : état d'un contrat. « Échu » = date de fin dépassée alors que le contrat n'est pas clos : à régler. */

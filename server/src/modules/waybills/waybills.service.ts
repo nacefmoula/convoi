@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, WaybillPageKind } from '@prisma/client';
+import { Prisma, Waybill, WaybillPageKind } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { lockRows } from '../../common/lock';
 import { PaginationDto } from '../../common/pagination.dto';
+import { textKey } from '../../common/text-key';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { checkScan } from '../billing/scans';
@@ -31,7 +32,9 @@ const FOR_DRIVER = {
   mission: { select: { id: true, reference: true } },
   pages: PAGES,
 } satisfies Prisma.WaybillInclude;
-const HIDDEN = { assignedById: true, clientId: true, contractId: true, requestId: true } satisfies Prisma.WaybillOmit;
+const HIDDEN = {
+  assignedById: true, clientId: true, contractId: true, requestId: true, numberKey: true, discardedById: true, discardReason: true, distinctAt: true,
+} satisfies Prisma.WaybillOmit;
 
 @Injectable()
 export class WaybillsService {
@@ -82,7 +85,7 @@ export class WaybillsService {
           missionId: mission?.id,
           clientId: mission?.clientId,
           loadingMeters: mission?.loadingMeters,
-          number: dto.number?.trim() || null,
+          ...numbered(dto.number),
           clientHint: dto.clientHint,
           hasReserve: dto.hasReserve ?? false,
           reserveReason: dto.reserveReason,
@@ -157,41 +160,84 @@ export class WaybillsService {
   }
 
   /**
-   * Doublon possible (la lettre rescannée au lieu d'être renvoyée) : même numéro, et même mission ou même conducteur. Le numéro est facultatif :
-   * s'il manque sur l'une des deux, même mission et même conducteur à moins de deux heures d'écart.
-   * Simple avertissement pour le bureau, qui compare les scans : facturer les deux ferait payer le client deux fois.
+   * Doublon possible : la lettre a été scannée une deuxième fois au lieu d'être renvoyée (règles : `alike`).
+   * Simple avertissement pour le bureau, qui compare les scans puis écarte la lettre en trop, ou confirme qu'elles sont différentes.
    */
-  private async twins(items: Numbered[]) {
-    const numbers = [...new Set(items.flatMap((w) => w.number?.trim() || []))];
+  private async twins(items: Comparable[]) {
+    const keys = [...new Set(items.flatMap((w) => w.numberKey ?? []))];
     const missions = [...new Set(items.flatMap((w) => w.missionId ?? []))];
-    const others: Numbered[] = numbers.length || missions.length
+    const others: Comparable[] = items.length
       ? await this.prisma.waybill.findMany({
-          where: { OR: [{ missionId: { in: missions } }, ...numbers.map((number) => ({ number: { equals: number, mode: 'insensitive' as const } }))] },
-          select: { id: true, number: true, driverId: true, missionId: true, scannedAt: true },
+          where: {
+            status: { not: 'DISCARDED' },
+            OR: [
+              { missionId: { in: missions } },
+              { numberKey: { in: keys } },
+              ...items.map((w) => ({ driverId: w.driverId, scannedAt: { gt: new Date(w.scannedAt.getTime() - RESCAN_MS), lt: new Date(w.scannedAt.getTime() + RESCAN_MS) } })),
+            ],
+          },
+          select: { id: true, number: true, numberKey: true, driverId: true, missionId: true, clientHint: true, scannedAt: true, distinctAt: true, status: true },
           orderBy: { scannedAt: 'asc' },
         })
       : [];
-    const key = (number: string | null) => number?.trim().toLowerCase() || null;
-    const alike = (a: Numbered, b: Numbered) => {
-      const [sameDriver, sameMission] = [a.driverId === b.driverId, a.missionId !== null && a.missionId === b.missionId];
-      if (key(a.number) && key(b.number)) return key(a.number) === key(b.number) && (sameDriver || sameMission);
-      return sameDriver && sameMission && Math.abs(a.scannedAt.getTime() - b.scannedAt.getTime()) < RESCAN_MS;
-    };
-    return (waybill: Numbered) => others.filter((o) => o.id !== waybill.id && alike(o, waybill)).map(({ id, scannedAt }) => ({ id, scannedAt }));
+    return (waybill: Comparable) =>
+      waybill.status === 'DISCARDED' ? [] : others.filter((o) => o.id !== waybill.id && alike(o, waybill)).map(({ id, number, scannedAt }) => ({ id, number, scannedAt }));
+  }
+
+  /** Écarte une lettre en double ou envoyée par erreur. Rien n'est effacé : elle se retrouve dans « Écartées », avec son motif. */
+  async discard(id: string, reason: string, actor: AuthUser) {
+    await this.change(id, actor, (before) => {
+      if (before.status === 'DISCARDED') throw new ConflictException('Cette lettre de voiture est déjà écartée');
+      return { status: 'DISCARDED', discardedAt: new Date(), discardedById: actor.id, discardReason: reason };
+    });
+    return this.get(id);
+  }
+
+  async restore(id: string, actor: AuthUser) {
+    await this.change(id, actor, (before) => {
+      if (before.status !== 'DISCARDED') throw new ConflictException('Cette lettre de voiture n’est pas écartée');
+      return { status: before.assignedAt ? 'ASSIGNED' : 'TO_ASSIGN', discardedAt: null, discardedById: null, discardReason: null };
+    });
+    return this.get(id);
+  }
+
+  /** Les scans ont été comparés : l'avertissement disparaît pour cette lettre et les autres. Une lettre reçue ensuite serait signalée de nouveau. */
+  async distinct(id: string, actor: AuthUser) {
+    const { twins } = await this.get(id);
+    const ids = [id, ...twins.map((t) => t.id)];
+    await this.prisma.$transaction(async (tx) => {
+      await tx.waybill.updateMany({ where: { id: { in: ids } }, data: { distinctAt: new Date() } });
+      for (const entityId of ids) await this.audit.log({ actor, action: 'UPDATE', entity: 'Waybill', entityId, after: { comparees: ids, doublon: false } }, tx);
+    });
+    return this.get(id);
+  }
+
+  /** Modifie une lettre non facturée, sous verrou. */
+  private async change(id: string, actor: AuthUser, decide: (before: Waybill) => Prisma.WaybillUncheckedUpdateInput) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.lockOpen(tx, id);
+      const after = await tx.waybill.update({ where: { id }, data: decide(before) });
+      await this.audit.log({ actor, action: 'UPDATE', entity: 'Waybill', entityId: id, before, after }, tx);
+    });
+  }
+
+  private async lockOpen(tx: Prisma.TransactionClient, id: string): Promise<Waybill> {
+    await lockRows(tx, 'Waybill', [id]);
+    const waybill = await tx.waybill.findUnique({ where: { id } });
+    if (!waybill) throw new NotFoundException('Lettre de voiture introuvable');
+    if (await tx.invoiceLine.count({ where: { waybillId: id, ...activeInvoiceLine(this.prisma) } })) {
+      throw new ConflictException('Cette lettre de voiture figure déjà sur une facture');
+    }
+    return waybill;
   }
 
   /** Rattache (ou corrige le rattachement) tant que la lettre n'est pas facturée. */
   async assign(id: string, dto: AssignWaybillDto, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
-      await lockRows(tx, 'Waybill', [id]);
-      const before = await tx.waybill.findUnique({ where: { id } });
-      if (!before) throw new NotFoundException('Lettre de voiture introuvable');
-      if (await tx.invoiceLine.count({ where: { waybillId: id, ...activeInvoiceLine(this.prisma) } })) {
-        throw new ConflictException('Cette lettre de voiture figure déjà sur une facture');
-      }
+      const before = await this.lockOpen(tx, id);
+      if (before.status === 'DISCARDED') throw new ConflictException('Cette lettre de voiture est écartée : remettez-la d’abord dans la liste');
 
       const { clientId, contractId = null } = dto;
-      const number = dto.number === undefined ? undefined : dto.number?.trim() || null;
       const missionId = dto.missionId === undefined ? before.missionId : dto.missionId;
       if (!(await tx.client.count({ where: { id: clientId, isActive: true } }))) {
         throw new NotFoundException('Client introuvable');
@@ -208,7 +254,7 @@ export class WaybillsService {
 
       const after = await tx.waybill.update({
         where: { id },
-        data: { clientId, contractId, missionId, number, loadingMeters, status: 'ASSIGNED', assignedById: actor.id, assignedAt: new Date() },
+        data: { clientId, contractId, missionId, ...(dto.number === undefined ? {} : numbered(dto.number)), loadingMeters, status: 'ASSIGNED', assignedById: actor.id, assignedAt: new Date() },
       });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Waybill', entityId: id, before, after }, tx);
     });
@@ -227,12 +273,37 @@ export class WaybillsService {
   }
 }
 
-type Numbered = { id: string; number: string | null; driverId: string; missionId: string | null; scannedAt: Date };
-/** Deux lettres sans numéro de la même mission : au-delà, ce sont sans doute deux documents différents. */
-const RESCAN_MS = 2 * 3_600_000;
+type Comparable = Pick<Waybill, 'id' | 'number' | 'numberKey' | 'driverId' | 'missionId' | 'clientHint' | 'scannedAt' | 'distinctAt' | 'status'>;
+const HOUR_MS = 3_600_000;
+/** Sans numéro ni mission commune, seul le peu d'écart entre deux scans fait penser à un doublon. */
+const RESCAN_MS = 2 * HOUR_MS;
+/** Même mission et même conducteur : rescannée le lendemain ou après un week-end. */
+const SAME_MISSION_MS = 7 * 24 * HOUR_MS;
+
+/**
+ * Deux lettres qui sont peut-être la même :
+ * - deux numéros : le même (à la ponctuation près), et même mission ou même conducteur ;
+ * - un numéro manquant, même conducteur : même mission à moins de 7 jours, ou, si l'une n'a pas de mission, à moins de 2 heures.
+ * Jamais si le bureau les a déjà comparées, ni si le conducteur a écrit deux noms de client différents.
+ */
+function alike(a: Comparable, b: Comparable): boolean {
+  const latest = Math.max(a.scannedAt.getTime(), b.scannedAt.getTime());
+  if ([a, b].every((w) => w.distinctAt && w.distinctAt.getTime() >= latest)) return false;
+  const [sameDriver, sameMission] = [a.driverId === b.driverId, a.missionId !== null && a.missionId === b.missionId];
+  if (a.numberKey && b.numberKey) return a.numberKey === b.numberKey && (sameDriver || sameMission);
+  if (!sameDriver) return false;
+  const gap = Math.abs(a.scannedAt.getTime() - b.scannedAt.getTime());
+  if (sameMission) return gap < SAME_MISSION_MS;
+  const otherMission = a.missionId && b.missionId;
+  const otherClient = a.clientHint && b.clientHint && textKey(a.clientHint) !== textKey(b.clientHint);
+  return !otherMission && !otherClient && gap < RESCAN_MS;
+}
+
+/** Numéro tel que saisi, et sa clé de comparaison : toujours écrits ensemble. */
+const numbered = (number: string | null | undefined) => ({ number: number?.trim() || null, numberKey: textKey(number) || null });
 
 /** L'exploitation sait qu'une lettre est facturée, sans voir la facture. */
-const view = <T extends { invoiceLines: unknown[]; requestId: string | null; loadingMeters: Prisma.Decimal | null; mission: { loadingMeters: Prisma.Decimal | null } | null }>({ invoiceLines, requestId: _requestId, ...waybill }: T) => ({
+const view = <T extends { invoiceLines: unknown[]; requestId: string | null; numberKey: string | null; distinctAt: Date | null; loadingMeters: Prisma.Decimal | null; mission: { loadingMeters: Prisma.Decimal | null } | null }>({ invoiceLines, requestId: _requestId, numberKey: _numberKey, distinctAt: _distinctAt, ...waybill }: T) => ({
   ...waybill,
   // Mission renseignée après l'envoi de la lettre : ses mètres de plancher sont repris
   loadingMeters: waybill.loadingMeters ?? waybill.mission?.loadingMeters ?? null,

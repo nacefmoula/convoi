@@ -11,7 +11,7 @@ import type { CalculationRow } from '../cost/types';
 import RouteKm, { KM_SOURCE_LABEL } from './RouteKm';
 import { FormModal } from './ui';
 
-/** Les six valeurs d'une mission, en centimes pour les péages (comme l'API). */
+/** Transport d'une mission, en centimes pour les péages (comme l'API). */
 export interface TransportValues {
   plannedKm?: number | null;
   plannedKmSource?: KmSource | null;
@@ -19,6 +19,8 @@ export interface TransportValues {
   plannedTollsCents?: number | null;
   actualKm?: number | null;
   actualDays?: number | null;
+  actualDriverDays?: number | null;
+  loadingMeters?: number | string | null;
   actualTollsCents?: number | null;
   costCalculationId?: string | null;
   returnMode?: ReturnMode;
@@ -40,9 +42,10 @@ const toCents = (euros?: number | null) => (euros == null ? null : Math.round(eu
 /** Valeurs de la mission → champs du formulaire (péages en euros). */
 export const transportForm = (m: TransportValues) => ({
   plannedKm: m.plannedKm ?? undefined, plannedKmSource: m.plannedKmSource ?? undefined, plannedDays: m.plannedDays ?? undefined, plannedTolls: toEuros(m.plannedTollsCents),
-  actualKm: m.actualKm ?? undefined, actualDays: m.actualDays ?? undefined, actualTolls: toEuros(m.actualTollsCents),
+  actualKm: m.actualKm ?? undefined, actualDays: m.actualDays ?? undefined, actualDriverDays: m.actualDriverDays ?? undefined, actualTolls: toEuros(m.actualTollsCents),
   costCalculationId: m.costCalculationId ?? undefined,
   returnMode: m.returnMode ?? 'VIDE', returnLoadedKm: m.returnLoadedKm ?? undefined,
+  loadingMeters: m.loadingMeters == null ? undefined : Number(m.loadingMeters),
 });
 
 type FormValues = ReturnType<typeof transportForm>;
@@ -52,6 +55,7 @@ export const plannedBody = ({ plannedTolls, ...values }: Partial<FormValues>) =>
 
 const KM = { min: 0, max: 20_000, precision: 0, suffix: 'km', style: { width: '100%' } } as const;
 const DAYS = { min: 0, max: 60, precision: 0, suffix: 'j', style: { width: '100%' } } as const;
+const METERS = { min: 0.01, max: 99.99, precision: 2, decimalSeparator: ',', suffix: 'm', style: { width: '100%' } } as const;
 const TOLLS = { min: 0, max: 100_000, precision: 2, decimalSeparator: ',', suffix: '€', style: { width: '100%' } } as const;
 
 /** Retour : mode et, en retour chargé, km du chargement ramené (clé de répartition). */
@@ -118,7 +122,8 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
       // Des km inchangés gardent leur origine ; des km modifiés ici sont « saisis »
       plannedKmSource: values.plannedKm == null ? null : values.plannedKm === mission.plannedKm ? (mission.plannedKmSource ?? 'MANUAL') : 'MANUAL',
       plannedDays: values.plannedDays ?? null, plannedTollsCents: toCents(plannedTolls),
-      actualKm: values.actualKm ?? null, actualDays: values.actualDays ?? null, actualTollsCents: toCents(actualTolls),
+      actualKm: values.actualKm ?? null, actualDays: values.actualDays ?? null, actualDriverDays: values.actualDriverDays ?? null, actualTollsCents: toCents(actualTolls),
+      loadingMeters: values.loadingMeters ?? null,
     }), 'Transport corrigé');
   return (
     <FormModal<Partial<FormValues>> title={`Transport de ${mission.reference}`} open onClose={onClose} pending={pending} width={640} initialValues={transportForm(mission)} onSubmit={save}>
@@ -143,6 +148,12 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
         <Col span={12}><Form.Item name="actualDays" label="Jours" extra="Vide : les jours prévus sont comptés."><InputNumber {...DAYS} /></Form.Item></Col>
         <Col span={12}><Form.Item name="plannedTolls" label="Péages et frais"><InputNumber {...TOLLS} /></Form.Item></Col>
         <Col span={12}><Form.Item name="actualTolls" label="Péages et frais"><InputNumber {...TOLLS} /></Form.Item></Col>
+        <Col span={12}>
+          <Form.Item name="loadingMeters" label="Mètres de plancher (MPL)" extra="Partagent le coût d’un chargement groupé. Corrigeables même après la livraison."><InputNumber {...METERS} /></Form.Item>
+        </Col>
+        <Col span={12}>
+          <Form.Item name="actualDriverDays" label="Jours du conducteur" extra="Vide : les mêmes que ceux du camion. À remplir si deux conducteurs se sont relayés, ou si le conducteur a changé de camion dans la journée."><InputNumber {...DAYS} /></Form.Item>
+        </Col>
         <ReturnFields span={24} />
       </Row>
     </FormModal>

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'app_name.dart';
+
 /// Autorisations demandées au conducteur, chacune expliquée avant la fenêtre du système (ONBOARDING.md, A3).
 enum Access {
   location(
@@ -14,8 +16,8 @@ enum Access {
     hint: 'Choisissez « Toujours autoriser » quand le téléphone vous le demande.',
     action: 'Autoriser la localisation',
     refused: 'Sans la localisation, vous ne pourrez pas démarrer votre service. Vos missions et vos documents restent consultables.',
-    android: 'Réglages > Applications > Convoi Conducteur > Autorisations > Position > Toujours autoriser',
-    ios: 'Réglages > Convoi Conducteur > Position > Toujours',
+    android: 'Réglages > Applications > $appName > Autorisations > Position > Toujours autoriser',
+    ios: 'Réglages > $appName > Position > Toujours',
   ),
   notifications(
     icon: LucideIcons.bell,
@@ -24,8 +26,8 @@ enum Access {
     why: 'Pour recevoir les messages du bureau avec un son, même téléphone verrouillé.',
     action: 'Autoriser les notifications',
     refused: "Vous ne serez pas prévenu des messages du bureau. Pensez à ouvrir l'application régulièrement.",
-    android: 'Réglages > Applications > Convoi Conducteur > Notifications',
-    ios: 'Réglages > Convoi Conducteur > Notifications',
+    android: 'Réglages > Applications > $appName > Notifications',
+    ios: 'Réglages > $appName > Notifications',
   ),
   battery(
     icon: LucideIcons.batteryCharging,
@@ -34,7 +36,7 @@ enum Access {
     why: "Pour que le suivi ne s'arrête pas en route, autorisez Convoi à fonctionner en arrière-plan.",
     action: "Autoriser l'arrière-plan",
     refused: "Le téléphone pourra couper le suivi pendant votre service. Le bureau verrait alors « GPS coupé ».",
-    android: 'Réglages > Applications > Convoi Conducteur > Batterie > Sans restriction',
+    android: 'Réglages > Applications > $appName > Batterie > Sans restriction',
     ios: '',
   ),
 
@@ -46,8 +48,8 @@ enum Access {
     why: 'Pour photographier le camion et scanner les lettres de voiture.',
     action: "Autoriser l'appareil photo",
     refused: "Sans l'appareil photo, vous ne pourrez ni faire l'état des lieux ni scanner une lettre de voiture.",
-    android: 'Réglages > Applications > Convoi Conducteur > Autorisations > Appareil photo',
-    ios: 'Réglages > Convoi Conducteur > Appareil photo',
+    android: 'Réglages > Applications > $appName > Autorisations > Appareil photo',
+    ios: 'Réglages > $appName > Appareil photo',
   );
 
   const Access({

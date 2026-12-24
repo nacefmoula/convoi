@@ -15,7 +15,7 @@ export class RolesGuard implements CanActivate {
     ]);
     if (access?.kind === 'public') return true;
 
-    const user: AuthUser = context.switchToHttp().getRequest().user;
+    const user: AuthUser = context.switchToHttp().getRequest<{ user: AuthUser }>().user;
     if (this.isAllowed(user, access)) return true;
     throw new ForbiddenException('Accès refusé pour votre rôle');
   }

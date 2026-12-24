@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { REMINDER_DEFAULTS, REMINDER_VARIABLES, ReminderSettingsDto, checkReminders } from '../settings/reminders';
@@ -85,7 +85,7 @@ export class ReminderSettingsController {
 
   @Put()
   async set(@Body() dto: ReminderSettingsDto, @CurrentUser() actor: AuthUser) {
-    await this.settings.save('reminders', JSON.parse(JSON.stringify(checkReminders(dto))), actor);
+    await this.settings.save('reminders', JSON.parse(JSON.stringify(checkReminders(dto))) as Prisma.InputJsonObject, actor);
     return this.get();
   }
 }

@@ -51,12 +51,68 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   /// Relevé inhabituel que le conducteur a confirmé.
   int? _confirmedKm;
 
+  /// Affectation et véhicule de cet état des lieux : si le bureau en change pendant la saisie, les photos ne sont plus les bonnes.
+  String? _subject;
+
   late final _views = {
     'front': widget.truck ? 'Face avant du camion' : 'Face avant de la remorque',
     'left': 'Côté gauche',
     'rear': 'Arrière',
     'right': 'Côté droit',
   };
+
+  String get _route => '/etat-des-lieux/${widget.truck ? 'truck' : 'trailer'}';
+
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(draftsProvider).claim(_route) case final draft?) _restore(draft);
+  }
+
+  Draft _draft(String slot) => Draft(
+        route: _route,
+        slot: slot,
+        fields: {
+          'step': _index, 'view': _view, 'answers': _answers, 'mileage': _mileage.text, 'confirmedKm': _confirmedKm,
+          'fuel': _fuel, 'adBlue': _adBlue, 'hasDamage': _hasDamage, 'comment': _comment.text, 'subject': _subject,
+        },
+        photos: {for (final MapEntry(:key, :value) in _photos.entries) key: [value], 'damage': _damage},
+      );
+
+  void _restore(Draft draft) {
+    final fields = draft.fields;
+    _index = fields['step'] as int;
+    _view = fields['view'] as String;
+    _answers.addAll((fields['answers'] as Json).cast());
+    _mileage.text = fields['mileage'] as String;
+    _comment.text = fields['comment'] as String;
+    _confirmedKm = fields['confirmedKm'] as int?;
+    _fuel = fields['fuel'] as int?;
+    _adBlue = fields['adBlue'] as int?;
+    _hasDamage = fields['hasDamage'] as bool?;
+    _subject = fields['subject'] as String?;
+    for (final MapEntry(:key, :value) in draft.photos.entries) {
+      key == 'damage' ? _damage.addAll(value) : _photos[key] = value.single;
+    }
+    if (draft.taken case final photo?) _keep(draft.slot, photo);
+  }
+
+  void _keep(String slot, Uint8List photo) {
+    if (slot == 'damage') return _damage.add(photo);
+    _photos[slot] = photo;
+    _view = _views.keys.firstWhere((v) => !_photos.containsKey(v), orElse: () => slot);
+  }
+
+  Future<void> _shoot(String slot) async {
+    final photo = await takePhoto(context, ref, draft: () => _draft(slot));
+    if (photo != null && mounted) setState(() => _keep(slot, photo));
+  }
+
+  /// « affectation véhicule » : ce que le bureau attend en ce moment.
+  String? _current(DutyChecks? checks) {
+    final assignment = checks?.assignment, vehicle = widget.truck ? assignment?.truck : assignment?.trailer;
+    return vehicle == null ? null : '${assignment!.id} ${vehicle.id}';
+  }
 
   @override
   void dispose() {
@@ -92,23 +148,16 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     return yes;
   }
 
-  Future<void> _shoot() async {
-    final photo = await takePhoto(context, ref);
-    if (photo == null || !mounted) return;
-    setState(() {
-      _photos[_view] = photo;
-      _view = _views.keys.firstWhere((v) => !_photos.containsKey(v), orElse: () => _view);
-    });
-  }
-
   Future<void> _send() async {
     setState(() => _pending = true);
-    final signature = await _signature.png();
-    if (!mounted) return;
-    final assignment = ref.read(checksProvider).value?.assignment;
+    final checks = ref.read(checksProvider).value;
     var wrongMileage = false;
     final ok = await attempt(context, () async {
-      if (assignment == null) throw ApiException("Votre affectation a changé. Revenez à l'écran précédent.");
+      final assignment = checks?.assignment;
+      if (assignment == null || _current(checks) != _subject) {
+        throw ApiException('Le bureau a changé votre affectation pendant la saisie. Revenez en arrière et recommencez avec le bon véhicule.');
+      }
+      final signature = await _signature.png();
       final send = ref.read(apiProvider).upload('/me/inspections', {
         'assignmentId': assignment.id,
         'target': widget.truck ? 'truck' : 'trailer',
@@ -145,6 +194,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   Widget build(BuildContext context) {
     // Gardé actif pendant toute la saisie : il donne la liste des contrôles et l'affectation
     final checks = ref.watch(checksProvider).value;
+    _subject ??= _current(checks);
     // Liste du bureau ; celle d'origine si l'API n'a pas répondu ou n'en renvoie aucune
     final listed = (widget.truck ? checks?.truckList : checks?.trailerList) ?? const <CheckItem>[];
     final items = listed.isNotEmpty ? listed : (widget.truck ? fallbackTruckChecklist : fallbackTrailerChecklist);
@@ -191,11 +241,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
               const SizedBox(height: 24),
               PhotoStrip(
                 photos: _damage, addLabel: _damage.isEmpty ? 'Photographier le dégât' : '+ Photo',
-                onAdd: () async {
-                  if (_damage.length >= 10) return say(context, '10 photos au maximum.', error: true);
-                  final photo = await takePhoto(context, ref);
-                  if (photo != null && mounted) setState(() => _damage.add(photo));
-                },
+                onAdd: () => _damage.length >= 10 ? say(context, '10 photos au maximum.', error: true) : _shoot('damage'),
                 onRemove: (i) => setState(() => _damage.removeAt(i)),
               ),
             ],
@@ -225,7 +271,8 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
 
     return KeepWork(
       dirty: _photos.isNotEmpty,
-      onStepBack: _index == 0 ? null : () => _pending ? null : setState(() => _index--),
+      sending: _pending,
+      onStepBack: _index == 0 ? null : () => setState(() => _index--),
       child: StepPage(title: widget.truck ? 'État des lieux du camion' : 'État des lieux de la remorque', step: '${_index + 1} / ${_steps.length}', actions: actions, children: children),
     );
   }
@@ -275,9 +322,9 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
       [
         if (complete) FilledButton(onPressed: _next, child: const Text('Continuer')),
         if (photo == null)
-          FilledButton.icon(onPressed: _shoot, icon: const Icon(LucideIcons.camera), label: const Text('Prendre la photo'))
+          FilledButton.icon(onPressed: () => _shoot(_view), icon: const Icon(LucideIcons.camera), label: const Text('Prendre la photo'))
         else
-          OutlinedButton.icon(onPressed: _shoot, icon: const Icon(LucideIcons.refreshCw), label: const Text('Reprendre cette photo')),
+          OutlinedButton.icon(onPressed: () => _shoot(_view), icon: const Icon(LucideIcons.refreshCw), label: const Text('Reprendre cette photo')),
       ],
     );
   }
@@ -296,6 +343,8 @@ class SignatureController extends ChangeNotifier {
   }
 
   void move(Offset at) {
+    // « Effacer » pendant que le doigt trace : le trait repart d'ici
+    if (strokes.isEmpty) return down(at);
     strokes.last.add(at);
     notifyListeners();
   }
@@ -323,8 +372,14 @@ class SignatureController extends ChangeNotifier {
       ..scale(2)
       ..drawRect(Offset.zero & size, Paint()..color = Colors.white);
     paint(canvas);
-    final image = await recorder.endRecording().toImage((size.width * 2).ceil(), (size.height * 2).ceil());
-    return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+    final picture = recorder.endRecording();
+    final image = await picture.toImage((size.width * 2).ceil(), (size.height * 2).ceil());
+    try {
+      return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+      picture.dispose();
+    }
   }
 }
 

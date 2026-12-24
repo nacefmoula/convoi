@@ -1,8 +1,8 @@
-// Calendrier d'un camion : une journée ne peut être comptée qu'une fois, quel que soit le nombre de missions qui la touchent
-// (fonctions pures : testées sans base).
-import { addDays, daysBetween } from './dates';
+// Calendrier d'un camion (ou d'un conducteur) : une journée ne peut être comptée qu'une fois, quel que soit le nombre de missions
+// qui la touchent (fonctions pures : testées sans base).
+import { addDays, daysBetween, parisDay } from './dates';
 
-/** Trajet d'un camion : premier et dernier jour (dates à minuit UTC) et nombre de jours comptés dans son coût. */
+/** Trajet d'un camion ou d'un conducteur : premier et dernier jour (dates à minuit UTC) et nombre de jours comptés dans son coût. */
 export interface TruckTrip {
   reference: string;
   from: Date;
@@ -17,11 +17,6 @@ export interface ExcessDays {
   days: number;
   trips: TruckTrip[];
 }
-
-/** Missions d'un même chargement groupé : un seul trajet, du premier départ à la dernière livraison, avec le plus grand nombre de jours. */
-export const mergeTrips = (a: TruckTrip, b: TruckTrip): TruckTrip => ({
-  reference: a.reference, from: a.from < b.from ? a.from : b.from, to: a.to > b.to ? a.to : b.to, days: Math.max(a.days, b.days),
-});
 
 /** Une journée de conducteur dure au plus 15 h (24 h moins 9 h de repos) : une nuit de travail reste UNE journée, même après minuit. */
 const SHIFT_HOURS = 15;
@@ -67,6 +62,39 @@ export function excessDays(all: TruckTrip[]): ExcessDays[] {
   }
   for (const f of found) f.trips.sort((a, b) => a.from.getTime() - b.from.getTime() || a.reference.localeCompare(b.reference));
   return found;
+}
+
+/** Une mission d'un trajet : départ, livraison et jours comptés (null : non renseignés). */
+export interface TripPart {
+  start: Date;
+  end: Date;
+  days: number | null;
+}
+
+const utcDay = (instant: Date) => new Date(`${parisDay(instant)}T00:00:00Z`);
+const earliest = (dates: Date[]) => new Date(Math.min(...dates.map((d) => d.getTime())));
+const latest = (dates: Date[]) => new Date(Math.max(...dates.map((d) => d.getTime())));
+
+/**
+ * Jours du trajet commun d'un chargement groupé. Des missions qui partent et arrivent ensemble : la plus longue. Des missions décalées
+ * (lundi-mercredi et mardi-jeudi) : du premier départ au dernier jour, sans dépasser ce que les heures permettent (une nuit de travail
+ * reste une journée). Une mission à « 0 jour » est déjà comptée ailleurs : elle n'allonge pas le trajet. null : aucun jour renseigné.
+ */
+export function groupDays(parts: TripPart[]): number | null {
+  const known = parts.flatMap((p) => (p.days === null ? [] : [{ ...p, days: p.days }]));
+  if (!known.length) return null;
+  const moving = known.filter((p) => p.days > 0);
+  if (!moving.length) return 0;
+  const longest = Math.max(...moving.map((p) => p.days));
+  const calendar = daysBetween(earliest(moving.map((p) => utcDay(p.start))), latest(moving.map((p) => addDays(utcDay(p.start), p.days)))); // fin exclue
+  const start = earliest(moving.map((p) => p.start));
+  return Math.min(calendar, Math.max(longest, shiftsBetween(start, latest([start, ...moving.map((p) => p.end)]))));
+}
+
+/** Un trajet (une mission, ou toutes celles d'un chargement groupé) tel que le calendrier le compte. */
+export function tripOf(reference: string, parts: TripPart[]): TruckTrip {
+  const [from, to] = [earliest(parts.map((p) => utcDay(p.start))), latest(parts.map((p) => utcDay(p.end)))];
+  return { reference, from: from < to ? from : to, to, days: groupDays(parts) ?? 1 };
 }
 
 /** Jours qu'un nouveau trajet peut compter entre `from` et `to` sans en reprendre un déjà compté par les autres. */

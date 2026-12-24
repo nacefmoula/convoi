@@ -33,6 +33,12 @@ export class InvoicesController {
     return this.invoices.list(query);
   }
 
+  /** Toutes les factures à encaisser, sans pagination : le total affiché doit être juste, même au-delà de 200 factures. */
+  @Get('unpaid')
+  unpaid() {
+    return this.invoices.unpaid();
+  }
+
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.invoices.get(id);

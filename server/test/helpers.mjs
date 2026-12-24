@@ -23,7 +23,7 @@ export const run = Date.now(); // rend les données de test uniques
 export let prisma;
 
 let server;
-let uploads;
+export let uploads; // dossier des fichiers de cet essai
 let log = '';
 
 /**

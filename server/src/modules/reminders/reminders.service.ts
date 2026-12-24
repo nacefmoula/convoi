@@ -137,7 +137,8 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
    */
   private async deliver(invoiceId: string, level: number, actor: Actor, choice?: SendReminderDto) {
     const attachment = await this.invoices.pdf(invoiceId);
-    const reserved = await this.prisma.$transaction((tx) => this.reserve(tx, invoiceId, level, actor, choice));
+    const settings = await this.settings.reminders();
+    const reserved = await this.prisma.$transaction((tx) => this.reserve(tx, settings, invoiceId, level, actor, choice));
     const markSent = async (tx: Tx) => {
       const after = await tx.invoiceReminder.update({ where: { id: reserved.id }, data: { status: 'SENT', sentAt: new Date(), error: null } });
       await this.audit.log({ actor, action: 'SEND', entity: 'InvoiceReminder', entityId: reserved.id, after }, tx);
@@ -165,9 +166,9 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
     }
   }
 
-  private async reserve(tx: Tx, invoiceId: string, level: number, actor: Actor, choice?: SendReminderDto): Promise<InvoiceReminder> {
+  private async reserve(tx: Tx, settings: ReminderSettings, invoiceId: string, level: number, actor: Actor, choice?: SendReminderDto): Promise<InvoiceReminder> {
     await lockRows(tx, 'Invoice', [invoiceId]);
-    const [settings, row] = [await this.settings.reminders(), await this.find(tx, invoiceId)];
+    const row = await this.find(tx, invoiceId);
     const { rule, due, late } = check(row, settings, level, choice?.balanceDueCents);
     const to = choice?.to ?? row.client.email;
     if (!to) throw new BadRequestException('Ce client n’a pas d’adresse e-mail : indiquez un destinataire');
@@ -209,15 +210,15 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
 
   /** Projet de mise en demeure : un PDF à relire, signer et poster. Refaisable tant qu'il n'est pas indiqué comme envoyé. */
   async formalNotice(invoiceId: string, dto: FormalNoticeDto, actor: AuthUser) {
-    const invoicePdf = await this.invoices.pdf(invoiceId);
+    const [invoicePdf, settings, company] = await Promise.all([this.invoices.pdf(invoiceId), this.settings.reminders(), this.settings.company()]);
     await this.files.transaction(actor, async (tx, files) => {
       await lockRows(tx, 'Invoice', [invoiceId]);
-      const [settings, row] = [await this.settings.reminders(), await this.find(tx, invoiceId)];
+      const row = await this.find(tx, invoiceId);
       const { due, late } = check(row, settings, FORMAL_NOTICE, dto.balanceDueCents);
       const penaltyCents = dto.withPenalties ? latePenaltyCents(due, settings.penaltyRate, late) : null;
       const feeCents = dto.withFee ? RECOVERY_FEE_CENTS : null;
       const pdf = await renderFormalNotice({
-        company: await this.settings.company(),
+        company,
         client: (row.clientSnapshot as unknown as BilledClient | null) ?? billedClient(row.client),
         day: today(),
         subject: dto.subject.trim(),
@@ -251,7 +252,10 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   /** Envoi interrompu (logiciel arrêté au milieu, ou réponse du serveur d'e-mails perdue) : seul le bureau peut dire si le message est parti. */
-  resolve(id: string, sent: boolean, actor: AuthUser) {
+  async resolve(id: string, sent: boolean, actor: AuthUser) {
+    // Sans attendre le verrou de la facture, que garde un envoi en cours
+    const current = await this.prisma.invoiceReminder.findUnique({ where: { id } });
+    if (current?.status === 'SENDING' && !unsure(current)) throw new ConflictException('L’envoi est encore en cours : attendez quelques secondes');
     return this.change(id, actor, (reminder) => {
       if (reminder.status !== 'SENDING') throw new ConflictException('Cette relance n’attend pas de vérification');
       return sent ? { status: 'SENT', sentAt: reminder.updatedAt, error: null } : { status: 'FAILED', error: 'Envoi interrompu, non reçu par le client' };
@@ -308,7 +312,8 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
       const settings = await this.settings.reminders();
       for (const row of await this.overdue()) {
         const { next, disputedAt } = summary(row, settings, today());
-        if (!next?.ready || disputedAt) continue;
+        // Un envoi dont on ne sait pas s'il est parti attend la réponse du bureau : pas de niveau suivant d'ici là
+        if (!next?.ready || disputedAt || row.reminders.some((r) => r.status === 'SENDING')) continue;
         const attempts = row.reminders.find((r) => r.level === next.level)?.attempts ?? 0;
         if (next.level === FORMAL_NOTICE || !row.client.email || attempts >= MAX_AUTOMATIC_ATTEMPTS) {
           result.waiting++;
@@ -319,7 +324,7 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
           result.sent++;
         } catch (error) {
           result.failed++;
-          this.logger.warn(`Relance automatique non envoyée (facture ${row.number}) : ${error instanceof Error ? error.message : error}`);
+          this.logger.warn(`Relance automatique non envoyée (facture ${row.number}) : ${error instanceof Error ? error.message : String(error)}`);
         }
       }
     } finally {
@@ -330,7 +335,7 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
 
   private overdue(clientId?: string) {
     return this.prisma.invoice.findMany({
-      where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { not: 'PAID' }, dueDate: { lt: today() }, clientId },
+      where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { in: ['UNPAID', 'PARTIAL'] }, dueDate: { lt: today() }, clientId },
       include: INVOICE,
       orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
     });

@@ -32,13 +32,21 @@ repond() { # la version en place démarre-t-elle ?
 if [ "$1" != compose ]; then
   case "$1 $2" in
     "image inspect") shift 2; for image in "$@"; do grep -qx "\${image##*:}" "$FAUX/images" || exit 1; done ;;
-    "inspect -f") case "$3" in *Config.Image*) echo "Convoi-api:$en_place" ;; *) if repond; then echo "healthy 0"; else echo "starting 5"; fi ;; esac ;;
+    "inspect -f") case "$3" in *Config.Image*) echo "Convoi-api:$en_place" ;; *)
+      # Démarrage lent de la nouvelle version : 100 contrôles sans réponse (« longue » : la base est en cours de modification ; « muette » : non)
+      if [ "$en_place" != "$ancienne" ] && { panne longue || panne muette; }; then
+        echo x >> "$FAUX/controles"
+        if panne longue && [ "$(wc -l < "$FAUX/controles")" -gt 100 ]; then echo "healthy 0"; else echo "starting 0"; fi
+      elif repond; then echo "healthy 0"; else echo "starting 5"; fi ;;
+    esac ;;
   esac
   exit 0
 fi
 shift 5
 case "$*" in
   "ps -aq api") echo conteneur ;;
+  "ps -q --status running caddy") [ -f "$FAUX/caddy_arrete" ] || echo conteneur ;;
+  *"SELECT count(*) FROM _prisma_migrations"*) if panne longue; then echo 1; else echo 0; fi ;;
   build*) panne construction && exit 1; note "construire $CONVOI_VERSION"; echo "$CONVOI_VERSION" >> "$FAUX/images" ;;
   "exec -T api node -e fetch"*) repond; exit ;;
   "up -d postgres") ;;
@@ -70,6 +78,7 @@ function serveur(panne = '') {
   const nouvelle = publier('nouvelle');
   for (const [nom, texte] of Object.entries({ panne, ancienne, image: ancienne, images: `${ancienne}\n`, appels: '' })) writeFileSync(join(faux, nom), texte);
   writeFileSync(join(outils, 'docker'), DOCKER, { mode: 0o755 });
+  writeFileSync(join(outils, 'sleep'), '#!/bin/sh\n', { mode: 0o755 }); // les attentes ne durent pas
   writeFileSync(join(outils, 'df'), '#!/bin/sh\necho Avail\necho 50000000\n', { mode: 0o755 });
   const lancer = (args, env = {}) => {
     const { CONVOI_OUI, ...propre } = process.env;
@@ -84,6 +93,7 @@ function serveur(panne = '') {
     image: () => readFileSync(join(faux, 'image'), 'utf8').trim(),
     code: () => git(site, 'rev-parse', '--short=10', 'HEAD'),
     arreter: () => writeFileSync(join(faux, 'arrete'), ''),
+    arreterCaddy: () => writeFileSync(join(faux, 'caddy_arrete'), ''),
     panne: (nom) => writeFileSync(join(faux, 'panne'), nom),
     precedente: () => { const f = join(site, 'deploiement/etat/precedente'); return existsSync(f) ? readFileSync(f, 'utf8').trim() : ''; },
   };
@@ -192,6 +202,28 @@ describe('./production.sh mettre-a-jour', () => {
     assert.equal(suivante.code, 1);
     assert.match(suivante.texte, /remettez-le en marche avant.*demarrer[\s\S]*Abandon/);
     assert.equal(s.appels().filter((a) => a === 'sauvegarder').length, 1);
+  });
+
+  test('serveur web seul arrêté : jamais « Déjà à jour »', () => {
+    const s = serveur();
+    assert.equal(s.lancer(['mettre-a-jour']).code, 0);
+    s.arreterCaddy();
+    const encore = s.lancer(['mettre-a-jour']);
+    assert.equal(encore.code, 1);
+    assert.doesNotMatch(encore.texte, /Déjà à jour/);
+    assert.match(encore.texte, /\.\/production\.sh demarrer/);
+  });
+
+  test('longue modification de la base : attendue et annoncée ; sans modification en cours, l’attente s’arrête à deux minutes', () => {
+    const longue = serveur('longue');
+    const r = longue.lancer(['mettre-a-jour']);
+    assert.equal(r.code, 0, r.texte);
+    assert.match(r.texte, /en cours de modification/);
+    assert.equal(longue.image(), longue.nouvelle);
+
+    const muette = serveur('muette');
+    assert.equal(muette.lancer(['mettre-a-jour']).code, 1);
+    assert.equal(muette.image(), muette.ancienne);
   });
 
   test('mise à jour coupée et base abîmée : la sauvegarde est remise avec le logiciel d’avant, pas avec celui qui l’a abîmée', () => {

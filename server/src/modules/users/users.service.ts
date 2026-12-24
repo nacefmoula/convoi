@@ -17,7 +17,7 @@ const PUBLIC_FIELDS = {
   isActive: true,
   activationExpiresAt: true,
   createdAt: true,
-  driver: { select: { id: true } },
+  driver: { select: { id: true, status: true } },
 } satisfies Prisma.UserSelect;
 
 @Injectable()
@@ -78,6 +78,10 @@ export class UsersService {
     if (roleChanges && (dto.role === Role.CONDUCTEUR || before.role === Role.CONDUCTEUR)) {
       throw new BadRequestException('Un compte conducteur ne peut pas changer de rôle');
     }
+    // Le statut du conducteur commande son compte : le rouvrir ici lui rendrait l'accès alors que sa fiche le dit suspendu ou sorti
+    if (dto.isActive && before.driver && before.driver.status !== 'ACTIVE') {
+      throw new ConflictException('Ce conducteur est suspendu ou sorti : remettez-le « Actif » sur sa fiche pour rouvrir son compte');
+    }
     if (id === actor.id && (roleChanges || dto.isActive === false)) {
       throw new BadRequestException('Vous ne pouvez pas retirer vos propres droits');
     }
@@ -114,6 +118,6 @@ export class UsersService {
 
   async closeSessions(tx: Prisma.TransactionClient, userId: string) {
     await tx.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } });
-    await tx.device.updateMany({ where: { driver: { userId } }, data: { refreshTokenHash: null } });
+    await tx.session.deleteMany({ where: { userId } });
   }
 }

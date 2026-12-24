@@ -16,7 +16,7 @@ export default function MissionForm({ mission, onClose }: { mission?: Mission; o
       : run(() => api.post('/missions', body), 'Mission créée');
   };
   return (
-    <FormModal title={mission ? `Modifier ${mission.reference}` : 'Nouvelle mission'} open onClose={onClose} pending={pending} width={720} initialValues={mission && { ...mission, loadingMeters: mission.loadingMeters == null ? undefined : Number(mission.loadingMeters), ...transportForm(mission) }} onSubmit={save}>
+    <FormModal title={mission ? `Modifier ${mission.reference}` : 'Nouvelle mission'} open onClose={onClose} pending={pending} width={720} initialValues={mission && { ...mission, ...transportForm(mission) }} onSubmit={save}>
       <Row gutter={16}>
         <Col span={mission ? 24 : 12}><Form.Item name="clientId" label="Client" rules={required}><ClientSelect /></Form.Item></Col>
         {!mission && <Col span={12}><Form.Item name="driverId" label="Conducteur (facultatif)"><DriverSelect /></Form.Item></Col>}

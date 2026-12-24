@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
-import { ListSessionsDto, StartDutyDto } from './duty.dto';
+import { DutyStepDto, ListSessionsDto, StartDutyDto } from './duty.dto';
 import { DutyService } from './duty.service';
 
 @ApiTags('duty')
@@ -34,22 +34,22 @@ export class DutyController {
   @Post('me/duty/pause')
   @DriverOnly()
   @HttpCode(200)
-  pause(@CurrentUser() user: AuthUser) {
-    return this.duty.pause(user);
+  pause(@Body() dto: DutyStepDto, @CurrentUser() user: AuthUser) {
+    return this.duty.pause(user, dto.at);
   }
 
   @Post('me/duty/resume')
   @DriverOnly()
   @HttpCode(200)
-  resume(@CurrentUser() user: AuthUser) {
-    return this.duty.resume(user);
+  resume(@Body() dto: DutyStepDto, @CurrentUser() user: AuthUser) {
+    return this.duty.resume(user, dto.at);
   }
 
   @Post('me/duty/end')
   @DriverOnly()
   @HttpCode(204)
-  end(@CurrentUser() user: AuthUser) {
-    return this.duty.end(user);
+  end(@Body() dto: DutyStepDto, @CurrentUser() user: AuthUser) {
+    return this.duty.end(user, dto.at);
   }
 
   @Get('duty-sessions')

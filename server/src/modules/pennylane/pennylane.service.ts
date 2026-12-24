@@ -1,15 +1,16 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PennylaneItem, Prisma } from '@prisma/client';
+import { textKey } from '../../common/text-key';
 import { AuthUser } from '../../common/auth/auth-user';
-import { formatDay, toDate, today } from '../../common/dates';
+import { formatDay, toDate } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { scanToPdf } from '../billing/scans';
 import { FilesService } from '../files/files.service';
 import { SettingsService } from '../settings/settings.service';
 import { ListPennylaneDto, SendToPennylaneDto } from './pennylane.dto';
-import { chargeDigest, chargePayload, customerPayload, invoicePayload, nameKey, remoteCents, siren } from './pennylane-payload';
+import { chargeDigest, chargePayload, customerPayload, invoicePayload, remoteCents, siren } from './pennylane-payload';
 import { PENNYLANE_DEFAULTS, PennylaneSettings, PennylaneSettingsDto } from './pennylane-settings';
 import { PennylaneClient, PennylaneCompany, PennylaneError, RemoteContact, RemoteInvoice } from './pennylane.client';
 
@@ -21,6 +22,11 @@ const TICK_MS = 60_000;
 const RETRY_MINUTES = [1, 5, 15, 60, 180, 360, 720];
 /** Un envoi interrompu (arrêt du serveur) est repris après ce délai, toujours en recherchant d'abord l'existant. */
 const ABANDONED_MS = 10 * 60_000;
+/**
+ * Réponse perdue pendant une création : la recherche de Pennylane peut avoir du retard sur ce qu'il vient d'enregistrer.
+ * On attend ce délai avant de rechercher puis de renvoyer, même si quelqu'un clique sur « Renvoyer ».
+ */
+const SETTLE_MS = 5 * 60_000;
 const COMPANY_CHECK_MS = 60 * 60_000;
 const PAYMENT_READ_MS = 20 * 60 * 60_000;
 const TODO_LIMIT = 5_000;
@@ -264,7 +270,8 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
     if (!item) throw new NotFoundException('Envoi introuvable');
     const { count } = await this.prisma.pennylaneItem.updateMany({
       where: { id, status: { in: ['ERROR', 'PENDING'] } },
-      data: { status: 'PENDING', attempts: 0, nextAttemptAt: new Date(), error: null, fileRemoteId: null, requestedById: actor.id },
+      // Après une réponse perdue, le même PDF resservira : Pennylane refuse deux documents avec le même fichier
+      data: { status: 'PENDING', attempts: 0, nextAttemptAt: settledAt(item), error: null, fileRemoteId: item.uncertainAt ? item.fileRemoteId : null, requestedById: actor.id },
     });
     if (!count) throw new ConflictException(item.status === 'SENT' ? 'Déjà envoyé dans Pennylane' : 'Envoi en cours');
     // La fiche client ou fournisseur a pu être supprimée dans Pennylane : on la recherche de nouveau
@@ -278,7 +285,11 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
   /** Tout ce qui attend un nouvel essai repart maintenant. */
   async runNow() {
     await this.assertEnabled();
-    await this.prisma.pennylaneItem.updateMany({ where: { status: 'PENDING', nextAttemptAt: { gt: new Date() } }, data: { nextAttemptAt: new Date() } });
+    const now = new Date();
+    await this.prisma.pennylaneItem.updateMany({
+      where: { status: 'PENDING', nextAttemptAt: { gt: now }, OR: [{ uncertainAt: null }, { uncertainAt: { lte: new Date(now.getTime() - SETTLE_MS) } }] },
+      data: { nextAttemptAt: now },
+    });
     this.pausedUntil = 0;
     this.problem = null;
     this.kick();
@@ -370,7 +381,7 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
       if (!sent) return;
       const after = await this.prisma.pennylaneItem.update({
         where: { id: item.id },
-        data: { status: 'SENT', sentAt: new Date(), remoteId: sent.remoteId, sentDigest: sent.digest, error: null, claimedAt: null },
+        data: { status: 'SENT', sentAt: new Date(), remoteId: sent.remoteId, sentDigest: sent.digest, error: null, claimedAt: null, uncertainAt: null },
       });
       await this.audit.log({ actor: item.requestedById ? { id: item.requestedById, ip: null } : SYSTEM, action: 'SEND', entity: ENTITY, entityId: item.id, after: { document: sent.label, retrouve: sent.found, ...after } });
       // Un avoir attendait peut-être cette facture
@@ -393,10 +404,12 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
     }
     const attempts = item.attempts + 1;
     const wait = RETRY_MINUTES[attempts - 1];
-    const text = error instanceof PennylaneError ? message : 'Erreur interne pendant l’envoi';
-    if (!wait) return release({ status: 'ERROR', attempts, error: `${text} (${attempts} essais)` });
-    const delay = Math.max(wait * 60_000, error instanceof PennylaneError ? (error.retryAfterMs ?? 0) : 0);
-    return release({ status: 'PENDING', attempts, error: text, nextAttemptAt: new Date(Date.now() + delay) });
+    const uncertain = error instanceof PennylaneError && error.uncertain;
+    const mark = uncertain ? { uncertainAt: new Date() } : {};
+    const text = uncertain ? `${message}. L’envoi a peut-être abouti : vérification dans 5 minutes, pour éviter un doublon` : error instanceof PennylaneError ? message : 'Erreur interne pendant l’envoi';
+    if (!wait) return release({ status: 'ERROR', attempts, error: `${text} (${attempts} essais)`, ...mark });
+    const delay = Math.max(wait * 60_000, uncertain ? SETTLE_MS : 0, error instanceof PennylaneError ? (error.retryAfterMs ?? 0) : 0);
+    return release({ status: 'PENDING', attempts, error: text, nextAttemptAt: new Date(Date.now() + delay), ...mark });
   }
 
   // ---------- factures et avoirs ----------
@@ -452,12 +465,12 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
     const byNumber = async () => {
       if (!number) return undefined;
       const found = [...(await this.client.findCustomers('reg_no', number)), ...(await this.client.findCustomers('reg_no', client.siret!))].filter((c) => siren(c.reg_no) === number);
-      return found.find((c) => nameKey(c.name) === nameKey(client.name)) ?? found[0];
+      return found.find((c) => textKey(c.name) === textKey(client.name)) ?? found[0];
     };
-    const own = async () => (await this.client.findCustomers('external_reference', client.id)).find((c) => isOurs(c, client.id, nameKey(c.name) === nameKey(client.name)));
+    const own = async () => (await this.client.findCustomers('external_reference', client.id)).find((c) => isOurs(c, client.id, textKey(c.name) === textKey(client.name)));
     const search = async () => (await own()) ?? (await byNumber());
     const byName = async () =>
-      (await this.client.findCustomers('name', client.name)).find((c) => nameKey(c.name) === nameKey(client.name) && (!c.reg_no || !number || siren(c.reg_no) === number));
+      (await this.client.findCustomers('name', client.name)).find((c) => textKey(c.name) === textKey(client.name) && (!c.reg_no || !number || siren(c.reg_no) === number));
     return this.remember({ clientId: client.id }, (await search()) ?? (await byName()), () => this.client.createCustomer(customerPayload(client.id, client)), search);
   }
 
@@ -491,8 +504,8 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
     const known = await this.prisma.pennylaneContact.findUnique({ where: { supplierKey } });
     if (known) return known.remoteId;
     const reference = `convoi-${supplierKey}`.slice(0, 200);
-    const search = async () => (await this.client.findSuppliers('external_reference', reference)).find((s) => isOurs(s, reference, nameKey(s.name) === nameKey(supplier)));
-    const byName = async () => (await this.client.findSuppliers('name', supplier)).find((s) => nameKey(s.name) === nameKey(supplier));
+    const search = async () => (await this.client.findSuppliers('external_reference', reference)).find((s) => isOurs(s, reference, textKey(s.name) === textKey(supplier)));
+    const byName = async () => (await this.client.findSuppliers('name', supplier)).find((s) => textKey(s.name) === textKey(supplier));
     return this.remember({ supplierKey }, (await search()) ?? (await byName()), () => this.client.createSupplier({ name: supplier, external_reference: reference }), search);
   }
 
@@ -570,6 +583,9 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
     return settings;
   }
 }
+
+/** Plus tôt possible sans risquer un doublon. */
+const settledAt = (item: { uncertainAt: Date | null }) => new Date(Math.max(Date.now(), item.uncertainAt ? item.uncertainAt.getTime() + SETTLE_MS : 0));
 
 interface Sent {
   remoteId: string;

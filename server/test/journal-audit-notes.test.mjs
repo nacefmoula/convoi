@@ -182,13 +182,16 @@ describe('notes RH sur un conducteur', () => {
 
     const edited = ok(await api('PATCH', `/driver-notes/${note.id}`, { token: rh, body: { body: 'Corrigée' } }));
     assert.equal(edited.body, 'Corrigée');
+    const [, change] = await prisma.auditLog.findMany({ where: { entity: 'DriverNote', entityId: note.id }, orderBy: { createdAt: 'asc' } });
+    assert.deepEqual([change.before.body, change.after.body], [secret, 'Corrigée'], 'tant que la note existe, ses versions se comparent');
     ok(await api('DELETE', `/driver-notes/${note.id}`, { token: rh }), 200);
     assert.equal((await api('DELETE', `/driver-notes/${note.id}`, { token: rh })).status, 404);
     assert.equal(ok(await api('GET', `/drivers/${driverId}/notes`, { token: rh })).length, 1);
 
     const trace = await prisma.auditLog.findMany({ where: { entity: 'DriverNote', entityId: note.id }, orderBy: { createdAt: 'asc' } });
     assert.deepEqual(trace.map((t) => t.action), ['CREATE', 'UPDATE', 'DELETE']);
-    assert.equal(trace[1].before.body, secret);
-    assert.equal(trace[1].after.body, 'Corrigée');
+    // Supprimer une note RH efface aussi son texte du journal : il y reste qui, quand, et sur quel conducteur
+    assert.ok(!JSON.stringify(trace).includes(secret) && !JSON.stringify(trace).includes('Corrigée'));
+    assert.ok(trace.every((t) => t.before.driverId === driverId && t.after === null && t.userId));
   });
 });

@@ -27,7 +27,7 @@ export function deliveryOf({ issueDate, lines }: Delivered): { from: Date; known
  */
 export async function wantedLimitationAlerts(prisma: PrismaService): Promise<WantedAlert[]> {
   const invoices = await prisma.invoice.findMany({
-    where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { not: 'PAID' } },
+    where: { type: 'INVOICE', status: 'ISSUED', paymentStatus: { in: ['UNPAID', 'PARTIAL'] } },
     include: { client: { select: { name: true } }, lines: DELIVERY_SELECT },
   });
   const day = today();

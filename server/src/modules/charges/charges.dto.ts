@@ -3,9 +3,8 @@ import { ChargePayment } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import { Allow, IsBoolean, IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
-import { EmptyAsNull, IsDay, Optional, ToBoolean } from '../../common/validation';
+import { EmptyAsNull, IsDay, Optional, ToBoolean, Trim } from '../../common/validation';
 
-const Trimmed = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
 /** Formulaire multipart ; justificatif facultatif dans « file » (JPEG, PNG ou PDF). Montants en centimes. */
 export class CreateChargeDto {
@@ -15,7 +14,7 @@ export class CreateChargeDto {
   @IsUUID()
   natureId: string;
 
-  @Trimmed() @IsString() @IsNotEmpty() @MaxLength(120)
+  @Trim() @IsString() @IsNotEmpty() @MaxLength(120)
   supplier: string;
 
   /** Montant TTC, en centimes. */
@@ -30,7 +29,7 @@ export class CreateChargeDto {
   payment: ChargePayment;
 
   /** Qui a payé : la société, le dirigeant, une personne. */
-  @Trimmed() @IsString() @IsNotEmpty() @MaxLength(80)
+  @Trim() @IsString() @IsNotEmpty() @MaxLength(80)
   paidBy: string;
 
   @EmptyAsNull() @IsOptional() @IsString() @MaxLength(500)
@@ -87,12 +86,12 @@ export class ChargeTotalsDto {
 }
 
 export class CancelChargeDto {
-  @Trimmed() @IsString() @IsNotEmpty() @MaxLength(300)
+  @Trim() @IsString() @IsNotEmpty() @MaxLength(300)
   reason: string;
 }
 
 export class CreateNatureDto {
-  @Trimmed() @IsString() @IsNotEmpty() @MaxLength(40)
+  @Trim() @IsString() @IsNotEmpty() @MaxLength(40)
   label: string;
 
   /** Déjà comprise dans les frais de structure : suivie, mais pas recomptée dans le résultat de gestion. */
@@ -101,7 +100,7 @@ export class CreateNatureDto {
 }
 
 export class UpdateNatureDto {
-  @Optional() @Trimmed() @IsString() @IsNotEmpty() @MaxLength(40)
+  @Optional() @Trim() @IsString() @IsNotEmpty() @MaxLength(40)
   label?: string;
 
   @Optional() @IsBoolean()

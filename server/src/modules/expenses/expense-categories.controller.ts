@@ -1,25 +1,31 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { IsBoolean, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
-import { Optional } from '../../common/validation';
+import { Optional, Trim } from '../../common/validation';
 import { ExpenseCategoriesService } from './expense-categories.service';
 
 export class CreateExpenseCategoryDto {
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Trim()
   @IsString() @IsNotEmpty() @MaxLength(40)
   label: string;
+
+  /** Déjà comprise dans le prix de revient estimé : jamais ajoutée au résultat de gestion. */
+  @Optional() @IsBoolean()
+  includedInEstimate?: boolean;
 }
 
 export class UpdateExpenseCategoryDto {
-  @Optional() @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)) @IsString() @IsNotEmpty() @MaxLength(40)
+  @Optional() @Trim() @IsString() @IsNotEmpty() @MaxLength(40)
   label?: string;
 
   @Optional() @IsBoolean()
   active?: boolean;
+
+  @Optional() @IsBoolean()
+  includedInEstimate?: boolean;
 }
 
 /** Catégories de frais : gérées par le SUPER_ADMIN, lues par l'application du conducteur. */
@@ -37,7 +43,7 @@ export class ExpenseCategoriesController {
 
   @Post('expense-categories')
   create(@Body() dto: CreateExpenseCategoryDto, @CurrentUser() actor: AuthUser) {
-    return this.categories.create(dto.label, actor);
+    return this.categories.create(dto, actor);
   }
 
   @Patch('expense-categories/:id')

@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { constants } from 'node:fs';
 import { access, mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { Public } from '../../common/auth/decorators';
+import { Role } from '@prisma/client';
+import { Public, Roles } from '../../common/auth/decorators';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** Au-delà, une sauvegarde quotidienne a été manquée. */
@@ -20,29 +21,41 @@ export class HealthController {
   ) {}
 
   /**
-   * L'API répond, la base est joignable et le dossier des fichiers accepte l'écriture ; sinon 503 (le détail reste dans le journal).
-   * En production, l'état des sauvegardes est donné en plus : une sauvegarde en retard n'arrête pas le service.
+   * L'API répond, la base et ses tables sont lisibles, et le dossier des fichiers accepte l'écriture ; sinon 503. Adresse publique
+   * (surveillance) : elle ne dit rien d'autre, le détail reste dans le journal du serveur.
    */
   @Get()
   @Public()
   async check() {
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      await this.prisma.user.findFirst({ select: { id: true } });
       const folder = resolve(this.config.get<string>('UPLOAD_DIR', 'uploads'));
       await mkdir(folder, { recursive: true });
       await access(folder, constants.W_OK);
     } catch (error) {
-      this.logger.error(`Contrôle de santé en échec : ${error}`);
+      this.logger.error(`Contrôle de santé en échec : ${String(error)}`);
       throw new ServiceUnavailableException('Service indisponible');
     }
-    const file = this.config.get<string>('BACKUP_STATUS_FILE');
-    return { status: 'ok', ...(file ? { backup: await backupState(file) } : {}) };
+    return { status: 'ok' };
   }
+
+  /** État des sauvegardes, pour l'administrateur (rien en démonstration). Une sauvegarde en retard n'arrête pas le service. */
+  @Get('backup')
+  @Roles(Role.SUPER_ADMIN)
+  async backup() {
+    const file = this.config.get<string>('BACKUP_STATUS_FILE');
+    return { backup: file ? await backupState(file) : null };
+  }
+}
+
+interface BackupFile {
+  local?: unknown;
+  remote?: unknown;
 }
 
 /** Fichier écrit par le service de sauvegarde après chaque réussite : dates de la dernière copie sur le serveur et hors du serveur. */
 async function backupState(file: string): Promise<{ local: BackupState; remote: BackupState | 'off' }> {
-  const state = await readFile(file, 'utf8').then((text) => JSON.parse(text) as Record<string, unknown>).catch(() => ({}) as Record<string, unknown>);
+  const state = await readFile(file, 'utf8').then((text) => JSON.parse(text) as BackupFile).catch((): BackupFile => ({}));
   const age = (value: unknown): BackupState => {
     const at = typeof value === 'string' ? Date.parse(value) : NaN;
     if (Number.isNaN(at)) return 'none';

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app_name.dart';
+
 /// Écran de lancement : le logo sur le fond de l'application, pendant que la session se lit.
 /// Même fond que le lancement du système (clair ou sombre), pour qu'aucun flash blanc ne s'intercale.
 class LaunchScreen extends StatelessWidget {
@@ -11,7 +13,7 @@ class LaunchScreen extends StatelessWidget {
     return Scaffold(
       body: Center(
         child: Semantics(
-          label: 'Convoi, ouverture en cours',
+          label: '$appName, ouverture en cours',
           child: ExcludeSemantics(
             child: Image.asset(
               dark ? 'assets/logo-convoi-blanc.png' : 'assets/logo-convoi.png',

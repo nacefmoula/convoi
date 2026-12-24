@@ -1,6 +1,6 @@
 import { App, AutoComplete, Col, Form, Input, InputNumber, Row, Select } from 'antd';
 import { useState } from 'react';
-import { api, ApiError, toForm, useAction, useApi } from '../api';
+import { api, errorCode, toForm, useAction, useApi } from '../api';
 import { useUser } from '../auth';
 import { toCents } from '../cost/format';
 import { fullName, toDay, todayIso } from '../format';
@@ -19,8 +19,6 @@ interface Values {
   comment?: string;
   file?: File;
 }
-
-const isDuplicate = (error: unknown): error is ApiError => error instanceof ApiError && (error.body as { code?: string } | null)?.code === 'CHARGE_DUPLICATE';
 
 /** Créer ou corriger une charge. Un doublon probable demande une confirmation avant l'enregistrement. */
 export default function ChargeForm({ charge, onClose, onSaved }: { charge?: Charge; onClose: () => void; onSaved?: (id: string) => void }) {
@@ -42,7 +40,7 @@ export default function ChargeForm({ charge, onClose, onSaved }: { charge?: Char
       try {
         saved = await send(values);
       } catch (error) {
-        if (!isDuplicate(error)) throw error;
+        if (!(error instanceof Error) || errorCode(error) !== 'CHARGE_DUPLICATE') throw error;
         const again = await notice('confirm', { title: 'Cette charge existe peut-être déjà', content: `${error.message}. L’enregistrer quand même ?`, okText: 'Enregistrer quand même', cancelText: 'Revenir au formulaire' });
         if (again) saved = await send(values, true);
       }

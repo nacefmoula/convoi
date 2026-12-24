@@ -22,6 +22,9 @@ export class PennylaneError extends Error {
   constructor(message: string, readonly kind: FailureKind, readonly status?: number, readonly retryAfterMs?: number) {
     super(message);
   }
+
+  /** Réponse perdue pendant une création : Pennylane l'a peut-être enregistrée. */
+  uncertain = false;
 }
 
 export interface PennylaneCompany {
@@ -121,6 +124,16 @@ export class PennylaneClient {
   // ---------- transport ----------
 
   private async request(method: 'GET' | 'POST', path: string, body: { json?: Json; form?: FormData } = {}): Promise<Json> {
+    try {
+      return await this.exchange(method, path, body);
+    } catch (error) {
+      // Un fichier déposé deux fois est sans effet : seules les fiches et les factures comptent
+      if (error instanceof PennylaneError && error.kind === 'TEMPORARY' && error.status !== 429 && body.json) error.uncertain = true;
+      throw error;
+    }
+  }
+
+  private async exchange(method: 'GET' | 'POST', path: string, body: { json?: Json; form?: FormData }): Promise<Json> {
     if (!this.configured) throw new PennylaneError('Aucun jeton Pennylane', 'AUTH');
     for (let waits = 0; ; waits++) {
       await this.throttle();

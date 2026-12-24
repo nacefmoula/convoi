@@ -109,6 +109,7 @@ enum MissionStatus {
 enum WaybillStatus {
   TO_ASSIGN
   ASSIGNED
+  DISCARDED // écartée par le bureau (doublon, envoyée par erreur) : gardée, jamais facturée
 }
 
 enum WaybillPageKind {
@@ -139,6 +140,7 @@ enum PaymentStatus {
   UNPAID
   PARTIAL
   PAID
+  CREDITED // annulée par un ou plusieurs avoirs : plus rien à payer, sans avoir été réglée
 }
 
 enum ExpenseCategory {
@@ -219,9 +221,11 @@ model User {
   updatedAt           DateTime  @updatedAt
 
   driver              Driver?
+  sessions            Session[]
   auditLogs           AuditLog[]
   messagesSent        Message[]
   waybillsAssigned    Waybill[]
+  waybillsDiscarded   Waybill[]             @relation("WaybillsDiscarded")
   reminders           InvoiceReminder[]
   chargesCreated      Charge[]              @relation("ChargeCreated")
   chargesCancelled    Charge[]              @relation("ChargeCancelled")
@@ -256,6 +260,7 @@ model Driver {
   status           DriverStatus @default(ACTIVE)
   leaveBalance     Decimal      @default(0) @db.Decimal(5, 2) // ancien solde saisi à la main : plus lu ni écrit, repris en solde initial par la migration « compteur_conges »
   leftOn           DateTime?    @db.Date // dernier jour travaillé (sortie)
+  anonymizedAt     DateTime? // identité, documents et données RH effacés (sans retour)
   /// Reprise du bulletin de paie : jours restants à cette date. Le calcul repart de là ; vide : il part de la date d'entrée.
   leaveOpeningDays Decimal?     @db.Decimal(5, 2)
   leaveOpeningOn   DateTime?    @db.Date
@@ -286,6 +291,26 @@ model Driver {
   costSheet           DriverCostSheet?
 }
 
+/// Session ouverte (navigateur du bureau ou appareil d'un conducteur). Le jeton de renouvellement change à chaque usage ;
+/// seules ses empreintes sont gardées.
+model Session {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId     String?   @unique
+  device       Device?   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  tokenHash    String
+  previousHash String? // jeton précédent, encore accepté tant que le client n'a pas montré qu'il a reçu le nouveau
+  rotation     Int       @default(0)
+  rotatedAt    DateTime  @default(now())
+  confirmedAt  DateTime? // le client s'est servi du dernier jeton reçu
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 model Device {
   id               String    @id @default(uuid())
   driverId         String
@@ -293,12 +318,13 @@ model Device {
   installationId   String // identifiant généré par l'application
   name             String
   platform         Platform
-  refreshTokenHash String?
+  refreshTokenHash String? // inutilisé : remplacé par Session
   lastSeenAt       DateTime?
   revokedAt        DateTime?
   createdAt        DateTime  @default(now())
 
   dutySessions DutySession[]
+  session      Session?
 
   @@unique([driverId, installationId])
 }
@@ -370,6 +396,7 @@ model Truck {
   nextMaintenanceKm Int?
   nextMaintenanceAt DateTime?     @db.Date
   status            VehicleStatus @default(AVAILABLE)
+  retiredOn         DateTime?     @db.Date // premier jour hors du parc : ses jours d'avant restent dans le résultat de gestion
   photoId           String?       @unique
   photo             FileAsset?    @relation(fields: [photoId], references: [id])
   createdAt         DateTime      @default(now())
@@ -476,9 +503,21 @@ model DutySession {
   endedAt      DateTime?
 
   positions GpsPosition[]
+  pauses    DutyPause[]
 
   @@index([driverId, startedAt])
   @@index([status])
+}
+
+/// Toutes les pauses d'un service : aucune position prise pendant l'une d'elles n'est enregistrée, même reçue bien plus tard.
+model DutyPause {
+  id            String      @id @default(uuid())
+  dutySessionId String
+  dutySession   DutySession @relation(fields: [dutySessionId], references: [id], onDelete: Cascade)
+  startedAt     DateTime
+  endedAt       DateTime? // vide : pause en cours
+
+  @@index([dutySessionId])
 }
 
 model GpsPosition {
@@ -687,6 +726,7 @@ model Mission {
   // Transport RÉEL, figé à la livraison (km depuis le GPS) et corrigeable au bureau. Le calcul prend le réel s'il existe.
   actualKm             Int?
   actualDays           Int?
+  actualDriverDays     Int? // jours du conducteur, seulement s'ils diffèrent de ceux du camion (relais, changement de camion dans la journée)
   actualTollsCents     Int?
   actualsFrozenAt      DateTime?
   // GPS coupé en route : km relevés, trop faibles pour servir de réel (`actualKm` reste vide, le prévu compte). Effacé dès que le bureau saisit les km réels.
@@ -719,6 +759,7 @@ model LoadGroup {
 model Waybill {
   id            String        @id @default(uuid())
   number        String? // numéro CMR lu sur le document
+  numberKey     String? // le même sans majuscules, espaces ni tirets : « LV-1 » et « lv 1 » se reconnaissent
   driverId      String
   driver        Driver        @relation(fields: [driverId], references: [id])
   missionId     String?
@@ -737,11 +778,18 @@ model Waybill {
   assignedAt    DateTime?
   scannedAt     DateTime      @default(now())
   requestId     String?       @unique // choisi par l'application : un renvoi après coupure ne crée pas une seconde lettre
+  discardedAt   DateTime?
+  discardedById String?
+  discardedBy   User?         @relation("WaybillsDiscarded", fields: [discardedById], references: [id])
+  discardReason String?
+  distinctAt    DateTime? // le bureau a comparé les scans : ce n'est pas un doublon des lettres reçues avant cette date
 
   pages        WaybillPage[]
   invoiceLines InvoiceLine[] // « facturée » se déduit de ce lien
 
   @@index([status, scannedAt])
+  @@index([numberKey])
+  @@index([driverId, scannedAt])
 }
 
 model WaybillPage {
@@ -821,6 +869,7 @@ model Invoice {
   paidAt            DateTime?     @db.Date
   creditedTtc       Decimal       @default(0) @db.Decimal(12, 2) // cumul des avoirs émis sur cette facture
   creditReason      String? // avoir : motif
+  vatRates          Json? // TVA par taux figée à l'émission [{ rate, baseCents, vatCents }], seulement quand elle diffère du calcul sur les lignes
   disputedAt        DateTime? // litige en cours : les relances sont suspendues
   disputeReason     String?
   pdfId             String?       @unique
@@ -837,7 +886,7 @@ model Invoice {
   @@index([clientId, issueDate])
 }
 
-/// Règlement reçu ; paidAmount et paymentStatus de la facture en découlent.
+/// Règlement reçu (montant positif) ou remboursement d'un trop-perçu (montant négatif) ; paidAmount et paymentStatus de la facture en découlent.
 model Payment {
   id        String   @id @default(uuid())
   invoiceId String
@@ -986,6 +1035,7 @@ model PennylaneItem {
   attempts       Int             @default(0)
   nextAttemptAt  DateTime        @default(now())
   claimedAt      DateTime?
+  uncertainAt    DateTime? // réponse perdue pendant une création : Pennylane l'a peut-être enregistrée
   error          String? // message en clair, jamais de jeton
   fileRemoteId   String? // PDF déjà déposé : pas redéposé après une coupure
   remoteId       String? // facture dans Pennylane
@@ -1045,15 +1095,17 @@ model Expense {
 /// Catégories de frais proposées au conducteur. Les six d'origine (`system`) correspondent à l'énumération
 /// ExpenseCategory : on peut les renommer ou les désactiver, pas les supprimer. Les autres sont ajoutées dans les Paramètres.
 model ExpenseCategoryOption {
-  id        String    @id @default(uuid())
-  code      String    @unique
-  label     String
-  active    Boolean   @default(true)
-  system    Boolean   @default(false)
-  position  Int       @default(0)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  expenses  Expense[]
+  id                 String    @id @default(uuid())
+  code               String    @unique
+  label              String
+  active             Boolean   @default(true)
+  system             Boolean   @default(false)
+  // Déjà dans le prix de revient estimé (carburant, péages, déplacements) : jamais ajoutée une seconde fois au résultat de gestion
+  includedInEstimate Boolean   @default(false)
+  position           Int       @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  expenses           Expense[]
 }
 
 /// Unité de décompte des congés payés : 30 jours ouvrables (lundi au samedi) ou 25 jours ouvrés (lundi au vendredi) par an.

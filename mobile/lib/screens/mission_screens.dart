@@ -115,8 +115,8 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
   Future<void> _progress(MissionStep step) async {
     setState(() => _pending = true);
     final ok = await attempt(context, () => ref.read(apiProvider).post('/me/missions/${widget.id}/${step.route}'));
-    ref.invalidate(missionsProvider);
     if (!mounted) return;
+    ref.invalidate(missionsProvider);
     if (ok) {
       await ref.read(missionsProvider.future).then((_) {}, onError: (_) {});
       if (!mounted) return;
@@ -202,7 +202,7 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
                   ? null
                   : () async {
                       final yes = await confirm(context, title: 'Livrer sans lettre de voiture ?', message: "Le bureau n'a pas encore reçu la lettre signée. Vous pourrez la scanner plus tard.", yes: 'Livré');
-                      if (yes) await _progress(MissionStep.deliver);
+                      if (yes && mounted) await _progress(MissionStep.deliver);
                     },
               child: const Text('Livré'),
             )

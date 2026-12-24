@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { VehicleDocumentsService } from '../fleet/vehicle-documents.service';
 import { EndLeaseDto, ListLeasesDto, UpdateLeaseDto } from './lease.dto';
 import { LeaseKind, LeaseService } from './lease.service';
 
@@ -18,7 +19,10 @@ const kind = () => new ParseEnumPipe(KINDS);
 @Roles(Role.PARC, Role.COMPTA)
 @Controller('leases')
 export class LeaseController {
-  constructor(private readonly leases: LeaseService) {}
+  constructor(
+    private readonly leases: LeaseService,
+    private readonly vehicleDocuments: VehicleDocumentsService,
+  ) {}
 
   @Get()
   list(@Query() query: ListLeasesDto) {
@@ -28,6 +32,12 @@ export class LeaseController {
   @Get('vehicle/:kind/:id')
   get(@Param('kind', kind()) k: LeaseKind, @Param('id', ParseUUIDPipe) id: string) {
     return this.leases.get(k, id);
+  }
+
+  /** Contrat, échéancier et avenants. Ils s'ajoutent et se modifient par la fiche du véhicule (parc). */
+  @Get('vehicle/:kind/:id/documents')
+  documents(@Param('kind', kind()) k: LeaseKind, @Param('id', ParseUUIDPipe) id: string) {
+    return this.vehicleDocuments.leaseDocuments(k, id);
   }
 
   @Roles(Role.PARC)

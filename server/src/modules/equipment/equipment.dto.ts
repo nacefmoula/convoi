@@ -1,14 +1,11 @@
 import { EquipmentCategory, EquipmentCondition } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { IsEnum, IsInt, IsIn, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { PartialType } from '@nestjs/swagger';
 import { PaginationDto } from '../../common/pagination.dto';
-import { EmptyAsNull, IsDay, Optional } from '../../common/validation';
+import { EmptyAsNull, IsDay, Optional, Trim, TrimOrNull } from '../../common/validation';
 import { WithFileDto } from '../files/upload';
 
-const Trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 /** Texte facultatif : vide = effacé. */
-const TextOrNull = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value));
 
 export class CreateEquipmentDto {
   @IsEnum(EquipmentCategory)
@@ -18,7 +15,7 @@ export class CreateEquipmentDto {
   @Trim() @IsString() @IsNotEmpty() @MaxLength(120)
   name: string;
 
-  @TextOrNull() @IsOptional() @IsString() @MaxLength(60)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(60)
   serialNumber?: string | null;
 
   @IsOptional() @IsDay()
@@ -31,7 +28,7 @@ export class CreateEquipmentDto {
   @Optional() @IsEnum(EquipmentCondition)
   condition?: EquipmentCondition;
 
-  @TextOrNull() @IsOptional() @IsString() @MaxLength(500)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(500)
   notes?: string | null;
 
   /** Périodicité du contrôle en mois (extincteur : 12). */
@@ -74,12 +71,12 @@ export class AssignEquipmentDto {
   @IsOptional() @IsUUID()
   trailerId?: string;
 
-  @TextOrNull() @IsOptional() @IsString() @MaxLength(300)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(300)
   note?: string | null;
 }
 
 export class UnassignEquipmentDto {
-  @TextOrNull() @IsOptional() @IsString() @MaxLength(300)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(300)
   note?: string | null;
 }
 
@@ -92,6 +89,6 @@ export class CreateControlDto extends WithFileDto {
   @EmptyAsNull() @IsOptional() @IsDay()
   nextControlAt?: string | null;
 
-  @TextOrNull() @IsOptional() @IsString() @MaxLength(300)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(300)
   note?: string | null;
 }

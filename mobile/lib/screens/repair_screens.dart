@@ -68,13 +68,32 @@ class ReportScreen extends ConsumerStatefulWidget {
 
 class _ReportScreenState extends ConsumerState<ReportScreen> {
   static const _maxPhotos = 6;
-  final _requestId = newRequestId();
+  static const _route = '/panne';
+  final _sendId = SendId();
   final _description = TextEditingController();
   final _photos = <Uint8List>[];
   String _target = 'truck';
   BreakdownCategory? _category;
   bool? _immobilized;
   bool _pending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.maintenance) return; // sans photo
+    if (ref.read(draftsProvider).claim(_route) case final draft?) {
+      _description.text = draft.fields['description'] as String;
+      _target = draft.fields['target'] as String;
+      _category = BreakdownCategory.values.asNameMap()[draft.fields['category']];
+      _immobilized = draft.fields['immobilized'] as bool?;
+      _photos.addAll([...draft.photos['photos']!, ?draft.taken]);
+    }
+  }
+
+  Draft _draft() => Draft(
+        route: _route, slot: 'photos', photos: {'photos': _photos},
+        fields: {'description': _description.text, 'target': _target, 'category': _category?.name, 'immobilized': _immobilized},
+      );
 
   @override
   void dispose() {
@@ -84,7 +103,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
 
   Future<void> _addPhoto() async {
     if (_photos.length >= _maxPhotos) return say(context, '$_maxPhotos photos au maximum.', error: true);
-    final photo = await takePhoto(context, ref);
+    final photo = await takePhoto(context, ref, draft: _draft);
     if (photo != null && mounted) setState(() => _photos.add(photo));
   }
 
@@ -98,7 +117,8 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     if (!mounted) return;
     setState(() => _pending = true);
     final api = ref.read(apiProvider);
-    final fields = {'target': _target, 'description': _description.text.trim(), 'requestId': _requestId};
+    final requestId = _sendId.forContent([_target, _description.text, _category, immobilized, ..._photos.map(identityHashCode)]);
+    final fields = {'target': _target, 'description': _description.text.trim(), 'requestId': requestId};
     final ok = await attempt(
       context,
       () => widget.maintenance
@@ -124,7 +144,8 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     final ready = assignment != null && _description.text.trim().isNotEmpty && (widget.maintenance || (_category != null && _immobilized != null));
     final vehicle = _target == 'truck' ? assignment?.truck : assignment?.trailer;
     return KeepWork(
-      dirty: _photos.isNotEmpty,
+      dirty: _photos.isNotEmpty || _description.text.trim().isNotEmpty,
+      sending: _pending,
       onStepBack: null,
       child: StepPage(
         title: widget.maintenance ? 'Demander une maintenance' : 'Déclarer une panne',

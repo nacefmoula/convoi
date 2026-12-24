@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsEnum, IsLatitude, IsLongitude, IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsLatitude, IsLongitude, IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { DutyStatus } from '@prisma/client';
 import { PaginationDto } from '../../common/pagination.dto';
 
@@ -13,6 +13,13 @@ export class StartDutyDto {
 
   @IsOptional() @IsNumber() @Min(0) @Max(10_000)
   accuracyM?: number;
+}
+
+/** Pause, reprise ou fin de service. */
+export class DutyStepDto {
+  /** Heure réelle du geste, quand il a été fait sans réseau et part plus tard. Sans elle : maintenant. */
+  @IsOptional() @IsDateString()
+  at?: string;
 }
 
 export class ListSessionsDto extends PaginationDto {

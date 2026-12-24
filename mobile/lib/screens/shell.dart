@@ -4,11 +4,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../adaptive.dart';
+import '../cover.dart';
 import '../data.dart';
 import '../format.dart';
 import '../models.dart';
 import '../messages.dart';
 import '../offline.dart';
+import '../photos.dart';
 import '../sos_button.dart';
 import '../theme.dart';
 import '../tracking.dart';
@@ -16,10 +18,15 @@ import '../widgets.dart';
 
 /// Onglets en bas en Compact, rail à gauche en Medium et Expanded (`AdaptiveScaffold`).
 /// L'état du service reste visible en haut.
-class Shell extends StatelessWidget {
+class Shell extends ConsumerStatefulWidget {
   const Shell(this.tabs, {super.key});
   final StatefulNavigationShell tabs;
 
+  @override
+  ConsumerState<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends ConsumerState<Shell> {
   static const _items = [
     (LucideIcons.house, 'Accueil'),
     (LucideIcons.route, 'Missions'),
@@ -28,13 +35,19 @@ class Shell extends StatelessWidget {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? recoverPhoto(context, ref) : null);
+  }
+
+  @override
   Widget build(BuildContext context) => AdaptiveScaffold(
         destinations: _items,
-        selectedIndex: tabs.currentIndex,
-        onSelected: (index) => tabs.goBranch(index, initialLocation: index == tabs.currentIndex),
+        selectedIndex: widget.tabs.currentIndex,
+        onSelected: (index) => widget.tabs.goBranch(index, initialLocation: index == widget.tabs.currentIndex),
         action: (size) => SosButton(size: size),
         // Chaque onglet limite lui-même sa largeur (ContentMaxWidth)
-        body: Column(children: [const _ServiceBar(), const OfflineBanner(), const _SosNotice(), Expanded(child: tabs)]),
+        body: Column(children: [const _ServiceBar(), const OfflineBanner(), const NoticeBanner(), const _SosNotice(), Expanded(child: widget.tabs)]),
       );
 }
 
@@ -44,7 +57,7 @@ class _ServiceBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final duty = ref.watch(dutyProvider).value;
+    final service = ref.watch(dutyProvider), duty = service.value;
     final gps = ref.watch(gpsProvider.select((g) => g.status));
     return Container(
       width: double.infinity,
@@ -55,7 +68,9 @@ class _ServiceBar extends ConsumerWidget {
         switch (duty?.active) {
           true => const StatusTag('En service', LucideIcons.truck, Tone.blue),
           false => const StatusTag('Pause', LucideIcons.pause, Tone.gold),
-          null => const StatusTag('Hors service', LucideIcons.moon, Tone.neutral),
+          null when service.hasValue => const StatusTag('Hors service', LucideIcons.moon, Tone.neutral),
+          // Pas encore lu, ou bureau injoignable : ne rien affirmer
+          null => const StatusTag('En attente du bureau', LucideIcons.clock, Tone.neutral),
         },
         ...switch (gps) {
           GpsStatus.off => const [],
@@ -98,13 +113,13 @@ class _SosNotice extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
       child: Notice(
         sos.taken ? 'SOS ${sos.nature.label} : pris en charge par le bureau' : 'SOS ${sos.nature.label} envoyé à ${hour(sos.sentAt)}',
-        tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(context, ref),
+        tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(ref),
       ),
     );
   }
 }
 
-/// Au-delà de 10 km/h : statut, destination, heure, étape suivante et SOS. Rien d'autre :
+/// Au-delà de 10 km/h : statut, prochaine destination (chargement, puis livraison), heure, étape suivante et SOS. Rien d'autre :
 /// l'écran couvre toute l'application, donc ni saisie ni photo tant que le camion roule.
 class DrivingScreen extends ConsumerWidget {
   const DrivingScreen({super.key});
@@ -114,7 +129,7 @@ class DrivingScreen extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final mission = nextMission(ref.watch(missionsProvider).value ?? const []);
     final next = mission?.next;
-    return Scaffold(
+    return CoverScreen(child: Scaffold(
       body: SafeArea(
         // Texte très grand ou petit écran : l'information défile au lieu de déborder
         child: LayoutBuilder(
@@ -129,11 +144,13 @@ class DrivingScreen extends ConsumerWidget {
                     const OfflineBanner(),
                     const SizedBox(height: 32),
                     if (mission != null) ...[
-                      Text(mission.deliveryCity, style: text.headlineMedium!.copyWith(fontSize: 44), textAlign: TextAlign.center),
+                      Text(mission.toLoad ? 'Chargement' : 'Livraison', style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),
+                      const SizedBox(height: 4),
+                      Text(mission.toLoad ? mission.pickupCity : mission.deliveryCity, style: text.headlineMedium!.copyWith(fontSize: 44), textAlign: TextAlign.center),
                       const SizedBox(height: 8),
-                      Text(mission.deliveryAddress, style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),
+                      Text(mission.toLoad ? mission.pickupAddress : mission.deliveryAddress, style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),
                       const SizedBox(height: 12),
-                      Text(hour(mission.deliveryAt), style: text.headlineMedium!.copyWith(fontSize: 40), textAlign: TextAlign.center),
+                      Text(hour(mission.toLoad ? mission.pickupAt : mission.deliveryAt), style: text.headlineMedium!.copyWith(fontSize: 40), textAlign: TextAlign.center),
                       if (next != null && next != MissionStep.start) ...[
                         const SizedBox(height: 24),
                         Text('Ensuite : ${next.button}', style: text.titleLarge!.copyWith(fontSize: 24), textAlign: TextAlign.center),
@@ -154,6 +171,6 @@ class DrivingScreen extends ConsumerWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }

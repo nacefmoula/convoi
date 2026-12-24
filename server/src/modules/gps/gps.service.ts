@@ -8,7 +8,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DutySession } from '@prisma/client';
+import { DutyPause, DutySession } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -72,6 +72,7 @@ export class GpsService implements OnApplicationBootstrap, OnModuleDestroy {
   async receive(positions: PositionDto[], user: AuthUser) {
     const session = await this.prisma.dutySession.findFirst({
       where: { driverId: user.driverId!, status: { not: 'ENDED' } },
+      include: { pauses: true },
     });
     if (!session) throw new ConflictException("Aucun service en cours : aucune position n'est enregistrée");
     if (session.deviceId !== user.deviceId) {
@@ -206,10 +207,9 @@ export class GpsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 }
 
-/** Vrai si la mesure a été prise pendant le service, hors pause. */
-function duringService({ status, startedAt, pausedAt, resumedAt }: DutySession, at: Date): boolean {
+/** Vrai si la mesure a été prise pendant le service, hors de toute pause (la dernière comme les précédentes). */
+function duringService({ startedAt, pauses }: DutySession & { pauses: DutyPause[] }, at: Date): boolean {
   const time = at.getTime();
   if (time < startedAt.getTime() - CLOCK_TOLERANCE_MS || time > Date.now() + CLOCK_TOLERANCE_MS) return false;
-  if (status === 'PAUSED') return at <= pausedAt!;
-  return !(pausedAt && resumedAt && at > pausedAt && at < resumedAt);
+  return !pauses.some((pause) => at > pause.startedAt && (!pause.endedAt || at < pause.endedAt));
 }

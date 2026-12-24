@@ -1,3 +1,4 @@
+# shellcheck shell=sh disable=SC2034
 # Réglages communs aux scripts de sauvegarde (lu par les autres, ne se lance pas seul).
 set -eu
 umask 077

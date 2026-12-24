@@ -4,9 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api.dart';
+import 'clock.dart';
 import 'data.dart';
+import 'format.dart';
 import 'location.dart';
 import 'offline.dart';
+import 'outbox.dart';
 
 enum GpsStatus { off, searching, active, lost }
 
@@ -32,16 +35,17 @@ class GpsTracker extends Notifier<Gps> {
   static const _moving = 5; // km/h
   static const _whenStopped = Duration(seconds: 60);
   static const _lostAfter = Duration(minutes: 3); // même seuil que le bureau
-  static const _maxBatch = 500; // limite de l'API
 
-  /// Gardées en mémoire tant que le réseau manque.
-  final _queue = <Place>[];
   DateTime _kept = DateTime(0);
   DateTime _seen = DateTime(0);
-  bool _sending = false;
 
   /// Dernière mesure du service en cours.
   Place? last;
+
+  /// Signe de vie du suivi, gardé sur le téléphone : si l'application est fermée ou arrêtée pendant le service,
+  /// le conducteur apprend à la réouverture depuis quand le suivi était coupé.
+  static const _pulse = 'suivi', _pulseEvery = Duration(minutes: 1);
+  DateTime? _alive;
 
   @override
   Gps build() {
@@ -51,16 +55,18 @@ class GpsTracker extends Notifier<Gps> {
 
     _kept = DateTime(0);
     _seen = DateTime.now();
+    final store = ref.read(storeProvider), duty = ref.read(dutyProvider).value!.id;
+    unawaited(_checkGap(store, duty));
     StreamSubscription<Place>? positions;
     void listen() {
-      positions?.cancel();
+      unawaited(positions?.cancel());
       positions = ref.read(locationProvider).watch().listen(_receive, onError: (Object error) => debugPrint('Suivi GPS : $error'));
     }
 
     listen();
     var ticks = 0;
     final watchdog = Timer.periodic(const Duration(seconds: 20), (_) {
-      unawaited(_flush());
+      _beat(store, duty);
       final silence = DateTime.now().difference(_seen);
       if (silence < const Duration(seconds: 50)) return;
       // GPS coupé puis rallumé : le flux du système ne revient pas toujours seul
@@ -69,13 +75,38 @@ class GpsTracker extends Notifier<Gps> {
       state = Gps(silence > _lostAfter ? GpsStatus.lost : state.status);
     });
     ref.onDispose(() {
-      positions?.cancel();
+      unawaited(positions?.cancel());
       watchdog.cancel();
+      // Pause ou fin : ce silence-là est voulu
+      _alive = null;
+      store.delete(_pulse).ignore();
     });
     return const Gps(GpsStatus.searching);
   }
 
+  /// Au départ du suivi : le même service était-il suivi, puis plus rien ?
+  Future<void> _checkGap(Store store, String duty) async {
+    final saved = await store.read(_pulse).catchError((_) => null);
+    final from = switch (saved?.split(' ')) { [final id, final at] when id == duty => DateTime.tryParse(at), _ => null };
+    if (!ref.mounted || state.status == GpsStatus.off) return;
+    _alive = from ?? ref.read(clockProvider)();
+    _beat(store, duty, reason: "l'application était fermée", force: true);
+  }
+
+  void _beat(Store store, String duty, {String reason = 'le téléphone avait arrêté l\'application', bool force = false}) {
+    final before = _alive, now = ref.read(clockProvider)();
+    if (before == null) return; // le signe de vie précédent n'est pas encore lu
+    final silence = now.difference(before);
+    if (silence > _lostAfter) {
+      ref.read(noticeProvider.notifier).show('Suivi coupé de ${hour(before)} à ${hour(now)} : $reason. Pendant le service, ne la fermez pas.');
+    }
+    if (silence < _pulseEvery && !force) return;
+    _alive = now;
+    store.write(_pulse, '$duty ${now.toUtc().toIso8601String()}').ignore();
+  }
+
   void _receive(Place place) {
+    // Mesure demandée avant « Pause » ou « Terminer », arrivée après : elle ne compte plus
     if (!ref.mounted || state.status == GpsStatus.off) return;
     _seen = DateTime.now();
     last = place;
@@ -84,27 +115,6 @@ class GpsTracker extends Notifier<Gps> {
     // Une seconde de marge : le téléphone ne donne pas l'heure exacte
     if (_seen.difference(_kept) < wait - const Duration(seconds: 1)) return;
     _kept = _seen;
-    _queue.add(place);
-    unawaited(_flush());
-  }
-
-  Future<void> _flush() async {
-    if (_sending || _queue.isEmpty) return;
-    _sending = true;
-    final batch = _queue.take(_maxBatch).toList();
-    try {
-      await ref.read(apiProvider).post('/me/positions', {'positions': [for (final place in batch) place.toJson()]});
-      _queue.removeRange(0, batch.length);
-    } on ApiException catch (error) {
-      if (error.status case final status? when status < 500 && status != 401) {
-        // Refus du bureau (service clôturé, autre appareil) : renvoyer ne servirait à rien
-        _queue.removeRange(0, batch.length);
-        if (ref.mounted) ref.invalidate(dutyProvider);
-      }
-    } finally {
-      _sending = false;
-      // Ce qui reste n'a pas pu partir : le bandeau « hors ligne » le dit, et se vide à la reprise
-      if (ref.mounted) ref.read(waitingProvider.notifier).positions(_queue.length);
-    }
+    ref.read(outboxProvider)?.addPlace(place);
   }
 }

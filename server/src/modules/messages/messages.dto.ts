@@ -1,8 +1,7 @@
 import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, ValidateIf } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Trim } from '../../common/validation';
 import { PaginationDto } from '../../common/pagination.dto';
 
-const Trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
 export class CreateMessageDto {
   /** true : tous les conducteurs actifs, à cet instant. Sinon `driverIds`. */

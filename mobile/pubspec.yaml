@@ -17,8 +17,11 @@ dependencies:
   go_router: ^18.2.1
   image_picker: ^1.2.4
   local_auth: ^3.0.4
+  local_auth_android: ^2.4.0
+  local_auth_darwin: ^2.2.0
   lucide_icons_flutter: ^4.0.5
   material_ui: ^1.1.0
+  path_provider: ^2.1.6
   permission_handler: ^13.1.1
   url_launcher: ^6.3.3
   wakelock_plus: ^1.8.0

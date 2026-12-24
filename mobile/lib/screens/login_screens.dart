@@ -4,6 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../app_name.dart';
+import '../errors.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -29,7 +31,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _email = TextEditingController();
   final _code = TextEditingController();
   final _password = TextEditingController();
-  bool _pending = false, _hidden = true;
+  bool _pending = false;
   String? _error;
 
   /// Le bureau n'a pas répondu : l'adresse du serveur est peut-être à corriger.
@@ -51,8 +53,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       widget.activation
           ? await session.activate(_email.text, _code.text, _password.text)
           : await session.login(_email.text, _password.text);
-    } on ApiException catch (error) {
-      if (mounted) setState(() { _error = error.message; _unreachable = error.unreachable; });
+    } catch (error) {
+      if (mounted) setState(() { _error = humanError(error); _unreachable = error is ApiException && error.unreachable; });
     } finally {
       if (mounted) setState(() => _pending = false);
     }
@@ -76,7 +78,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Image.asset(dark ? 'assets/logo-convoi-blanc.png' : 'assets/logo-convoi.png', height: 96, semanticLabel: 'Convoi'),
+                      child: Image.asset(dark ? 'assets/logo-convoi-blanc.png' : 'assets/logo-convoi.png', height: 96, semanticLabel: appName),
                     ),
                     const SizedBox(height: 32),
                     Text(activation ? 'Activer mon compte' : 'Connexion', style: text.headlineMedium),
@@ -112,21 +114,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       const SizedBox(height: 16),
                     ],
-                    TextFormField(
+                    PasswordField(
                       controller: _password,
-                      obscureText: _hidden,
-                      autofillHints: [activation ? AutofillHints.newPassword : AutofillHints.password],
-                      onFieldSubmitted: (_) => _submit(),
-                      decoration: InputDecoration(
-                        labelText: activation ? 'Nouveau mot de passe' : 'Mot de passe',
-                        helperText: activation ? passwordHint : null, helperMaxLines: 5, errorMaxLines: 5,
-                        suffixIcon: IconButton(
-                          tooltip: _hidden ? 'Afficher le mot de passe' : 'Masquer le mot de passe',
-                          constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
-                          icon: Icon(_hidden ? LucideIcons.eye : LucideIcons.eyeOff, color: Convoi.of(context).ink2),
-                          onPressed: () => setState(() => _hidden = !_hidden),
-                        ),
-                      ),
+                      label: activation ? 'Nouveau mot de passe' : 'Mot de passe',
+                      helper: activation ? passwordHint : null,
+                      isNew: activation,
+                      onSubmitted: _submit,
                       validator: (v) => v!.isEmpty
                           ? 'Saisissez votre mot de passe'
                           : activation && !strongPassword(v) ? passwordHint : null,
@@ -148,4 +141,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
     );
   }
+}
+
+/// Mot de passe masqué, avec un œil pour le relire.
+class PasswordField extends StatefulWidget {
+  const PasswordField({super.key, required this.controller, required this.label, required this.onSubmitted, this.helper, this.validator, this.isNew = false});
+  final TextEditingController controller;
+  final String label;
+  final String? helper;
+  final VoidCallback onSubmitted;
+  final FormFieldValidator<String>? validator;
+  final bool isNew;
+
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
+  bool _hidden = true;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+        controller: widget.controller,
+        obscureText: _hidden,
+        autofillHints: [widget.isNew ? AutofillHints.newPassword : AutofillHints.password],
+        onFieldSubmitted: (_) => widget.onSubmitted(),
+        decoration: InputDecoration(
+          labelText: widget.label,
+          helperText: widget.helper, helperMaxLines: 5, errorMaxLines: 5,
+          suffixIcon: IconButton(
+            tooltip: _hidden ? 'Afficher le mot de passe' : 'Masquer le mot de passe',
+            constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+            icon: Icon(_hidden ? LucideIcons.eye : LucideIcons.eyeOff, color: Convoi.of(context).ink2),
+            onPressed: () => setState(() => _hidden = !_hidden),
+          ),
+        ),
+        validator: widget.validator,
+      );
 }

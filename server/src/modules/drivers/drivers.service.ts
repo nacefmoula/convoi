@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { toDate, today } from '../../common/dates';
@@ -6,6 +6,7 @@ import { Thresholds, expiryStatus, worstStatus } from '../../common/expiry';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { AuditService } from '../audit/audit.service';
+import { DutyService } from '../duty/duty.service';
 import { FilesService } from '../files/files.service';
 import { UploadedFileData } from '../files/upload';
 import { SettingsService } from '../settings/settings.service';
@@ -28,6 +29,7 @@ export class DriversService {
     private readonly audit: AuditService,
     private readonly alerts: AlertsService,
     private readonly settings: SettingsService,
+    private readonly duty: DutyService,
   ) {}
 
   async list(query: ListDriversDto) {
@@ -67,7 +69,8 @@ export class DriversService {
 
   async update(id: string, dto: UpdateDriverDto, actor: AuthUser) {
     const before = await this.find(id);
-    const { email, firstName, lastName, phone, birthDate, hiredAt, leftOn, status, ...rest } = dto;
+    if (before.anonymizedAt) throw new ConflictException('Ce conducteur a été anonymisé : sa fiche ne se modifie plus');
+    const { email, firstName, lastName, phone, birthDate, hiredAt, leftOn, status, stopWork, ...rest } = dto;
     const statusChanges = status !== undefined && status !== before.status;
 
     // Sorti sans date : le dernier jour est aujourd'hui. De retour : l'ancienne date de sortie s'efface.
@@ -78,8 +81,14 @@ export class DriversService {
     const [entry, exit] = [hiredAt === undefined ? before.hiredAt : toDate(hiredAt), lastDay === undefined ? before.leftOn : lastDay];
     if (entry && exit && exit < entry) throw new BadRequestException('La date de sortie précède la date d’entrée');
 
+    const stops = statusChanges && status !== 'ACTIVE';
+    if (stops && !stopWork) await this.warnIfWorking(id, before.user);
+
     await this.prisma.$transaction(async (tx) => {
-      if (statusChanges && status !== 'ACTIVE') await this.users.closeSessions(tx, before.userId);
+      if (stops) {
+        await this.users.closeSessions(tx, before.userId);
+        await this.duty.release(tx, id, actor);
+      }
       const after = await tx.driver.update({
         where: { id },
         data: {
@@ -120,6 +129,22 @@ export class DriversService {
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Driver', entityId: id, before, after }, tx);
     });
     return this.get(id);
+  }
+
+  /** Suspendre ou sortir quelqu'un qui conduit : le bureau doit le savoir et le confirmer (`stopWork`). */
+  private async warnIfWorking(id: string, { firstName, lastName }: { firstName: string; lastName: string }) {
+    const [session, assignment, missions] = await Promise.all([
+      this.prisma.dutySession.findFirst({ where: { driverId: id, status: { not: 'ENDED' } }, select: { assignment: { select: { truck: { select: { code: true } } } } } }),
+      this.prisma.assignment.findFirst({ where: { driverId: id, status: { in: ['PLANNED', 'ACTIVE'] } }, orderBy: { startAt: 'asc' }, select: { truck: { select: { code: true } } } }),
+      this.prisma.mission.count({ where: { driverId: id, status: { in: ['PLANNED', 'IN_PROGRESS'] } } }),
+    ]);
+    if (!session && !assignment) return;
+    const code = (session?.assignment ?? assignment!).truck.code;
+    const message = [
+      session ? `${firstName} ${lastName} est en service avec le camion ${code} : son service et son affectation s'arrêteront maintenant` : `${firstName} ${lastName} est affecté au camion ${code} : son affectation s'arrêtera maintenant`,
+      missions ? `${missions} mission${missions > 1 ? 's' : ''} à confier à quelqu'un d'autre` : '',
+    ].filter(Boolean).join('. ');
+    throw new ConflictException({ statusCode: 409, code: 'DRIVER_WORKING', message });
   }
 
   private async find(id: string) {

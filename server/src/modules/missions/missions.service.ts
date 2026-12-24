@@ -4,7 +4,7 @@ import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, parisDay } from '../../common/dates';
 import { missionPath } from '../../common/gps-distance';
 import { lockRows } from '../../common/lock';
-import { TruckTrip, freeDays, mergeTrips, shiftsBetween } from '../../common/truck-calendar';
+import { TripPart, freeDays, shiftsBetween, tripOf } from '../../common/truck-calendar';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateMissionDto, ListMissionsDto, MissionTransportDto, PlannedTransportDto, UpdateMissionDto } from './missions.dto';
@@ -29,7 +29,7 @@ const FOR_DRIVER = { client: { select: { name: true } } } satisfies Prisma.Missi
 /** Km, jours, péages, camion : données de gestion du bureau, jamais montrées au conducteur. */
 const DRIVER_HIDDEN = {
   plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true, returnMode: true, returnLoadedKm: true,
-  actualKm: true, actualDays: true, actualTollsCents: true, actualsFrozenAt: true, gpsPartialKm: true, truckId: true, trailerId: true, loadGroupId: true,
+  actualKm: true, actualDays: true, actualDriverDays: true, actualTollsCents: true, actualsFrozenAt: true, gpsPartialKm: true, truckId: true, trailerId: true, loadGroupId: true,
 } as const;
 
 /**
@@ -228,22 +228,26 @@ export class MissionsService {
    */
   private async freezeActuals(mission: Mission, driverId: string, now: Date): Promise<Prisma.MissionUncheckedUpdateInput> {
     const from = mission.startedAt ?? now;
-    const [positions, duty] = await Promise.all([
+    const [positions, pauses, duty] = await Promise.all([
       this.prisma.gpsPosition.findMany({
         where: { driverId, recordedAt: { gte: from, lte: now } },
         select: { latitude: true, longitude: true, recordedAt: true },
+      }),
+      this.prisma.dutyPause.findMany({
+        where: { dutySession: { driverId }, startedAt: { lte: now }, OR: [{ endedAt: null }, { endedAt: { gte: from } }] },
+        select: { startedAt: true, endedAt: true },
       }),
       this.prisma.dutySession.findFirst({
         where: { driverId, status: 'ACTIVE' },
         select: { assignment: { select: { truckId: true, trailerId: true } } },
       }),
     ]);
-    const { km, partial } = missionPath(positions, from, now, mission.plannedKm);
+    const { km, partial } = missionPath(positions, from, now, mission.plannedKm, pauses);
     const truckId = duty?.assignment.truckId ?? null;
     return {
       actualKm: km > 0 && !partial ? km : null,
       gpsPartialKm: partial ? km : null,
-      actualDays: await this.daysAtDelivery(mission, truckId, from, now),
+      ...(await this.daysAtDelivery(mission, driverId, truckId, from, now)),
       actualsFrozenAt: now,
       truckId,
       trailerId: duty?.assignment.trailerId ?? null,
@@ -254,32 +258,41 @@ export class MissionsService {
    * Jours mobilisés connus à la livraison ; null = on garde le prévu.
    * - Le prévu couvre tout le trajet, retour compris : il ne cède que si la mission a duré plus longtemps. Une nuit de travail (15 h au plus)
    *   reste une seule journée, même après minuit. « 0 jour » est un choix du bureau (journée déjà comptée dans une autre mission) et reste 0.
-   * - Une journée déjà comptée par une autre mission livrée du même camion ne se compte pas deux fois. Les missions d'un même chargement
-   *   groupé gardent chacune leur durée : leur trajet commun n'est compté qu'une fois, au chiffrage.
+   * - Une journée déjà comptée par une autre mission livrée ne se compte pas deux fois : ni celle du camion, ni celle du conducteur. Les deux
+   *   se comptent à part (`actualDriverDays`, seulement si le nombre diffère) : deux conducteurs peuvent se relayer sur un camion, et un
+   *   conducteur changer de camion dans la journée.
+   * - Les missions d'un même chargement groupé gardent chacune leur durée : leur trajet commun n'est compté qu'une fois, au chiffrage.
    */
-  private async daysAtDelivery(mission: Mission, truckId: string | null, from: Date, now: Date): Promise<number | null> {
-    if (mission.plannedDays === 0) return null;
+  private async daysAtDelivery(mission: Mission, driverId: string, truckId: string | null, from: Date, now: Date): Promise<Pick<Mission, 'actualDays' | 'actualDriverDays'>> {
+    const planned = mission.plannedDays;
+    if (planned === 0) return { actualDays: null, actualDriverDays: null };
     const day = (instant: Date) => new Date(`${parisDay(instant)}T00:00:00Z`);
     const [first, last] = [day(from), day(now)];
-    const others = truckId
-      ? await this.prisma.mission.findMany({
-          where: {
-            id: { not: mission.id }, truckId, status: 'DELIVERED', startedAt: { lte: now }, deliveredAt: { gte: addDays(first, -60) },
-            ...(mission.loadGroupId ? { OR: [{ loadGroupId: null }, { loadGroupId: { not: mission.loadGroupId } }] } : {}),
-          },
-          select: { id: true, loadGroupId: true, startedAt: true, deliveredAt: true, actualDays: true, plannedDays: true },
-        })
-      : [];
-    // Un chargement groupé est un seul trajet : du premier départ à la dernière livraison, avec le plus grand nombre de jours
-    const trips = new Map<string, TruckTrip>();
-    for (const o of others) {
-      const key = o.loadGroupId ?? o.id;
-      const trip = { reference: key, from: day(o.startedAt!), to: day(o.deliveredAt!), days: o.actualDays ?? o.plannedDays ?? 1 };
-      const same = trips.get(key);
-      trips.set(key, same ? mergeTrips(same, trip) : trip);
-    }
-    const done = Math.min(freeDays([...trips.values()], first, last), shiftsBetween(from, now));
-    return mission.plannedDays !== null && done < mission.plannedDays ? null : done;
+    const others = await this.prisma.mission.findMany({
+      where: {
+        id: { not: mission.id }, status: 'DELIVERED', startedAt: { lte: now }, deliveredAt: { gte: addDays(first, -60) },
+        AND: [
+          { OR: [{ driverId }, ...(truckId ? [{ truckId }] : [])] },
+          ...(mission.loadGroupId ? [{ OR: [{ loadGroupId: null }, { loadGroupId: { not: mission.loadGroupId } }] }] : []),
+        ],
+      },
+      select: { id: true, driverId: true, truckId: true, loadGroupId: true, startedAt: true, deliveredAt: true, actualDays: true, actualDriverDays: true, plannedDays: true },
+    });
+    const count = (kept: typeof others, daysOf: (o: (typeof others)[number]) => number | null) => {
+      const trips = new Map<string, TripPart[]>(); // un chargement groupé est un seul trajet
+      for (const o of kept) {
+        const key = o.loadGroupId ?? o.id;
+        trips.set(key, [...(trips.get(key) ?? []), { start: o.startedAt!, end: o.deliveredAt!, days: daysOf(o) }]);
+      }
+      return Math.min(freeDays([...trips].map(([key, parts]) => tripOf(key, parts)), first, last), shiftsBetween(from, now));
+    };
+    const truckDays = count(others.filter((o) => truckId && o.truckId === truckId), (o) => o.actualDays ?? o.plannedDays);
+    const driverDays = count(others.filter((o) => o.driverId === driverId), (o) => o.actualDriverDays ?? o.actualDays ?? o.plannedDays);
+    const atLeast = planned ?? 0; // le prévu ne cède que si la mission a duré plus longtemps
+    return {
+      actualDays: truckDays < atLeast ? null : truckDays,
+      actualDriverDays: Math.max(atLeast, driverDays) === Math.max(atLeast, truckDays) ? null : Math.max(atLeast, driverDays),
+    };
   }
 
   /**

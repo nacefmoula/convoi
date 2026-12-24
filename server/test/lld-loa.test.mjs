@@ -340,6 +340,8 @@ describe('contrats LLD / LOA', () => {
     const done = ok(await end(free, { retireVehicle: true })).lease;
     assert.equal(done.status, 'CLOSED');
     assert.equal(await statusOf(free), 'RETIRED');
+    const { retiredOn } = await prisma.truck.findUniqueOrThrow({ where: { id: free.id } });
+    assert.equal(retiredOn.getTime(), (await prisma.vehicleCostSheet.findUniqueOrThrow({ where: { truckId: free.id } })).leaseEndedOn.getTime() + 86_400_000, 'hors du parc le lendemain de la restitution');
     const trace = await prisma.auditLog.findMany({ where: { entity: 'Truck', entityId: free.id, action: 'UPDATE' } });
     assert.ok(trace.some((t) => t.after?.status === 'RETIRED' && t.before?.status === 'AVAILABLE'));
     assert.ok(ok(await api('GET', '/leases?view=closed', { token: parc })).items.some((l) => l.vehicleId === free.id), 'contrat consultable malgré le véhicule retiré');

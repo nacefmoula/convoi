@@ -269,31 +269,44 @@ describe('API de production sur une base vierge', () => {
     assert.equal((await from('8.8.8.8', '/auth/login', { email: 'inconnu@exemple.fr', password: 'x' })).status, 401, 'une autre adresse n’est pas bloquée');
   });
 
-  test('limite par compte, même depuis de nombreuses adresses', async () => {
-    const attempt = (i, email) => from(`5.5.${i}.1`, '/auth/login', { email, password: 'x' });
-    for (let i = 0; i < 10; i++) assert.equal((await attempt(i, 'cible@exemple.fr')).status, 401);
-    const blocked = await attempt(11, 'Cible@exemple.fr');
-    assert.equal(blocked.status, 429);
-    assert.match((await blocked.json()).message, /réessayez dans \d+ minutes/);
-    assert.equal((await attempt(12, 'autre@exemple.fr')).status, 401);
+  test('limite par compte : dix échecs bloquent la connexion Internet fautive, jamais le titulaire du compte', async () => {
+    const attempt = (ip, email, password = 'x') => from(ip, '/auth/login', { email, password });
+    // La limite par adresse (10 par minute) compterait aussi : on change d'adresse dans le même réseau IPv6, compté comme un seul
+    const intruder = (i) => `2001:db8:1:1::${i + 1}`;
+    for (let i = 0; i < 10; i++) assert.equal((await attempt(intruder(i), EMAIL)).status, 401);
+    const blocked = await attempt(intruder(50), EMAIL.toUpperCase());
+    assert.equal(blocked.status, 429, 'même abonné, autre adresse');
+    assert.match((await blocked.json()).message, /réessayez dans|Trop de tentatives/);
+    assert.equal((await attempt('9.9.9.1', EMAIL, `${CHOSEN}-bis`)).status, 200, 'le titulaire se connecte de chez lui');
+    assert.equal(await prisma.auditLog.count({ where: { action: 'LOGIN_BLOCKED' } }), 1, 'écrit une fois dans le journal');
+  });
+
+  test('compte essayé depuis cent adresses : seule une connexion déjà connue passe encore', async () => {
+    for (let i = 0; i < 100; i++) await from(`6.6.${i}.1`, '/auth/login', { email: EMAIL, password: 'x' });
+    assert.equal((await from('6.7.1.1', '/auth/login', { email: EMAIL, password: `${CHOSEN}-bis` })).status, 429, 'adresse jamais vue');
+    assert.equal((await from('9.9.9.1', '/auth/login', { email: EMAIL, password: `${CHOSEN}-bis` })).status, 200, 'adresse habituelle');
   });
 
   test('mot de passe perdu : nouveau code depuis le serveur, anciennes sessions fermées', async () => {
     assert.throws(() => admin('reinitialiser', '--email', 'inconnu@exemple.fr'), /Aucun administrateur/);
     const next = /activation : ([A-Z0-9]{8})/.exec(admin('reinitialiser', '--email', EMAIL))[1];
     assert.equal((await api('GET', '/auth/me', { token })).status, 401);
-    assert.equal((await from('9.9.9.3', '/auth/activate', { email: EMAIL, code: next, password: CHOSEN })).status, 204);
-    assert.equal((await from('9.9.9.3', '/auth/login', { email: EMAIL, password: CHOSEN })).status, 200);
+    assert.equal((await from('9.9.9.1', '/auth/activate', { email: EMAIL, code: next, password: CHOSEN })).status, 204);
+    assert.equal((await from('9.9.9.1', '/auth/login', { email: EMAIL, password: CHOSEN })).status, 200);
   });
 
   test('santé : état des sauvegardes, et 503 quand la base ne répond plus', async () => {
-    const health = async (path = `${BASE}/health`) => (await fetch(path)).json();
-    assert.deepEqual((await health()).backup, { local: 'none', remote: 'none' });
+    const { accessToken } = await (await from('9.9.9.1', '/auth/login', { email: EMAIL, password: CHOSEN })).json();
+    const state = async () => (await api('GET', '/health/backup', { token: accessToken })).body.backup;
+    assert.equal((await fetch(`${BASE}/health/backup`)).status, 401);
+    assert.deepEqual(await state(), { local: 'none', remote: 'none' });
     const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
     writeFileSync(backup, JSON.stringify({ local: hoursAgo(1), remote: 'off' }));
-    assert.deepEqual(await health(`${ROOT}/health`), { status: 'ok', backup: { local: 'ok', remote: 'off' } });
+    assert.deepEqual(await state(), { local: 'ok', remote: 'off' });
     writeFileSync(backup, JSON.stringify({ local: hoursAgo(2), remote: hoursAgo(50) }));
-    assert.deepEqual((await health()).backup, { local: 'ok', remote: 'late' });
+    assert.deepEqual(await state(), { local: 'ok', remote: 'late' });
+    // L'adresse publique, faite pour la surveillance, ne dit rien des sauvegardes
+    for (const path of [`${BASE}/health`, `${ROOT}/health`]) assert.deepEqual(await (await fetch(path)).json(), { status: 'ok' });
 
     await owner.$executeRawUnsafe(`ALTER ROLE ${role} NOLOGIN`);
     await owner.$queryRawUnsafe(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${role}'`);

@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { DutySession, InspectionType, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { checkDriverDocuments } from '../../common/driver-documents-check';
+import { lockRows } from '../../common/lock';
 import { lockAssignments } from '../../common/overlap';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AssignmentFull, AssignmentsService, presentAssignment } from '../assignments/assignments.service';
@@ -115,22 +116,29 @@ export class DutyService {
     return { session: session && { ...session, thisDevice: session.deviceId === user.deviceId } };
   }
 
-  async pause(user: AuthUser) {
-    const session = await this.requireOpen(user.driverId!);
-    if (session.status !== 'ACTIVE') throw new ConflictException('Le service est déjà en pause');
-    await this.change(session, { status: 'PAUSED', pausedAt: new Date(), resumedAt: null }, user);
+  async pause(user: AuthUser, at?: string) {
+    await this.change({ driverId: user.driverId! }, user, async (tx, session) => {
+      if (session.status !== 'ACTIVE') throw new ConflictException('Le service est déjà en pause');
+      const pausedAt = momentOf(session, at);
+      await tx.dutyPause.create({ data: { dutySessionId: session.id, startedAt: pausedAt } });
+      await this.forgetPositions(tx, session.id, pausedAt);
+      return { status: 'PAUSED', pausedAt, resumedAt: null };
+    });
     return this.current(user);
   }
 
-  async resume(user: AuthUser) {
-    const session = await this.requireOpen(user.driverId!);
-    if (session.status !== 'PAUSED') throw new ConflictException("Le service n'est pas en pause");
-    await this.change(session, { status: 'ACTIVE', resumedAt: new Date() }, user);
+  async resume(user: AuthUser, at?: string) {
+    await this.change({ driverId: user.driverId! }, user, async (tx, session) => {
+      if (session.status !== 'PAUSED') throw new ConflictException("Le service n'est pas en pause");
+      const resumedAt = momentOf(session, at);
+      await this.closePause(tx, session.id, resumedAt);
+      return { status: 'ACTIVE', resumedAt };
+    });
     return this.current(user);
   }
 
-  async end(user: AuthUser) {
-    await this.finish(await this.requireOpen(user.driverId!), user);
+  async end(user: AuthUser, at?: string) {
+    await this.finish({ driverId: user.driverId! }, user, at);
   }
 
   async list(query: ListSessionsDto) {
@@ -150,33 +158,71 @@ export class DutyService {
 
   /** Clôture par l'exploitation (oubli, appareil perdu...). */
   async close(id: string, actor: AuthUser) {
-    const session = await this.prisma.dutySession.findUnique({ where: { id } });
-    if (!session) throw new NotFoundException('Service introuvable');
-    if (session.status === 'ENDED') throw new ConflictException('Ce service est déjà terminé');
-    await this.finish(session, actor);
+    if (!(await this.prisma.dutySession.count({ where: { id } }))) throw new NotFoundException('Service introuvable');
+    await this.finish({ id }, actor);
     return this.prisma.dutySession.findUnique({ where: { id }, include: SESSION_INCLUDE });
   }
 
-  private async finish(session: DutySession, actor: AuthUser) {
-    await this.change(session, { status: 'ENDED', endedAt: new Date() }, actor);
+  /**
+   * Conducteur suspendu ou sorti : son service s'arrête et ses affectations se terminent, dans la transaction de l'appelant.
+   * Il ne pourrait plus le faire lui-même (son compte est fermé), et le camion resterait refusé aux autres.
+   */
+  async release(tx: Prisma.TransactionClient, driverId: string, actor: AuthUser) {
+    const open = await tx.dutySession.findFirst({ where: { driverId, ...OPEN } });
+    if (open) await this.changeIn(tx, open.id, actor, (session) => this.ending(tx, session));
+    await this.assignments.releaseDriver(tx, driverId, actor);
+  }
+
+  private async finish(which: { id: string } | { driverId: string }, actor: AuthUser, at?: string) {
+    await this.change(which, actor, (tx, session) => this.ending(tx, session, at));
     await this.assignments.closeExpired();
   }
 
-  private async change(before: DutySession, data: Prisma.DutySessionUpdateInput, actor: AuthUser) {
+  private async ending(tx: Prisma.TransactionClient, session: DutySession, at?: string): Promise<Prisma.DutySessionUpdateInput> {
+    const endedAt = momentOf(session, at);
+    await this.closePause(tx, session.id, endedAt);
+    await this.forgetPositions(tx, session.id, endedAt);
+    return { status: 'ENDED', endedAt };
+  }
+
+  private closePause(tx: Prisma.TransactionClient, dutySessionId: string, endedAt: Date) {
+    return tx.dutyPause.updateMany({ where: { dutySessionId, endedAt: null }, data: { endedAt } });
+  }
+
+  /** Pause ou fin envoyée en retard : une position prise après le geste ne doit pas être gardée. */
+  private forgetPositions(tx: Prisma.TransactionClient, dutySessionId: string, after: Date) {
+    return tx.gpsPosition.deleteMany({ where: { dutySessionId, recordedAt: { gt: after } } });
+  }
+
+  /** Change le service ouvert (celui du conducteur, ou celui donné). */
+  private async change(
+    which: { id: string } | { driverId: string },
+    actor: AuthUser,
+    decide: (tx: Prisma.TransactionClient, session: DutySession) => Promise<Prisma.DutySessionUpdateInput>,
+  ) {
     await this.prisma.$transaction(async (tx) => {
-      const after = await tx.dutySession.update({ where: { id: before.id }, data });
-      await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: before.id, before, after }, tx);
+      const open = await tx.dutySession.findFirst({ where: { ...which, ...OPEN }, select: { id: true } });
+      if (!open) throw new ConflictException('driverId' in which ? 'Aucun service en cours' : 'Ce service est déjà terminé');
+      await this.changeIn(tx, open.id, actor, (session) => decide(tx, session));
     });
+  }
+
+  /** Relit le service sous verrou avant de le changer : une pause et une fin envoyées au même instant passent l'une après l'autre. */
+  private async changeIn(
+    tx: Prisma.TransactionClient,
+    id: string,
+    actor: AuthUser,
+    decide: (session: DutySession) => Promise<Prisma.DutySessionUpdateInput>,
+  ) {
+    await lockRows(tx, 'DutySession', [id]);
+    const before = await tx.dutySession.findUniqueOrThrow({ where: { id } });
+    if (before.status === 'ENDED') throw new ConflictException('Ce service est déjà terminé');
+    const after = await tx.dutySession.update({ where: { id }, data: await decide(before) });
+    await this.audit.log({ actor, action: 'UPDATE', entity: ENTITY, entityId: id, before, after }, tx);
   }
 
   private openSession(driverId: string) {
     return this.prisma.dutySession.findFirst({ where: { driverId, ...OPEN }, include: SESSION_INCLUDE });
-  }
-
-  private async requireOpen(driverId: string) {
-    const session = await this.prisma.dutySession.findFirst({ where: { driverId, ...OPEN } });
-    if (!session) throw new ConflictException('Aucun service en cours');
-    return session;
   }
 
   private async vehicleBlockers(driverId: string, { truck, trailer, truckId, trailerId }: AssignmentFull) {
@@ -224,4 +270,15 @@ export class DutyService {
         : null,
     };
   }
+}
+
+/**
+ * Heure d'un geste fait sans réseau, bornée entre le dernier changement du service et maintenant : l'horloge d'un téléphone
+ * peut être fausse, et le geste ne doit jamais être refusé pour cela.
+ */
+function momentOf({ startedAt, pausedAt, resumedAt }: DutySession, at?: string): Date {
+  const now = Date.now();
+  const asked = at ? new Date(at).getTime() : now;
+  const last = Math.max(...[startedAt, pausedAt, resumedAt].map((d) => d?.getTime() ?? 0));
+  return new Date(Math.min(now, Math.max(asked, last)));
 }

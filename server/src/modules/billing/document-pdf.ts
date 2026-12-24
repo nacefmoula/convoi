@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import PDFDocument from 'pdfkit';
 import { Company } from '../settings/company';
 import { printable, toBuffer } from './pdf-tools';
-import { AmountLine, lineTotal, vatByRate } from './totals';
+import { AmountLine, lineTotal, vatRatesOf } from './totals';
 
 /** Client tel qu'il figure sur le document (figé à l'émission d'une facture). */
 export interface BilledClient {
@@ -27,6 +27,8 @@ export interface BusinessDocument {
   company: Company;
   client: BilledClient;
   lines: (AmountLine & { designation: string; unit: string | null; loadingMeters?: Prisma.Decimal | null })[];
+  /** TVA figée à l'émission, quand elle ne se déduit pas des lignes (avoir qui solde une facture). */
+  vatRates?: Prisma.JsonValue | null;
   totals: { totalHt: Prisma.Decimal; totalVat: Prisma.Decimal; totalTtc: Prisma.Decimal };
   /** Paragraphes sous les totaux : conditions de règlement, mentions légales... */
   mentions: string[];
@@ -145,7 +147,7 @@ export async function renderDocument(data: BusinessDocument): Promise<Buffer> {
   }
 
   // Totaux, avec le détail de la TVA par taux
-  const rates = vatByRate(data.lines);
+  const rates = vatRatesOf(data);
   if (y + 60 + rates.length * 15 > BOTTOM) newPage();
   y += 12;
   const total = (label: string, value: string) => {

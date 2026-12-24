@@ -1,8 +1,7 @@
 import { AssignmentStatus } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
-import { IsDay, Optional } from '../../common/validation';
+import { IsDay, Optional, Trim } from '../../common/validation';
 
 export class PeriodDto {
   /** Premier jour. @example 2026-12-16 */
@@ -29,7 +28,7 @@ export class CreateAssignmentDto extends CreateMyAssignmentDto {
 
 export class ForceAssignmentDto extends CreateAssignmentDto {
   /** Motif obligatoire, conservé dans le journal. */
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Trim()
   @IsString() @IsNotEmpty() @MaxLength(500)
   reason: string;
 }

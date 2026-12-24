@@ -2,11 +2,11 @@ import { PartialType } from '@nestjs/swagger';
 import { InvoiceStatus, InvoiceType, PaymentStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max,
+  ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max,
   MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
-import { IsDay } from '../../common/validation';
+import { IsDay, Optional } from '../../common/validation';
 import { LineDto } from '../billing/lines.dto';
 
 export class InvoiceLineDto extends LineDto {
@@ -62,6 +62,14 @@ export class CreatePaymentDto {
 
   @IsOptional() @IsString() @MaxLength(100)
   reference?: string;
+
+  /** Remboursement d'un trop-perçu au client. */
+  @Optional() @IsBoolean()
+  refund?: boolean;
+
+  /** Le client a payé plus que le reste dû : enregistré tel quel, l'écart devient un trop-perçu à rembourser. */
+  @Optional() @IsBoolean()
+  confirmOverpayment?: boolean;
 }
 
 export class ListInvoicesDto extends PaginationDto {

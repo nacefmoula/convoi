@@ -267,6 +267,14 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
     return this.get(id);
   }
 
+  /** Termine ou annule toutes les affectations d'un conducteur suspendu ou sorti ; son service doit déjà être clos. */
+  async releaseDriver(tx: Prisma.TransactionClient, driverId: string, actor: AuthUser) {
+    await lockAssignments(tx);
+    for (const assignment of await tx.assignment.findMany({ where: { driverId, status: { in: LIVE } } })) {
+      await this.close(tx, assignment, new Date(), actor);
+    }
+  }
+
   // ---------- règles ----------
 
   private period({ from, to }: PeriodDto, maxDays?: number) {

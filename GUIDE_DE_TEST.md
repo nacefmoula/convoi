@@ -116,7 +116,7 @@ docker compose down -v && ./demarrer.sh
 3. Une fois connecté, ouvrez le menu à votre nom → **Changer mon mot de passe**.
 **Vous devez voir** : après l'étape 2, vous êtes connecté directement ; le même code ne marche plus une seconde fois. Après l'étape 3, l'ancien mot de passe est refusé, vous restez connecté ici, et vos autres navigateurs sont déconnectés.
 **Règle du mot de passe** : 8 caractères au moins, avec trois de ces quatre sortes : minuscule, majuscule, chiffre, signe. La même règle vaut dans l'application mobile.
-**Essais ratés** : après 10 erreurs sur le **même compte**, il faut attendre 15 minutes, même depuis un autre ordinateur (en plus de la limite de 10 essais par minute).
+**Essais ratés** : après 10 erreurs sur le **même compte**, il faut attendre 15 minutes (en plus de la limite de 10 essais par minute). Quelqu'un qui s'acharne sur votre compte depuis **un autre lieu** ne vous bloque pas : un réseau où vous vous êtes déjà connecté reste ouvert. Le blocage figure dans le journal d'audit.
 
 ### A2. La formation de première ouverture
 **Pourquoi** : un nouvel employé doit se débrouiller sans formation en salle.
@@ -173,7 +173,10 @@ check-list, kilométrage (camion), **4 photos** (avant, arrière, gauche, droite
 **Dans le back-office (exploitation)** : ouvrez **Carte live** : le camion T-4521 apparaît.
 **Explication** : sans GPS, le service ne démarre pas (écran « Localisation requise »), mais congés, documents et missions restent consultables. Le suivi se fait toutes
 les 10 s en roulant, 60 s à l'arrêt, et **uniquement depuis cet appareil**.
-**Essayez** : bouton **Pause** → le suivi s'arrête (la carte le montre) ; **Reprendre** → il repart.
+**Essayez** :
+- Bouton **Pause** → le suivi s'arrête (la carte le montre) ; **Reprendre** → il repart.
+- **Sans réseau** (mode avion) : touchez **Pause** ou **Terminer** → le suivi s'arrête tout de suite et le bandeau dit, par exemple, « Hors ligne : pause de 12:05 en attente ». Fermez puis rouvrez l'application : l'attente est toujours là. Remettez le réseau → l'envoi part seul, et le bureau voit **l'heure du geste**, pas celle du retour du réseau. *(« Démarrer » demande toujours le réseau.)*
+- **Application fermée pendant le service** (balayée des applications récentes) : le suivi s'arrête, le téléphone ne permet pas de faire autrement. Rouvrez-la → le suivi repart et un avis dit « **Suivi coupé de … à …** ». Écran éteint ou autre application ouverte : le suivi continue.
 
 ### B4. Dérouler une mission
 **Pourquoi** : le conducteur suit sa mission étape par étape, chaque étape est horodatée pour le bureau.
@@ -209,7 +212,7 @@ Sans réseau, l'écran SOS réessaie seul toutes les 5 s et n'annonce « envoyé
 
 ### B9. Fin de service, écran réduit, mode sombre
 - **Terminer** → confirmation → le suivi GPS s'arrête immédiatement.
-- **Au-delà de 10 km/h** : l'application passe en **écran réduit** (statut, mission en cours, SOS toujours accessible) pour la sécurité routière.
+- **Au-delà de 10 km/h** : l'application passe en **écran réduit** (statut, prochaine adresse, SOS toujours accessible) pour la sécurité routière. L'adresse est celle du **chargement** tant que le camion n'est pas chargé, puis celle de la **livraison**.
 - En service, le thème est **sombre**, avec de gros boutons.
 
 ### B9 bis. Déverrouiller avec l'empreinte ou le visage
@@ -220,11 +223,19 @@ Sans réseau, l'écran SOS réessaie seul toutes les 5 s et n'annonce « envoyé
 **Vous devez voir** : l'option est **désactivée par défaut** et **n'apparaît pas** si le téléphone n'a aucune empreinte ni visage enregistré.
 **Essayez** :
 - Fermez complètement l'application et rouvrez-la → la fenêtre du système s'ouvre ; doigt reconnu → vous arrivez sur Ma journée sans retaper le mot de passe.
-- Refaites-le en **annulant** ou avec un **doigt inconnu** → retour à l'écran de connexion par mot de passe (rien n'est bloqué : le mot de passe fonctionne toujours, et l'option reste active pour la prochaine ouverture).
+- Refaites-le en **annulant** ou avec un **doigt inconnu** → l'écran « Application verrouillée » propose **Réessayer** et **Utiliser le mot de passe**. Personne n'est déconnecté. Le mot de passe se vérifie avec le bureau : il faut du réseau.
+- Sur cet écran verrouillé, **appui long sur SOS** → l'appel part sans déverrouiller ; après **Fermer**, l'écran verrouillé revient, sans rien montrer d'autre.
+- **Changer de compte** (écran verrouillé) → demande confirmation, et refuse tant qu'un service est en cours sur ce téléphone.
 - Mettez l'application en arrière-plan **plus de 5 minutes** (ou laissez l'écran sans le toucher 5 minutes) → l'écran « Application verrouillée » revient.
 - **En service** : aucun verrouillage, ni après une longue absence ni après 5 minutes sans toucher l'écran : le suivi GPS ne s'interrompt jamais.
 - Profil → **Me déconnecter** (ou appareil révoqué par le bureau) → l'option est coupée ; il faudra la réactiver.
-*(Limite connue : après une fermeture complète de l'application, le service en cours n'est pas encore connu au moment du verrouillage ; un refus renvoie alors à la connexion, comme n'importe quelle session expirée. Sur iPhone, Face ID demandera plus tard la clé `NSFaceIDUsageDescription`, à ajouter quand un Mac sera disponible.)*
+*(Après une fermeture complète de l'application pendant un service, l'écran verrouillé s'affiche à la réouverture, mais le suivi GPS repart déjà dessous.)*
+
+### B9 ter. Photos et mémoire du téléphone
+**Pourquoi** : une photo ne doit ni se perdre, ni rester sur un téléphone partagé.
+**Faites** (Android) : dans **Options pour les développeurs**, activez **Ne pas conserver les activités** ; commencez une note de frais, remplissez-la, puis prenez la photo.
+**Vous devez voir** : l'application se rouvre sur la note, déjà remplie, avec la photo : « Photo et réponses retrouvées ». Même chose pour l'état des lieux, la lettre de voiture et la panne ; la photo d'un SOS part toute seule. Désactivez l'option ensuite.
+**Explication** : après l'envoi, l'abandon ou la déconnexion, aucune photo de l'application ne reste sur le téléphone.
 
 ### B10. Ce que le conducteur NE doit PAS voir
 Parcourez tous les écrans de l'application, y compris Profil : **aucune note de notation, aucun avertissement RH, aucune note RH, aucun prix de revient**. C'est volontaire.
@@ -262,6 +273,7 @@ Parcourez tous les écrans de l'application, y compris Profil : **aucune note de
 2. Ouvrez la mission : l'encart **Chargement** montre le taux de remplissage (4,8 m sur 13,60 m = 35 %).
 3. Créez une seconde mission, même conducteur et même jour, avec 9,6 m. Cliquez **Grouper avec d'autres missions** et choisissez la première.
 **Vous devez voir** : une étiquette « Groupage G-2026-000X » sur les deux missions, un remplissage de 14,4 m sur 13,60 m et l'avertissement « capacité dépassée » : il prévient, il ne bloque pas.
+**Après la livraison** : les mètres se corrigent encore, par **Corriger le transport**.
 **Ensuite** (compte `compta@`) : dans **Résultat de gestion → Par mission**, le trajet n'est compté qu'une fois et partagé selon les mètres de plancher ; la somme des parts égale le coût total, au centime. S'il manque un MPL dans le groupage, le partage se fait à parts égales, avec un avertissement.
 **Refusé, avec une explication** : changer le camion, la remorque ou les dates d'une seule mission du groupage. Sortez-la d'abord du groupage. Changer le conducteur, lui, change tout le chargement.
 **À vérifier aussi** : les mètres remplis sur la mission sont repris sur la lettre de voiture, le devis (**Ajouter une ligne depuis une mission**) et la facture, écran et PDF. La **longueur utile** d'une remorque (13,60 m par défaut) se change dans sa fiche, avec `parc@`.
@@ -295,6 +307,7 @@ Vous pouvez **lire** (pas modifier) les clients pour rattacher les lettres de vo
 ### D2. La fiche conducteur
 **Faites** : ouvrez la fiche de Marc Martin. Parcourez les onglets : **Infos, Documents, Affectations, Missions, Appareils, Notes, Avertissements, RDV, Notation, Congés** (et **Coût employeur** pour la compta).
 **Vous devez voir** : l'exploitation n'a pas les onglets RH (Notes, Avertissements, RDV, Notation, Congés).
+**Conducteur en service** : prenez Sami Roche (déjà en service) et passez-le « Suspendu » ou « Sorti » (**Modifier**). Le logiciel prévient qu'il est en service ; si vous confirmez, son service est terminé, son camion se libère et il ne peut plus se connecter.
 
 ### D3. Documents et alertes d'expiration
 **Pourquoi** : ne jamais laisser expirer un permis, une FCO, une visite médicale.
@@ -400,6 +413,9 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 **Pourquoi** : une lettre scannée par le conducteur doit être rattachée à un client (et son contrat) pour être facturée.
 **Faites** (compte `exploitation@` ou `compta@`) : **Lettres de voiture** → la boîte **À affecter** → ouvrez la lettre avec réserve → **Rattacher** à un client (et un contrat s'il existe) et à une mission.
 **Vous devez voir** : les pages scannées, la **réserve** (motif + photos), le statut qui passe à « affectée ».
+**Lettre reçue en double** : scannez deux fois le même numéro pour le même client (« LV 1 » et « lv-1 » comptent comme un seul numéro). Un avertissement s'affiche, rien n'est bloqué. Au choix :
+- **Écarter cette lettre** : un motif est obligatoire. Elle sort des listes à affecter et à facturer, et peut être remise ;
+- **Ce sont des lettres différentes** : l'avertissement disparaît pour de bon.
 
 ### F2. Clients et contrats
 **Faites** : **Clients et contrats → Nouveau client** (nom, adresse, contact, délai de paiement). Ouvrez un client : ajoutez un **contrat** (numéro, libellé, dates, délai de paiement).
@@ -421,7 +437,9 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 
 ### F5. Paiements et avoirs
 **Faites** : sur une facture émise → **Enregistrer un paiement** (total ou partiel). Puis **Faire un avoir** (brouillon, puis émission, série **AV-2026-xxxx**).
-**Vous devez voir** : le **reste dû** = total − avoirs − règlements (négatif = trop-perçu à rembourser) ; le cumul des avoirs ne dépasse jamais la facture. Après un avoir total, la lettre de voiture redevient facturable. Une facture en retard apparaît dans « À traiter » de la compta.
+**Vous devez voir** : le **reste dû** = total − avoirs − règlements (négatif = trop-perçu à rembourser) ; le cumul des avoirs ne dépasse jamais la facture. Après un avoir total, la facture porte l'étiquette « **Annulée par avoir** » et la lettre de voiture redevient facturable. Une facture en retard apparaît dans « À traiter » de la compta.
+**Avoir avec un mauvais taux de TVA** : faites un avoir partiel avec un taux absent de la facture : il est refusé. Trois avoirs partiels successifs peuvent solder une facture au centime près.
+**Paiement trop élevé** : saisissez plus que le reste dû. Le logiciel demande confirmation, garde le montant exact et affiche « **Trop-perçu à rembourser au client** ». Le bouton devient **Enregistrer un remboursement** ; on ne peut pas rembourser plus que le trop-perçu.
 
 ### F5 bis. Relances des factures
 **Pourquoi** : réclamer les factures en retard au bon moment, sans relancer un client qui a payé ou qui conteste.
@@ -502,6 +520,9 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 **Pour tester le prévu** (compte `exploitation@`) : **Missions → Nouvelle mission** : en bas du formulaire, « Transport prévu » (kilomètres de l'aller, jours, péages et frais de tout le trajet, et le mode de **retour** : à vide par défaut, chargé ou taux moyen ; le retour est ajouté au calcul à partir des km d'aller et s'affiche sur sa propre ligne dans « Résultat de gestion »). Avec `compta@` ou `admin@`, un menu permet aussi de reprendre un **calcul de trajet** enregistré dans « Prix de revient » : ses valeurs complètent les champs laissés vides.
 **Pour tester le réel** : une mission livrée par un conducteur garde les km du GPS, ses jours, son camion et sa remorque. Ouvrez la mission (volet de droite) : tableau **Transport prévu / réel** et bouton **Corriger le transport** (exploitation) ; la compta le fait depuis l'onglet « Par mission » ou l'encart « Livré mais pas encore facturé » (bouton **Transport**). Effacer la valeur réelle revient au prévu.
 **GPS coupé en route** : la mission porte l'étiquette « **Km à vérifier** » : les km prévus sont comptés en attendant, et l'écran montre ceux que le GPS a vus. Corrigez le transport pour l'enlever.
+**Deux conducteurs, ou deux camions, dans la même journée** : les jours du conducteur se saisissent à part de ceux du camion (**Corriger le transport → Jours du conducteur**). Vide, ce sont les mêmes.
+**Chargement groupé étalé** : une mission du lundi au mercredi groupée avec une autre du mardi au jeudi compte 4 jours, du premier départ à la dernière livraison.
+**Camion retiré** : passez un camion en « Retiré ». Ses coûts des mois précédents restent dans le résultat.
 **Plusieurs missions dans la même journée** : mettez **0 jour** aux suivantes, la journée du camion n'est alors comptée qu'une fois. Même chose quand une mission de plusieurs jours commence le jour où la précédente se termine. Si des jours sont comptés en trop, un avertissement en haut de l'écran donne le camion, les dates et les missions ; il disparaît dès que les jours réels sont corrigés.
 **Pour tester le coût d'une intervention** : le parc ouvre une panne ou une demande de maintenance, clique **Clôturer** et renseigne « Coût de l'intervention HT » (facultatif) ; il remplace l'entretien estimé du véhicule dans la période, jamais en plus. Ce coût n'est visible ni de l'exploitation ni du conducteur.
 **Données de démonstration** : `./demarrer.sh` charge trois semaines de missions livrées, des factures groupées, une facture sans mission, un avoir, des règlements, deux interventions chiffrées, un camion à l'arrêt (T-1198, immobilisé) et des missions livrées pas encore facturées.
@@ -530,7 +551,7 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 
 ### G2 quater. Catégories de frais
 **Faites** : **Paramètres → Frais** : ajoutez « Lavage du camion », renommez « Péage » en « Péage autoroute », désactivez « Parking ».
-**Vous devez voir** : sur l'application du conducteur (note de frais), la liste reflète ces choix ; une note déjà saisie suit le nouveau nom. Une catégorie déjà utilisée **ne se supprime pas** (on la désactive) ; une catégorie jamais utilisée peut l'être. Dans le résultat de gestion, une catégorie ajoutée compte comme « Autre ». Si le serveur est injoignable, l'application garde la liste d'origine.
+**Vous devez voir** : sur l'application du conducteur (note de frais), la liste reflète ces choix ; une note déjà saisie suit le nouveau nom. Une catégorie déjà utilisée **ne se supprime pas** (on la désactive) ; une catégorie jamais utilisée peut l'être. Dans le résultat de gestion, une catégorie ajoutée s'ajoute aux coûts, sauf si vous cochez qu'elle est **déjà comprise** dans l'estimation (gazole pris à l'étranger, péage, repas) : elle serait sinon comptée deux fois. Si le serveur est injoignable, l'application garde la liste d'origine.
 
 ### G2 quinquies. Check-lists d'état des lieux
 **Faites** : **Paramètres → États des lieux** : ajoutez « Triangle et lampe présents » au camion, renommez un point de la remorque, changez l'ordre, retirez un point ; enregistrez.
@@ -539,6 +560,14 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 ### G2 sexies. Modèles de documents
 **Faites** : **Paramètres → Modèles de documents** : changez le message d'envoi de la facture (variables `{document}`, `{numero}`, `{client}`), puis envoyez une facture émise (compta). Ajoutez un texte au pied de page des devis. Essayez d'enlever la ligne des **pénalités de retard** du pied de page des factures.
 **Vous devez voir** : l'e-mail (Mailpit, http://localhost:8025) reprend votre message ; le PDF d'un devis porte votre texte ; l'enregistrement est **refusé** si une mention légale obligatoire (pénalités, indemnité de recouvrement, escompte) disparaît ou si une variable est inconnue. « Remettre le texte d'origine » restitue les textes d'avant.
+
+### G2 septies. Données personnelles
+**Pourquoi** : la loi (RGPD) demande de ne pas garder les données plus longtemps que nécessaire. Les durées proposées sont prudentes ; faites-les valider par un conseil en protection des données.
+**Faites** : **Paramètres → Données personnelles**.
+1. Changez une durée, enregistrez. L'effacement se fait tout seul, une fois par jour.
+2. Ouvrez la fiche d'un conducteur **sorti** → menu **…** → **Anonymiser**. Avant la durée prévue, le logiciel demande une confirmation de plus.
+**Vous devez voir** : le nom, les coordonnées, les documents, les notes RH et les messages ont disparu ; les missions, lettres de voiture et factures restent, sans son nom. **Cette action ne s'annule pas** : essayez-la seulement avec des données de démonstration. Un conducteur actif ne propose pas ce menu.
+**Note RH supprimée** : son texte disparaît aussi du journal d'audit.
 
 ### G3. Journal d'audit
 **Pourquoi** : savoir **qui a fait quoi et quand**, en cas de litige.
@@ -556,6 +585,8 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 - une facture ne peut pas être émise tant qu'une mention légale est « À COMPLÉTER » (en démonstration, la mention reste visible sur le PDF) ;
 - `./production.sh essai-restauration` se termine par « Essai réussi » ;
 - une mise à jour qui échoue remet toute seule la version d'avant, avec les données d'aujourd'hui, et le dit à la fin ;
+- pendant un redémarrage, les visiteurs lisent « Le site revient dans un instant » au lieu d'une page d'erreur ;
+- `./controles.sh securite` se termine par « Tout est bon » (pour la personne qui développe ; choix de sécurité expliqués dans `docs/DECISIONS.md`) ;
 - si une sauvegarde manque, l'administrateur le lit sur son tableau de bord, dans « À traiter » ;
 - l'application Android de production n'a plus le lien « Adresse du serveur », et refuse toute connexion sans HTTPS ; sa version est écrite en bas du profil.
 **Photos** : ajoutez une grande photo (plus de 2 Mo) à un camion ou à une charge : elle est réduite à 1 600 pixels avant l'envoi. Un PDF part tel quel.
@@ -582,7 +613,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 ## 11. Comportements « réalité » à tester si vous avez le temps
 
 - **Deux appareils pour un conducteur** : connectez le même conducteur sur deux téléphones ; démarrez le service sur l'un ; l'autre peut mettre en pause, reprendre ou terminer, mais **seul le premier envoie le GPS**.
-- **Couper le réseau** : mettez le téléphone en mode avion pendant un service. Le bandeau « **Hors ligne : positions et SOS en attente** » apparaît ; au retour du réseau, les positions et le SOS partent seuls. (Les autres envois — notes de frais, congés — n'ont pas encore de file d'attente : le **mode hors ligne complet viendra plus tard**.)
+- **Couper le réseau** : mettez le téléphone en mode avion pendant un service. Le bandeau « **Hors ligne : … en attente** » dit ce qui n'est pas encore parti (positions, pause, reprise, fin de service, SOS) ; au retour du réseau, tout part seul, dans l'ordre. (Les autres envois — démarrage, étapes de mission, notes de frais, congés — n'ont pas encore de file d'attente : le **mode hors ligne complet viendra plus tard**.)
 - **Camion déjà pris** : essayez de choisir, côté conducteur, un camion déjà affecté à un autre : refusé (l'exploitation peut forcer).
 - **Document expiré** : un document expiré donne une alerte, mais **ne bloque pas** le conducteur (sauf si le blocage est activé pour ce type).
 - **Rafraîchissement** : le back-office relit les données toutes les quelques secondes (SOS toutes les 5 s) : pas besoin de recharger la page.
@@ -597,6 +628,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] A2 Formation
 - [ ] A3 Tableau de bord et « À traiter »
 - [ ] A4 Cloche, son, recherche
+- [ ] A4 bis Connexion coupée
 - [ ] A5 Déconnexion
 
 **Partie B – Mobile conducteur**
@@ -609,6 +641,8 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 - [ ] B7 Messages
 - [ ] B8 Congé, note de frais, panne
 - [ ] B9 Fin de service, écran réduit, mode sombre
+- [ ] B9 bis Empreinte ou visage, écran verrouillé et SOS
+- [ ] B9 ter Photos retrouvées et effacées
 - [ ] B10 Rien de confidentiel visible
 
 **Partie C – Exploitation**
@@ -655,7 +689,7 @@ Le serveur refuse ce qui n'est pas autorisé, même si on connaît l'adresse de 
 **Parties G et H – Administration et droits**
 - [ ] G1 Société
 - [ ] G2 Notation (paramètres)
-- [ ] G2 bis à sexies Utilisateurs, documents, frais, états des lieux, modèles (paramètres)
+- [ ] G2 bis à septies Utilisateurs, documents, frais, états des lieux, modèles, données personnelles (paramètres)
 - [ ] G3 Journal d'audit
 - [ ] G4 Mode production (à l'installation du site)
 - [ ] H1 à H8 Droits par rôle

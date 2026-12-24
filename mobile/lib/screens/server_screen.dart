@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../errors.dart';
 import '../widgets.dart';
 
 /// Adresse du serveur du bureau, réglable avant la connexion : l'ordinateur peut changer d'adresse sans qu'il faille réinstaller l'application.
@@ -21,7 +24,7 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -45,8 +48,8 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
       if (!mounted) return;
       say(context, address == null ? "Adresse d'origine rétablie" : 'Le serveur répond : vous pouvez vous connecter');
       context.pop();
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = humanError(error));
     } finally {
       if (mounted) setState(() => _pending = false);
     }
@@ -55,7 +58,7 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
   void _submit() {
     final address = normalizeServer(_address.text);
     if (address == null) return setState(() => _error = "Cette adresse n'est pas complète. Exemple : 192.168.1.20:3001");
-    _save(address);
+    unawaited(_save(address));
   }
 
   @override

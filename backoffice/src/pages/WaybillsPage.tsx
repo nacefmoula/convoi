@@ -12,8 +12,15 @@ import { count, dateTime, driverName } from '../format';
 import { WAYBILL_STATUS } from '../labels';
 import type { Invoice, Waybill } from '../types';
 
-type Box = 'TO_ASSIGN' | 'TO_INVOICE' | 'ALL';
-const FILTERS = { TO_ASSIGN: { status: 'TO_ASSIGN' }, TO_INVOICE: { status: 'ASSIGNED', invoiced: false }, ALL: {} };
+type Box = 'TO_ASSIGN' | 'TO_INVOICE' | 'ALL' | 'DISCARDED';
+const FILTERS = { TO_ASSIGN: { status: 'TO_ASSIGN' }, TO_INVOICE: { status: 'ASSIGNED', invoiced: false }, ALL: {}, DISCARDED: { status: 'DISCARDED' } };
+
+const EMPTY: Record<Box, string> = {
+  TO_ASSIGN: 'Aucune lettre à affecter. Tout est à jour.',
+  TO_INVOICE: 'Aucune lettre à facturer. Tout est à jour.',
+  ALL: "Aucune lettre de voiture. Elles arrivent de l'application des conducteurs.",
+  DISCARDED: 'Aucune lettre écartée (doublon ou envoi par erreur).',
+};
 
 /** Lettres de voiture à affecter (W21), puis à facturer. */
 export default function WaybillsPage() {
@@ -51,11 +58,11 @@ export default function WaybillsPage() {
               filters.set({ box: value });
               setSelected([]);
             }}
-            options={[{ value: 'TO_ASSIGN', label: 'À affecter' }, { value: 'TO_INVOICE', label: 'À facturer' }, { value: 'ALL', label: 'Toutes' }]}
+            options={[{ value: 'TO_ASSIGN', label: 'À affecter' }, { value: 'TO_INVOICE', label: 'À facturer' }, { value: 'ALL', label: 'Toutes' }, { value: 'DISCARDED', label: 'Écartées' }]}
           />
         )}
         emptyIcon={Inbox}
-        empty={box === 'TO_ASSIGN' ? 'Aucune lettre à affecter. Tout est à jour.' : box === 'TO_INVOICE' ? 'Aucune lettre à facturer. Tout est à jour.' : "Aucune lettre de voiture. Elles arrivent de l'application des conducteurs."}
+        empty={EMPTY[box]}
         onRow={rowLink(({ id }) => setOpened(id))}
         rowSelection={compta && box === 'TO_INVOICE' ? {
           selectedRowKeys: selected.map((w) => w.id),

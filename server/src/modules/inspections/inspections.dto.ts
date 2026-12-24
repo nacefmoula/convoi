@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { InspectionType } from '@prisma/client';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import { Allow, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { ToBoolean } from '../../common/validation';
 import { PaginationDto } from '../../common/pagination.dto';
 
 const file = { type: 'string', format: 'binary' } as const;
@@ -25,7 +26,7 @@ export class CreateInspectionDto {
 
   /** Le conducteur confirme un relevé inhabituel (plus de 5 000 km d'écart). */
   @IsOptional()
-  @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value))
+  @ToBoolean()
   @IsBoolean()
   mileageConfirmed?: boolean;
 
@@ -40,7 +41,7 @@ export class CreateInspectionDto {
   checklist: string;
 
   @IsOptional()
-  @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value))
+  @ToBoolean()
   @IsBoolean()
   hasDamage?: boolean;
 

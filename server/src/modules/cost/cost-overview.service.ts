@@ -44,12 +44,7 @@ export class CostOverviewService {
     if (!pack) return { disclaimer: DISCLAIMER, configured: false as const };
     const { settings } = pack;
 
-    let fuel = null;
-    try {
-      fuel = await this.fuel.reference(settings);
-    } catch {
-      fuel = null; // pas de prix : le carburant est compté à 0 et l'écran le signale
-    }
+    const fuel = await this.fuel.reference(settings).catch(() => null); // pas de prix : le carburant est compté à 0 et l'écran le signale
     const fuelNetMc = fuel?.net.netMc ?? 0;
 
     const data = await this.loadFleet();

@@ -61,6 +61,7 @@ void main() {
         apiProvider.overrideWithValue(api),
         accessServiceProvider.overrideWithValue(access),
         cameraProvider.overrideWithValue(FakeCamera()),
+        draftsProvider.overrideWithValue(FakeDrafts()),
         locationProvider.overrideWithValue(FakeLocation(gps.stream)),
         ringerProvider.overrideWithValue(FakeRinger()),
         awakeProvider.overrideWithValue(FakeAwake()),
@@ -85,7 +86,7 @@ void main() {
   });
   tearDown(() => gps.close());
 
-  group('aucun débordement, cibles tactiles de 48 dp et libellées', () {
+  group('aucun débordement, contraste, cibles tactiles de 48 dp et libellées', () {
     for (final (size, scale, dark) in [
       (_phone, 1.3, false), (_phone, 2.0, false),
       (_bigPhone, 1.3, false), (_bigPhone, 2.0, false), (_bigPhone, 1.3, true),
@@ -101,6 +102,7 @@ void main() {
           expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
           semantics.dispose();
         });
       }
@@ -108,7 +110,7 @@ void main() {
   });
 
   // Écrans pleins : service en cours, mission en route, message non lu, bandeau hors ligne
-  group('états chargés : aucun débordement, cibles de 48 dp et libellées', () {
+  group('états chargés : aucun débordement, contraste, cibles de 48 dp et libellées', () {
     for (final (size, scale, dark) in [
       (_phone, 1.3, false), (_phone, 2.0, false), (_bigPhone, 1.3, true), (_tablet, 1.3, false), (_tablet, 2.0, true),
     ]) {
@@ -128,9 +130,10 @@ void main() {
           final error = tester.takeException();
           expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
           // Le bandeau est sous la barre de service : les onglets, pas les écrans de saisie ou de détail
-          expect(find.text(OfflineBanner.label), path == '/mission/m1' ? findsNothing : findsOneWidget);
+          expect(find.textContaining('Hors ligne'), path == '/mission/m1' ? findsNothing : findsOneWidget);
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
           semantics.dispose();
         });
       }

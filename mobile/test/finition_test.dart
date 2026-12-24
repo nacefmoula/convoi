@@ -91,6 +91,7 @@ void main() {
         apiProvider.overrideWithValue(api),
         accessServiceProvider.overrideWithValue(access),
         cameraProvider.overrideWithValue(FakeCamera()),
+        draftsProvider.overrideWithValue(FakeDrafts()),
         locationProvider.overrideWithValue(FakeLocation(gps.stream)),
         ringerProvider.overrideWithValue(FakeRinger()),
         awakeProvider.overrideWithValue(FakeAwake()),
@@ -150,7 +151,7 @@ void main() {
   });
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
-    gps.close();
+    unawaited(gps.close());
   });
 
   group('1. lancement', () {
@@ -417,7 +418,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1, milliseconds: 100));
       await tester.pumpAndSettle();
       expect(find.byType(DeliveredScreen), findsNothing);
-      expect(find.text('Bonjour Marc'), findsOneWidget);
+      expect(find.text('Mon service'), findsOneWidget);
     });
 
     testWidgets('un toucher annule le retour automatique ; le bouton marche toujours', (tester) async {
@@ -436,7 +437,7 @@ void main() {
       // Une seule mission : il n'y a pas de suivante, le bouton ramène à Ma journée
       await tapText(tester, 'Retour à Ma journée');
       expect(find.byType(DeliveredScreen), findsNothing);
-      expect(find.text('Bonjour Marc'), findsOneWidget);
+      expect(find.text('Mon service'), findsOneWidget);
     });
 
     testWidgets('le bouton marche avant les 5 s, et sans minuterie qui traîne', (tester) async {
@@ -445,10 +446,10 @@ void main() {
       await tapText(tester, 'Lyon → Reims');
       await tapText(tester, 'Livré');
       await tapText(tester, 'Retour à Ma journée');
-      expect(find.text('Bonjour Marc'), findsOneWidget);
+      expect(find.text('Mon service'), findsOneWidget);
       // La minuterie est annulée : rien ne se passe 5 s plus tard
       await tester.pump(const Duration(seconds: 6));
-      expect(find.text('Bonjour Marc'), findsOneWidget);
+      expect(find.text('Mon service'), findsOneWidget);
     });
   });
 

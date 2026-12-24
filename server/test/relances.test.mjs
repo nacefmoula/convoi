@@ -10,7 +10,7 @@ const dayAt = (offset) => PARIS.format(new Date(Date.now() + offset * DAY));
 const dateAt = (offset) => new Date(`${dayAt(offset)}T00:00:00Z`);
 
 describe('relances des factures', () => {
-  let admin, compta, exploitation, rh, parc, driver, contract;
+  let admin, compta, exploitation, rh, parc, driver;
   let n = 0;
 
   const ok = (response, status = 200) => {
@@ -215,6 +215,11 @@ describe('relances des factures', () => {
     const { id, email } = await invoice(6);
     const { id: stuck } = await prisma.invoiceReminder.create({ data: { invoiceId: id, level: 1, status: 'SENDING', subject: 's', body: 'b', daysLate: 6, amountDueCents: 120000, toEmail: email, automatic: true, attempts: 1 } });
     refused(await send(id, 1), 409, /interrompu/);
+    // Un envoi normal prend quelques secondes : on ne tranche pas pendant ce temps
+    refused(await api('POST', `/reminders/${stuck}/resolve`, { token: compta, body: { sent: false } }), 409, /encore en cours/);
+    // Le niveau suivant s'ouvre, mais ne part pas tout seul tant que le bureau n'a pas répondu
+    await prisma.invoice.update({ where: { id }, data: { dueDate: dateAt(-40) } });
+    await prisma.invoiceReminder.update({ where: { id: stuck }, data: { createdAt: dateAt(-30), updatedAt: dateAt(-30) } });
     ok(await settings({ automatic: true }));
     ok(await api('POST', '/reminders/run', { token: compta }));
     ok(await settings({ automatic: false }));

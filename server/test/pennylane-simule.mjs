@@ -14,6 +14,10 @@ export async function simulator(port = 0) {
     calls: [],
     /** Pannes à jouer, dans l'ordre : (méthode, chemin) => réponse à donner, 'cut' (coupure avant), 'cut-after' (traité, réponse perdue), ou undefined. */
     failure: () => undefined,
+    /** Recherche en retard : les factures dont l'identifiant y figure existent, mais ne sont pas encore trouvées. */
+    unindexed: new Set(),
+    /** Vrai : deux documents avec le même PDF sont acceptés. */
+    acceptTwins: false,
     limit: 25,
   };
   let nextId = 1000;
@@ -33,7 +37,7 @@ export async function simulator(port = 0) {
     if (!near(ht + vat, ttc) || !near(sum('currency_amount'), ttc) || !near(sum('currency_tax'), vat)) return [422, { error: 'Entry lines are not balanced', status: 422 }];
     const file = state.files.find((f) => f.id === body.file_attachment_id);
     const twin = [...state.invoices, ...state.supplierInvoices].find((i) => state.files.find((f) => f.id === i.file_attachment_id)?.content === file.content);
-    if (twin) return [409, { status: 409, error: `A document with ID ${twin.id} already exists with such attachment.` }];
+    if (twin && !state.acceptTwins) return [409, { status: 409, error: `A document with ID ${twin.id} already exists with such attachment.` }];
     if (body.credited_invoice_id !== undefined && !(ttc < 0 && state.invoices.some((i) => i.id === body.credited_invoice_id))) return [422, { error: 'credited invoice', status: 422 }];
     const created = { id: nextId++, ...body, status: ttc < 0 ? 'credit_note' : 'upcoming', paid: false, remaining_amount_with_tax: body.currency_amount };
     target.push(created);
@@ -50,7 +54,7 @@ export async function simulator(port = 0) {
     if (method === 'GET' && path === '/me') return [200, { user: { id: 1 }, company: state.company }];
     if (method === 'GET' && path === '/customers') return matching(state.customers, { external_reference: ['eq'], reg_no: ['eq'], name: ['start_with'] });
     if (method === 'GET' && path === '/suppliers') return matching(state.suppliers, { external_reference: ['eq'], name: ['start_with'] });
-    if (method === 'GET' && path === '/customer_invoices') return matching(state.invoices, { external_reference: ['eq'], invoice_number: ['eq'] });
+    if (method === 'GET' && path === '/customer_invoices') return matching(state.invoices.filter((i) => !state.unindexed.has(i.id)), { external_reference: ['eq'], invoice_number: ['eq'] });
     if (method === 'GET' && path === '/supplier_invoices') return matching(state.supplierInvoices, { external_reference: ['eq'], invoice_number: ['eq'] });
     const one = /^\/(customer|supplier)_invoices\/(\d+)$/.exec(path);
     if (method === 'GET' && one) {

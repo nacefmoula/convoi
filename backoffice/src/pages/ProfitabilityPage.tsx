@@ -97,7 +97,7 @@ function Content({ data }: { data: Profitability }) {
         <DataTable<{ id: string; icon: LucideIcon; label: string; detail: string; cents: number }>
           items={[
             { id: 'missions', icon: Receipt, label: 'Missions facturées', detail: `${data.missionCount} mission${data.missionCount > 1 ? 's' : ''}, au prix de revient estimé (gazole du jour de la mission, km réels sinon prévus, retour compté)`, cents: costs.missionsCents },
-            { id: 'maintenance', icon: Wrench, label: 'Entretien réel', detail: 'Interventions clôturées dans la période : leur coût remplace l’entretien estimé, jamais en plus', cents: costs.maintenanceCents },
+            { id: 'maintenance', icon: Wrench, label: 'Entretien réel', detail: `Interventions clôturées dans la période : leur coût remplace l’entretien estimé, jamais en plus.${costs.maintenanceCents ? ' Le remplacement porte sur toute la période affichée : le total du mois peut donc différer un peu de la somme de ses jours. Retenez celui du mois.' : ''}`, cents: costs.maintenanceCents },
             { id: 'expenses', icon: Banknote, label: 'Frais réels', detail: `Parking et autres notes de frais validées, en HT (carburant, péages, repas et hébergement, ${eur(data.includedExpensesCents)}, sont déjà dans l’estimation)`, cents: costs.expensesCents },
             { id: 'charges', icon: HandCoins, label: 'Charges de la société', detail: `Seulement les natures qui ne sont pas dans les frais de structure, en HT. ${data.includedChargesCents ? `${eur(data.includedChargesCents)} de charges déjà comprises dans les frais de structure ne sont pas recomptées.` : 'Les autres ne sont jamais comptées deux fois.'}`, cents: costs.chargesCents },
             { id: 'idle', icon: Truck, label: 'Coût des camions à l’arrêt', detail: `${data.idle.days} jour${data.idle.days > 1 ? 's' : ''} sans mission ni service sur ${data.idle.workingDays} jour${data.idle.workingDays > 1 ? 's' : ''} ouvré${data.idle.workingDays > 1 ? 's' : ''} (depuis le début de l’activité enregistrée) : un camion coûte même à l’arrêt`, cents: costs.idleCents },
@@ -190,7 +190,7 @@ function returnLine(m: ProfitMissionRow) {
 function TransportCell({ m }: { m: ProfitMissionRow }) {
   return (
     <div>
-      <div>{m.km} km aller · {m.days} j<span className="muted"> · {m.basis === 'REEL' ? 'réel' : 'prévu'}</span></div>
+      <div>{m.km} km aller · {m.days} j{m.driverDays !== m.days && ` (conducteur : ${m.driverDays} j)`}<span className="muted"> · {m.basis === 'REEL' ? 'réel' : 'prévu'}</span></div>
       {m.transport.gpsPartialKm != null && <StatusTag tone="gold">Km à vérifier</StatusTag>}
       <div className="muted">{returnLine(m)}</div>
       {m.returnMode !== 'CHARGE' && <div className="muted">Total compté : {m.totalKm} km</div>}

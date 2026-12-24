@@ -22,12 +22,12 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   // Retour des réglages du téléphone : relire les autorisations
-  late final _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(accessProvider));
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle;
+    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(accessProvider));
   }
 
   @override
@@ -45,16 +45,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     Future<void> open(Access item) async {
       await context.push('/autorisation/${item.index}');
-      ref.invalidate(accessProvider);
+      if (context.mounted) ref.invalidate(accessProvider);
     }
 
     bool missing(Access item) => access[item] != null && access[item] != AccessState.granted;
     final documents = ref.watch(checksProvider).value?.documents ?? const [];
 
     Future<void> logout() async {
-      // Sans cela, le service resterait ouvert et le bureau verrait « GPS coupé »
-      if (ref.read(dutyProvider).value?.thisDevice ?? false) return say(context, 'Terminez votre service avant de vous déconnecter.', error: true);
-      await session.logout();
+      final blocker = await logoutBlocker(ref);
+      if (blocker == null) return session.logout();
+      if (context.mounted) say(context, blocker, error: true);
     }
 
     return ContentMaxWidth(child: ListView(padding: const EdgeInsets.all(24), children: [

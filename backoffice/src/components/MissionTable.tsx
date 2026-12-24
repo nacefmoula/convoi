@@ -100,6 +100,7 @@ function Transport({ mission }: { mission: Mission }) {
   const rows: [string, string, string][] = [
     ['Kilomètres (aller)', `${value(mission.plannedKm, 'km')}${mission.plannedKm != null && mission.plannedKmSource ? ` (${KM_SOURCE_LABEL[mission.plannedKmSource]})` : ''}`, mission.actualKm == null && mission.gpsPartialKm != null ? 'à vérifier' : value(mission.actualKm, 'km')],
     ['Jours', value(mission.plannedDays, 'j'), value(mission.actualDays, 'j')],
+    ...(mission.actualDriverDays == null ? [] : [['Jours du conducteur', '-', value(mission.actualDriverDays, 'j')] as [string, string, string]]),
     ['Péages et frais', money(mission.plannedTollsCents), money(mission.actualTollsCents)],
   ];
   return (

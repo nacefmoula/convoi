@@ -83,24 +83,39 @@ construire() {
   if [ "${CONVOI_HORS_LIGNE:-}" = 1 ]; then compose build; else compose build --pull; fi
 }
 
-# Attend que l'API réponde (2 minutes au plus, moins si elle s'arrête en boucle) ; en cas d'échec, montre pourquoi
+# Une modification de la base est-elle en train de se faire ?
+base_en_travaux() {
+  [ "$(compose exec -T postgres psql -U convoi -d convoi -Atc 'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL' 2>/dev/null)" = 1 ]
+}
+
+# Attend que l'API réponde : 2 minutes au plus, moins si elle s'arrête en boucle, et jusqu'à 30 minutes si elle modifie la base
+# (une grosse base peut demander du temps). En cas d'échec, montre pourquoi.
 attendre() {
-  for _ in $(seq 60); do
+  local essai travaux=
+  for essai in $(seq 900); do
     case "$(docker inspect -f '{{.State.Health.Status}} {{.RestartCount}}' "$(compose ps -aq api)" 2>/dev/null)" in
       healthy*) return 0 ;;
       *" "[3-9]|*" "[1-9][0-9]) break ;;
     esac
+    if [ "$essai" -ge 60 ] && [ $((essai % 15)) = 0 ]; then
+      if base_en_travaux; then
+        [ -n "$travaux" ] || echo "La base est en cours de modification : cela peut durer plusieurs minutes, ne coupez rien."
+        travaux=1
+      elif [ -z "$travaux" ]; then break
+      else travaux= # finie : encore 30 secondes pour démarrer
+      fi
+    fi
     sleep 2
   done
   compose logs --tail 40 api >&2
   return 1
 }
 
-# Le site répond-il maintenant ? (réponse immédiate, sans attendre ni rien afficher)
-repond() { compose exec -T api node -e "fetch('http://127.0.0.1:3001/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" > /dev/null 2>&1; }
+# Le site répond-il maintenant, serveur web compris ? (réponse immédiate, sans attendre ni rien afficher)
+repond() { [ -n "$(compose ps -q --status running caddy 2>/dev/null)" ] && compose exec -T api node -e "fetch('http://127.0.0.1:3001/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" > /dev/null 2>&1; }
 
 demarrer() {
-  export CONVOI_VERSION="$(version_du_code)"
+  CONVOI_VERSION="$(version_du_code)"; export CONVOI_VERSION
   construire
   verifier
   lancer_version || erreur "L'API ne démarre pas (messages ci-dessus)."
@@ -137,7 +152,7 @@ restaurer() {
 # Prépare une version déjà récupérée par Git : le site continue de tourner pendant ce temps
 preparer_version() {
   git checkout --quiet --detach "$1" || return 1
-  export CONVOI_VERSION="$(version_du_code)"
+  CONVOI_VERSION="$(version_du_code)"; export CONVOI_VERSION
   # Au retour arrière, l'image de l'ancienne version est encore là : pas besoin d'Internet ni d'attendre
   { docker image inspect "Convoi-api:$CONVOI_VERSION" "Convoi-sauvegarde:$CONVOI_VERSION" > /dev/null 2>&1 || construire; } && (verifier)
 }
@@ -245,7 +260,7 @@ retour_arriere() {
     erreur "Aucune version précédente connue sur ce serveur. Si la dernière mise à jour a échoué, la version d'avant ($actuelle) est déjà en place."
   fi
   [ -z "$(git status --porcelain --untracked-files=no)" ] || erreur "Des fichiers du projet ont été modifiés sur ce serveur (git status)."
-  local numero= date= coupee=
+  local numero='' date='' coupee=''
   [ "$(lire version)" = "$actuelle" ] || coupee=1 # la version n'est notée qu'une fois le site debout
   if [ "${1:-}" = --avec-base ]; then
     read -r numero date <<< "$(sauvegarde_avant_mise_a_jour || true)"

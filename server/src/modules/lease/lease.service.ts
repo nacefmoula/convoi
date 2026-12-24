@@ -1,12 +1,13 @@
 import { detachEquipment } from '../equipment/equipment.helpers';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, VehicleStatus } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, daysBetween, toDate, today } from '../../common/dates';
 import { LEASE_THRESHOLDS, addMonths, leaseEnd, wholeMonths } from '../../common/lease';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { AuditService } from '../audit/audit.service';
+import { retirement } from '../fleet/retirement';
 import { EndLeaseDto, ListLeasesDto, UpdateLeaseDto } from './lease.dto';
 
 export type LeaseKind = 'truck' | 'trailer';
@@ -114,7 +115,7 @@ export class LeaseService {
       const after = await tx.vehicleCostSheet.upsert({
         where: where(kind, id),
         update: full,
-        create: { ...full, ...where(kind, id) } as Prisma.VehicleCostSheetUncheckedCreateInput,
+        create: { ...full, ...where(kind, id) },
       });
       await this.audit.log({ actor, action: before ? 'UPDATE' : 'CREATE', entity: 'VehicleCostSheet', entityId: after.id, before, after }, tx);
     });
@@ -144,7 +145,7 @@ export class LeaseService {
       if (dto.outcome === 'RETURNED') {
         data = { leaseOutcome: 'RETURNED', leaseEndedOn: on, leaseEndNote: dto.note ?? null, active: false, toVerify: true };
         // Même transaction : si le véhicule ne peut pas être retiré, le contrat n'est pas terminé non plus
-        if (dto.retireVehicle && vehicle.status !== 'RETIRED') await this.retire(tx, kind, id, vehicle.status, actor);
+        if (dto.retireVehicle && vehicle.status !== 'RETIRED') await this.retire(tx, kind, id, vehicle.status, on, actor);
       } else if (dto.outcome === 'PURCHASED') {
         if (before.holding !== 'LOA') throw new BadRequestException("L'option d'achat n'existe qu'en LOA");
         data = {
@@ -169,12 +170,12 @@ export class LeaseService {
     return this.get(kind, id);
   }
 
-  /** Passe le véhicule en « Retiré » (comme sur sa fiche), sauf s'il est encore affecté à un conducteur. */
-  private async retire(tx: Prisma.TransactionClient, kind: LeaseKind, id: string, from: string, actor: AuthUser) {
+  /** Passe le véhicule en « Retiré » (comme sur sa fiche) au lendemain de la restitution, sauf s'il est encore affecté à un conducteur. */
+  private async retire(tx: Prisma.TransactionClient, kind: LeaseKind, id: string, from: VehicleStatus, returnedOn: Date, actor: AuthUser) {
     const assigned = await tx.assignment.count({ where: { [kind === 'truck' ? 'truckId' : 'trailerId']: id, status: { in: ['PLANNED', 'ACTIVE'] }, endAt: { gte: new Date() } } });
     if (assigned) throw new ConflictException('Ce véhicule est affecté à un conducteur : terminez son affectation, ou décochez « Passer le véhicule en Retiré »');
     const data = { status: 'RETIRED' } as const;
-    if (kind === 'truck') await tx.truck.update({ where: { id }, data });
+    if (kind === 'truck') await tx.truck.update({ where: { id }, data: { ...data, ...retirement(from, 'RETIRED', addDays(returnedOn, 1)) } });
     else await tx.trailer.update({ where: { id }, data });
     await this.audit.log({ actor, action: 'UPDATE', entity: kind === 'truck' ? 'Truck' : 'Trailer', entityId: id, before: { status: from }, after: data }, tx);
     // Ses matériels sont détachés, comme quand on retire le véhicule depuis sa fiche

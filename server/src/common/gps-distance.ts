@@ -47,25 +47,36 @@ const MISSING_SHARE = 0.05;
 /** GPS absent plus de 10 minutes, distance perdue inconnue (départ, arrivée, ou retour au même endroit) : admis si le relevé atteint 90 % des km prévus. */
 const EXPECTED_SHARE = 0.9;
 
+/** Pause demandée par le conducteur : le suivi s'arrête, c'est voulu. `endedAt` vide : pause en cours. */
+export interface Pause {
+  startedAt: Date;
+  endedAt: Date | null;
+}
+
 /**
  * Km relevés d'une mission, et si l'on peut s'y fier. `partial` : le GPS a été coupé pendant que le camion roulait ; les km sont alors
  * trop faibles et ne doivent pas passer pour le réel. Un trou sans déplacement (téléphone éteint pendant une pause) ne fausse rien,
- * sauf si les km prévus sont loin d'être atteints : le camion a pu partir et revenir au même endroit pendant ce temps.
+ * sauf si les km prévus sont loin d'être atteints : le camion a pu partir et revenir au même endroit pendant ce temps. Un trou couvert
+ * par la touche « Pause » s'explique, lui : seul un camion retrouvé ailleurs le rend suspect.
  */
-export function missionPath(points: GpsPoint[], from: Date, to: Date, plannedKm: number | null): { km: number; partial: boolean } {
+export function missionPath(points: GpsPoint[], from: Date, to: Date, plannedKm: number | null, pauses: Pause[] = []): { km: number; partial: boolean } {
   const km = pathKm(points);
   if (!points.length) return { km, partial: false };
   const sorted = [...points].sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
+  const paused = (a: Date, b: Date) =>
+    pauses.reduce((sum, p) => sum + Math.max(0, Math.min((p.endedAt ?? to).getTime(), b.getTime()) - Math.max(p.startedAt.getTime(), a.getTime())), 0);
   const gap = (a: Date, b: Date) => (b.getTime() - a.getTime()) / 1000 > MAX_GAP_SECONDS;
+  const unexplained = (a: Date, b: Date) => (b.getTime() - a.getTime() - paused(a, b)) / 1000 > MAX_GAP_SECONDS;
   let missing = 0;
   let cut = false;
   for (let i = 1; i < sorted.length; i++) {
-    if (!gap(sorted[i - 1].recordedAt, sorted[i].recordedAt)) continue;
-    cut = true;
-    missing += haversineKm(sorted[i - 1], sorted[i]);
+    const [before, after] = [sorted[i - 1], sorted[i]];
+    if (!gap(before.recordedAt, after.recordedAt)) continue;
+    cut ||= unexplained(before.recordedAt, after.recordedAt);
+    missing += haversineKm(before, after);
   }
   const holes = missing > MISSING_KM && missing > MISSING_SHARE * (km + missing);
-  const ends = gap(from, sorted[0].recordedAt) || gap(sorted.at(-1)!.recordedAt, to);
+  const ends = unexplained(from, sorted[0].recordedAt) || unexplained(sorted.at(-1)!.recordedAt, to);
   const short = plannedKm === null ? ends : (cut || ends) && km < EXPECTED_SHARE * plannedKm;
   return { km, partial: holes || short };
 }

@@ -10,7 +10,6 @@ import 'package:convoi_conducteur/external.dart';
 import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/main.dart';
 import 'package:convoi_conducteur/messages.dart';
-import 'package:convoi_conducteur/offline.dart';
 import 'package:convoi_conducteur/photos.dart';
 import 'package:convoi_conducteur/sos_button.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +36,7 @@ void main() {
         apiProvider.overrideWithValue(api),
         accessServiceProvider.overrideWithValue(access),
         cameraProvider.overrideWithValue(FakeCamera()),
+        draftsProvider.overrideWithValue(FakeDrafts()),
         locationProvider.overrideWithValue(FakeLocation(gps.stream)),
         ringerProvider.overrideWithValue(FakeRinger()),
         awakeProvider.overrideWithValue(awake),
@@ -180,14 +180,33 @@ void main() {
       expect(awake.on, isTrue, reason: 'écran allumé pendant le service');
       gps.add(Place(latitude: 45, longitude: 4, at: DateTime.now(), speedKmh: 70));
       await tester.pumpAndSettle();
-      expect(find.text('Reims'), findsOneWidget);
-      expect(find.text('4 boulevard des Malteries'), findsOneWidget);
+      // Pas encore chargé : c'est le chargement que le conducteur doit rejoindre
+      expect(find.text('Chargement'), findsOneWidget);
+      expect(find.text('Lyon'), findsOneWidget);
+      expect(find.text('80 avenue de la Carrière'), findsOneWidget);
       expect(find.text('Ensuite : Je suis arrivé'), findsOneWidget);
-      expect(tester.widget<Text>(find.text('Reims')).style!.fontSize, greaterThanOrEqualTo(40));
+      expect(find.text('Reims'), findsNothing);
+      expect(tester.widget<Text>(find.text('Lyon')).style!.fontSize, greaterThanOrEqualTo(40));
       // Rien de ce qui est dessous ne reçoit un toucher : ni saisie, ni photo
       expect(find.text('Mon service').hitTestable(), findsNothing);
       expect(find.text('Accueil').hitTestable(), findsNothing);
       expect(find.byType(SosButton).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('camion chargé : l\'écran réduit montre la livraison', (tester) async {
+      inService();
+      api.mission = 'IN_PROGRESS';
+      for (final step in ['enroute', 'arrived', 'loaded']) {
+        api.stamps[step] = DateTime.now().toUtc().toIso8601String();
+      }
+      await start(tester);
+      gps.add(Place(latitude: 45, longitude: 4, at: DateTime.now(), speedKmh: 70));
+      await tester.pumpAndSettle();
+      expect(find.text('Livraison'), findsOneWidget);
+      expect(find.text('Reims'), findsOneWidget);
+      expect(find.text('4 boulevard des Malteries'), findsOneWidget);
+      expect(find.text('Ensuite : Livré'), findsOneWidget);
+      expect(find.text('Lyon'), findsNothing);
     });
 
     testWidgets('l\'écran peut s\'éteindre hors service', (tester) async {
@@ -205,12 +224,12 @@ void main() {
     testWidgets('bandeau tant que des positions n\'ont pas pu partir, puis reprise automatique', (tester) async {
       inService();
       await start(tester);
-      expect(find.text(OfflineBanner.label), findsNothing);
+      expect(find.textContaining('Hors ligne'), findsNothing);
 
       api.offline = true;
       gps.add(Place(latitude: 45, longitude: 4, at: DateTime.now(), speedKmh: 0));
       await tester.pumpAndSettle();
-      expect(find.text('Hors ligne : positions et SOS en attente'), findsOneWidget);
+      expect(find.text('Hors ligne : positions en attente'), findsOneWidget);
       expect(api.positions, isEmpty);
 
       // Le réseau revient : la file repart seule, sans geste du conducteur
@@ -218,7 +237,7 @@ void main() {
       await tester.pump(const Duration(seconds: 21));
       await tester.pumpAndSettle();
       expect(api.positions, hasLength(1));
-      expect(find.text(OfflineBanner.label), findsNothing);
+      expect(find.textContaining('Hors ligne'), findsNothing);
     });
 
     testWidgets('un SOS qui n\'est pas parti met le bandeau, et il part au retour du réseau', (tester) async {
@@ -230,11 +249,11 @@ void main() {
       await tester.tap(find.text('Accident'));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
-      expect(find.text(OfflineBanner.label), findsOneWidget);
+      expect(find.text('Hors ligne : SOS en attente'), findsOneWidget);
       api.offline = false;
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
-      expect(find.text(OfflineBanner.label), findsNothing);
+      expect(find.textContaining('Hors ligne'), findsNothing);
       expect(api.sosCalls, isNotEmpty);
     });
   });

@@ -9,8 +9,10 @@ import { CopyLink } from './files';
 import { DataTable, DayPicker, DocumentTag, FileInput, FormModal, required, RowActions, Section, useConfirm, StatusTag } from './ui';
 
 /** Documents d'un conducteur ou d'un véhicule : échéances, copies, ajout et renouvellement. */
-export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIssueDate, required: requiredTypes, title }: {
+export default function DocumentsPanel({ path, addPath = path, itemPath, labels, canEdit, withIssueDate, required: requiredTypes, title }: {
   path: string;
+  /** Route d'ajout, quand elle diffère de celle de lecture. */
+  addPath?: string;
   itemPath: string;
   labels: Record<string, string>;
   canEdit: boolean;
@@ -86,7 +88,7 @@ export default function DocumentsPanel({ path, itemPath, labels, canEdit, withIs
           ? { number: current.number, issuedAt: toDay(current.issuedAt), expiresAt: toDay(current.expiresAt) }
           : { type }}
         onSubmit={(values) => run(
-          () => (current ? api.patch(`${itemPath}/${current.id}`, toForm(values)) : api.post(path, toForm(values))),
+          () => (current ? api.patch(`${itemPath}/${current.id}`, toForm(values)) : api.post(addPath, toForm(values))),
           'Document enregistré',
         )}
       >

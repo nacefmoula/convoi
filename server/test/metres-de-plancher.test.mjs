@@ -102,10 +102,11 @@ describe('coût', () => {
         outKm: 195, returnKm: 195, outDays: 1, returnDays: 0, tollsCents: 3601, returnTollsCents: 0, fuelPriceTtcMc: fuel.priceTtcMc },
     }));
     assert.equal(before.costCents, trip.trip.total.totalCents);
-    // Renseigner les mètres de plancher ne change rien au coût d'une mission seule : la ligne entière est identique
+    // Renseigner les mètres de plancher ne change rien au coût d'une mission seule : à part eux, la ligne entière est identique
     await prisma.mission.update({ where: { id: alone.id }, data: { loadingMeters: 4.8 } });
-    assert.deepEqual(rowOf(await result(), alone), before);
-    state.alone = { mission: alone, before };
+    const after = { ...before, transport: { ...before.transport, loadingMeters: 4.8 } };
+    assert.deepEqual(rowOf(await result(), alone), after);
+    state.alone = { mission: alone, before: after };
   });
 
   test('groupage : le trajet est compté une fois, réparti au prorata des mètres, au centime ; dégrouper rend le calcul d’origine', async () => {

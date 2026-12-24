@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { api, prisma } from './helpers.mjs';
-import { client, compta, credit, day, documents, find, invoice, ok, remoteOf, send, settings, settled, setup, sim, status, sum, tokens } from './pennylane-aide.mjs';
+import { client, compta, credit, day, find, invoice, ok, remoteOf, send, settings, settled, setup, sim, status, sum, tokens } from './pennylane-aide.mjs';
 
 setup({ enabled: false });
 

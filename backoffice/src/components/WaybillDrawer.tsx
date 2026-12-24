@@ -1,4 +1,5 @@
 import { Alert, Button, Descriptions, Flex, Form, Image, Input, InputNumber, Segmented } from 'antd';
+import { CopyX } from 'lucide-react';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
 import { useCan } from '../auth';
@@ -6,25 +7,33 @@ import { dateTime, driverName, meters } from '../format';
 import type { Waybill } from '../types';
 import { FileView } from './files';
 import { ClientSelect, ContractSelect, MissionSelect } from './selects';
-import { Loaded, required, SidePanel, StatusTag } from './ui';
+import { FormModal, Loaded, required, SidePanel, StatusTag } from './ui';
 
 /** Visionneuse des pages et rattachement au client, au contrat et à la mission. */
 export default function WaybillDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
+  // « Comparer » ouvre l'autre lettre à la place de celle-ci, avec un retour
+  const [other, setOther] = useState<{ from: string; id: string } | null>(null);
+  const shown = other && other.from === id ? other.id : id;
   return (
     <SidePanel title="Lettre de voiture" size="min(1150px, 95vw)" open={!!id} onClose={onClose} destroyOnHidden>
-      {id && <Content key={id} id={id} onClose={onClose} />}
+      {shown && id && (
+        <>
+          {shown !== id && <Button style={{ marginBottom: 16 }} onClick={() => setOther(null)}>Revenir à la première lettre</Button>}
+          <Content key={shown} id={shown} onClose={onClose} onCompare={(twin) => setOther(twin === id ? null : { from: id, id: twin })} />
+        </>
+      )}
     </SidePanel>
   );
 }
 
-function Content({ id, onClose }: { id: string; onClose: () => void }) {
+function Content({ id, onClose, onCompare }: { id: string; onClose: () => void; onCompare: (id: string) => void }) {
   const query = useApi<Waybill>(`/waybills/${id}`);
   return (
     <Loaded query={query}>
       {(waybill) => (
         <Flex gap="large" wrap align="start">
           <div style={{ flex: '1 1 480px' }}><Viewer waybill={waybill} /></div>
-          <div style={{ flex: '1 1 340px' }}><Assign waybill={waybill} onClose={onClose} /></div>
+          <div style={{ flex: '1 1 340px' }}><Assign waybill={waybill} onClose={onClose} onCompare={onCompare} /></div>
         </Flex>
       )}
     </Loaded>
@@ -70,8 +79,11 @@ interface AssignValues {
   loadingMeters?: number | null;
 }
 
-function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void }) {
-  const canAssign = useCan('EXPLOITATION') && !waybill.invoiced;
+function Assign({ waybill, onClose, onCompare }: { waybill: Waybill; onClose: () => void; onCompare: (id: string) => void }) {
+  const exploitation = useCan('EXPLOITATION') && !waybill.invoiced;
+  const discarded = waybill.status === 'DISCARDED';
+  const canAssign = exploitation && !discarded;
+  const [discarding, setDiscarding] = useState(false);
   const [form] = Form.useForm<AssignValues>();
   const clientId = Form.useWatch('clientId', form);
   const { run, pending } = useAction();
@@ -98,9 +110,24 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
         ]}
       />
       {waybill.hasReserve && <Alert type="warning" showIcon title="Réserve" description={waybill.reserveReason} style={{ marginBottom: 16 }} />}
+      {discarded && (
+        <Alert type="info" showIcon title={`Écartée le ${dateTime(waybill.discardedAt)}`} style={{ marginBottom: 16 }}
+          description={`Motif : ${waybill.discardReason}. Elle ne sera pas facturée.`}
+          action={exploitation && <Button size="small" loading={pending} onClick={() => void run(() => api.post(`/waybills/${waybill.id}/restore`), 'Lettre remise dans la liste')}>Remettre</Button>} />
+      )}
       {waybill.twins.length > 0 && (
         <Alert type="warning" showIcon title="Doublon possible" style={{ marginBottom: 16 }}
-          description={`Une autre lettre, du même numéro ou de la même mission, a aussi été reçue le ${waybill.twins.map((t) => dateTime(t.scannedAt)).join(', puis le ')}. Comparez les deux scans : si c'est la même, n'en facturez qu'une.`} />
+          description={(
+            <Flex vertical gap="small" align="start">
+              <span>Cette lettre a peut-être été scannée deux fois. Comparez les scans : si c’est la même, écartez celle en trop, sinon le client serait facturé deux fois.</span>
+              {waybill.twins.map((t) => (
+                <Button key={t.id} size="small" onClick={() => onCompare(t.id)}>Voir celle du {dateTime(t.scannedAt)}{t.number ? ` (n° ${t.number})` : ''}</Button>
+              ))}
+              {exploitation && (
+                <Button size="small" loading={pending} onClick={() => void run(() => api.post(`/waybills/${waybill.id}/distinct`), 'Bien noté : ce sont des lettres différentes')}>Ce sont des lettres différentes</Button>
+              )}
+            </Flex>
+          )} />
       )}
       {waybill.status === 'ASSIGNED' && <StatusTag tone="green" style={{ marginBottom: 16 }}>Affectée</StatusTag>}
       {waybill.invoiced && <StatusTag style={{ marginBottom: 16 }}>Facturée : rattachement figé</StatusTag>}
@@ -129,6 +156,17 @@ function Assign({ waybill, onClose }: { waybill: Waybill; onClose: () => void })
           </Button>
         </Form>
       )}
+      {canAssign && <Button type="text" block style={{ marginTop: 8 }} icon={<CopyX />} onClick={() => setDiscarding(true)}>Écarter cette lettre</Button>}
+      <FormModal<{ reason: string }> title="Écarter cette lettre de voiture" open={discarding} onClose={() => setDiscarding(false)} pending={pending} okText="Écarter"
+        initialValues={{ reason: waybill.twins.length ? 'Doublon : scannée deux fois' : undefined }}
+        onSubmit={async ({ reason }) => {
+          const done = await run(() => api.post(`/waybills/${waybill.id}/discard`, { reason }), 'Lettre écartée');
+          if (done) onClose();
+          return done;
+        }}>
+        <p>Elle quitte les listes « à affecter » et « à facturer ». Rien n’est effacé : elle reste dans « Écartées » et peut être remise.</p>
+        <Form.Item name="reason" label="Motif" rules={[{ required: true, whitespace: true, message: 'Motif obligatoire' }]}><Input maxLength={300} /></Form.Item>
+      </FormModal>
     </>
   );
 }

@@ -76,17 +76,16 @@ describe('facturation', () => {
     const other = ok(await sendWaybill(bruno, { number, clientHint: 'Autre' }));
     assert.deepEqual(ok(await api('GET', `/waybills/${other.id}`, { token: exploitation }), 200).twins, []);
 
-    // Numéro facultatif : sans lui, même mission, même conducteur et peu d'écart suffisent ; quelques heures après, c'est un autre document
+    // Numéro facultatif : sans lui, même mission et même conducteur suffisent (les autres cas : lettres-doublons.test.mjs)
     const { driverId } = await prisma.waybill.findUniqueOrThrow({ where: { id: first.id } });
     const place = { pickupAddress: 'a', pickupCity: 'Lyon', deliveryAddress: 'b', deliveryCity: 'Dijon', pickupAt: new Date(), deliveryAt: new Date() };
     const mission = await prisma.mission.create({ data: { ...place, reference: `LV-${run}-M`, clientId: client.id, driverId, status: 'IN_PROGRESS' } });
     const at = (minutes) => new Date(Date.now() - minutes * 60_000);
-    const letter = (data) => prisma.waybill.create({ data: { driverId, missionId: mission.id, status: 'TO_ASSIGN', ...data } });
-    const [bare, rescanned, later, numbered] = [await letter({ scannedAt: at(300) }), await letter({ number: `LV9-${run}`, scannedAt: at(290) }), await letter({ scannedAt: at(10) }), await letter({ number: `LV8-${run}`, scannedAt: at(285) })];
+    const letter = (data) => prisma.waybill.create({ data: { driverId, missionId: mission.id, status: 'TO_ASSIGN', numberKey: data.number?.toLowerCase().replace('-', ''), ...data } });
+    const [bare, rescanned, numbered] = [await letter({ scannedAt: at(300) }), await letter({ number: `LV9-${run}`, scannedAt: at(290) }), await letter({ number: `LV8-${run}`, scannedAt: at(285) })];
     const twinsOf = async ({ id }) => ok(await api('GET', `/waybills/${id}`, { token: exploitation }), 200).twins.map((t) => t.id);
     assert.deepEqual(await twinsOf(bare), [rescanned.id, numbered.id]);
     assert.deepEqual(await twinsOf(rescanned), [bare.id], 'deux numéros différents : deux lettres');
-    assert.deepEqual(await twinsOf(later), []);
   });
 
   test('le numéro est attribué à l’émission, sans trou, même en simultané et après des échecs', async () => {
