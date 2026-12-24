@@ -240,7 +240,7 @@ void main() {
       expect(find.textContaining('Hors ligne'), findsNothing);
     });
 
-    testWidgets('un SOS qui n\'est pas parti met le bandeau, et il part au retour du réseau', (tester) async {
+    testWidgets('un SOS qui n\'est pas parti le dit, et il part au retour du réseau', (tester) async {
       await start(tester);
       api.offline = true;
       final app = ProviderScope.containerOf(tester.element(find.byType(ConvoiApp)));
@@ -249,11 +249,11 @@ void main() {
       await tester.tap(find.text('Accident'));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
-      expect(find.text('Hors ligne : SOS en attente'), findsOneWidget);
+      expect(find.text('SOS pas encore envoyé'), findsOneWidget);
       api.offline = false;
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Hors ligne'), findsNothing);
+      expect(find.text('SOS pas encore envoyé'), findsNothing);
       expect(api.sosCalls, isNotEmpty);
     });
   });

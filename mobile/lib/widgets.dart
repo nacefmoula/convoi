@@ -31,6 +31,9 @@ class RoundIcon extends StatelessWidget {
 
 /// Écran à une tâche : illustration et texte au centre, actions toujours en bas.
 /// Medium et Expanded : illustration à gauche, texte et actions à droite.
+/// Assez de hauteur pour garder un rappel fixe en haut (clavier fermé, téléphone droit, texte pas trop grand). Sinon il défile avec la page.
+bool isTall(BuildContext context, double height) => height / MediaQuery.textScalerOf(context).scale(1) > 520;
+
 class TaskPage extends StatefulWidget {
   const TaskPage({super.key, required this.picture, required this.content, required this.actions, this.top, this.sos = false});
   final Widget picture, content;
@@ -69,14 +72,16 @@ class _TaskPageState extends State<TaskPage> {
                 ),
               );
           final wide = !WindowSize.of(context).isCompact && box.maxWidth > box.maxHeight;
+          final tall = isTall(context, box.maxHeight);
+          final scrolled = [if (widget.sos && !tall) const SosPending()];
           return Column(children: [
             ?widget.top,
             if (widget.sos) const Padding(padding: EdgeInsets.fromLTRB(24, 8, 16, 0), child: Align(alignment: Alignment.centerRight, child: SosButton())),
-            if (widget.sos) const SosPending(),
+            if (widget.sos && tall) const SosPending(),
             Expanded(
               child: wide
-                  ? Row(children: [Expanded(child: centered([picture])), Expanded(child: centered([content, const SizedBox(height: 32), buttons]))])
-                  : centered([picture, const SizedBox(height: 32), content]),
+                  ? Row(children: [Expanded(child: centered([picture])), Expanded(child: centered([...scrolled, content, const SizedBox(height: 32), buttons]))])
+                  : centered([...scrolled, picture, const SizedBox(height: 32), content]),
             ),
             if (!wide)
               Padding(
@@ -322,7 +327,9 @@ class StepPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     Widget narrow(Widget child) => Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: ContentMaxWidth.formWidth), child: SizedBox(width: double.infinity, child: child)));
-    final page = LayoutBuilder(builder: (context, box) => Column(children: [
+    final page = LayoutBuilder(builder: (context, box) {
+      final pinned = sos && !embedded && isTall(context, box.maxHeight);
+      return Column(children: [
           if (embedded)
             Padding(padding: const EdgeInsets.fromLTRB(24, 16, 24, 0), child: Align(alignment: Alignment.centerLeft, child: Text(title, style: text.bodySmall)))
           else
@@ -344,11 +351,12 @@ class StepPage extends StatelessWidget {
                 if (sos) ...[const SizedBox(width: 12), const SosButton()],
               ]),
             ),
-          if (sos && !embedded) const SosPending(),
+          // Les deux places restent dans l'arbre : le champ en cours de saisie garde le clavier quand la hauteur change
+          pinned ? const SosPending() : const SizedBox.shrink(),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-              children: [for (final child in children) narrow(child)],
+              children: [sos && !embedded && !pinned ? const SosPending() : const SizedBox.shrink(), for (final child in children) narrow(child)],
             ),
           ),
           if (actions.isNotEmpty)
@@ -360,7 +368,8 @@ class StepPage extends StatelessWidget {
                 child: narrow(Column(children: [for (final (i, action) in actions.indexed) ...[if (i > 0) const SizedBox(height: 12), action]])),
               ),
             ),
-        ]));
+        ]);
+    });
     return embedded ? page : Scaffold(body: SafeArea(child: page));
   }
 }

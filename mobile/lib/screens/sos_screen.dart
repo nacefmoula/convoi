@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import '../data.dart';
 import '../format.dart';
 import '../models.dart';
-import '../offline.dart';
 import '../photos.dart';
 import '../sos.dart';
 import '../theme.dart';
@@ -138,10 +137,12 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     final c = Convoi.of(context);
     final failed = call.error != null;
     return TaskPage(
-      top: failed ? const OfflineBanner() : null,
-      picture: failed
-          ? RoundIcon(LucideIcons.cloudOff, size: 160, color: c.red, background: c.redSoft)
-          : SizedBox.square(dimension: 160, child: CircularProgressIndicator(strokeWidth: 10, color: c.red)),
+      // Petit écran ou texte agrandi : pas d'image, le 112 se lit sans défiler
+      picture: !isTall(context, MediaQuery.sizeOf(context).height - 200)
+          ? const SizedBox.shrink()
+          : failed
+              ? RoundIcon(LucideIcons.cloudOff, size: 160, color: c.red, background: c.redSoft)
+              : SizedBox.square(dimension: 160, child: CircularProgressIndicator(strokeWidth: 10, color: c.red)),
       content: Column(children: [
         Semantics(liveRegion: true, child: Text(failed ? 'SOS pas encore envoyé' : 'Envoi du SOS…', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center)),
         const SizedBox(height: 8),

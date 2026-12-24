@@ -41,6 +41,9 @@ void main() {
 
   Future<void> cut(WidgetTester tester, String nature) async {
     phone.api.broken['/me/sos'] = ApiException('Pas de connexion avec le bureau.', unreachable: true);
+    await tester.scrollUntilVisible(find.text(nature), 80, scrollable: find.descendant(of: find.byType(SosScreen), matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text(nature));
+    await tester.pump();
     await tester.tap(find.text(nature));
     await few(tester);
     expect(find.text('SOS pas encore envoyé'), findsOneWidget);
@@ -244,6 +247,42 @@ void main() {
       expect(button.bottom, lessThanOrEqualTo(size.height));
       await hold(tester);
       expect(find.text('Quelle urgence ?'), findsOneWidget);
+    });
+  }
+
+  for (final (size, scale) in [(const Size(360, 640), 1.0), (const Size(360, 640), 1.3), (const Size(360, 740), 1.0), (const Size(412, 915), 2.0), (const Size(800, 360), 1.0)]) {
+    testWidgets('SOS pas encore envoyé, $size, texte ×$scale : le 112 se lit sans défiler', (tester) async {
+      tester.view.padding = const FakeViewPadding(top: 24);
+      await phone.open(tester, size: size, scale: scale);
+      await hold(tester);
+      await cut(tester, 'Panne');
+      final line = find.text('Danger immédiat : appelez le 112.');
+      final page = tester.getRect(find.ancestor(of: line, matching: find.byType(SingleChildScrollView)).first);
+      expect(tester.getRect(line).bottom, lessThanOrEqualTo(page.bottom));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (size, keyboard, scale) in [(const Size(800, 360), 200.0, 1.0), (const Size(915, 412), 200.0, 1.0), (const Size(360, 640), 260.0, 1.3), (const Size(360, 640), 0.0, 2.0), (const Size(412, 915), 0.0, 1.0)]) {
+    testWidgets('rappel du SOS en attente, $size, clavier $keyboard, texte ×$scale : rien ne déborde', (tester) async {
+      final app = await phone.open(tester, size: size, scale: scale);
+      await hold(tester);
+      await cut(tester, 'Panne');
+      await tester.ensureVisible(find.text('Fermer cet écran'));
+      await tester.tap(find.text('Fermer cet écran'));
+      await few(tester);
+      expect(tester.takeException(), isNull);
+      for (final path in ['/panne', '/note-de-frais', '/conge', '/lettre', '/pannes', '/localisation']) {
+        unawaited(app.read(routerProvider).push(path));
+        await few(tester);
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await few(tester);
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.textContaining('SOS Panne pas encore envoyé'), findsWidgets, reason: path);
+        tester.view.viewInsets = FakeViewPadding.zero;
+        app.read(routerProvider).pop();
+        await few(tester);
+      }
     });
   }
 

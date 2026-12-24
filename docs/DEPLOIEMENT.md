@@ -381,6 +381,8 @@ Si la mise à jour avait modifié la base, le script vous prévient : quelques �
 
 **Connexion au serveur coupée pendant une mise à jour ?** Reconnectez-vous et lancez `./production.sh demarrer` : une mise à jour coupée avant l'installation est annulée toute seule, et le site n'a pas bougé.
 
+**Coupée pendant une restauration ?** Attendez cinq minutes (elle se termine toute seule sur le serveur), puis `./production.sh demarrer` : le site repart sur les données restaurées si elle a abouti, sinon sur celles d'avant. Une base à moitié remise est impossible.
+
 **Une fois par mois**, installez les correctifs de sécurité, même sans nouvelle version du logiciel :
 
 ```
@@ -408,6 +410,7 @@ Commencez toujours par `./production.sh etat`, puis `./production.sh journaux ap
 | Les e-mails ne partent pas | Réglages SMTP | `./production.sh journaux api` : cherchez « E-mail non envoyé » |
 | « Trop d'essais » à la connexion | Protection contre les pirates | Attendre 15 minutes, puis réessayer. Si le mot de passe est oublié, créez aussi un nouveau code d'activation : il ne raccourcit pas l'attente |
 | « Le disque du serveur est presque plein » sur le tableau de bord, ou « disque plein » dans les journaux | Beaucoup de photos, ou d'anciennes images Docker | `./production.sh etat`, puis `docker system df`. Tout de suite : `docker builder prune -af` et `sudo journalctl --vacuum-size=200M` libèrent de la place sans toucher à vos données. Ensuite : agrandir le disque chez l'hébergeur. **N'utilisez jamais `docker volume prune`** : vos données sont dans des volumes |
+| « L'espace de BACKUP_REMOTE est incomplet » | Toute première copie coupée au mauvais moment | Aucune copie n'y est encore arrivée : videz l'espace chez l'hébergeur, puis `./production.sh sauvegarder`. Sinon, n'effacez rien et faites-vous aider : d'anciennes sauvegardes y sont peut-être encore |
 | « Des copies sont abîmées » sur le tableau de bord | Défaut du disque | `./production.sh refaire-sauvegardes` ([étape 9](#9-les-sauvegardes)) |
 
 **Être prévenu d'une panne.** Inscrivez l'adresse `https://<votre domaine>/health` dans un service de surveillance (UptimeRobot, Better Stack...). Elle répond « ok » quand tout va bien (elle signale aussi un disque plein) ; sinon, vous recevez un e-mail.

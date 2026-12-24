@@ -57,7 +57,17 @@ class _ShellState extends ConsumerState<Shell> {
         onSelected: (index) => widget.tabs.goBranch(index, initialLocation: index == widget.tabs.currentIndex),
         action: (size) => SosButton(size: size),
         // Chaque onglet limite lui-même sa largeur (ContentMaxWidth)
-        body: Column(children: [const _ServiceBar(), const OfflineBanner(), const NoticeBanner(), const _SosNotice(), Expanded(child: widget.tabs)]),
+        body: LayoutBuilder(
+          builder: (context, box) => Column(children: [
+            const _ServiceBar(),
+            // Petit écran ou texte très grand : les rappels défilent au lieu de recouvrir la page
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
+              child: const SingleChildScrollView(child: Column(children: [_SosNotice(), OfflineBanner(), NoticeBanner()])),
+            ),
+            Expanded(child: widget.tabs),
+          ]),
+        ),
       );
 }
 

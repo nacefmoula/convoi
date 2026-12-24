@@ -8,6 +8,8 @@ trap 'rm -f "$TRAVAIL/base.dump" "$TRAVAIL/bases"' EXIT
 
 if [ ! -f "$DEPOT/config" ]; then
   dire "Première sauvegarde : création du dépôt chiffré."
+  # Création coupée la fois d'avant : la clé est écrite, pas le reste. Sans aucune copie dedans, on repart de zéro.
+  [ -n "$(ls -A "$DEPOT/snapshots" 2> /dev/null)" ] || rm -rf "${DEPOT:?}/keys"
   # Même découpage que les copies déjà gardées ailleurs, s'il y en a : elles ne seront pas toutes renvoyées
   { distant && timeout 60 restic -q -r "$DEPOT" init --from-repo "$BACKUP_REMOTE" --copy-chunker-params 2> /dev/null; } || restic -q -r "$DEPOT" init
 fi
@@ -74,7 +76,11 @@ copier_ailleurs() {
   # 10 = l'espace répond, mais il est vide : première copie. Toute autre erreur (réseau, clé refusée, espace inconnu) arrête ici, avec
   # son message ; sans « timeout », restic réessaierait un quart d'heure en silence.
   message=$(timeout 60 restic -q -r "$BACKUP_REMOTE" cat config 2>&1 > /dev/null) || code=$?
-  if [ "$code" = 10 ]; then code=0; restic -q -r "$BACKUP_REMOTE" init --from-repo "$DEPOT" --copy-chunker-params || code=$?
+  if [ "$code" = 10 ]; then
+    code=0
+    message=$(restic -q -r "$BACKUP_REMOTE" init --from-repo "$DEPOT" --copy-chunker-params 2>&1) || code=$?
+    [ "$code" = 0 ] || echo "$message" | head -1
+    case "$message" in *"already contains keys"*) dire "L'espace de BACKUP_REMOTE est incomplet : son fichier « config » manque. Si aucune copie n'y est encore arrivée (toute première copie coupée), videz-le chez l'hébergeur et relancez ; sinon n'effacez rien." ;; esac
   elif [ "$code" != 0 ]; then echo "$message" | head -1; fi
   [ "$code" = 0 ] || { dire "Contrôlez BACKUP_REMOTE et ses clés. La copie sur le serveur, elle, est faite."; return 1; }
   restic -q -r "$BACKUP_REMOTE" unlock || return 1 # verrou laissé par une copie coupée, vieux de plus de 30 minutes

@@ -156,7 +156,7 @@ void main() {
       await expectLater(app.read(dutyProvider.notifier).start(place), throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('fin de service'))));
       await phone.wait(tester, const Duration(seconds: 7));
       await phone.tap(tester, 'Profil');
-      await tester.scrollUntilVisible(find.text('Me déconnecter'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('Me déconnecter'), 200, scrollable: find.byType(Scrollable).last);
       await phone.tap(tester, 'Me déconnecter');
       expect(find.textContaining("n’est pas encore arrivée au bureau"), findsOneWidget);
       expect(phone.api.logouts, 0);
