@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { prisma } from './helpers.mjs';
-import { again, client, compta, find, invoice, ok, remoteOf, send, settled, setup, sim, status } from './pennylane-aide.mjs';
+import { again, compta, find, invoice, ok, remoteOf, send, settled, setup, sim, status } from './pennylane-aide.mjs';
 
 setup({ enabled: true });
 

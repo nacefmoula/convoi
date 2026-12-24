@@ -130,12 +130,7 @@ export class CostFuelService {
       this.prisma.fuelPrice.findMany({ where: { zone: settings.fuelZone }, orderBy: [{ day: 'desc' }, { createdAt: 'desc' }], take: 30 }),
       this.latest(NATIONAL),
     ]);
-    let current: FuelReference | null = null;
-    try {
-      current = await this.reference(settings);
-    } catch {
-      current = null; // aucun prix : l'écran invite à en saisir un
-    }
+    const current = await this.reference(settings).catch(() => null); // aucun prix : l'écran invite à en saisir un
     return { zone: settings.fuelZone, mode: settings.fuelMode, current, national, history, lastRefresh: this.lastRefresh };
   }
 

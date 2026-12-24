@@ -115,7 +115,7 @@ export class LeaseService {
       const after = await tx.vehicleCostSheet.upsert({
         where: where(kind, id),
         update: full,
-        create: { ...full, ...where(kind, id) } as Prisma.VehicleCostSheetUncheckedCreateInput,
+        create: { ...full, ...where(kind, id) },
       });
       await this.audit.log({ actor, action: before ? 'UPDATE' : 'CREATE', entity: 'VehicleCostSheet', entityId: after.id, before, after }, tx);
     });

@@ -48,10 +48,9 @@ export const forDisplay = (value: unknown): Prisma.JsonValue | null => (toJson(v
 
 function toJson(value: unknown): Prisma.InputJsonValue | undefined {
   if (value === undefined || value === null) return undefined;
-  return JSON.parse(
-    JSON.stringify(value, (key, v) => {
-      if (EXCLUDED.has(key)) return undefined;
-      return typeof v === 'bigint' ? v.toString() : v;
-    }),
-  );
+  const text = JSON.stringify(value, (key, v: unknown) => {
+    if (EXCLUDED.has(key)) return undefined;
+    return typeof v === 'bigint' ? v.toString() : v;
+  });
+  return JSON.parse(text) as Prisma.InputJsonValue;
 }

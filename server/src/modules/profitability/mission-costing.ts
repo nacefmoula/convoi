@@ -209,7 +209,7 @@ export class CostingRun {
     const ckMc = truck.cost.ck.totalMc + (trailer?.cost.ck.totalMc ?? 0);
     const cjCentsPerDay = truck.cost.cj.perDayCents + (trailer?.cost.cj.perDayCents ?? 0);
     const mode = mission.returnMode;
-    const ratePpm = (await this.pack(year))!.settings.emptyKmRatePpm;
+    const ratePpm = (await this.pack(year)).settings.emptyKmRatePpm;
     const trip = missionTrip({
       km, days, driverDays, tollsCents: tolls, returnMode: mode, returnLoadedKm: mission.returnLoadedKm, ckMc, ccCentsPerDay: employer.perDayCents, cjCentsPerDay, emptyKmRatePpm: ratePpm,
     });

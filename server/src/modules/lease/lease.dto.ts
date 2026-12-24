@@ -1,12 +1,10 @@
-import { Transform } from 'class-transformer';
 import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
-import { IsDay } from '../../common/validation';
+import { IsDay, TrimOrNull } from '../../common/validation';
 
 const MAX_CENTS = 1_000_000_000; // 10 millions d'euros
 const MAX_MC = 100_000_000; // 1 000 € au km : au-delà, c'est une erreur de saisie
 
 /** Texte nettoyé : un champ vidé devient `null` (= effacé). */
-const Clean = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value));
 
 export class UpdateLeaseDto {
   @IsIn(['LLD', 'LOA'])
@@ -23,10 +21,10 @@ export class UpdateLeaseDto {
   @IsInt() @Min(0) @Max(MAX_CENTS)
   monthlyRentCents: number;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(120)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(120)
   lessor?: string | null;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(60)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(60)
   contractNumber?: string | null;
 
   /** Kilométrage contractuel sur toute la durée. L'API stocke toujours le total. */
@@ -45,13 +43,13 @@ export class UpdateLeaseDto {
   @IsOptional() @IsInt() @Min(0) @Max(MAX_MC)
   extraKmMc?: number | null;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(120)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(120)
   contactName?: string | null;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(30)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(30)
   contactPhone?: string | null;
 
-  @Clean() @IsOptional() @IsEmail() @MaxLength(120)
+  @TrimOrNull() @IsOptional() @IsEmail() @MaxLength(120)
   contactEmail?: string | null;
 }
 
@@ -71,7 +69,7 @@ export class EndLeaseDto {
   @IsOptional() @IsDay()
   date?: string;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(500)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(500)
   note?: string | null;
 
   /** Restitution : passer aussi le véhicule en « Retiré » (refusé s'il est encore affecté à un conducteur). */

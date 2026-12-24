@@ -165,7 +165,7 @@ export class InspectionsService {
     }
     const byCode = new Map<string, boolean>();
     if (Array.isArray(answers)) {
-      for (const answer of answers) {
+      for (const answer of answers as ({ code?: unknown; ok?: unknown } | null)[]) {
         if (typeof answer?.code === 'string' && typeof answer.ok === 'boolean') byCode.set(answer.code, answer.ok);
       }
     }

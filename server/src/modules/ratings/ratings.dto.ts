@@ -1,6 +1,7 @@
 import { RatingCriterion } from '@prisma/client';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { TrimOrNull } from '../../common/validation';
 
 export class ScoreDto {
   @IsEnum(RatingCriterion)
@@ -10,7 +11,7 @@ export class ScoreDto {
   @IsNumber({ maxDecimalPlaces: 1 }) @Min(0) @Max(10)
   score: number;
 
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value)) @IsOptional() @IsString() @MaxLength(300)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(300)
   comment?: string | null;
 }
 

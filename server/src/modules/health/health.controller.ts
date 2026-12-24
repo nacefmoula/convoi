@@ -33,7 +33,7 @@ export class HealthController {
       await mkdir(folder, { recursive: true });
       await access(folder, constants.W_OK);
     } catch (error) {
-      this.logger.error(`Contrôle de santé en échec : ${error}`);
+      this.logger.error(`Contrôle de santé en échec : ${String(error)}`);
       throw new ServiceUnavailableException('Service indisponible');
     }
     return { status: 'ok' };
@@ -48,9 +48,14 @@ export class HealthController {
   }
 }
 
+interface BackupFile {
+  local?: unknown;
+  remote?: unknown;
+}
+
 /** Fichier écrit par le service de sauvegarde après chaque réussite : dates de la dernière copie sur le serveur et hors du serveur. */
 async function backupState(file: string): Promise<{ local: BackupState; remote: BackupState | 'off' }> {
-  const state = await readFile(file, 'utf8').then((text) => JSON.parse(text) as Record<string, unknown>).catch(() => ({}) as Record<string, unknown>);
+  const state = await readFile(file, 'utf8').then((text) => JSON.parse(text) as BackupFile).catch((): BackupFile => ({}));
   const age = (value: unknown): BackupState => {
     const at = typeof value === 'string' ? Date.parse(value) : NaN;
     if (Number.isNaN(at)) return 'none';

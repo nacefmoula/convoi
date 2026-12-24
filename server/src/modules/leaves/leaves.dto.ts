@@ -1,9 +1,8 @@
 import { LeaveStatus, LeaveType, LeaveUnit } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { LeaveRules } from '../../common/leave-rights';
 import { PaginationDto } from '../../common/pagination.dto';
-import { IsDay, Optional } from '../../common/validation';
+import { IsDay, Optional, Trim } from '../../common/validation';
 
 export class LeavePeriodDto {
   /** Premier jour d'absence. */
@@ -71,7 +70,7 @@ export class LeaveAdjustmentDto {
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(-99) @Max(99)
   days: number;
 
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)) @IsString() @IsNotEmpty({ message: 'Indiquez le motif de l’ajustement' }) @MaxLength(300)
+  @Trim() @IsString() @IsNotEmpty({ message: 'Indiquez le motif de l’ajustement' }) @MaxLength(300)
   reason: string;
 
   /** Aujourd'hui par défaut. */

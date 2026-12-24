@@ -1,15 +1,14 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { IsBoolean, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
-import { Optional } from '../../common/validation';
+import { Optional, Trim } from '../../common/validation';
 import { ExpenseCategoriesService } from './expense-categories.service';
 
 export class CreateExpenseCategoryDto {
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Trim()
   @IsString() @IsNotEmpty() @MaxLength(40)
   label: string;
 
@@ -19,7 +18,7 @@ export class CreateExpenseCategoryDto {
 }
 
 export class UpdateExpenseCategoryDto {
-  @Optional() @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)) @IsString() @IsNotEmpty() @MaxLength(40)
+  @Optional() @Trim() @IsString() @IsNotEmpty() @MaxLength(40)
   label?: string;
 
   @Optional() @IsBoolean()

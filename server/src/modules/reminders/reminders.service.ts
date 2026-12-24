@@ -324,7 +324,7 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
           result.sent++;
         } catch (error) {
           result.failed++;
-          this.logger.warn(`Relance automatique non envoyée (facture ${row.number}) : ${error instanceof Error ? error.message : error}`);
+          this.logger.warn(`Relance automatique non envoyée (facture ${row.number}) : ${error instanceof Error ? error.message : String(error)}`);
         }
       }
     } finally {

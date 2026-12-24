@@ -266,7 +266,7 @@ export class ChargesService {
     if (from && to && from > to) throw new BadRequestException('La date de début suit la date de fin');
     const contains = q?.trim() ? { contains: q.trim().replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } : undefined;
     const and: Prisma.ChargeWhereInput[] = [];
-    if (contains) and.push({ OR: [{ supplier: contains }, { comment: contains }, { paidBy: contains }, ...(textKey(q!) ? [{ supplierKey: { contains: textKey(q!) } }] : [])] });
+    if (contains) and.push({ OR: [{ supplier: contains }, { comment: contains }, { paidBy: contains }, ...(textKey(q) ? [{ supplierKey: { contains: textKey(q) } }] : [])] });
     if (check) {
       const duplicates = check === 'NO_RECEIPT' ? [] : [...(await this.duplicateIds())];
       and.push({ OR: [...(check === 'DUPLICATE' ? [] : [{ receiptId: null }]), ...(check === 'NO_RECEIPT' ? [] : [{ id: { in: duplicates } }])] });

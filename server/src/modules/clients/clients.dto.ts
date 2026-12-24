@@ -1,7 +1,7 @@
 import { OmitType, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEmail, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
-import { EmptyAsNull, IsDay, Optional } from '../../common/validation';
+import { EmptyAsNull, FromText, IsDay, Optional, ToBoolean } from '../../common/validation';
 import { WithFileDto } from '../files/upload';
 
 /** Transport routier de marchandises : 30 jours au plus après l'émission (Code de commerce, L441-11 II 5°). */
@@ -10,7 +10,7 @@ const TOO_LONG = { message: `Le délai de paiement est de ${MAX_PAYMENT_DAYS} jo
 
 /** Retire les espaces ; un champ vide est effacé. */
 const Compact = () =>
-  Transform(({ value }) => (typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() || null : value));
+  FromText((text) => text.replace(/\s/g, '').toUpperCase() || null);
 
 export class CreateClientDto {
   @IsString() @IsNotEmpty() @MaxLength(200)
@@ -62,7 +62,7 @@ export class ListClientsDto {
   search?: string;
 
   @IsOptional()
-  @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value))
+  @ToBoolean()
   @IsBoolean()
   includeInactive?: boolean;
 }

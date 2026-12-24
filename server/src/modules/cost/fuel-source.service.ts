@@ -52,7 +52,7 @@ export class FuelSourceService {
       body = await response.json();
     } catch (error) {
       if (error instanceof FuelSourceError) throw error;
-      this.logger.warn(`Prix du gazole indisponible : ${error instanceof Error ? error.message : error}`);
+      this.logger.warn(`Prix du gazole indisponible : ${error instanceof Error ? error.message : String(error)}`);
       throw new FuelSourceError('La source officielle ne répond pas');
     }
 

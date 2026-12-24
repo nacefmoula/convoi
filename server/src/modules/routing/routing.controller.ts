@@ -1,14 +1,14 @@
 import { Body, Controller, HttpCode, Post, applyDecorators } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { Trim } from '../../common/validation';
 import { Roles } from '../../common/auth/decorators';
 import { RoutingService } from './routing.service';
 
 const Address = () =>
   applyDecorators(
-    Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)),
+    Trim(),
     IsString(),
     IsNotEmpty({ message: 'Adresse obligatoire' }),
     MaxLength(300),

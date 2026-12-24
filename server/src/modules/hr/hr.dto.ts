@@ -1,12 +1,9 @@
 import { AppointmentKind, AppointmentStatus } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
-import { IsDay } from '../../common/validation';
+import { IsDay, Trim, TrimOrNull } from '../../common/validation';
 
 /** Texte nettoyé : un champ vidé devient `null` (= effacé). */
-const Clean = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value));
-const Trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
 // ---------- Rendez-vous ----------
 
@@ -25,10 +22,10 @@ export class CreateAppointmentDto {
   @IsDateString()
   scheduledAt: string;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(160)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(160)
   location?: string | null;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(1000)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(1000)
   notes?: string | null;
 
   /** Envoyer aussitôt au conducteur (message à lire et à acquitter). */
@@ -46,10 +43,10 @@ export class UpdateAppointmentDto {
   @IsOptional() @IsDateString()
   scheduledAt?: string;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(160)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(160)
   location?: string | null;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(1000)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(1000)
   notes?: string | null;
 }
 
@@ -60,13 +57,13 @@ export class CompleteAppointmentDto {
 }
 
 export class CancelAppointmentDto {
-  @Clean() @IsOptional() @IsString() @MaxLength(300)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(300)
   reason?: string | null;
 }
 
 /** Rendez-vous échu, clôturé « absent » : note facultative. */
 export class AbsentAppointmentDto {
-  @Clean() @IsOptional() @IsString() @MaxLength(300)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(300)
   note?: string | null;
 }
 
@@ -76,14 +73,14 @@ export class PostponeAppointmentDto {
   @IsDateString()
   scheduledAt: string;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(160)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(160)
   location?: string | null;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(1000)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(1000)
   notes?: string | null;
 
   /** Motif du report, gardé sur l'ancien rendez-vous. */
-  @Clean() @IsOptional() @IsString() @MaxLength(300)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(300)
   reason?: string | null;
 
   /** Envoyer aussitôt le nouveau rendez-vous au conducteur. */
@@ -128,7 +125,7 @@ export class CreateWarningDto {
   @Trim() @IsString() @MinLength(1) @MaxLength(200)
   reason: string;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(2000)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(2000)
   description?: string | null;
 
   /** Date des faits (pas dans le futur). */
@@ -148,7 +145,7 @@ export class UpdateWarningDto {
   @IsOptional() @Trim() @IsString() @MinLength(1) @MaxLength(200)
   reason?: string;
 
-  @Clean() @IsOptional() @IsString() @MaxLength(2000)
+  @TrimOrNull() @IsOptional() @IsString() @MaxLength(2000)
   description?: string | null;
 
   @IsOptional() @IsDay()

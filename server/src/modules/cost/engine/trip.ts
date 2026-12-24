@@ -89,13 +89,31 @@ function checkCount(value: number | undefined, name: string) {
   if (value !== undefined && (!Number.isInteger(value) || value < 0)) throw new RangeError(`${name} : entier positif attendu`);
 }
 
-export function computeTrip(input: TripInput): TripResult {
+function checkInput(input: TripInput) {
   for (const [name, value] of [['km aller', input.outKm], ['km retour', input.returnKm], ['jours aller', input.outDays], ['jours retour', input.returnDays], ['jours du conducteur', input.driverDays]] as const) {
     checkCount(value, name);
   }
   for (const [name, value] of [['CK', input.ckMc], ['CC', input.ccCentsPerDay], ['CJ', input.cjCentsPerDay], ['péages', input.tollsCents ?? 0], ['péages retour', input.returnTollsCents ?? 0], ['frais', input.extraFeesCents ?? 0]] as const) {
     assertCents(value, name);
   }
+  if (input.priceCents !== null && input.priceCents !== undefined) assertCents(input.priceCents, 'prix proposé');
+}
+
+/** Marge sur le prix proposé, et couleur de l'alerte. */
+function marginOf(totalCents: number, price: number | null | undefined, alertPpm = 0): Pick<TripResult, 'priceCents' | 'marginCents' | 'marginPercent' | 'marginLevel'> {
+  if (price === null || price === undefined) return { priceCents: null, marginCents: null, marginPercent: null, marginLevel: null };
+  const marginCents = price - totalCents;
+  const marginPpm = price === 0 ? -1 : mulDiv(marginCents, PPM, price);
+  return {
+    priceCents: price,
+    marginCents,
+    marginPercent: price === 0 ? null : mulDiv(marginCents, 10_000, price) / 100,
+    marginLevel: marginCents < 0 ? 'NEGATIVE' : marginPpm < alertPpm ? 'LOW' : 'OK',
+  };
+}
+
+export function computeTrip(input: TripInput): TripResult {
+  checkInput(input);
   const warnings: string[] = [];
   const outDays = input.outDays ?? 1;
   const returnKm = input.returnKm ?? input.outKm;
@@ -136,20 +154,9 @@ export function computeTrip(input: TripInput): TripResult {
     } else {
       total = scaled(fullRoundTrip, mine, mine + other);
     }
-    emptyKm = 0;
     otherMissionCents = fullRoundTrip.totalCents - total.totalCents;
   }
 
-  const priceCents = input.priceCents ?? null;
-  if (priceCents !== null) assertCents(priceCents, 'prix proposé');
-  const marginCents = priceCents === null ? null : priceCents - total.totalCents;
-  let marginLevel: TripResult['marginLevel'] = null;
-  let marginPercent: number | null = null;
-  if (marginCents !== null && priceCents !== null) {
-    marginPercent = priceCents === 0 ? null : mulDiv(marginCents, 10_000, priceCents) / 100;
-    const marginPpm = priceCents === 0 ? -1 : mulDiv(marginCents, PPM, priceCents);
-    marginLevel = marginCents < 0 ? 'NEGATIVE' : marginPpm < (input.marginAlertPpm ?? 0) ? 'LOW' : 'OK';
-  }
   return {
     mode: input.mode,
     outbound,
@@ -159,10 +166,7 @@ export function computeTrip(input: TripInput): TripResult {
     emptyKm,
     costPerKmMc: total.km > 0 ? mulDiv(total.totalCents * MC_PER_CENT, 1, total.km) : null,
     breakEvenPerLoadedKmMc: input.outKm > 0 ? mulDiv(total.totalCents * MC_PER_CENT, 1, input.outKm) : null,
-    priceCents,
-    marginCents,
-    marginPercent,
-    marginLevel,
+    ...marginOf(total.totalCents, input.priceCents, input.marginAlertPpm),
     warnings,
   };
 }

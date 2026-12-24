@@ -10,7 +10,7 @@ const dayAt = (offset) => PARIS.format(new Date(Date.now() + offset * DAY));
 const dateAt = (offset) => new Date(`${dayAt(offset)}T00:00:00Z`);
 
 describe('relances des factures', () => {
-  let admin, compta, exploitation, rh, parc, driver, contract;
+  let admin, compta, exploitation, rh, parc, driver;
   let n = 0;
 
   const ok = (response, status = 200) => {

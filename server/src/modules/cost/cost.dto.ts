@@ -26,7 +26,6 @@ const MAX_MC = 100_000_000; // 1 000 € au km ou au litre : au-delà, c'est une
 const Cents = () => applyDecorators(IsInt(), Min(0), Max(MAX_CENTS));
 /** Taux en millionièmes (13 % = 130 000). */
 const Ppm = () => applyDecorators(IsInt(), Min(0), Max(1_000_000));
-const Mc = () => applyDecorators(IsInt(), Min(0), Max(MAX_MC));
 const Count = (max = 100_000) => applyDecorators(IsInt(), Min(0), Max(max));
 
 // ---------- Paramètres de l'année ----------

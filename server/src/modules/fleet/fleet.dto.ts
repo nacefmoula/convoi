@@ -1,13 +1,12 @@
 import { VehicleDocumentType, VehicleStatus } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { PartialType } from '@nestjs/swagger';
 import { PaginationDto } from '../../common/pagination.dto';
-import { EmptyAsNull, IsDay, Optional } from '../../common/validation';
+import { EmptyAsNull, FromText, IsDay, Optional } from '../../common/validation';
 import { WithFileDto } from '../files/upload';
 
 /** Codes et immatriculations toujours en majuscules. */
-const Upper = () => Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value));
+const Upper = () => FromText((text) => text.trim().toUpperCase());
 
 class CreateVehicleDto {
   /** Numéro de parc, ex. T-4521 ou R-1180. */

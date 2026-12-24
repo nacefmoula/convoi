@@ -2,7 +2,8 @@
 export const printable = (text: string) =>
   text
     .replace(/[ŁłĐđı]/g, (c) => ({ Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', ı: 'i' })[c]!)
-    .replace(/[  ]/g, ' ')
+    .replace(/[\u202f\u2009]/g, ' ')
+    // eslint-disable-next-line no-control-regex -- tout l'alphabet occidental, tabulations et retours à la ligne compris
     .replace(/[^\u0000-ÿ€œŒ’‘“”–—…•Ÿ]/g, (c) => c.normalize('NFD').replace(/[^\u0000-ÿ]/g, '') || '?');
 
 export function toBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {

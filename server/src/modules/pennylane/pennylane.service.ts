@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PennylaneItem, Prisma } from '@prisma/client';
 import { textKey } from '../../common/text-key';
 import { AuthUser } from '../../common/auth/auth-user';
-import { formatDay, toDate, today } from '../../common/dates';
+import { formatDay, toDate } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { scanToPdf } from '../billing/scans';

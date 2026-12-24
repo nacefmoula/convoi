@@ -176,7 +176,7 @@ async function main() {
     day: dated(addDays(today(), -4)),
     draft: () => invoices.create({ clientId: sid(103), lines: [{ designation: 'Stockage de palettes, forfait du mois', quantity: 1, unitPriceHt: 450, vatRate: 20 }] }, actor),
   });
-  if (base) toIssue.push({ day: base.issueDate, draft: async () => ({ id: base.id }) });
+  if (base) toIssue.push({ day: base.issueDate, draft: () => Promise.resolve({ id: base.id }) });
 
   const issuedIds: { id: string; client: number; issued: Date }[] = [];
   for (const { day, draft, client } of toIssue.sort((a, b) => a.day.getTime() - b.day.getTime())) {
