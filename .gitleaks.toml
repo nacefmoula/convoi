@@ -7,3 +7,9 @@ description = "Faux jeton du simulateur Pennylane, utilisé seulement par les te
 condition = "AND"
 paths = ['''server/test/pennylane-simule\.mjs''']
 regexes = ['''jeton-de-test-jamais-affiche-0123456789''']
+
+[[allowlists]]
+description = "Compte d'origine de SonarQube, lancé sur le poste seulement et effacé à l'arrêt"
+condition = "AND"
+paths = ['''outils/sonar\.sh''']
+regexes = ['''admin:admin''']

@@ -5,6 +5,7 @@ updates:
   - package-ecosystem: npm
     directories: [/server, /backoffice]
     schedule: { interval: weekly, day: monday, time: '06:00', timezone: Europe/Paris }
+    cooldown: { default-days: 7 } # une version piratée est en général retirée en quelques jours
     groups:
       corrections: { update-types: [minor, patch] }
     ignore:
@@ -12,13 +13,16 @@ updates:
   - package-ecosystem: pub
     directory: /mobile
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
     groups:
       corrections: { update-types: [minor, patch] }
   - package-ecosystem: docker
     directories: [/, /deploiement/sauvegarde]
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
     ignore:
       - { dependency-name: postgres, update-types: ['version-update:semver-major'] } # changer de version majeure demande de convertir la base
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }

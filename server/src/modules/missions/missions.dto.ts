@@ -23,7 +23,7 @@ import { Optional } from '../../common/validation';
 const IsInstant = () =>
   applyDecorators(
     IsISO8601({ strict: true }),
-    Matches(/T.+(Z|[+-]\d{2}:\d{2})$/, { message: '$property doit contenir l’heure et le fuseau' }),
+    Matches(/T[\d:.,]+(Z|[+-]\d{2}:\d{2})$/, { message: '$property doit contenir l’heure et le fuseau' }),
   );
 
 const Text = () => applyDecorators(IsString(), IsNotEmpty(), MaxLength(200));

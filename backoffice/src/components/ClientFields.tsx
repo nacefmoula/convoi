@@ -1,9 +1,16 @@
-import { Col, Form, Input, InputNumber, Row, Switch } from 'antd';
+import { Col, Form, type FormRule, Input, InputNumber, Row, Switch } from 'antd';
 import { emptyToNull } from '../api';
+import { validSiret } from '../siret';
 import type { Client } from '../types';
 import { required } from './ui';
 
 export const clientBody = (values: Partial<Client>) => emptyToNull({ ...values, country: values.country?.toUpperCase() });
+
+/** Un avertissement seulement : le client est enregistré quand même. */
+export const siretWarning: FormRule = {
+  warningOnly: true,
+  validator: (_, value?: string | null) => (/^(\s*\d){14}\s*$/.test(value ?? '') && !validSiret(value!) ? Promise.reject(new Error('Ce numéro semble faux : relisez-le')) : Promise.resolve()),
+};
 
 /** Délai de paiement : 30 jours au plus pour le transport routier de marchandises (Code de commerce). */
 export const PaymentTerms = (props: object) => <InputNumber {...props} min={0} max={30} precision={0} suffix="jours" style={{ width: '100%' }} />;
@@ -16,7 +23,7 @@ export default function ClientFields({ withActive }: { withActive?: boolean }) {
       <Col span={7}><Form.Item name="postalCode" label="Code postal" rules={required}><Input maxLength={12} /></Form.Item></Col>
       <Col span={12}><Form.Item name="city" label="Ville" rules={required}><Input maxLength={100} /></Form.Item></Col>
       <Col span={5}><Form.Item name="country" label="Pays" rules={[{ required: true, pattern: /^[A-Za-z]{2}$/, message: '2 lettres' }]}><Input maxLength={2} /></Form.Item></Col>
-      <Col span={12}><Form.Item name="siret" label="SIRET" rules={[{ pattern: /^(\s*\d){14}\s*$/, message: '14 chiffres' }]}><Input /></Form.Item></Col>
+      <Col span={12}><Form.Item name="siret" label="SIRET" rules={[{ pattern: /^(\s*\d){14}\s*$/, message: '14 chiffres' }, siretWarning]}><Input /></Form.Item></Col>
       <Col span={12}><Form.Item name="vatNumber" label="N° TVA"><Input /></Form.Item></Col>
       <Col span={12}><Form.Item name="contactName" label="Contact"><Input maxLength={100} /></Form.Item></Col>
       <Col span={12}><Form.Item name="phone" label="Téléphone"><Input maxLength={30} /></Form.Item></Col>

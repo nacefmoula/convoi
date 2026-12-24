@@ -41,7 +41,7 @@ export default function ProfitGaps({ data }: { data: Profitability }) {
     if (!sheet) return undefined;
     if (sheet.kind === 'trucks') return data.byTruck.find((t) => t.code === sheet.name)?.truckId ?? undefined;
     if (sheet.kind === 'trailers') return overview.data?.trailers?.find((t) => t.code === sheet.name)?.id;
-    const words = (name: string) => name.toLowerCase().split(/\s+/).sort().join(' ');
+    const words = (name: string) => name.toLowerCase().split(/\s+/).sort((a, b) => a.localeCompare(b, 'fr')).join(' ');
     return overview.data?.drivers?.find((d) => words(d.name) === words(sheet.name))?.id;
   };
   // Une fiche « manquante » peut exister mais ne plus compter : contrat de location terminé (une API plus ancienne ne le précise pas).

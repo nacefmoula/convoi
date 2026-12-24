@@ -1,3 +1,4 @@
+import { baseUrl } from '../../common/text-key';
 import { GeoPoint, Geocoder, ServiceUnavailableError } from './routing.types';
 
 /**
@@ -14,7 +15,7 @@ export class AdresseGeocoder implements Geocoder {
   constructor(private readonly baseUrl = DEFAULT_GEOCODER_URL) {}
 
   async geocode(address: string, signal: AbortSignal): Promise<GeoPoint | null> {
-    const url = new URL(`${this.baseUrl.replace(/\/+$/, '')}/search/`);
+    const url = new URL(`${baseUrl(this.baseUrl)}/search/`);
     url.searchParams.set('q', address);
     url.searchParams.set('limit', '1');
     let body: unknown;

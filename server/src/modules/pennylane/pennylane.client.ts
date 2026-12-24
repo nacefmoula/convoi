@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { baseUrl } from '../../common/text-key';
 
 /** API Entreprise v2, https://pennylane.readme.io (aucun champ inventé : tout vient de la documentation officielle). */
 export const PENNYLANE_URL = 'https://app.pennylane.com/api/external/v2';
@@ -67,7 +68,7 @@ export class PennylaneClient {
 
   constructor(config: ConfigService) {
     this.token = (config.get<string>('PENNYLANE_API_TOKEN') ?? '').trim();
-    this.base = (config.get<string>('PENNYLANE_API_URL') || PENNYLANE_URL).replace(/\/+$/, '');
+    this.base = baseUrl(config.get<string>('PENNYLANE_API_URL') || PENNYLANE_URL);
   }
 
   get configured() {
@@ -213,6 +214,6 @@ export class PennylaneClient {
 
 /** Attente demandée par Pennylane, en secondes ; une minute si elle n'est pas indiquée. */
 function retryAfter(headers: Headers): number {
-  const seconds = Number(headers.get('retry-after') ?? NaN);
+  const seconds = Number(headers.get('retry-after') ?? Number.NaN);
   return Number.isFinite(seconds) && seconds >= 0 ? Math.max(seconds, 0.2) * 1000 : 60_000;
 }

@@ -235,7 +235,7 @@ export class CostingRun {
   async groupCosts(reference: string, missions: GroupedMission[], vehicles: (mission: GroupedMission) => { truckId: string | null; trailerId: string | null }): Promise<Map<string, MissionCost>> {
     const members = [...missions].sort((a, b) => a.reference.localeCompare(b.reference));
     const kmOf = (m: GroupedMission) => m.actualKm ?? m.plannedKm ?? -1;
-    const leader = members.reduce((best, m) => (kmOf(m) > kmOf(best) ? m : best));
+    const leader = members.reduce((best, m) => (kmOf(m) > kmOf(best) ? m : best), members[0]);
     const largest = (values: (number | null)[]) => values.reduce<number | null>((max, v) => (v !== null && (max === null || v > max) ? v : max), null);
     const endOf = (m: GroupedMission) => m.deliveredAt ?? m.deliveryAt ?? m.pickupAt;
     const latest = new Date(Math.max(...members.map((m) => endOf(m).getTime())));

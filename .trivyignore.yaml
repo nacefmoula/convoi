@@ -1,3 +1,5 @@
-# Alertes écartées de Trivy (./controles.sh). Chaque ligne dit pourquoi, et jusqu'à quand : passé cette date, l'alerte revient.
-vulnerabilities: []
-misconfigurations: []
+# Alertes écartées de Trivy (./controles.sh), chacune avec sa raison.
+misconfigurations:
+  - id: DS-0026
+    paths: [deploiement/sauvegarde/Dockerfile]
+    statement: "La sauvegarde n'est pas un service qui répond : son état est écrit dans sauvegarde.json, lu par l'API, et l'administrateur est prévenu sur son tableau de bord."

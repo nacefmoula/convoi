@@ -605,7 +605,7 @@ const UNPAID = { status: 'SENT', invoice: { type: 'INVOICE' }, OR: [{ remotePaid
 const isOurs = (remote: { external_reference?: string | null }, reference: string, otherwise: boolean) => (remote.external_reference === undefined ? otherwise : remote.external_reference === reference);
 
 /** Un avoir est négatif dans Pennylane, positif ici. */
-const sameAmount = (remote: RemoteInvoice, ttc: number) => Math.abs(remoteCents(remote.currency_amount ?? remote.amount) ?? NaN) === ttc;
+const sameAmount = (remote: RemoteInvoice, ttc: number) => Math.abs(remoteCents(remote.currency_amount ?? remote.amount) ?? Number.NaN) === ttc;
 
 // ---------- présentation ----------
 

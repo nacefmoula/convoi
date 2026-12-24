@@ -75,7 +75,7 @@ export class ExpenseCategoriesService {
       const all = await tx.expenseCategoryOption.findMany();
       if (all.some((o) => sameLabel(o.label, name))) throw new ConflictException('Une catégorie porte déjà ce nom');
       const codes = new Set(all.map((o) => o.code));
-      const base = 'X_' + name.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+      const base = 'X_' + name.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30);
       let code = base;
       for (let n = 2; codes.has(code); n++) code = `${base}_${n}`;
       const created = await tx.expenseCategoryOption.create({ data: { code, label: name, includedInEstimate, position: Math.max(0, ...all.map((o) => o.position)) + 1 } });

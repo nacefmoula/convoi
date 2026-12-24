@@ -42,7 +42,13 @@ Le mTLS demande à chaque téléphone et à chaque poste de présenter son propr
 
 **À revoir** au-delà d'environ 40 Go : l'interface `StorageService` permet de passer à un stockage S3 sans toucher au reste.
 
-## 6. Contrôles du code
+## 6. Conteneurs sans droits d'administrateur
+
+**En place.** L'API, les sauvegardes et la base tournent chacune sous un compte ordinaire, sans aucun privilège Linux au-delà du strict nécessaire (`cap_drop: [ALL]`), et sans pouvoir en gagner (`no-new-privileges`). L'API, Caddy et les sauvegardes ne peuvent écrire que dans leurs volumes (`read_only`).
+
+**Pourquoi.** Une faille dans l'un d'eux ne donne pas la main sur le serveur ni sur les autres.
+
+## 7. Contrôles du code
 
 | Outil | Ce qu'il cherche |
 | --- | --- |

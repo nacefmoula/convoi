@@ -14,5 +14,5 @@ export function networkOf(ip: string | null | undefined): string {
   const start = head ? head.split(':') : [];
   const end = tail ? tail.split(':') : [];
   const groups = tail === undefined ? start : [...start, ...Array<string>(Math.max(0, 8 - start.length - end.length)).fill('0'), ...end];
-  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
+  return `${groups.slice(0, 4).map((g) => Number.parseInt(g, 16).toString(16)).join(':')}::/64`;
 }

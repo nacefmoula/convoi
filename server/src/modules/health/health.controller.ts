@@ -57,7 +57,7 @@ interface BackupFile {
 async function backupState(file: string): Promise<{ local: BackupState; remote: BackupState | 'off' }> {
   const state = await readFile(file, 'utf8').then((text) => JSON.parse(text) as BackupFile).catch((): BackupFile => ({}));
   const age = (value: unknown): BackupState => {
-    const at = typeof value === 'string' ? Date.parse(value) : NaN;
+    const at = typeof value === 'string' ? Date.parse(value) : Number.NaN;
     if (Number.isNaN(at)) return 'none';
     return Date.now() - at > LATE_HOURS * 3_600_000 ? 'late' : 'ok';
   };
