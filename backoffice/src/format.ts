@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import relativeTime from 'dayjs/plugin/relativeTime';
+import relativeTime from 'dayjs/plugin/relativeTime.js';
 
 dayjs.extend(relativeTime);
 
@@ -12,7 +12,9 @@ export const tons = (kg: number) => `${numberFormat.format(kg / 1000)} t`;
 export const meters = (value: string | number) => `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))} m`;
 export const integer = (value: number) => numberFormat.format(value);
 /** Jour sans heure (minuit UTC dans l'API) : ne dépend pas du fuseau du poste. */
-export const day = (value?: string | null) => (value ? dayjs(value.slice(0, 10)).format('DD/MM/YYYY') : '-');
+/** Une date seule (échéance, émission) arrive à minuit pile en temps universel ; tout le reste est un instant, à ramener au jour d'ici. */
+const isoDay = (value: string) => (value.length === 10 || value.endsWith('T00:00:00.000Z') ? value.slice(0, 10) : dayjs(value).format('YYYY-MM-DD'));
+export const day = (value?: string | null) => (value ? dayjs(isoDay(value)).format('DD/MM/YYYY') : '-');
 export const dateTime = (value?: string | null) => (value ? dayjs(value).format('DD/MM/YYYY HH:mm') : '-');
 /** « il y a 12 s », « il y a 5 minutes ». */
 export const fromNow = (value: string) => {
@@ -24,7 +26,7 @@ export const time = (value: string) => dayjs(value).format('HH:mm');
 export const period = (from: string, to: string) =>
   `${dayjs(from).format('DD/MM HH:mm')} → ${dayjs(to).format(dayjs(from).isSame(to, 'day') ? 'HH:mm' : 'DD/MM HH:mm')}`;
 /** Valeur pour un champ date (AAAA-MM-JJ). */
-export const toDay = (value?: string | null) => value?.slice(0, 10) ?? null;
+export const toDay = (value?: string | null) => (value ? isoDay(value) : null);
 export const todayIso = () => dayjs().format('YYYY-MM-DD');
 
 export const fullName = (person: { firstName: string; lastName: string }) => `${person.lastName} ${person.firstName}`;

@@ -263,6 +263,10 @@ Le site s'arrête pendant l'opération. Les données d'avant ne sont pas effacé
 
 **Attention aux factures.** Une facture émise après la sauvegarde disparaît, et son numéro serait donné à la suivante. Avant d'en émettre une nouvelle, comparez avec les factures déjà envoyées par e-mail et prévenez votre expert-comptable.
 
+**Attention aux données effacées depuis.** Un conducteur anonymisé, une note RH supprimée ou des positions purgées après la date de la sauvegarde reviennent avec elle. Les durées de conservation s'appliquent de nouveau toutes seules au redémarrage ; en revanche, **refaites à la main les anonymisations** (*Conducteurs*, menu « … », « Anonymiser… »). Tenez-en une petite liste (date et numéro interne, sans le nom), et gardez-la hors du logiciel.
+
+La base mise de côté, `convoi_avant_restauration`, est effacée automatiquement au bout de 30 jours.
+
 ### Le serveur est perdu : repartir ailleurs
 
 1. Refaites les étapes 2 à 6 sur un nouveau serveur.
@@ -346,7 +350,7 @@ Connecté en administrateur, dans cet ordre :
 ./production.sh mettre-a-jour
 ```
 
-Le script prépare la nouvelle version (le site continue de tourner), fait une sauvegarde, installe, puis attend que le site réponde. Le site est coupé moins d'une minute.
+Le script prépare la nouvelle version (le site continue de tourner), fait une sauvegarde, installe, puis attend que le site réponde. Le site est coupé moins d'une minute, sauf si la base doit être réorganisée : le script l'annonce (« La base est en cours de modification ») et attend jusqu'à 30 minutes. Ne coupez rien pendant ce temps.
 
 **Si la mise à jour échoue, la version d'avant est remise toute seule**, avec vos données d'aujourd'hui. Le message final est « La mise à jour a échoué ; la version … est de nouveau en place et le site répond ». Vous pouvez continuer à travailler : transmettez les messages à la personne qui suit le logiciel.
 

@@ -252,7 +252,10 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   /** Envoi interrompu (logiciel arrêté au milieu, ou réponse du serveur d'e-mails perdue) : seul le bureau peut dire si le message est parti. */
-  resolve(id: string, sent: boolean, actor: AuthUser) {
+  async resolve(id: string, sent: boolean, actor: AuthUser) {
+    // Sans attendre le verrou de la facture, que garde un envoi en cours
+    const current = await this.prisma.invoiceReminder.findUnique({ where: { id } });
+    if (current?.status === 'SENDING' && !unsure(current)) throw new ConflictException('L’envoi est encore en cours : attendez quelques secondes');
     return this.change(id, actor, (reminder) => {
       if (reminder.status !== 'SENDING') throw new ConflictException('Cette relance n’attend pas de vérification');
       return sent ? { status: 'SENT', sentAt: reminder.updatedAt, error: null } : { status: 'FAILED', error: 'Envoi interrompu, non reçu par le client' };
@@ -309,7 +312,8 @@ export class RemindersService implements OnApplicationBootstrap, OnModuleDestroy
       const settings = await this.settings.reminders();
       for (const row of await this.overdue()) {
         const { next, disputedAt } = summary(row, settings, today());
-        if (!next?.ready || disputedAt) continue;
+        // Un envoi dont on ne sait pas s'il est parti attend la réponse du bureau : pas de niveau suivant d'ici là
+        if (!next?.ready || disputedAt || row.reminders.some((r) => r.status === 'SENDING')) continue;
         const attempts = row.reminders.find((r) => r.level === next.level)?.attempts ?? 0;
         if (next.level === FORMAL_NOTICE || !row.client.email || attempts >= MAX_AUTOMATIC_ATTEMPTS) {
           result.waiting++;
