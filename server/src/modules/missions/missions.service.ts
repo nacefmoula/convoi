@@ -228,17 +228,21 @@ export class MissionsService {
    */
   private async freezeActuals(mission: Mission, driverId: string, now: Date): Promise<Prisma.MissionUncheckedUpdateInput> {
     const from = mission.startedAt ?? now;
-    const [positions, duty] = await Promise.all([
+    const [positions, pauses, duty] = await Promise.all([
       this.prisma.gpsPosition.findMany({
         where: { driverId, recordedAt: { gte: from, lte: now } },
         select: { latitude: true, longitude: true, recordedAt: true },
+      }),
+      this.prisma.dutyPause.findMany({
+        where: { dutySession: { driverId }, startedAt: { lte: now }, OR: [{ endedAt: null }, { endedAt: { gte: from } }] },
+        select: { startedAt: true, endedAt: true },
       }),
       this.prisma.dutySession.findFirst({
         where: { driverId, status: 'ACTIVE' },
         select: { assignment: { select: { truckId: true, trailerId: true } } },
       }),
     ]);
-    const { km, partial } = missionPath(positions, from, now, mission.plannedKm);
+    const { km, partial } = missionPath(positions, from, now, mission.plannedKm, pauses);
     const truckId = duty?.assignment.truckId ?? null;
     return {
       actualKm: km > 0 && !partial ? km : null,

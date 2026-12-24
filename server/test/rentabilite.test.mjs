@@ -83,6 +83,22 @@ describe('fonctions pures', () => {
     assert.equal(read(road.slice(0, 285), null).partial, true);
     assert.deepEqual(read([]), { km: 0, partial: false }, 'aucune position : on garde simplement le prévu');
   });
+
+  test('touche « Pause » : le trou s’explique, même quand les km prévus étaient trop larges', () => {
+    const at = (minutes) => new Date(Date.UTC(2026, 11, 1, 8, minutes));
+    const drive = (first, count, from = 0) => Array.from({ length: count }, (_, i) => ({ latitude: 45 + (from + i) * 0.012, longitude: 5, recordedAt: at(first + i) }));
+    // 319 km, 45 minutes de pause au milieu, 400 km prévus
+    const points = [...drive(0, 120), ...drive(165, 121, 119)];
+    const read = (pauses, sorted = points, to = 285) => missionPath(sorted, at(0), at(to), 400, pauses);
+    assert.deepEqual([read([]).km, read([]).partial], [319, true], 'sans la pause, on ne peut pas savoir');
+    assert.deepEqual(read([{ startedAt: at(120), endedAt: at(164) }]), { km: 319, partial: false });
+    // Pause encore ouverte à la livraison, ou commencée avant la mission
+    assert.equal(read([{ startedAt: at(120), endedAt: at(164) }, { startedAt: at(286), endedAt: null }], points, 330).partial, false);
+    // La pause n'explique qu'une partie du trou : téléphone éteint une demi-heure de plus
+    assert.equal(read([{ startedAt: at(120), endedAt: at(134) }]).partial, true);
+    // Le camion a roulé pendant la « pause » : les km manquent vraiment
+    assert.equal(read([{ startedAt: at(120), endedAt: at(164) }], [...drive(0, 120), ...drive(165, 121, 160)]).partial, true);
+  });
 });
 
 describe('journées d’un camion', () => {
@@ -593,6 +609,19 @@ describe('figement à la livraison', () => {
       ok(await api('PATCH', `/missions/${cut.id}/transport`, { token: tokens.exploitation, body: { actualKm: 399 } }));
       const fixed = await pending(cut.id);
       assert.deepEqual([fixed.costNote, fixed.transport.actualKm, fixed.transport.gpsPartialKm], [null, 399, null]);
+
+      // Une heure de « Pause », camion immobile, et des km prévus trop larges : les km du GPS sont les bons
+      const minutes = (i) => new Date(now - 18_000_000 + i * 60_000);
+      await prisma.gpsPosition.deleteMany({ where: { dutySessionId: session.id } });
+      await prisma.gpsPosition.createMany({
+        data: Array.from({ length: 300 }, (_, i) => i).filter((i) => i < 120 || i > 180).map((i) => ({
+          dutySessionId: session.id, driverId: louis.id, latitude: 45 + (i < 120 ? i : i - 62) * 0.012, longitude: 5, recordedAt: minutes(i),
+        })),
+      });
+      assert.equal((await deliver({ plannedKm: 400, plannedDays: 1 }, 5)).actualKm, null, 'une heure sans GPS, sans explication');
+      await prisma.dutyPause.create({ data: { dutySessionId: session.id, startedAt: minutes(120), endedAt: minutes(180) } });
+      const rested = await deliver({ plannedKm: 400, plannedDays: 1 }, 5);
+      assert.deepEqual([rested.actualKm > 300 && rested.actualKm < 330, rested.gpsPartialKm], [true, null]);
     } finally {
       await prisma.mission.deleteMany({ where: { id: { in: [...started, mission.id] } } });
       await prisma.gpsPosition.deleteMany({ where: { dutySessionId: session.id } });
