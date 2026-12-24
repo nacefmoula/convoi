@@ -37,7 +37,7 @@ export function InspectionTable({ params, filters, toolbar }: { params?: Params;
       <SidePanel title={opened && `État des lieux ${(opened.truck ?? opened.trailer)?.code} - ${dateTime(opened.createdAt)}`} size={760} open={!!opened} onClose={() => setOpened(null)}>
         {opened && (
           <>
-            <Descriptions size="small" bordered column={2}
+            <Descriptions size="small" bordered column={{ xs: 1, sm: 2 }}
               items={[
                 { label: 'Conducteur', children: driverName(opened.driver) },
                 { label: 'Type', children: INSPECTION_TYPE[opened.type] },

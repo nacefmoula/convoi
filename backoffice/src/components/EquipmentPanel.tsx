@@ -53,7 +53,7 @@ function Detail({ equipment, canEdit, onDeleted }: { equipment: EquipmentDetail;
           </Space>
         )}
       </Flex>
-      <Descriptions column={2} size="small" style={{ marginBottom: 16 }} items={[
+      <Descriptions column={{ xs: 1, sm: 2 }} size="small" style={{ marginBottom: 16 }} items={[
         { key: 'serial', label: 'N° de série', children: equipment.serialNumber ?? '-' },
         { key: 'bought', label: "Date d'achat", children: day(equipment.purchasedAt) },
         { key: 'value', label: 'Valeur', children: equipment.valueCents === null ? '-' : euros(equipment.valueCents / 100) },
