@@ -19,13 +19,20 @@
 {$DOMAINE} {
 	encode zstd gzip
 	request_body {
-		max_size 12MB
+		# Une lettre de voiture peut avoir 40 photos, envoyées ensemble ; chaque fichier reste limité à 10 Mo par l'API
+		max_size 50MB
 	}
 	header {
 		-Server
 		-Via
 	}
 	reverse_proxy 127.0.0.1:{$API_PORT:3001}
+
+	handle_errors 413 {
+		header Content-Type "application/json; charset=utf-8"
+		header -Server
+		respond `{"statusCode":413,"message":"Envoi trop lourd (50 Mo au plus) : envoyez moins de photos à la fois"}` 413
+	}
 
 	# API arrêtée (mise à jour, redémarrage) : une phrase claire au lieu d'une page blanche. Le code d'erreur ne change pas.
 	handle_errors 502 503 504 {

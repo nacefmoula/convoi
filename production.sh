@@ -21,6 +21,7 @@ Usage : ./production.sh <commande>
   admin reinitialiser --email …                nouveau code pour un administrateur bloqué
 
   sauvegarder               fait une sauvegarde tout de suite
+  refaire-sauvegardes       remplace les copies du serveur signalées comme abîmées
   sauvegardes [--distant]   liste les sauvegardes (--distant : celles hors du serveur)
   essai-restauration [--distant] [numéro]      contrôle une sauvegarde sans rien modifier
   restaurer [--distant] [--forcer] [numéro]    remet une sauvegarde en place (--forcer : même si des fichiers y manquent)
@@ -33,7 +34,9 @@ AIDE
 dire() { printf '\n== %s\n' "$*"; }
 erreur() { printf 'ERREUR : %s\n' "$*" >&2; exit 1; }
 
-compose() { docker compose --env-file "$REGLAGES" -f docker-compose.prod.yml "$@"; }
+compose() {
+  CADDYFILE_EMPREINTE="$(sha256sum deploiement/Caddyfile 2>/dev/null | cut -c1-12 || true)" docker compose --env-file "$REGLAGES" -f docker-compose.prod.yml "$@"
+}
 valeur() { compose config --format json 2>/dev/null | sed -n "s/^ *\"$1\": \"\(.*\)\",\{0,1\}$/\1/p" | head -1; }
 version_du_code() { git rev-parse --short=10 HEAD 2>/dev/null || echo local; }
 lire() { cat "$ETAT/$1" 2>/dev/null || true; }
@@ -48,6 +51,18 @@ exiger_reglages() {
   [ -f "$REGLAGES" ] || erreur "$REGLAGES n'existe pas : lancez d'abord « ./production.sh preparer »."
   CONVOI_VERSION="$(version_en_place)"
   export CONVOI_VERSION="${CONVOI_VERSION:-$(version_du_code)}"
+}
+
+# Une seule opération à la fois ; une mise à jour coupée avant la bascule est annulée, une coupure après la bascule est traitée plus loin
+exclusif() {
+  mkdir -p "$ETAT"
+  exec 8> "$ETAT/verrou"
+  flock -n 8 || erreur "Une autre opération est en cours sur ce serveur : attendez qu'elle se termine."
+  local avant; avant="$(lire maj_en_cours)"
+  [ -n "$avant" ] && [ "$avant" = "$CONVOI_VERSION" ] || return 0
+  git checkout --quiet --detach "$avant"
+  rm -f "$ETAT/maj_en_cours"
+  echo "La dernière mise à jour a été coupée avant l'installation : elle est annulée, la version $avant reste en place."
 }
 
 confirmer() {
@@ -73,14 +88,27 @@ preparer() {
 verifier() {
   compose config --quiet || erreur "Réglages incomplets (voir ci-dessus)."
   [ "$(stat -c %a "$REGLAGES")" = 600 ] || { chmod 600 "$REGLAGES"; echo "Droits de $REGLAGES corrigés (lisible par vous seul)."; }
-  docker image inspect "Convoi-api:$CONVOI_VERSION" > /dev/null 2>&1 || construire
+  local heure; heure="$(sed -n "s/^BACKUP_TIME=[\"']\{0,1\}\([^\"' ]*\).*/\1/p" "$REGLAGES" | tail -1)"
+  [[ "${heure:-02:30}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || erreur "BACKUP_TIME : heure attendue sous la forme 02:30 (deux chiffres, deux-points, deux chiffres)."
+  local reglage jours
+  for reglage in BACKUP_KEEP_DAYS_LOCAL BACKUP_KEEP_DAYS; do
+    jours="$(sed -n "s/^$reglage=[\"']\{0,1\}\([^\"' ]*\).*/\1/p" "$REGLAGES" | tail -1)"
+    [[ "${jours:-1}" =~ ^[1-9][0-9]{0,3}$ ]] || erreur "$reglage : un nombre de jours est attendu (1 au moins)."
+  done
+  images_presentes || construire
+  compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile > /dev/null 2>&1 || erreur "Réglage du serveur web refusé (deploiement/Caddyfile, DOMAINE, ACME_EMAIL) : ./production.sh journaux caddy"
   compose run --rm --no-deps -T api node -e "try { require('./dist/common/env.js').validateEnv(process.env); console.log('Réglages corrects.') } catch (error) { console.error(error.message); process.exit(1) }"
 }
+
+images_presentes() { docker image inspect "Convoi-api:$CONVOI_VERSION" "Convoi-sauvegarde:$CONVOI_VERSION" > /dev/null 2>&1; }
 
 construire() {
   dire "Construction de la version $CONVOI_VERSION (quelques minutes la première fois)"
   # CONVOI_HORS_LIGNE=1 : réutilise les images de base déjà présentes, si le téléchargement est impossible ou trop lent
-  if [ "${CONVOI_HORS_LIGNE:-}" = 1 ]; then compose build; else compose build --pull; fi
+  if [ "${CONVOI_HORS_LIGNE:-}" = 1 ]; then compose build; return; fi
+  # Base de données et serveur web : derniers correctifs de sécurité
+  compose pull --quiet postgres caddy || echo "Correctifs de la base et du serveur web non téléchargés : les images déjà présentes sont gardées."
+  compose build --pull
 }
 
 # Une modification de la base est-elle en train de se faire ?
@@ -91,12 +119,13 @@ base_en_travaux() {
 # Attend que l'API réponde : 2 minutes au plus, moins si elle s'arrête en boucle, et jusqu'à 30 minutes si elle modifie la base
 # (une grosse base peut demander du temps). En cas d'échec, montre pourquoi.
 attendre() {
-  local essai travaux=
+  local essai travaux='' conteneur arrets depart
+  conteneur="$(compose ps -aq api)"
+  depart="$(docker inspect -f '{{.RestartCount}}' "$conteneur" 2>/dev/null)" || depart=0 # les arrêts d'une panne passée ne comptent pas
   for essai in $(seq 900); do
-    case "$(docker inspect -f '{{.State.Health.Status}} {{.RestartCount}}' "$(compose ps -aq api)" 2>/dev/null)" in
-      healthy*) return 0 ;;
-      *" "[3-9]|*" "[1-9][0-9]) break ;;
-    esac
+    [ "$(docker inspect -f '{{.State.Health.Status}}' "$conteneur" 2>/dev/null)" != healthy ] || return 0
+    arrets="$(docker inspect -f '{{.RestartCount}}' "$conteneur" 2>/dev/null)" || arrets="$depart"
+    [ $((arrets - depart)) -lt 3 ] || break
     if [ "$essai" -ge 60 ] && [ $((essai % 15)) = 0 ]; then
       if base_en_travaux; then
         [ -n "$travaux" ] || echo "La base est en cours de modification : cela peut durer plusieurs minutes, ne coupez rien."
@@ -116,7 +145,8 @@ repond() { [ -n "$(compose ps -q --status running caddy 2>/dev/null)" ] && compo
 
 demarrer() {
   CONVOI_VERSION="$(version_du_code)"; export CONVOI_VERSION
-  construire
+  # Sans Internet (panne chez l'hébergeur), le site redémarre avec la version déjà construite
+  construire || { images_presentes && echo "Construction impossible (Internet coupé ?) : la version déjà construite est utilisée."; } || erreur "Construction impossible (messages ci-dessus)."
   verifier
   lancer_version || erreur "L'API ne démarre pas (messages ci-dessus)."
   dire "Le site est démarré : $(valeur PUBLIC_URL)"
@@ -130,6 +160,8 @@ etat() {
   compose ps --format 'table {{.Service}}\t{{.Status}}'
   dire "Contrôle de santé (depuis le serveur)"
   compose exec -T api node -e "fetch('http://127.0.0.1:3001/api/health').then(async (r) => console.log(r.status, await r.text()), (e) => console.log('pas de réponse', e.message))" || true
+  dire "Dernières sauvegardes"
+  compose exec -T sauvegarde /outils/etat.sh || true
   dire "Disque"
   df -h --output=size,used,avail,pcent . | sed 's/^/  /'
 }
@@ -154,10 +186,10 @@ preparer_version() {
   git checkout --quiet --detach "$1" || return 1
   CONVOI_VERSION="$(version_du_code)"; export CONVOI_VERSION
   # Au retour arrière, l'image de l'ancienne version est encore là : pas besoin d'Internet ni d'attendre
-  { docker image inspect "Convoi-api:$CONVOI_VERSION" "Convoi-sauvegarde:$CONVOI_VERSION" > /dev/null 2>&1 || construire; } && (verifier)
+  { images_presentes || construire; } && (verifier)
 }
 
-lancer_version() { compose up -d --remove-orphans && attendre && noter version "$CONVOI_VERSION" && rm -f "$ETAT/a_restaurer"; }
+lancer_version() { compose up -d --remove-orphans && attendre && noter version "$CONVOI_VERSION" && rm -f "$ETAT/a_restaurer" "$ETAT/maj_en_cours"; }
 
 # Une modification de la base qui échoue est annulée en entier par PostgreSQL, mais Prisma en garde la trace et refuse ensuite tout
 # démarrage (erreur P3009), même celui de l'ancienne version. On note qu'elle est annulée : aucune donnée n'est touchée.
@@ -203,6 +235,8 @@ reprendre() {
   dernier_recours
 }
 
+annuler_preparation() { git checkout --quiet --detach "$1"; rm -f "$ETAT/maj_en_cours"; }
+
 mettre_a_jour() {
   [ -z "$(git status --porcelain --untracked-files=no)" ] || erreur "Des fichiers du projet ont été modifiés sur ce serveur (git status) : la mise à jour les écraserait."
   local libre; libre="$(df --output=avail -k . | tail -1)"
@@ -225,9 +259,10 @@ mettre_a_jour() {
     return 0
   fi
   # La construction d'abord, la sauvegarde ensuite : elle contient ainsi tout ce qui a été saisi jusqu'au dernier moment
-  preparer_version "$cible" || { git checkout --quiet --detach "$avant"; erreur "La nouvelle version n'a pas pu être préparée (messages ci-dessus). Rien n'a changé : la version $avant tourne toujours."; }
+  noter maj_en_cours "$avant" # si la connexion au serveur est coupée, la commande suivante remet le code en accord avec le site
+  preparer_version "$cible" || { annuler_preparation "$avant"; erreur "La nouvelle version n'a pas pu être préparée (messages ci-dessus). Rien n'a changé : la version $avant tourne toujours."; }
   dire "Sauvegarde avant la mise à jour"
-  compose exec -T sauvegarde /outils/sauvegarder.sh avant-mise-a-jour || { git checkout --quiet --detach "$avant"; erreur "La sauvegarde a échoué : la mise à jour n'est pas faite, la version $avant tourne toujours."; }
+  compose exec -T sauvegarde /outils/sauvegarder.sh avant-mise-a-jour || { annuler_preparation "$avant"; erreur "La sauvegarde a échoué : la mise à jour n'est pas faite, la version $avant tourne toujours."; }
   local plus_ancienne; plus_ancienne="$(lire precedente)"
   noter precedente "$avant" # avant l'installation : le retour arrière reste possible si la connexion au serveur est coupée
   dire "Installation de la version $CONVOI_VERSION"
@@ -253,6 +288,12 @@ conseil() {
   fi
 }
 
+# Combien de modifications de la base la version indiquée ne connaît-elle pas ?
+modifications_de_la_base() {
+  local connues; connues="$(git ls-tree --name-only "$1" server/prisma/migrations/ | sed 's|.*/||')"
+  compose exec -T postgres psql -U convoi -d convoi -Atc 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL' 2>/dev/null | grep -vxFc -- "$connues" || true
+}
+
 retour_arriere() {
   local precedente actuelle="$CONVOI_VERSION"; precedente="$(lire precedente)"
   if [ -z "$precedente" ] || [ "$precedente" = "$actuelle" ]; then
@@ -267,6 +308,8 @@ retour_arriere() {
     [ -n "$numero" ] || erreur "La sauvegarde d'avant la mise à jour n'existe plus (gardée quelques jours) : utilisez « ./production.sh sauvegardes »."
     confirmer "Retour à la version $precedente ET aux données du $date, avant la mise à jour : tout ce qui a été saisi depuis sera perdu."
   else
+    local ajouts; ajouts="$(modifications_de_la_base "$precedente")"
+    [ "$ajouts" = 0 ] || echo "ATTENTION : la base a été modifiée depuis la version $precedente ($ajouts modification(s)). Des écrans de cette version peuvent afficher une erreur sur ce qui a été saisi depuis. Dans ce cas : ./production.sh mettre-a-jour, ou retour-arriere --avec-base."
     confirmer "Retour à la version $precedente (les données ne changent pas)."
   fi
   debloquer_base || true # mise à jour interrompue en plein milieu
@@ -303,6 +346,7 @@ principal() {
     preparer) preparer; return ;;
   esac
   exiger_reglages
+  case "$commande" in demarrer|arreter|restaurer|mettre-a-jour|retour-arriere) exclusif ;; esac
   case "$commande" in
     verifier) verifier ;;
     demarrer) demarrer ;;
@@ -311,6 +355,7 @@ principal() {
     journaux) compose logs --tail 200 --timestamps "$@" ;;
     admin) compose exec -T api node dist/cli/administrateur.js "$@" ;;
     sauvegarder) compose exec -T sauvegarde /outils/sauvegarder.sh manuelle ;;
+    refaire-sauvegardes) compose exec -T sauvegarde /outils/refaire.sh ;;
     sauvegardes) compose exec -T sauvegarde /outils/liste.sh "$@" ;;
     essai-restauration) compose exec -T sauvegarde /outils/restaurer.sh essai "$@" ;;
     restaurer) restaurer "$@" ;;

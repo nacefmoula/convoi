@@ -10,4 +10,4 @@ if [ "${1:-}" = --distant ]; then
 elif [ ! -f "$DEPOT/config" ]; then
   echo "Aucune sauvegarde pour le moment : la première se fait dans la minute qui suit la création du premier compte."; exit 0
 fi
-restic -r "$SOURCE" snapshots --host convoi --compact
+restic --no-lock -r "$SOURCE" snapshots --host convoi --compact

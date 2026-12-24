@@ -4,6 +4,10 @@
 # passerait devant la bonne.
 set -u
 HEURE="${BACKUP_TIME:-02:30}"
+case "$HEURE" in
+  [01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9]) ;;
+  *) echo "BACKUP_TIME illisible ($HEURE) : sauvegarde à 02:30. Écrivez l'heure ainsi : 02:30"; HEURE=02:30 ;;
+esac
 if [ ! -f /etat/sauvegarde.json ]; then
   until [ "$(psql -X -Atc 'SELECT count(*) > 0 FROM "User"' 2>/dev/null)" = t ]; do sleep 20; done
   /outils/sauvegarder.sh installation || echo "ÉCHEC de la première sauvegarde : voir le message ci-dessus."
