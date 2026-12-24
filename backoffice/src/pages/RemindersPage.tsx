@@ -1,4 +1,4 @@
-import { Alert, Button } from 'antd';
+import { Alert, App, Button } from 'antd';
 import { BellRing } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api, useAction, useApi } from '../api';
@@ -26,11 +26,17 @@ export default function RemindersPage() {
   const query = useApi<ReminderList>('/reminders', { params: { view, clientId }, every: 60 });
   const all = useApi<ReminderList>('/reminders', { params: { view: 'ALL' }, every: 60 });
   const { run, pending } = useAction();
+  const { message } = App.useApp();
   const confirm = useConfirm();
   const counts = all.data?.counts;
   const relaunch = (facture: string | null) => setSearch(facture ? { facture } : {}, { replace: true });
   const automatic = () => confirm('Envoyer les relances automatiques maintenant ?', 'Toutes les relances possibles aujourd’hui partent avec leur texte habituel, sauf litiges et mises en demeure.',
-    () => run(() => api.post('/reminders/run'), 'Relances automatiques envoyées'));
+    () => run(async () => {
+      const { sent, failed, waiting } = await api.post<{ sent: number; failed: number; waiting: number }>('/reminders/run');
+      const done = (n: number, word: string) => n > 0 && `${count(n, 'relance')} ${word}${n > 1 ? 's' : ''}`;
+      const parts = [done(sent, 'envoyée'), failed > 0 && `${done(failed, 'non envoyée')} (voir la liste)`, waiting > 0 && `${waiting} à faire à la main`].filter(Boolean);
+      void message[failed || !sent ? 'warning' : 'success'](parts.join(', ') || 'Aucune relance envoyée', 6);
+    }));
   return (
     <>
       <PageHeader title="Relances" subtitle={all.data && (counts!.ALL ? `${count(counts!.ALL, 'facture')} en retard, ${euros(all.data.totalDueCents / 100)} à encaisser. ${all.data.automatic ? 'Envoi automatique activé.' : 'Chaque envoi est validé par vous.'}` : 'Aucune facture en retard.')}>
