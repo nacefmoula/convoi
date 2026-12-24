@@ -1022,6 +1022,7 @@ export interface TemplateSettings {
 
 /** État des sauvegardes (`GET /health/backup`, en production) : dernière copie sur le serveur, et hors du serveur. */
 export interface BackupHealth {
-  local: 'ok' | 'late' | 'none';
+  /** `damaged` : le contrôle hebdomadaire a trouvé des copies abîmées. */
+  local: 'ok' | 'late' | 'none' | 'damaged';
   remote: 'ok' | 'late' | 'none' | 'off';
 }

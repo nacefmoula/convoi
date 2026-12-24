@@ -3,14 +3,15 @@ import { Palmtree } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { api, useAction, useApi, type Params } from '../api';
-import { count, dateTime, day, days, driverName, fullName } from '../format';
+import { count, dateTime, day, days, driverName, fullName, toDay } from '../format';
 import { LEAVE_STATUS, LEAVE_TYPE, LEAVE_UNIT } from '../labels';
 import type { Leave } from '../types';
 import { PersonCell } from './DriverCells';
 import type { Filters } from './filters';
-import { FormModal, Loaded, PagedTable, required, RowActions, rowLink, SidePanel, StatusTag } from './ui';
+import { DayPicker, FormModal, Loaded, PagedTable, required, RowActions, rowLink, SidePanel, StatusTag } from './ui';
 
 type Refusal = { id: string; step: 'reject' | 'cancel' };
+type Shorten = Pick<Leave, 'id' | 'startDate' | 'endDate'>;
 
 /** Demande ouverte, gardée dans l'adresse : ?demande=... */
 function useOpened() {
@@ -53,23 +54,37 @@ export function LeaveDrawer() {
   const { opened, open } = useOpened();
   const [refusing, setRefusing] = useState<Refusal | null>(null);
   const { run, pending } = useAction();
+  const [shortening, setShortening] = useState<Shorten | null>(null);
   const reject = refusing?.step === 'reject';
   return (
     <>
       <SidePanel title="Demande de congé" size={480} open={!!opened} onClose={() => open(null)} destroyOnHidden>
-        {opened && <Detail id={opened} onRefuse={setRefusing} />}
+        {opened && <Detail id={opened} onRefuse={setRefusing} onShorten={setShortening} />}
       </SidePanel>
       <FormModal<{ note: string }>
         title={reject ? 'Refuser la demande' : 'Annuler ce congé validé'} open={!!refusing} onClose={() => setRefusing(null)} pending={pending} okText={reject ? 'Refuser' : 'Annuler le congé'}
         onSubmit={({ note }) => run(() => api.post(`/leaves/${refusing!.id}/${refusing!.step}`, { note }), reject ? 'Demande refusée' : 'Congé annulé, jours rendus au conducteur')}
       >
-        <Form.Item name="note" label="Motif" extra="Le conducteur le verra dans l'application." rules={[...required, { whitespace: true, message: 'Champ obligatoire' }]}><Input.TextArea rows={3} maxLength={500} /></Form.Item>
+        <Reason />
+      </FormModal>
+      <FormModal<{ endDate: string; note: string }>
+        title="Écourter ce congé" open={!!shortening} onClose={() => setShortening(null)} pending={pending} okText="Écourter"
+        onSubmit={(values) => run(() => api.post(`/leaves/${shortening!.id}/shorten`, values), 'Congé écourté, jours rendus au conducteur')}
+      >
+        <Form.Item name="endDate" label="Nouveau dernier jour de congé" rules={required} extra="Les jours suivants ne sont plus pris. Pour un arrêt maladie : choisissez la veille de l'arrêt, le conducteur pourra ensuite l'envoyer.">
+          <DayPicker min={toDay(shortening?.startDate) ?? undefined} max={shortening ? new Date(Date.parse(shortening.endDate) - 86_400_000).toISOString().slice(0, 10) : undefined} />
+        </Form.Item>
+        <Reason />
       </FormModal>
     </>
   );
 }
 
-function Detail({ id, onRefuse }: { id: string; onRefuse: (refusal: Refusal) => void }) {
+const Reason = () => (
+  <Form.Item name="note" label="Motif" extra="Le conducteur le verra dans l'application." rules={[...required, { whitespace: true, message: 'Champ obligatoire' }]}><Input.TextArea rows={3} maxLength={500} /></Form.Item>
+);
+
+function Detail({ id, onRefuse, onShorten }: { id: string; onRefuse: (refusal: Refusal) => void; onShorten: (leave: Shorten) => void }) {
   const query = useApi<Leave>(`/leaves/${id}`);
   const { run, pending } = useAction();
   return (
@@ -106,6 +121,7 @@ function Detail({ id, onRefuse }: { id: string; onRefuse: (refusal: Refusal) => 
             <Flex gap="small" justify="end">
               {waiting && <Button onClick={() => onRefuse({ id, step: 'reject' })}>Refuser</Button>}
               {waiting && <Button type="primary" loading={pending} onClick={() => void run(() => api.post(`/leaves/${id}/approve`, {}), 'Congé validé')}>Valider le congé</Button>}
+              {leave.status === 'APPROVED' && leave.startDate < leave.endDate && <Button onClick={() => onShorten(leave)}>Écourter…</Button>}
               {leave.status === 'APPROVED' && <Button danger onClick={() => onRefuse({ id, step: 'cancel' })}>Annuler ce congé</Button>}
             </Flex>
           </Flex>

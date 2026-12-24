@@ -124,3 +124,24 @@ test('lettre affectée pendant que la mission change de client : jamais deux cli
     assert.deepEqual([clientId, status], [missionClient, 'TO_ASSIGN']);
   }
 });
+
+test('mission faite mais jamais déclarée livrée : le bureau la clôt à l’heure réelle, avec le camion et les km du service', async () => {
+  const tom = await newDriver('tom');
+  const mission = await newMission(tom.id, { plannedKm: 190 });
+  const close = (deliveredAt, token = tokens.exploitation) => api('POST', `/missions/${mission.id}/delivered`, { token, body: { deliveredAt } });
+  assert.equal((await close(new Date().toISOString())).status, 409, 'pas encore commencée');
+  ok(await step(tom, mission, 'start'));
+  const at = (minutes) => new Date(Date.now() - minutes * 60_000);
+  await prisma.mission.update({ where: { id: mission.id }, data: { startedAt: at(180) } });
+  const session = await prisma.dutySession.findFirstOrThrow({ where: { driverId: tom.id } });
+  await prisma.dutySession.update({ where: { id: session.id }, data: { status: 'ENDED', startedAt: at(200), endedAt: at(20) } });
+
+  assert.equal((await close(at(60).toISOString(), tokens.rh)).status, 403);
+  assert.equal((await close(at(60).toISOString(), tom.token)).status, 403);
+  assert.equal((await close(at(-60).toISOString())).status, 400, 'futur');
+  assert.match((await close(at(181).toISOString())).body.message, /plus récente \(\d\d\/\d\d\/\d{4} à \d\d:\d\d\)/);
+  const when = at(60).toISOString();
+  const done = ok(await close(when), 200);
+  assert.deepEqual([done.status, done.deliveredAt, done.truckId, done.actualKm], ['DELIVERED', when, tom.truck.id, null]);
+  assert.equal((await close(when)).status, 409, 'une seule fois');
+});

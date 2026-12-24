@@ -197,6 +197,4 @@ export function toForm(values: Record<string, FormEntry>): FormData {
   return form;
 }
 
-/** Champs texte laissés vides : `null` pour l'API. */
-export const emptyToNull = <T extends object>(values: T): T =>
-  Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === '' ? null : value])) as T;
+export { changed, emptyToNull } from './fields';

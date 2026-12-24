@@ -140,6 +140,12 @@ export class AssignMissionDto {
   driverId?: string | null;
 }
 
+export class DeliveredMissionDto {
+  /** Heure réelle de la livraison, donnée par le conducteur ou le client. */
+  @IsInstant()
+  deliveredAt: string;
+}
+
 export class ListMissionsDto extends PaginationDto {
   @IsOptional() @IsEnum(MissionStatus)
   status?: MissionStatus;

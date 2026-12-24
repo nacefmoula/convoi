@@ -14,6 +14,9 @@ export function daysBetween(from: Date, to: Date): number {
   return Math.round((to.getTime() - from.getTime()) / 86_400_000);
 }
 
+/** « 24/12/2026 à 09:30 », heure de Paris. */
+export const formatInstant = (date: Date) => date.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' }).replace(' ', ' à ');
+
 export const formatDay = (date: Date) => date.toLocaleDateString('fr-FR', { timeZone: 'UTC' });
 
 /** 'AAAA-MM-JJ' vers Date. `undefined` = ne pas modifier, `null` = effacer. */

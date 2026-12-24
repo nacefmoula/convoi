@@ -65,11 +65,12 @@ export default function Todo() {
   const pennylane = useApi<PennylaneState>('/pennylane/status', { enabled: compta, every: 60 });
   const refused = pennylane.data?.available ? pennylane.data.counts.ERROR : 0;
   // Production : une sauvegarde manquée doit se voir (l'API ne renvoie rien en démonstration)
-  const backup = useApi<{ backup: BackupHealth | null }>('/health/backup', { enabled: role === 'SUPER_ADMIN', every: 300 }).data?.backup;
-  const backupProblem = !backup ? null
-    : backup.local !== 'ok' ? 'Aucune sauvegarde réussie depuis plus d’un jour'
-      : backup.remote === 'off' ? 'Aucune copie des sauvegardes hors du serveur'
-        : backup.remote !== 'ok' ? 'La copie des sauvegardes hors du serveur est en retard' : null;
+  const server = useApi<{ backup: BackupHealth | null; diskLow: boolean }>('/health/backup', { enabled: role === 'SUPER_ADMIN', every: 300 }).data;
+  const serverProblems = !server?.backup ? [] : [
+    server.diskLow && 'Le disque du serveur est presque plein',
+    server.backup.local === 'damaged' ? 'Des sauvegardes du serveur sont abîmées' : server.backup.local !== 'ok' && 'Aucune sauvegarde réussie depuis plus d’un jour',
+    server.backup.remote === 'off' ? 'Aucune copie des sauvegardes hors du serveur' : server.backup.remote !== 'ok' && 'La copie des sauvegardes hors du serveur est en retard',
+  ].filter((title) => title !== false);
   const reminderOf = (id: string) => reminders.data?.items.find((r) => r.id === id);
 
   const go = (to: string, label: string) => <Link to={to}><Button size="small">{label}</Button></Link>;
@@ -115,14 +116,14 @@ export default function Todo() {
       detail: `${driverName(a.driver)}, ${fromNow(a.createdAt)}`,
       action: go('/carte?vue=LOST', 'Voir sur la carte'),
     })),
-    ...(backupProblem ? [{
-      key: 'backup',
+    ...serverProblems.map((title): Task => ({
+      key: title,
       icon: <DatabaseBackup />,
-      tone: 'gold' as const,
-      title: backupProblem,
-      detail: 'Prévenez la personne qui gère le serveur : guide de déploiement, partie « Sauvegardes »',
+      tone: 'gold',
+      title,
+      detail: 'Prévenez la personne qui gère le serveur : guide de déploiement, partie « En cas de panne »',
       action: null,
-    }] : []),
+    })),
     ...(waybills.data?.items ?? []).map((w): Task => ({
       key: w.id,
       icon: <Inbox />,

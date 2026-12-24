@@ -1,5 +1,5 @@
-import { Button, Descriptions } from 'antd';
-import { Ban, Navigation, Pencil } from 'lucide-react';
+import { Button, Descriptions, Form } from 'antd';
+import { Ban, CircleCheck, Navigation, Pencil, UserRoundPen } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { api, useAction, useApi, type Params } from '../api';
@@ -13,7 +13,7 @@ import MissionForm from './MissionForm';
 import { LoadPanel, LoadTags } from './MissionLoad';
 import { KM_SOURCE_LABEL } from './RouteKm';
 import { RETURN_MODES, TransportModal } from './Transport';
-import { Loaded, ObjectCell, PagedTable, RowActions, rowLink, SidePanel, StatusTag, useConfirm } from './ui';
+import { FormModal, InstantPicker, Loaded, ObjectCell, PagedTable, required, RowActions, rowLink, SidePanel, StatusTag, useConfirm } from './ui';
 
 const contact = (name: string | null, phone: string | null, label: string) =>
   name || phone ? <div key={label}>{label} : {[name, phone].filter(Boolean).join(', ')}</div> : null;
@@ -30,7 +30,8 @@ export function MissionTable({ params, filters, toolbar, emptyAction }: { params
   const [search, setSearch] = useSearchParams();
   const [editing, setEditing] = useState<Mission | null>(null);
   const [assigning, setAssigning] = useState<Mission | null>(null);
-  const { run } = useAction();
+  const [delivering, setDelivering] = useState<Mission | null>(null);
+  const { run, pending } = useAction();
   const confirm = useConfirm();
   const opened = search.get('mission');
   const open = (id: string | null) => setSearch((previous) => {
@@ -49,7 +50,10 @@ export function MissionTable({ params, filters, toolbar, emptyAction }: { params
     );
     return (
       <RowActions menu={[
-        ...(waiting ? [{ key: 'edit', label: 'Modifier', icon: <Pencil />, onClick: () => setEditing(m) }] : []),
+        ...(waiting ? [{ key: 'edit', label: 'Modifier', icon: <Pencil />, onClick: () => setEditing(m) }] : [
+          { key: 'delivered', label: 'Déclarer livrée…', icon: <CircleCheck />, onClick: () => setDelivering(m) },
+          { key: 'relay', label: 'Confier à un autre conducteur…', icon: <UserRoundPen />, onClick: () => setAssigning(m) },
+        ]),
         { key: 'cancel', label: 'Annuler la mission', icon: <Ban />, danger: true, onClick: cancel },
       ]}>
         {waiting
@@ -84,6 +88,14 @@ export function MissionTable({ params, filters, toolbar, emptyAction }: { params
         {opened && <MissionDetail id={opened} actions={actions} onOpen={open} />}
       </SidePanel>
       {editing && <MissionForm mission={editing} onClose={() => setEditing(null)} />}
+      <FormModal<{ deliveredAt: string }>
+        title={`Déclarer ${delivering?.reference ?? 'la mission'} livrée`} open={!!delivering} onClose={() => setDelivering(null)} pending={pending} okText="Déclarer livrée"
+        onSubmit={({ deliveredAt }) => run(() => api.post(`/missions/${delivering!.id}/delivered`, { deliveredAt }), 'Mission livrée')}
+      >
+        <Form.Item name="deliveredAt" label="Livrée le" rules={required} extra="Quand le conducteur n'a pas pu le dire dans l'application. Vérifiez ensuite les kilomètres dans « Transport ».">
+          <InstantPicker />
+        </Form.Item>
+      </FormModal>
       <AssignMissionModal mission={assigning} onClose={() => setAssigning(null)} />
     </>
   );

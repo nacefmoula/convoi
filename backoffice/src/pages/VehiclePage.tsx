@@ -1,8 +1,8 @@
 import { Button, Descriptions, Flex } from 'antd';
 import { Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { api, emptyToNull, useAction, useApi } from '../api';
+import { api, changed, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import VehicleCostPanel from '../cost/VehicleCostPanel';
 import { AssignmentTable } from '../components/AssignmentTable';
@@ -36,12 +36,15 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
   const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
   const { run, pending } = useAction();
+  const opened = useRef<object>({}); // valeurs affichées à l'ouverture du formulaire
   const confirm = useConfirm();
 
   const now = new Date().toISOString();
   const current = vehicle.assignments.find((a) => a.startAt <= now);
   const other = truck ? current?.trailer : current?.truck;
   const params = { [truck ? 'truckId' : 'trailerId']: vehicle.id };
+
+  const initial = { ...vehicle, ...(truck ? {} : { usefulLengthM: Number(vehicle.usefulLengthM ?? 13.6) }), firstRegisteredAt: toDay(vehicle.firstRegisteredAt), nextMaintenanceAt: toDay(vehicle.nextMaintenanceAt) };
 
   return (
     <>
@@ -58,7 +61,7 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
           ),
         }] : undefined}
       >
-        {canEdit && <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>}
+        {canEdit && <Button type="primary" onClick={() => { opened.current = initial; setEditing(true); }}>Modifier</Button>}
       </PageHeader>
       <PageTabs
         activeKey={search.get('onglet') ?? 'infos'}
@@ -111,8 +114,8 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
       />
       <RepairDrawers />
       <FormModal title={`Modifier ${vehicle.code}`} open={editing} onClose={() => setEditing(false)} pending={pending} width={640}
-        initialValues={{ ...vehicle, ...(truck ? {} : { usefulLengthM: Number(vehicle.usefulLengthM ?? 13.6) }), firstRegisteredAt: toDay(vehicle.firstRegisteredAt), nextMaintenanceAt: toDay(vehicle.nextMaintenanceAt) }}
-        onSubmit={(values) => run(() => api.patch(`/${kind}/${vehicle.id}`, emptyToNull(values)), 'Modifications enregistrées')}>
+        initialValues={initial}
+        onSubmit={(values) => run(() => api.patch(`/${kind}/${vehicle.id}`, changed(opened.current, values)), 'Modifications enregistrées')}>
         <VehicleFields kind={kind} />
       </FormModal>
     </>

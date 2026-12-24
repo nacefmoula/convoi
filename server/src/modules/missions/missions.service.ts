@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { KmSource, Mission, MissionStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { addDays, parisDay } from '../../common/dates';
+import { addDays, formatInstant, parisDay } from '../../common/dates';
 import { missionPath } from '../../common/gps-distance';
 import { lockRows } from '../../common/lock';
 import { TripPart, freeDays, shiftsBetween, tripOf } from '../../common/truck-calendar';
@@ -189,6 +189,18 @@ export class MissionsService {
     }
   }
 
+  /** Le bureau déclare livrée une mission en cours : sans cela, elle resterait ouverte et hors du résultat si le conducteur ne peut plus le dire. */
+  async deliveredByOffice(id: string, at: Date, actor: AuthUser) {
+    await this.change(id, actor, async (before, tx) => {
+      if (before.status !== 'IN_PROGRESS' || !before.driverId || !before.startedAt) throw new ConflictException("Cette mission n'est pas en cours");
+      const since = before.loadedAt ?? before.arrivedAt ?? before.enRouteAt ?? before.startedAt;
+      if (at > new Date()) throw new BadRequestException('La livraison ne peut pas être dans le futur');
+      if (at < since) throw new BadRequestException(`La dernière étape du conducteur est plus récente (${formatInstant(since)})`);
+      return { status: 'DELIVERED', deliveredAt: at, ...(await this.freezeActuals(tx, before, before.driverId, at)) };
+    });
+    return this.get(id);
+  }
+
   /** Seule une mission jamais commencée se supprime ; sinon on l'annule. */
   async remove(id: string, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
@@ -259,7 +271,7 @@ export class MissionsService {
 
   /**
    * Fige à la livraison ce qui a vraiment été fait : km d'après le GPS du conducteur pendant la mission, jours (`daysAtDelivery`),
-   * camion et remorque du service en cours. Rien de ce qui manque n'est inventé : sans position GPS, ou si le GPS a été coupé en route
+   * camion et remorque du service. Rien de ce qui manque n'est inventé : sans position GPS, ou si le GPS a été coupé en route
    * (`gpsPartialKm`, « km à vérifier »), `actualKm` reste vide et le calcul garde le prévu. Le bureau peut corriger ensuite.
    * Mission reprise en cours de route : seuls les km du deuxième conducteur sont relevés, il manque ceux du premier.
    */
@@ -275,7 +287,8 @@ export class MissionsService {
       select: { startedAt: true, endedAt: true },
     });
     const duty = await tx.dutySession.findFirst({
-      where: { driverId, status: 'ACTIVE' },
+      where: { driverId, startedAt: { lte: now }, OR: [{ endedAt: null }, { endedAt: { gte: from } }] },
+      orderBy: { startedAt: 'desc' },
       select: { assignment: { select: { truckId: true, trailerId: true } } },
     });
     const path = missionPath(positions, seenFrom, now, mission.plannedKm, pauses);

@@ -1,8 +1,8 @@
 import { Alert, App, Button, Descriptions, Flex } from 'antd';
 import { Ban, KeyRound, MessageSquare, UserX } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { api, emptyToNull, errorCode, useAction, useApi } from '../api';
+import { api, changed, errorCode, useAction, useApi } from '../api';
 import { useCan } from '../auth';
 import DriverCostPanel from '../cost/DriverCostPanel';
 import ActivationCode from '../components/ActivationCode';
@@ -43,6 +43,8 @@ function DriverDetail({ driver }: { driver: Driver }) {
   const confirm = useConfirm();
 
   const due = dueDocuments(driver);
+  const initial = { ...driver, birthDate: toDay(driver.birthDate), hiredAt: toDay(driver.hiredAt), leftOn: toDay(driver.leftOn) };
+  const opened = useRef<object>({}); // valeurs affichées à l'ouverture du formulaire
 
   const newCode = () => confirm(
     "Créer un nouveau code d'activation ?",
@@ -55,7 +57,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
 
   /** Suspendre ou sortir quelqu'un qui conduit arrête son service et libère son camion : le bureau confirme d'abord. */
   const save = async (values: Partial<Driver>) => {
-    const send = (stopWork?: boolean) => api.patch(`/drivers/${driver.id}`, { ...emptyToNull(values), stopWork });
+    const send = (stopWork?: boolean) => api.patch(`/drivers/${driver.id}`, { ...changed(opened.current, values), stopWork });
     let saved = false;
     const done = await run(async () => {
       try {
@@ -105,7 +107,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
         ]}
       >
         {exploitation && driver.status === 'ACTIVE' && <Link to={`/messagerie?conducteur=${driver.id}`}><Button icon={<MessageSquare />}>Envoyer un message</Button></Link>}
-        {!driver.anonymizedAt && <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>}
+        {!driver.anonymizedAt && <Button type="primary" onClick={() => { opened.current = initial; setEditing(true); }}>Modifier</Button>}
       </PageHeader>
       {driver.anonymizedAt && <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Conducteur anonymisé le ${day(driver.anonymizedAt)} : son identité, ses documents et ses données RH ont été effacés.`} />}
       {due.length > 0 && (
@@ -163,7 +165,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
         onClose={() => setEditing(false)}
         pending={pending}
         width={640}
-        initialValues={{ ...driver, birthDate: toDay(driver.birthDate), hiredAt: toDay(driver.hiredAt), leftOn: toDay(driver.leftOn) }}
+        initialValues={initial}
         onSubmit={save}
       >
         <DriverFields withStatus />

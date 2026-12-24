@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
-import { AssignMissionDto, CreateMissionDto, ListMissionsDto, MissionTransportDto, UpdateMissionDto } from './missions.dto';
+import { AssignMissionDto, CreateMissionDto, DeliveredMissionDto, ListMissionsDto, MissionTransportDto, UpdateMissionDto } from './missions.dto';
 import { MissionsService } from './missions.service';
 
 @ApiTags('missions')
@@ -50,6 +50,13 @@ export class MissionsController {
   @HttpCode(200)
   assign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignMissionDto, @CurrentUser() actor: AuthUser) {
     return this.missions.assign(id, dto.driverId ?? null, actor);
+  }
+
+  /** Livrée, mais pas dite dans l'application (téléphone en panne, service terminé trop tôt). */
+  @Post('missions/:id/delivered')
+  @HttpCode(200)
+  delivered(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DeliveredMissionDto, @CurrentUser() actor: AuthUser) {
+    return this.missions.deliveredByOffice(id, new Date(dto.deliveredAt), actor);
   }
 
   @Get('me/missions')
