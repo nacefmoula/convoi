@@ -57,6 +57,9 @@ class FakeApi implements Api {
     address = value;
   }
 
+  /// Adresses e-mail présentées à la connexion.
+  final logins = <String>[];
+
   bool onDuty = false, active = true;
 
   /// Service en cours : son identifiant, son début, et s'il a été démarré sur ce téléphone.
@@ -161,6 +164,7 @@ class FakeApi implements Api {
 
   @override
   Future<Map<String, dynamic>> login(Map<String, dynamic> body) async {
+    logins.add(body['email'] as String);
     if (unreachable) throw ApiException('Pas de connexion avec le bureau.', unreachable: true);
     if (body['password'] != 'Demo1234!') throw ApiException('Identifiant ou mot de passe incorrect', status: 401);
     return {
@@ -405,15 +409,17 @@ class FakeAwake implements Awake {
 /// Empreinte ou visage simulés : [enrolled] = enregistrée sur le téléphone, [recognized] = réponse du doigt ou du visage.
 /// [pending] garde la fenêtre du système ouverte (l'écran de verrouillage reste visible).
 class FakeBiometrics implements BiometricService {
-  FakeBiometrics({this.enrolled = true, this.recognized = true});
-  bool enrolled, recognized;
+  bool enrolled = true;
+  Recognition answer = Recognition.yes;
   int asked = 0;
-  Completer<bool>? pending;
+
+  /// Tant qu'il n'est pas terminé, la fenêtre du système reste ouverte.
+  Completer<Recognition>? pending;
   @override
   Future<bool> available() async => enrolled;
   @override
-  Future<bool> authenticate(String reason) async {
+  Future<Recognition> authenticate(String reason) async {
     asked++;
-    return pending?.future ?? recognized;
+    return pending?.future ?? answer;
   }
 }

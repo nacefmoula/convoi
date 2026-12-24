@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../adaptive.dart';
+import '../cover.dart';
 import '../data.dart';
 import '../format.dart';
 import '../models.dart';
@@ -128,7 +129,7 @@ class DrivingScreen extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final mission = nextMission(ref.watch(missionsProvider).value ?? const []);
     final next = mission?.next;
-    return Scaffold(
+    return CoverScreen(child: Scaffold(
       body: SafeArea(
         // Texte très grand ou petit écran : l'information défile au lieu de déborder
         child: LayoutBuilder(
@@ -170,6 +171,6 @@ class DrivingScreen extends ConsumerWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }

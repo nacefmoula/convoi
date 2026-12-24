@@ -24,6 +24,18 @@ void _repeat(Ref ref) {
   ref.onDispose(timer.cancel);
 }
 
+/// Ce qui empêche de déconnecter ce téléphone, en clair ; `null` : rien.
+Future<String?> logoutBlocker(WidgetRef ref) async {
+  // Sans cela, le service resterait ouvert et le bureau verrait « GPS coupé »
+  if (ref.read(dutyProvider).value?.thisDevice ?? false) return 'Terminez votre service avant de vous déconnecter.';
+  // Une fin de service pas encore partie serait bloquée ici jusqu'à la prochaine connexion
+  final outbox = ref.read(outboxProvider);
+  await outbox?.flush();
+  final waiting = outbox?.lastStep;
+  if (waiting == null) return null;
+  return 'Votre ${waiting.step.label} de ${hour(waiting.at)} n’est pas encore arrivée au bureau. Déconnectez-vous quand le réseau sera revenu.';
+}
+
 /// Service en cours, ou `null` hors service.
 final dutyProvider = AsyncNotifierProvider<DutyController, Duty?>(DutyController.new);
 
@@ -186,29 +198,6 @@ class SosController extends AsyncNotifier<Sos?> {
     state = AsyncData(Sos.fromJson(sos as Json));
     ref.invalidateSelf(); // lance le suivi rapproché
   }
-}
-
-/// L'écran SOS est affiché : il passe devant l'écran réduit de conduite et les messages. C'est l'écran lui-même qui le dit
-/// (`SosScreen`) : s'il disparaît, même par une déconnexion, le bouton SOS remarche toujours.
-final sosOpenProvider = NotifierProvider<SosOpen, bool>(SosOpen.new);
-
-class SosOpen extends Notifier<bool> {
-  Timer? _opening;
-
-  @override
-  bool build() {
-    ref.onDispose(() => _opening?.cancel());
-    return false;
-  }
-
-  /// Vrai si l'écran peut s'ouvrir : pas déjà affiché, ni demandé à l'instant.
-  bool opening() {
-    if (state || (_opening?.isActive ?? false)) return false;
-    _opening = Timer(const Duration(milliseconds: 500), () {});
-    return true;
-  }
-
-  void set(bool open) => ref.mounted ? state = open : null;
 }
 
 /// Mission à faire maintenant : celle en cours, sinon la prochaine prévue.

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'data.dart';
 import 'feel.dart';
 import 'main.dart';
 import 'theme.dart';
@@ -13,7 +12,7 @@ import 'widgets.dart';
 
 /// Ouvre l'écran SOS, une seule fois, même par-dessus l'écran réduit de conduite.
 void openSos(WidgetRef ref) {
-  if (ref.read(sosOpenProvider.notifier).opening()) unawaited(ref.read(routerProvider).push('/sos'));
+  if (!ref.read(sosOpenProvider)) unawaited(ref.read(routerProvider).push('/sos'));
 }
 
 /// Bouton SOS rouge et rond : appui long d'une seconde (un anneau se remplit), puis vibration.

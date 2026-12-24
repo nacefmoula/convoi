@@ -88,16 +88,6 @@ void main() {
       expect(find.text('Démarrer mon service'), findsOneWidget);
     });
 
-    testWidgets('option active et refusé ou annulé : retour à la connexion par mot de passe, option gardée', (tester) async {
-      bio.recognized = false;
-      await start(tester);
-      expect(find.text('Me connecter'), findsWidgets);
-      expect(find.text('Démarrer mon service'), findsNothing);
-      expect(api.logouts, 1, reason: 'la session de cet appareil est fermée côté bureau');
-      expect(store.data.containsKey('accessToken'), isFalse);
-      expect(store.data['biometric.u1'], 'oui', reason: "l'option sert à la prochaine ouverture");
-    });
-
     testWidgets('option coupée : aucune demande, aucun écran de verrouillage', (tester) async {
       await start(tester, option: false);
       expect(bio.asked, 0);
@@ -115,32 +105,11 @@ void main() {
       bio.pending = Completer();
       await start(tester);
       expect(find.text('Application verrouillée'), findsOneWidget);
-      bio.pending!.complete(true);
+      bio.pending!.complete(Recognition.yes);
       bio.pending = null;
       await tester.pumpAndSettle();
       expect(find.text('Application verrouillée'), findsNothing);
       expect(find.text('Démarrer mon service'), findsOneWidget);
-    });
-
-    testWidgets('« Utiliser mon mot de passe » ouvre la connexion', (tester) async {
-      bio.pending = Completer();
-      await start(tester);
-      await tester.tap(find.text('Utiliser mon mot de passe'));
-      await tester.pumpAndSettle();
-      expect(find.text('Application verrouillée'), findsNothing);
-      expect(find.text('Démarrer mon service'), findsNothing);
-      expect(store.data['biometric.u1'], 'oui');
-    });
-
-    testWidgets('mot de passe saisi après un refus : connecté sans nouveau verrou, option encore active', (tester) async {
-      bio.recognized = false;
-      await start(tester);
-      await tester.enterText(find.byType(TextFormField).first, 'm.martin@convoi.example');
-      await tester.enterText(find.byType(TextFormField).last, 'Demo1234!');
-      await tap(tester, 'Me connecter');
-      expect(bio.asked, 1, reason: "la connexion par mot de passe n'appelle pas l'empreinte");
-      expect(find.text('Application verrouillée'), findsNothing);
-      expect(store.data['biometric.u1'], 'oui');
     });
   });
 
@@ -215,14 +184,14 @@ void main() {
       expect(find.text("Déverrouiller avec l'empreinte ou le visage"), findsOneWidget);
       expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
 
-      bio.recognized = false;
+      bio.answer = Recognition.no;
       await tester.tap(find.byType(SwitchListTile));
       await tester.pumpAndSettle();
       expect(bio.asked, 1);
       expect(store.data.containsKey('biometric.u1'), isFalse, reason: "non reconnu : l'option reste coupée");
       expect(find.textContaining('non reconnu'), findsOneWidget);
 
-      bio.recognized = true;
+      bio.answer = Recognition.yes;
       await tester.tap(find.byType(SwitchListTile));
       await tester.pumpAndSettle();
       expect(store.data['biometric.u1'], 'oui');

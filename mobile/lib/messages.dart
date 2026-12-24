@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api.dart';
 import 'data.dart';
+import 'main.dart';
 import 'models.dart';
 import 'session.dart';
 import 'tracking.dart';
@@ -57,9 +58,10 @@ class Later extends Notifier<Set<String>> {
   void add(String id) => state = {...state, id};
 }
 
-/// Message à montrer en plein écran, le plus ancien d'abord. Aucun en roulant, pendant un SOS ou avant la fin de la formation.
+/// Message à montrer en plein écran, le plus ancien d'abord. Aucun en roulant, pendant un SOS, avant la fin de la formation
+/// ou sur l'écran verrouillé (il attend, sans sonner).
 final messageToShowProvider = Provider<Message?>((ref) {
-  final ready = ref.watch(sessionProvider.select((s) => s.value?.user != null && s.value!.trained && s.value!.accessDone));
+  final ready = ref.watch(sessionProvider.select((s) => s.value?.user != null && s.value!.trained && s.value!.accessDone && !s.value!.locked));
   if (!ready || ref.watch(sosOpenProvider) || ref.watch(gpsProvider.select((g) => g.driving))) return null;
   final later = ref.watch(laterProvider);
   return ref.watch(unreadProvider).where((m) => !later.contains(m.id)).lastOrNull;

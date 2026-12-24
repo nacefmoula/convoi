@@ -46,14 +46,11 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   bool _addingPhoto = false;
 
   late final WaitingState _queued;
-  late final SosOpen _open;
 
   @override
   void initState() {
     super.initState();
     _queued = ref.read(waitingProvider.notifier);
-    _open = ref.read(sosOpenProvider.notifier);
-    Future.microtask(() => _open.set(true));
     // Photo prise juste avant qu'Android ne ferme l'application : elle part au bureau, sans rien demander
     if (ref.read(draftsProvider).claim(_route) case Draft(:final taken?, :final fields)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _sendPhoto(fields['sos'] as String, taken) : null);
@@ -64,10 +61,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   void dispose() {
     _retry?.cancel();
     // Plus de renvoi automatique : l'appel n'attend plus « en ligne »
-    Future.microtask(() {
-      _queued.sos(false);
-      _open.set(false);
-    });
+    Future.microtask(() => _queued.sos(false));
     super.dispose();
   }
 

@@ -203,6 +203,27 @@ void main() {
         }
       });
 
+      test('mot de passe saisi pendant le renouvellement : le refus de l\'ancien jeton ne ferme pas la nouvelle session', () async {
+        var expired = false;
+        api.onExpired = () => expired = true;
+        final asked = Completer<void>(), refused = Completer<void>();
+        routes = {
+          '/me/missions': (_) => (401, {'message': 'Unauthorized'}),
+          '/auth/login': (_) => (200, {'accessToken': 'neuf', 'refreshToken': 'neuf'}),
+          '/auth/refresh': (_) async {
+            asked.complete();
+            await refused.future;
+            return (401, {'message': 'Session expirée'});
+          },
+        };
+        final reading = expectLater(api.get('/me/missions'), throwsA(isA<ApiException>()));
+        await asked.future;
+        await api.login({'email': 'm'}); // le jeton n'est pas encore écrit sur le téléphone
+        refused.complete();
+        await reading;
+        expect(expired, isFalse);
+      });
+
       test('déconnexion pendant le renouvellement : aucun jeton n\'est réécrit', () async {
         routes = {
           '/me/missions': recent,

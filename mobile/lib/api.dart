@@ -211,8 +211,10 @@ class Api {
   /// Fait ou non ; sinon, la panne passagère s'il y en a une. Seul un 401 ferme la session : réseau perdu ou bureau en panne,
   /// le jeton gardé reste valable tant que le nouveau n'a pas servi, on réessaiera avec lui.
   Future<(bool, DioException?)> _refresh() async {
+    final account = _account;
+    String? refreshToken;
     try {
-      final refreshToken = await _store.read('refreshToken');
+      refreshToken = await _store.read('refreshToken');
       if (refreshToken == null) return (false, null);
       final answer = (await _plain.post<Map<String, dynamic>>('/auth/refresh', data: {'refreshToken': refreshToken})).data!;
       final access = answer['accessToken'] as String;
@@ -225,7 +227,8 @@ class Api {
       return (true, null);
     } on DioException catch (error) {
       final status = error.response?.statusCode;
-      if (status == 401) onExpired?.call();
+      // Mot de passe saisi sur l'écran verrouillé pendant l'attente : ce refus ne concerne plus la session en cours
+      if (status == 401 && account == _account && await _store.read('refreshToken') == refreshToken) onExpired?.call();
       return (false, ApiException.retryable(status) ? error : null);
     } catch (error) {
       // Réponse illisible, stockage indisponible : comme une coupure
