@@ -414,7 +414,7 @@ Commencez toujours par `./production.sh etat`, puis `./production.sh journaux ap
 
 - [ ] Le site s'ouvre en `https://`, avec le cadenas, et `http://` y renvoie.
 - [ ] `https://<votre domaine>/docs` n'affiche pas la documentation technique, seulement le site.
-- [ ] Un e-mail d'essai (une facture envoyée à votre propre adresse) arrive bien, et pas dans les indésirables.
+- [ ] Un e-mail d'essai (un **devis** envoyé à votre propre adresse, pas une facture : une facture émise prend un numéro officiel) arrive bien, et pas dans les indésirables.
 - [ ] `./production.sh essai-restauration --distant` se termine par « Essai réussi ».
 - [ ] Une copie de `.env.production` et de la clé Android est rangée hors du serveur.
 - [ ] Un conducteur s'est connecté sur un vrai téléphone, a démarré un service, scanné une lettre de voiture et terminé son service.
@@ -426,4 +426,4 @@ Commencez toujours par `./production.sh etat`, puis `./production.sh journaux ap
 
 Les photos sont allégées avant l'envoi (1 600 pixels au plus, qualité 70), sur le téléphone comme sur le site. Mesuré sur six vraies photos de camions : 4,0 Mo en moyenne à la prise de vue, **0,25 Mo envoyé** (de 0,15 à 0,31 Mo).
 
-Exemple, à adapter : 10 conducteurs, 2 missions par jour et 5 photos par mission donnent 25 Mo par jour, soit environ 6,5 Go par an. Les sauvegardes gardées sur le serveur en prennent autant. Un disque de 75 Go suffit donc pour environ quatre ans ; `./production.sh etat` affiche la place restante.
+Exemple, à adapter : 10 conducteurs, 2 missions par jour et 5 photos par mission donnent 25 Mo par jour, soit environ 6,5 Go par an. Les sauvegardes gardées sur le serveur en prennent autant, et l'essai de restauration a besoin d'une troisième copie le temps du contrôle. Un disque de 75 Go suffit donc pour environ trois ans ; `./production.sh etat` affiche la place restante.
