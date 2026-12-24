@@ -23,7 +23,7 @@ flutter build apk --release --target-platform "${PLATEFORMES:-android-arm,androi
 
 # Contrôle du fichier obtenu : signature, connexions non chiffrées, version
 sdk="$(sed -n 's/^sdk.dir=//p' android/local.properties)"
-outils="$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)"
+outils="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
 signature="$("$outils/apksigner" verify --print-certs "$sortie")"
 ! grep -q 'CN=Android Debug' <<< "$signature" || { echo "Signé avec la clé de test : fichier refusé." >&2; exit 1; }
 manifeste="$("$outils/aapt2" dump xmltree --file AndroidManifest.xml "$sortie")"
