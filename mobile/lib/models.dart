@@ -24,11 +24,14 @@ class Vehicle {
 /// Service ouvert.
 class Duty {
   Duty.fromJson(Json json)
-      : active = json['status'] == 'ACTIVE',
+      : id = json['id'] as String,
+        active = json['status'] == 'ACTIVE',
         startedAt = _date(json['startedAt'])!,
         thisDevice = json['thisDevice'] == true,
         truck = Vehicle.fromJson((json['assignment'] as Json)['truck'] as Json),
         trailer = Vehicle.maybe((json['assignment'] as Json)['trailer']);
+
+  final String id;
 
   /// Faux : en pause.
   final bool active;

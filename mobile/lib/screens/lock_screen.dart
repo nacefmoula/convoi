@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_name.dart';
 import '../biometrics.dart';
+import '../clock.dart';
 import '../data.dart';
 import '../session.dart';
 import '../widgets.dart';

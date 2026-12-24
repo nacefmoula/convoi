@@ -34,7 +34,7 @@ class Shell extends StatelessWidget {
         onSelected: (index) => tabs.goBranch(index, initialLocation: index == tabs.currentIndex),
         action: (size) => SosButton(size: size),
         // Chaque onglet limite lui-même sa largeur (ContentMaxWidth)
-        body: Column(children: [const _ServiceBar(), const OfflineBanner(), const _SosNotice(), Expanded(child: tabs)]),
+        body: Column(children: [const _ServiceBar(), const OfflineBanner(), const NoticeBanner(), const _SosNotice(), Expanded(child: tabs)]),
       );
 }
 
@@ -44,7 +44,7 @@ class _ServiceBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final duty = ref.watch(dutyProvider).value;
+    final service = ref.watch(dutyProvider), duty = service.value;
     final gps = ref.watch(gpsProvider.select((g) => g.status));
     return Container(
       width: double.infinity,
@@ -55,7 +55,9 @@ class _ServiceBar extends ConsumerWidget {
         switch (duty?.active) {
           true => const StatusTag('En service', LucideIcons.truck, Tone.blue),
           false => const StatusTag('Pause', LucideIcons.pause, Tone.gold),
-          null => const StatusTag('Hors service', LucideIcons.moon, Tone.neutral),
+          null when service.hasValue => const StatusTag('Hors service', LucideIcons.moon, Tone.neutral),
+          // Pas encore lu, ou bureau injoignable : ne rien affirmer
+          null => const StatusTag('En attente du bureau', LucideIcons.clock, Tone.neutral),
         },
         ...switch (gps) {
           GpsStatus.off => const [],

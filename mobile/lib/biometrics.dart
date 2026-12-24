@@ -48,6 +48,3 @@ final biometricAvailableProvider = FutureProvider.autoDispose<bool>((ref) => ref
 
 /// Délai sans activité (ou passé en arrière-plan) au bout duquel l'application se reverrouille.
 final lockDelayProvider = Provider((ref) => const Duration(minutes: 5));
-
-/// L'heure, à part pour que les tests puissent avancer le temps passé en arrière-plan.
-final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);

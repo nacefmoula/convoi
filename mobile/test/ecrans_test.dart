@@ -10,7 +10,6 @@ import 'package:convoi_conducteur/external.dart';
 import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/main.dart';
 import 'package:convoi_conducteur/messages.dart';
-import 'package:convoi_conducteur/offline.dart';
 import 'package:convoi_conducteur/photos.dart';
 import 'package:convoi_conducteur/sos_button.dart';
 import 'package:material_ui/material_ui.dart';
@@ -224,12 +223,12 @@ void main() {
     testWidgets('bandeau tant que des positions n\'ont pas pu partir, puis reprise automatique', (tester) async {
       inService();
       await start(tester);
-      expect(find.text(OfflineBanner.label), findsNothing);
+      expect(find.textContaining('Hors ligne'), findsNothing);
 
       api.offline = true;
       gps.add(Place(latitude: 45, longitude: 4, at: DateTime.now(), speedKmh: 0));
       await tester.pumpAndSettle();
-      expect(find.text('Hors ligne : positions et SOS en attente'), findsOneWidget);
+      expect(find.text('Hors ligne : positions en attente'), findsOneWidget);
       expect(api.positions, isEmpty);
 
       // Le réseau revient : la file repart seule, sans geste du conducteur
@@ -237,7 +236,7 @@ void main() {
       await tester.pump(const Duration(seconds: 21));
       await tester.pumpAndSettle();
       expect(api.positions, hasLength(1));
-      expect(find.text(OfflineBanner.label), findsNothing);
+      expect(find.textContaining('Hors ligne'), findsNothing);
     });
 
     testWidgets('un SOS qui n\'est pas parti met le bandeau, et il part au retour du réseau', (tester) async {
@@ -249,11 +248,11 @@ void main() {
       await tester.tap(find.text('Accident'));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
-      expect(find.text(OfflineBanner.label), findsOneWidget);
+      expect(find.text('Hors ligne : SOS en attente'), findsOneWidget);
       api.offline = false;
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
-      expect(find.text(OfflineBanner.label), findsNothing);
+      expect(find.textContaining('Hors ligne'), findsNothing);
       expect(api.sosCalls, isNotEmpty);
     });
   });

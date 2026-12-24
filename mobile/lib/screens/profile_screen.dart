@@ -8,6 +8,8 @@ import '../api.dart';
 import '../adaptive.dart';
 import '../biometrics.dart';
 import '../data.dart';
+import '../format.dart';
+import '../outbox.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -54,6 +56,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     Future<void> logout() async {
       // Sans cela, le service resterait ouvert et le bureau verrait « GPS coupé »
       if (ref.read(dutyProvider).value?.thisDevice ?? false) return say(context, 'Terminez votre service avant de vous déconnecter.', error: true);
+      // Une fin de service pas encore partie serait bloquée ici jusqu'à la prochaine connexion
+      final outbox = ref.read(outboxProvider);
+      await outbox?.flush();
+      if (outbox?.lastStep case final waiting? when context.mounted) {
+        return say(context, 'Votre ${waiting.step.label} de ${hour(waiting.at)} n’est pas encore arrivée au bureau. Déconnectez-vous quand le réseau sera revenu.', error: true);
+      }
       await session.logout();
     }
 

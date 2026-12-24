@@ -90,11 +90,14 @@ enum NoticeTone { gold, red }
 
 /// Bandeau d'attention : couleur, icône et texte.
 class Notice extends StatelessWidget {
-  const Notice(this.text, {super.key, this.tone = NoticeTone.gold, this.icon = LucideIcons.triangleAlert, this.onTap});
+  const Notice(this.text, {super.key, this.tone = NoticeTone.gold, this.icon = LucideIcons.triangleAlert, this.onTap, this.onClose});
   final String text;
   final NoticeTone tone;
   final IconData icon;
   final VoidCallback? onTap;
+
+  /// Avis à fermer une fois lu.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +119,8 @@ class Notice extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(child: Text(text)),
               if (onTap != null) Icon(LucideIcons.chevronRight, color: color),
+              if (onClose != null)
+                IconButton(onPressed: onClose, icon: Icon(LucideIcons.x, color: color), tooltip: 'Fermer cet avis', constraints: const BoxConstraints(minWidth: 56, minHeight: 56)),
             ]),
           ),
         ),

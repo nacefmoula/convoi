@@ -128,7 +128,7 @@ void main() {
           final error = tester.takeException();
           expect(error, isNull, reason: error is FlutterError ? error.toStringDeep() : '$error');
           // Le bandeau est sous la barre de service : les onglets, pas les écrans de saisie ou de détail
-          expect(find.text(OfflineBanner.label), path == '/mission/m1' ? findsNothing : findsOneWidget);
+          expect(find.textContaining('Hors ligne'), path == '/mission/m1' ? findsNothing : findsOneWidget);
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
           semantics.dispose();

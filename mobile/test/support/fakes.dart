@@ -59,6 +59,27 @@ class FakeApi implements Api {
 
   bool onDuty = false, active = true;
 
+  /// Service en cours : son identifiant, son début, et s'il a été démarré sur ce téléphone.
+  String session = 's1';
+  DateTime startedAt = DateTime.now();
+  bool thisDevice = true;
+
+  /// Gestes du service et positions reçus par le bureau, dans l'ordre : (« pause », heure) ou (« positions », nombre).
+  final duty = <(String, Object?)>[];
+
+  /// Réponse en retard : la prochaine lecture de cette route donne l'état du moment, mais n'arrive qu'à la fin.
+  final late = <String, Completer<void>>{};
+
+  /// Prochaines réponses en erreur, par route (« /me/positions »…).
+  final refusals = <String, List<ApiException>>{};
+  void _refuse(String path) {
+    if (offline) throw ApiException('Pas de connexion avec le bureau.', unreachable: true);
+    if (refusals[path] case [final first, ...]) {
+      refusals[path]!.removeAt(0);
+      throw first;
+    }
+  }
+
   /// Tant qu'il n'est pas terminé, le bureau « répond » aux missions et au service : les squelettes de chargement restent à l'écran.
   Completer<void>? hold;
 
@@ -131,7 +152,7 @@ class FakeApi implements Api {
   Map<String, dynamic> get _duty => {
         'session': onDuty
             ? {
-                'status': active ? 'ACTIVE' : 'PAUSED', 'startedAt': DateTime.now().toIso8601String(), 'thisDevice': true,
+                'id': session, 'status': active ? 'ACTIVE' : 'PAUSED', 'startedAt': startedAt.toUtc().toIso8601String(), 'thisDevice': thisDevice,
                 'assignment': {'truck': _truck, 'trailer': _trailer},
               }
             : null,
@@ -156,7 +177,16 @@ class FakeApi implements Api {
 
   @override
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
+    final delay = late.remove(path);
+    final answer = await _get(path);
+    await delay?.future;
+    return answer;
+  }
+
+  Future<dynamic> _get(String path) async {
     if (path == '/me/missions' || path == '/me/duty/current') await hold?.future;
+    // Hors ligne, seul le service est coupé d'office ; une autre route se refuse avec [refusals]
+    if (path == '/me/duty/current' || refusals.containsKey(path)) _refuse(path);
     final todo = [for (final target in ['truck', 'trailer']) if (!inspected.contains(target)) target];
     final items = [{'code': 'C1', 'label': 'Pneus et feux OK'}];
     return jsonDecode(jsonEncode(switch (path) {
@@ -207,6 +237,21 @@ class FakeApi implements Api {
       }
       return _leaves;
     }
+    if (path.startsWith('/me/duty/') || path == '/me/positions') {
+      _refuse(path);
+      final step = path.split('/').last;
+      if (step == 'positions') {
+        final sent = (body! as Map)['positions'] as List;
+        duty.add((step, sent.length));
+        positions.addAll(sent);
+        return null;
+      }
+      if (step != 'start') {
+        // Mêmes refus que l'API : déjà dans cet état, ou aucun service
+        if (!onDuty || (step == 'pause' && !active) || (step == 'resume' && active)) throw ApiException('Déjà fait', status: 409);
+        duty.add((step, (body as Map?)?['at']));
+      }
+    }
     switch (path) {
       case '/me/sos':
         sosCalls.add((body! as Map).cast());
@@ -217,6 +262,7 @@ class FakeApi implements Api {
       case '/me/duty/start':
         if (inspected.length < 2) throw ApiException('État des lieux obligatoire', status: 409);
         onDuty = active = true;
+        startedAt = DateTime.now();
       case '/me/duty/pause':
         active = false;
       case '/me/duty/resume':
@@ -236,9 +282,6 @@ class FakeApi implements Api {
       case '/me/missions/m1/deliver':
         mission = 'DELIVERED';
         stamps['deliver'] = DateTime.now().toUtc().toIso8601String();
-      case '/me/positions':
-        if (offline) throw ApiException('Pas de connexion avec le bureau.');
-        positions.addAll((body! as Map)['positions'] as List);
     }
     return _duty;
   }

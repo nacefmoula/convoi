@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:convoi_conducteur/access.dart';
 import 'package:convoi_conducteur/api.dart';
 import 'package:convoi_conducteur/biometrics.dart';
+import 'package:convoi_conducteur/clock.dart';
 import 'package:convoi_conducteur/external.dart';
 import 'package:convoi_conducteur/location.dart';
 import 'package:convoi_conducteur/main.dart';
@@ -59,11 +60,13 @@ void main() {
 
   /// Le téléphone passe en arrière-plan, puis revient [away] plus tard.
   Future<void> background(WidgetTester tester, Duration away) async {
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
     now = now.add(away);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
     await tester.pumpAndSettle();
   }
 

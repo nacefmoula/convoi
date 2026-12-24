@@ -21,7 +21,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
 
   @override
   Future<List<Message>> build() async {
-    if (ref.watch(sessionProvider.select((s) => s.value?.user?.id)) == null) return const [];
+    if (await connectedUser(ref) == null) return const [];
     final timer = Timer(const Duration(seconds: 10), ref.invalidateSelf);
     ref.onDispose(timer.cancel);
     final messages = listOf((await _api.get('/me/messages') as Json)['items'], Message.fromJson);

@@ -5,6 +5,13 @@ import 'package:geolocator/geolocator.dart';
 /// Une mesure GPS, aux unités de l'API.
 class Place {
   const Place({required this.latitude, required this.longitude, required this.at, this.speedKmh = 0, this.heading, this.accuracyM});
+  Place.fromJson(Map<String, dynamic> json)
+      : latitude = (json['latitude'] as num).toDouble(),
+        longitude = (json['longitude'] as num).toDouble(),
+        speedKmh = (json['speedKmh'] as num).toDouble(),
+        heading = (json['heading'] as num?)?.toDouble(),
+        accuracyM = (json['accuracyM'] as num?)?.toDouble(),
+        at = DateTime.parse(json['recordedAt'] as String);
   final double latitude, longitude, speedKmh;
   final double? heading, accuracyM;
   final DateTime at;
@@ -31,18 +38,20 @@ class NoLocation implements Exception {
 class LocationSource {
   static const every = Duration(seconds: 10);
 
-  Place _place(Position p) => Place(
+  /// Une valeur illisible (« NaN ») ne pourrait pas partir, et bloquerait les positions suivantes.
+  @visibleForTesting
+  static Place place(Position p) => Place(
         latitude: p.latitude,
         longitude: p.longitude,
         at: p.timestamp,
-        speedKmh: (p.speed * 3.6).clamp(0, 300).toDouble(),
+        speedKmh: p.speed.isFinite ? (p.speed * 3.6).clamp(0, 300).toDouble() : 0,
         heading: p.heading >= 0 && p.heading <= 360 ? p.heading : null,
-        accuracyM: p.accuracy.clamp(0, 10000).toDouble(),
+        accuracyM: p.accuracy.isFinite ? p.accuracy.clamp(0, 10000).toDouble() : null,
       );
 
   Future<Place> current({Duration limit = const Duration(seconds: 20)}) async {
     try {
-      return _place(await Geolocator.getCurrentPosition(
+      return place(await Geolocator.getCurrentPosition(
         locationSettings: defaultTargetPlatform == TargetPlatform.android
             ? AndroidSettings(accuracy: LocationAccuracy.high, forceLocationManager: true, timeLimit: limit)
             : LocationSettings(accuracy: LocationAccuracy.high, timeLimit: limit),
@@ -77,7 +86,7 @@ class LocationSource {
         ),
       _ => const LocationSettings(accuracy: LocationAccuracy.high),
     };
-    return Geolocator.getPositionStream(locationSettings: settings).map(_place);
+    return Geolocator.getPositionStream(locationSettings: settings).map(place);
   }
 
   Future<void> openSettings() => Geolocator.openLocationSettings();

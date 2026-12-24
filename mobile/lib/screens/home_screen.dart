@@ -141,7 +141,11 @@ class _OnDuty extends ConsumerStatefulWidget {
 
 class _OnDutyState extends ConsumerState<_OnDuty> {
   late final Timer _clock;
+  Timer? _guard;
   bool _pending = false;
+
+  /// « Reprendre » prend aussitôt la place de « Pause » : pendant une seconde, un double toucher ne doit pas faire les deux.
+  bool _guarded = false;
 
   @override
   void initState() {
@@ -152,15 +156,22 @@ class _OnDutyState extends ConsumerState<_OnDuty> {
   @override
   void dispose() {
     _clock.cancel();
+    _guard?.cancel();
     super.dispose();
   }
 
   Future<void> _run(Future<void> Function() action, String done, {bool strong = false}) async {
+    if (_pending) return;
     setState(() => _pending = true);
     final ok = await attempt(context, action);
     if (!mounted) return;
-    setState(() => _pending = false);
+    setState(() {
+      _pending = false;
+      _guarded = ok;
+    });
     if (!ok) return;
+    _guard?.cancel();
+    _guard = Timer(const Duration(seconds: 1), () => setState(() => _guarded = false));
     // Fin de service : retour marqué ; pause et reprise : léger
     strong ? Feel.strong() : Feel.light();
     say(context, done);
@@ -191,8 +202,8 @@ class _OnDutyState extends ConsumerState<_OnDuty> {
         Row(children: [
           Expanded(
             child: duty.active
-                ? OutlinedButton.icon(style: compact, onPressed: _pending ? null : () => _run(controller.pause, 'Pause : suivi suspendu'), icon: const Icon(LucideIcons.pause), label: const Text('Pause'))
-                : FilledButton.icon(style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 64)), onPressed: _pending ? null : () => _run(controller.resume, 'Service repris'), icon: const Icon(LucideIcons.play), label: const Text('Reprendre')),
+                ? OutlinedButton.icon(style: compact, onPressed: _pending || _guarded ? null : () => _run(controller.pause, 'Pause : suivi suspendu'), icon: const Icon(LucideIcons.pause), label: const Text('Pause'))
+                : FilledButton.icon(style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 64)), onPressed: _pending || _guarded ? null : () => _run(controller.resume, 'Service repris'), icon: const Icon(LucideIcons.play), label: const Text('Reprendre')),
           ),
           const SizedBox(width: 12),
           Expanded(child: OutlinedButton.icon(style: compact, onPressed: _pending ? null : end, icon: const Icon(LucideIcons.square), label: const Text('Terminer'))),

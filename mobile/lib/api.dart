@@ -1,3 +1,4 @@
+import 'dart:io' show HttpDate;
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -62,7 +63,7 @@ String newRequestId() {
 
 /// Message d'erreur affichable tel quel au conducteur.
 class ApiException implements Exception {
-  ApiException(this.message, {this.status, this.code, this.unreachable = false});
+  ApiException(this.message, {this.status, this.code, this.unreachable = false, this.retryAfter});
   final String message;
 
   /// Motif lisible par l'application, par exemple « MILEAGE_UNUSUAL ».
@@ -74,6 +75,13 @@ class ApiException implements Exception {
 
   /// La demande est partie, mais aucun serveur n'a répondu.
   final bool unreachable;
+
+  /// Attente demandée par le serveur avant un nouvel essai (`Retry-After`).
+  final Duration? retryAfter;
+
+  /// Échec passager : la même demande pourra passer plus tard. Sans réseau, session à renouveler (401), trop lent (408),
+  /// trop tôt (425), trop de demandes (429) ou panne du serveur. Tout autre refus est définitif.
+  bool get temporary => switch (status) { null || 401 || 408 || 425 || 429 => true, final code => code >= 500 };
   @override
   String toString() => message;
 }
@@ -95,12 +103,16 @@ class Api {
     _plain.interceptors.add(address);
     _dio.interceptors.add(QueuedInterceptorsWrapper(
       onRequest: (options, handler) async {
+        options.extra['account'] = _account;
         final token = await _store.read('accessToken');
         if (token != null) options.headers['Authorization'] = 'Bearer $token';
         handler.next(options);
       },
       onError: (error, handler) async {
-        if (error.response?.statusCode != 401 || !await _renew()) return handler.next(error);
+        // Un autre conducteur s'est connecté depuis : sa session ne doit jamais servir à cette demande
+        if (error.response?.statusCode != 401 || error.requestOptions.extra['account'] != _account) return handler.next(error);
+        final failed = await _renew(error);
+        if (failed != null) return handler.next(failed);
         try {
           final options = error.requestOptions..headers['Authorization'] = 'Bearer ${await _store.read('accessToken')}';
           // Un formulaire déjà parti ne se renvoie pas tel quel
@@ -114,6 +126,9 @@ class Api {
   }
 
   final Store _store;
+
+  /// Change à chaque connexion : une demande partie avant n'appartient plus au compte connecté.
+  int _account = 0;
 
   /// Session refusée par le bureau (expirée, appareil révoqué) : retour à la connexion.
   void Function()? onExpired;
@@ -152,17 +167,21 @@ class Api {
     }
   }
 
-  Future<bool> _renew() async {
+  /// Renouvelle le jeton d'accès. `null` : fait ; sinon, l'erreur à rendre au conducteur.
+  Future<DioException?> _renew(DioException refused) async {
     final refreshToken = await _store.read('refreshToken');
-    if (refreshToken == null) return false;
+    if (refreshToken == null) return refused;
     try {
       final response = await _plain.post<Map<String, dynamic>>('/auth/refresh', data: {'refreshToken': refreshToken});
       await _store.write('accessToken', response.data!['accessToken'] as String);
-      return true;
+      return null;
     } on DioException catch (error) {
-      // Sans réseau, la session reste valable : on réessaiera
-      if (error.response?.statusCode case 401 || 403) onExpired?.call();
-      return false;
+      if (error.response?.statusCode case 401 || 403) {
+        onExpired?.call();
+        return refused;
+      }
+      // Réseau perdu ou bureau en panne : la session reste valable, il ne faut pas dire « votre session a expiré »
+      return error;
     }
   }
 
@@ -171,8 +190,27 @@ class Api {
       return (await call()).data as T;
     } on DioException catch (error) {
       final body = error.response?.data;
-      throw ApiException(humanMessage(error, body is Map ? body['message'] : null), status: error.response?.statusCode, code: body is Map ? body['code'] as String? : null, unreachable: error.response == null);
+      throw ApiException(
+        humanMessage(error, body is Map ? body['message'] : null),
+        status: error.response?.statusCode,
+        code: body is Map ? body['code'] as String? : null,
+        unreachable: error.response == null,
+        retryAfter: retryAfter(error.response?.headers.value('retry-after')),
+      );
     }
+  }
+
+  /// `Retry-After` : des secondes ou une date. Une heure au plus, pour qu'une valeur absurde ne bloque pas les envois.
+  @visibleForTesting
+  static Duration? retryAfter(String? header, {DateTime? now}) {
+    if (header == null) return null;
+    var wait = switch (int.tryParse(header.trim())) { final int seconds => Duration(seconds: seconds), _ => null };
+    try {
+      wait ??= HttpDate.parse(header).difference(now ?? DateTime.now());
+    } catch (_) {
+      return null;
+    }
+    return wait.isNegative ? Duration.zero : wait > const Duration(hours: 1) ? const Duration(hours: 1) : wait;
   }
 
   /// Dit ce qui s'est passé et quoi faire. Les messages précis du bureau (« Camion déjà affecté »…) sont gardés ;
@@ -209,7 +247,12 @@ class Api {
     return technical ? 'Une information est manquante ou incorrecte. Vérifiez ce que vous avez saisi, puis réessayez.' : text;
   }
 
-  Future<Map<String, dynamic>> login(Map<String, dynamic> body) => _run(() => _plain.post('/auth/login', data: body));
+  Future<Map<String, dynamic>> login(Map<String, dynamic> body) async {
+    final data = await _run<Map<String, dynamic>>(() => _plain.post('/auth/login', data: body));
+    _account++;
+    return data;
+  }
+
   Future<void> activate(Map<String, dynamic> body) => _run<dynamic>(() => _plain.post('/auth/activate', data: body));
   Future<void> logout() => _run<dynamic>(() => _dio.post('/auth/logout'));
 
