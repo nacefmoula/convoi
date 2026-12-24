@@ -65,7 +65,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   void dispose() {
     _retry?.cancel();
     // Plus de renvoi automatique : l'appel n'attend plus « en ligne »
-    Future.microtask(() => _queued.sos(false));
+    scheduleMicrotask(() => _queued.sos(false));
     super.dispose();
   }
 

@@ -22,12 +22,12 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   // Retour des réglages du téléphone : relire les autorisations
-  late final _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(accessProvider));
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle;
+    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(accessProvider));
   }
 
   @override

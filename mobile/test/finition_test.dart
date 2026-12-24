@@ -151,7 +151,7 @@ void main() {
   });
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
-    gps.close();
+    unawaited(gps.close());
   });
 
   group('1. lancement', () {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,7 +32,7 @@ class _MessageAlertState extends ConsumerState<MessageAlert> {
   Future<void> _read() async {
     setState(() => _pending = true);
     final ok = await attempt(context, () => ref.read(messagesProvider.notifier).read(widget.message.id));
-    if (ok) HapticFeedback.mediumImpact();
+    if (ok) unawaited(HapticFeedback.mediumImpact());
     if (mounted) setState(() => _pending = false);
   }
 

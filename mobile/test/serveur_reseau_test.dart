@@ -23,8 +23,8 @@ void main() {
         seen.add(request.uri.path);
         request.response
           ..headers.contentType = ContentType.json
-          ..write(jsonEncode(convoi ? {'status': 'ok'} : {'autre': 'service'}))
-          ..close();
+          ..write(jsonEncode(convoi ? {'status': 'ok'} : {'autre': 'service'}));
+        unawaited(request.response.close());
       });
     });
     tearDown(() => server.close(force: true));
@@ -263,7 +263,7 @@ void main() {
       final arrived = Completer<void>(), answer = Completer<void>();
       routes = {
         '/me/positions': (request) async {
-          if (request.headers.value('authorization') == 'Bearer karim') return (200, {});
+          if (request.headers.value('authorization') == 'Bearer karim') return (200, <String, Object>{});
           arrived.complete();
           await answer.future;
           return (401, {'message': 'Unauthorized'});

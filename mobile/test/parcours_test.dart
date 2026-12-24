@@ -396,7 +396,7 @@ void main() {
 
   testWidgets('lettre de voiture : envoi repris sans doublon, sauf si le conducteur la corrige entre-temps', (tester) async {
     await start(tester);
-    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/lettre');
+    unawaited(GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/lettre'));
     await tester.pumpAndSettle();
     await tap(tester, 'Photographier la lettre');
     if (find.text("Autoriser l'appareil photo").evaluate().isNotEmpty) await tap(tester, "Autoriser l'appareil photo");

@@ -27,7 +27,7 @@ class _System implements LocalAuthentication {
   }) async {
     texts = authMessages;
     expect(biometricOnly, isTrue);
-    return answer is bool ? answer as bool : throw answer;
+    return answer is bool ? answer as bool : Error.throwWithStackTrace(answer, StackTrace.current);
   }
 
   @override

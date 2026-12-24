@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,7 +22,7 @@ class _FirstAccessScreenState extends ConsumerState<FirstAccessScreen> {
   @override
   void initState() {
     super.initState();
-    _advance(0);
+    unawaited(_advance(0));
   }
 
   Future<void> _advance(int from) async {

@@ -95,7 +95,7 @@ class FakeApi implements Api {
   /// Bug ou réponse illisible : erreur qui n'est pas une [ApiException], par route.
   final broken = <String, Object>{};
   void _refuse(String path) {
-    if (broken[path] case final error?) throw error;
+    if (broken[path] case final error?) Error.throwWithStackTrace(error, StackTrace.current);
     if (offline) throw ApiException('Pas de connexion avec le bureau.', unreachable: true);
     if (refusals[path] case [final first, ...]) {
       refusals[path]!.removeAt(0);
@@ -220,7 +220,7 @@ class FakeApi implements Api {
           'assignment': {'id': assignment, 'from': '2026-12-16', 'to': '2026-12-20', 'byOffice': byOffice, 'truck': {..._truck, 'mileageKm': mileage}, 'trailer': _trailer},
           'documents': [{'label': 'FIMO / FCO', 'status': 'EXPIRED'}],
           'inspections': {for (final target in ['truck', 'trailer']) target: {'required': true, 'done': inspected.contains(target)}},
-          'checklists': emptyChecklists ? {'truck': [], 'trailer': []} : {'truck': items, 'trailer': items},
+          'checklists': emptyChecklists ? {'truck': <Object>[], 'trailer': <Object>[]} : {'truck': items, 'trailer': items},
           'canStart': todo.isEmpty && !onDuty,
           'blockers': [for (final target in todo) 'État des lieux obligatoire : $target'],
         },
@@ -281,7 +281,7 @@ class FakeApi implements Api {
       case '/me/sos':
         sosCalls.add((body! as Map).cast());
         await sending?.future;
-        if (broken[path] case final error?) throw error;
+        if (broken[path] case final error?) Error.throwWithStackTrace(error, StackTrace.current);
         if (offline) throw ApiException('Pas de connexion avec le bureau.');
         return sos = {'id': 's1', 'sosNature': sosCalls.last['nature'], 'status': 'OPEN', 'createdAt': DateTime.now().toIso8601String(), 'photos': <dynamic>[]};
       case '/me/maintenance-requests':

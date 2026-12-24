@@ -17,14 +17,14 @@ class CoverScreen extends ConsumerStatefulWidget {
 }
 
 class _CoverScreenState extends ConsumerState<CoverScreen> {
-  late final _back = ref.read(routerProvider).backButtonDispatcher.createChildBackButtonDispatcher()
-    ..addCallback(_onBack)
-    ..takePriority();
+  late final ChildBackButtonDispatcher _back;
 
   @override
   void initState() {
     super.initState();
-    _back;
+    _back = ref.read(routerProvider).backButtonDispatcher.createChildBackButtonDispatcher()
+      ..addCallback(_onBack)
+      ..takePriority();
   }
 
   @override

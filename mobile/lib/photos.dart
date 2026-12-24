@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -189,7 +190,7 @@ Future<void> recoverPhoto(BuildContext context, WidgetRef ref) async {
     final draft = user == null ? null : await drafts.recover(user, now, () => camera.lost().catchError((_) => null));
     if (draft != null && context.mounted) {
       drafts.restored = draft;
-      context.push(draft.route);
+      unawaited(context.push(draft.route));
       // Le nouvel écran retire d'abord les messages du précédent
       await WidgetsBinding.instance.endOfFrame;
       await WidgetsBinding.instance.endOfFrame;
