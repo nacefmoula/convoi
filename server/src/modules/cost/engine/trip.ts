@@ -14,6 +14,8 @@ export interface TripInput {
   /** Jours mobilisés pour l'aller (par défaut 1) et pour le retour (par défaut 0). */
   outDays?: number;
   returnDays?: number;
+  /** Jours du conducteur pour tout le déplacement, s'ils diffèrent de ceux du camion. */
+  driverDays?: number;
   tollsCents?: number;
   /** Péages du retour ; par défaut ceux de l'aller. */
   returnTollsCents?: number;
@@ -71,7 +73,7 @@ const kmCostCents = (km: number, ckMc: number) => mulDiv(km * ckMc, 1, MC_PER_CE
 
 function parts(km: number, days: number, tolls: number, fees: number, input: TripInput): CostParts {
   const ckCents = kmCostCents(km, input.ckMc);
-  const ccCents = days * input.ccCentsPerDay;
+  const ccCents = (input.driverDays ?? days) * input.ccCentsPerDay;
   const cjCents = days * input.cjCentsPerDay;
   return { km, days, ckCents, ccCents, cjCents, tollsCents: tolls, feesCents: fees, totalCents: ckCents + ccCents + cjCents + tolls + fees };
 }
@@ -88,7 +90,7 @@ function checkCount(value: number | undefined, name: string) {
 }
 
 export function computeTrip(input: TripInput): TripResult {
-  for (const [name, value] of [['km aller', input.outKm], ['km retour', input.returnKm], ['jours aller', input.outDays], ['jours retour', input.returnDays]] as const) {
+  for (const [name, value] of [['km aller', input.outKm], ['km retour', input.returnKm], ['jours aller', input.outDays], ['jours retour', input.returnDays], ['jours du conducteur', input.driverDays]] as const) {
     checkCount(value, name);
   }
   for (const [name, value] of [['CK', input.ckMc], ['CC', input.ccCentsPerDay], ['CJ', input.cjCentsPerDay], ['péages', input.tollsCents ?? 0], ['péages retour', input.returnTollsCents ?? 0], ['frais', input.extraFeesCents ?? 0]] as const) {

@@ -14,6 +14,7 @@ import { FilesService } from '../files/files.service';
 import { UploadedFileData } from '../files/upload';
 import { SettingsService } from '../settings/settings.service';
 import { ListVehiclesDto } from './fleet.dto';
+import { retirement } from './retirement';
 
 export type VehicleKind = 'truck' | 'trailer';
 
@@ -83,7 +84,7 @@ export class VehiclesService {
 
   async create(kind: VehicleKind, dto: VehicleInput, actor: AuthUser) {
     const id = await this.prisma.$transaction(async (tx) => {
-      const data = toData(dto) as Prisma.TruckUncheckedCreateInput;
+      const data = { ...toData(dto), ...(kind === 'truck' ? retirement(null, dto.status) : {}) } as Prisma.TruckUncheckedCreateInput;
       const created = await this.model(kind, tx).create({ data });
       await this.audit.log({ actor, action: 'CREATE', entity: VEHICLE[kind].entity, entityId: created.id, after: created }, tx);
       return created.id;
@@ -98,7 +99,7 @@ export class VehiclesService {
         await lockRows(tx, VEHICLE[kind].entity, [id]);
         await requireNoImmobilizingBreakdown(tx, { [VEHICLE[kind].key]: id });
       }
-      const after = await this.model(kind, tx).update({ where: { id }, data: toData(dto) });
+      const after = await this.model(kind, tx).update({ where: { id }, data: { ...toData(dto), ...(kind === 'truck' ? retirement(before.status, dto.status) : {}) } });
       await this.audit.log({ actor, action: 'UPDATE', entity: VEHICLE[kind].entity, entityId: id, before, after }, tx);
       // Véhicule retiré : ses matériels sont détachés (affectations closes, écrites dans le journal)
       if (after.status === 'RETIRED' && before.status !== 'RETIRED') await detachEquipment(tx, this.audit, { [VEHICLE[kind].key]: id } as { truckId: string } | { trailerId: string }, actor);

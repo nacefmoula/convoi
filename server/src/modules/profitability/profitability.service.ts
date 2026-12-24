@@ -3,7 +3,7 @@
 import { Injectable } from '@nestjs/common';
 import { CostReturnMode, KmSource, Prisma } from '@prisma/client';
 import { addDays, formatDay, parisDay, parisMidnight, toDate, today } from '../../common/dates';
-import { TruckTrip, excessDays, mergeTrips } from '../../common/truck-calendar';
+import { TruckTrip, excessDays, tripOf } from '../../common/truck-calendar';
 import { daysOff } from '../../common/working-days';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CostFuelService } from '../cost/cost-fuel.service';
@@ -29,15 +29,14 @@ const result = (revenueCents: number, costCents: number, alertPpm: number) => {
 };
 
 /** Transport prévu et réel d'une mission, tel que la compta peut le corriger à l'écran. */
-const transportOf = (m: { plannedKm: number | null; plannedKmSource: KmSource | null; plannedDays: number | null; plannedTollsCents: number | null; actualKm: number | null; actualDays: number | null; actualTollsCents: number | null; costCalculationId: string | null; returnMode: CostReturnMode; returnLoadedKm: number | null; gpsPartialKm: number | null }) => ({
+const transportOf = (m: { plannedKm: number | null; plannedKmSource: KmSource | null; plannedDays: number | null; plannedTollsCents: number | null; actualKm: number | null; actualDays: number | null; actualDriverDays: number | null; actualTollsCents: number | null; costCalculationId: string | null; returnMode: CostReturnMode; returnLoadedKm: number | null; gpsPartialKm: number | null; loadingMeters: Prisma.Decimal | null }) => ({
   plannedKm: m.plannedKm, plannedKmSource: m.plannedKmSource, plannedDays: m.plannedDays, plannedTollsCents: m.plannedTollsCents,
-  actualKm: m.actualKm, actualDays: m.actualDays, actualTollsCents: m.actualTollsCents, costCalculationId: m.costCalculationId,
-  returnMode: m.returnMode, returnLoadedKm: m.returnLoadedKm, gpsPartialKm: m.gpsPartialKm,
+  actualKm: m.actualKm, actualDays: m.actualDays, actualDriverDays: m.actualDriverDays, actualTollsCents: m.actualTollsCents, costCalculationId: m.costCalculationId,
+  returnMode: m.returnMode, returnLoadedKm: m.returnLoadedKm, gpsPartialKm: m.gpsPartialKm, loadingMeters: m.loadingMeters?.toNumber() ?? null,
 });
 
 /** Frais déjà dans l'estimation (carburant, péages, indemnités de déplacement du conducteur) : jamais ajoutés une seconde fois. */
 const INCLUDED_EXPENSES = ['CARBURANT', 'PEAGE', 'REPAS', 'HEBERGEMENT'];
-const ADDED_EXPENSES = ['PARKING', 'AUTRE'];
 const NOT_INVOICED_LIMIT = 300;
 /** Marge, en jours, pour retrouver les missions qui touchent celles de la période. */
 const NEIGHBOUR_DAYS = 31;
@@ -73,28 +72,6 @@ export class ProfitabilityService {
     ]);
     const firsts = [mission._min.pickupAt, service._min.startedAt, invoice._min.issueDate].flatMap((d) => (d ? [d.getTime()] : []));
     return firsts.length ? new Date(`${parisDay(new Date(Math.min(...firsts)))}T00:00:00Z`) : null;
-  }
-
-  /**
-   * Jours où chaque camion fait partie du parc : du premier signe de lui (création de sa fiche, mission, affectation, début du contrat)
-   * jusqu'à la fin du contrat s'il a été restitué. En dehors, un camion sans activité n'est pas « à l'arrêt » : il n'est pas là.
-   */
-  private async fleetDays() {
-    const [trucks, missions, assignments] = await Promise.all([
-      this.prisma.truck.findMany({ select: { id: true, createdAt: true, costSheet: { select: { active: true, rentStartDate: true, leaseEndedOn: true } } } }),
-      this.prisma.mission.groupBy({ by: ['truckId'], where: { truckId: { not: null }, status: { in: ['IN_PROGRESS', 'DELIVERED'] } }, _min: { pickupAt: true } }),
-      this.prisma.assignment.groupBy({ by: ['truckId'], where: { status: { not: 'CANCELLED' } }, _min: { startAt: true } }),
-    ]);
-    const mission = new Map(missions.map((m) => [m.truckId, m._min.pickupAt]));
-    const assignment = new Map(assignments.map((a) => [a.truckId, a._min.startAt]));
-    return new Map(trucks.map((t) => {
-      const days = [t.createdAt, mission.get(t.id), assignment.get(t.id)].flatMap((d) => (d ? [parisDay(d)] : []));
-      if (t.costSheet?.rentStartDate) days.push(t.costSheet.rentStartDate.toISOString().slice(0, 10));
-      return [t.id, {
-        from: days.sort()[0],
-        to: t.costSheet && !t.costSheet.active ? t.costSheet.leaseEndedOn?.toISOString().slice(0, 10) ?? null : null,
-      }];
-    }));
   }
 
   /**
@@ -203,7 +180,7 @@ export class ProfitabilityService {
     const missionSelect = {
       id: true, reference: true, clientId: true, client: { select: { name: true } }, driverId: true, status: true,
       pickupCity: true, deliveryCity: true, pickupAt: true, deliveryAt: true, startedAt: true, deliveredAt: true,
-      plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, actualKm: true, actualDays: true, actualTollsCents: true,
+      plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, actualKm: true, actualDays: true, actualDriverDays: true, actualTollsCents: true,
       costCalculationId: true, returnMode: true, returnLoadedKm: true, gpsPartialKm: true, truckId: true, trailerId: true, loadingMeters: true, loadGroupId: true,
     } satisfies Prisma.MissionSelect;
     const invoiced = { invoice: { type: 'INVOICE' as const, status: 'ISSUED' as const, creditedTtc: { lt: this.prisma.invoice.fields.totalTtc } } };
@@ -254,7 +231,7 @@ export class ProfitabilityService {
     const drivers = [...new Set(all.flatMap((m) => m.driverId ?? []))];
     const expenses = await this.prisma.expense.findMany({
       where: { status: { in: ['APPROVED', 'REIMBURSED'] }, spentAt: { gte: period.from, lte: period.to } },
-      select: { driverId: true, category: true, amountTtc: true, vatAmount: true, spentAt: true },
+      select: { driverId: true, category: true, amountTtc: true, vatAmount: true, spentAt: true, customCategory: { select: { includedInEstimate: true } } },
     });
     const assignments = await this.prisma.assignment.findMany({
       where: { status: { not: 'CANCELLED' }, driverId: { in: [...new Set([...drivers, ...expenses.map((e) => e.driverId)])] } },
@@ -310,9 +287,10 @@ export class ProfitabilityService {
     for (const e of expenses) {
       // Tout l'écran est en HT : TTC - TVA de la note si elle est saisie, sinon TTC / 1,2
       const cents = e.vatAmount !== null ? toCents(e.amountTtc.minus(e.vatAmount)) : toCents(e.amountTtc.div(1.2));
-      if (e.vatAmount === null && ADDED_EXPENSES.includes(e.category)) estimatedHtExpenses++;
-      if (INCLUDED_EXPENSES.includes(e.category)) includedExpensesCents += cents;
-      else if (ADDED_EXPENSES.includes(e.category)) {
+      // Une catégorie ajoutée dans les Paramètres (rangée sous AUTRE) dit elle-même si le prix de revient la compte déjà
+      if (INCLUDED_EXPENSES.includes(e.category) || e.customCategory?.includedInEstimate) includedExpensesCents += cents;
+      else {
+        if (e.vatAmount === null) estimatedHtExpenses++;
         addedExpensesCents += cents;
         add(expenseByTruck, assignmentAt(e.driverId, new Date(e.spentAt.getTime() + 12 * 3_600_000))?.truckId ?? null, cents);
       }
@@ -339,19 +317,13 @@ export class ProfitabilityService {
 
     // ---------- 7. Camions à l'arrêt : jours ouvrés sans mission ni service ----------
     const trucks = await this.prisma.truck.findMany({ where: { status: { not: 'RETIRED' } }, select: { id: true, code: true, plate: true }, orderBy: { code: 'asc' } });
-    const allTrucks = await this.prisma.truck.findMany({ select: { id: true, code: true, plate: true } });
+    const allTrucks = await this.prisma.truck.findMany({ select: { id: true, code: true, plate: true }, orderBy: { code: 'asc' } });
     const trailers = await this.prisma.trailer.findMany({ select: { id: true, code: true } });
     const truckById = new Map(allTrucks.map((t) => [t.id, t]));
     const trailerById = new Map(trailers.map((t) => [t.id, t]));
 
     // Avant la toute première activité enregistrée (mission, service ou facture), le logiciel n'était pas utilisé : ces jours-là ne coûtent rien ici
-    const [firstMission, firstService, firstInvoice] = await Promise.all([
-      this.prisma.mission.aggregate({ where: { status: { in: ['IN_PROGRESS', 'DELIVERED'] } }, _min: { pickupAt: true } }),
-      this.prisma.dutySession.aggregate({ _min: { startedAt: true } }),
-      this.prisma.invoice.aggregate({ where: { status: 'ISSUED' }, _min: { issueDate: true } }),
-    ]);
-    const firsts = [firstMission._min.pickupAt, firstService._min.startedAt, firstInvoice._min.issueDate].flatMap((d) => (d ? [d.getTime()] : []));
-    const firstDay = firsts.length ? new Date(`${parisDay(new Date(Math.min(...firsts)))}T00:00:00Z`) : null;
+    const firstDay = await this.firstActivityDay();
     const last = new Date(Math.min(period.to.getTime(), today().getTime()));
     const begin = new Date(Math.max(period.from.getTime(), firstDay?.getTime() ?? Infinity));
     const workable: string[] = [];
@@ -372,8 +344,8 @@ export class ProfitabilityService {
 
     const idle = new Map<string, { days: number; cents: number }>();
     const lastDay = last.toISOString().slice(0, 10);
-    const fleet = await this.fleetDays();
-    for (const t of trucks) {
+    const fleet = await run.fleetDays();
+    for (const t of allTrucks) {
       const { from, to } = fleet.get(t.id)!;
       const idleDays = workable.filter((d) => d >= from && (!to || d <= to) && !active.get(t.id)?.has(d)).length;
       if (!idleDays) continue;
@@ -423,35 +395,52 @@ export class ProfitabilityService {
         // « OK » chiffrée, « MISSING » non chiffrée, « EARLIER » coût déjà compté dans une période précédente
         costStatus: !isCounted ? 'EARLIER' : c.status, costNote: isCounted ? c.reason : 'coût compté à la période de la première facture',
         basis: c.basis, km: c.km, returnMode: c.returnMode, returnKm: c.returnKm, returnRatePpm: c.returnRatePpm, totalKm: c.totalKm,
-        days: c.days, tollsCents: c.tollsCents, transport: transportOf(m), group: c.group ?? null,
+        days: c.days, driverDays: c.driverDays, tollsCents: c.tollsCents, transport: transportOf(m), group: c.group ?? null,
         ...result(revenue, cost, alertPpm),
       };
     }).sort((a, b) => a.reference.localeCompare(b.reference));
     for (const reference of equalShares) warnings.push(`Chargement ${reference} : mètres de plancher manquants, coût partagé à parts égales entre ses missions`);
     for (const reference of kmToCheck) warnings.push(`Chargement ${reference} : km à vérifier, le GPS a été coupé en route ; les km prévus sont comptés`);
     for (const reference of severalTrucks) warnings.push(`Chargement ${reference} : ses missions ont été livrées avec des camions différents, le coût d’un seul est compté. Dégroupez-les ou corrigez le camion`);
-    // Missions d'un même camion qui se touchent (même jour, ou l'une repart le jour où l'autre arrive) : une journée comptée plusieurs fois se voit
-    const calendars = new Map<string, Map<string, TruckTrip>>();
+    // Missions qui se touchent (même jour, ou l'une repart le jour où l'autre arrive) : une journée de camion ou de conducteur comptée
+    // plusieurs fois se voit. Les deux se contrôlent à part : un camion peut avoir deux conducteurs, un conducteur changer de camion.
+    const calendars = { truck: new Map<string, Map<string, TruckTrip>>(), driver: new Map<string, Map<string, TruckTrip>>() };
+    const crew = new Map<string, { trucks: Set<string>; drivers: Set<string> }>(); // trajet -> camions et conducteurs
     const here = new Set(countedMissions.map((m) => costOf.get(m.id)!.group?.reference ?? m.reference));
-    const utcDay = (instant: Date) => new Date(`${parisDay(instant)}T00:00:00Z`);
     const groupById = new Map(groups.map((g) => [g.id, g.missions]));
     for (const m of [...countedMissions, ...neighbours]) {
       const c = costOf.get(m.id)!;
-      if (c.status !== 'OK' || !c.truckId) continue;
-      const calendar = calendars.get(c.truckId) ?? calendars.set(c.truckId, new Map()).get(c.truckId)!;
+      if (c.status !== 'OK' || !c.truckId || !m.driverId) continue;
       const reference = c.group?.reference ?? m.reference;
-      const trips = (c.group ? groupById.get(m.loadGroupId!)! : [m]).map((one) => {
-        const [from, to] = [utcDay(one.startedAt ?? one.pickupAt), utcDay(whenOf(one))];
-        return { reference, from: from < to ? from : to, to, days: c.days };
-      });
-      calendar.set(reference, trips.reduce(mergeTrips));
-    }
-    for (const [truckId, calendar] of calendars) {
-      for (const e of excessDays([...calendar.values()])) {
-        if (!e.trips.some((t) => here.has(t.reference))) continue; // déjà signalé dans une période précédente
-        const when = e.from.getTime() === e.to.getTime() ? `le ${formatDay(e.to)}` : `du ${formatDay(e.from)} au ${formatDay(e.to)}`;
-        warnings.push(`${truckById.get(truckId)?.code ?? 'Camion'}, ${when} : ${e.days > 1 ? `${e.days} jours comptés` : '1 jour compté'} en trop (${e.trips.map((t) => t.reference).join(', ')}). Corrigez leurs jours réels (0 pour une journée déjà comptée), ou groupez-les si c’est le même trajet`);
+      const trip = tripOf(reference, (c.group ? groupById.get(m.loadGroupId!)! : [m]).map((one) => ({ start: one.startedAt ?? one.pickupAt, end: whenOf(one), days: null })));
+      for (const [calendar, id, days] of [[calendars.truck, c.truckId, c.days], [calendars.driver, m.driverId, c.driverDays]] as const) {
+        (calendar.get(id) ?? calendar.set(id, new Map()).get(id)!).set(reference, { ...trip, days });
       }
+      const who = crew.get(reference) ?? crew.set(reference, { trucks: new Set(), drivers: new Set() }).get(reference)!;
+      who.trucks.add(c.truckId);
+      who.drivers.add(m.driverId);
+    }
+    /** Jours en trop d'un calendrier, sauf ceux déjà signalés dans une période précédente. */
+    const excess = (calendar: Map<string, TruckTrip>) => excessDays([...calendar.values()]).filter((e) => e.trips.some((t) => here.has(t.reference)));
+    const several = (trips: TruckTrip[], key: 'trucks' | 'drivers') => new Set(trips.flatMap((t) => [...crew.get(t.reference)![key]])).size > 1;
+    const when = (e: { from: Date; to: Date }) => (e.from.getTime() === e.to.getTime() ? `le ${formatDay(e.to)}` : `du ${formatDay(e.from)} au ${formatDay(e.to)}`);
+    for (const [truckId, calendar] of calendars.truck) {
+      for (const e of excess(calendar)) {
+        const relay = several(e.trips, 'drivers');
+        const what = `${e.days > 1 ? `${e.days} jours${relay ? ' de camion' : ''} comptés` : `1 jour${relay ? ' de camion' : ''} compté`} en trop (${e.trips.map((t) => t.reference).join(', ')})`;
+        const advice = relay
+          ? 'Plusieurs conducteurs se sont relayés : corrigez les jours réels du camion (0 pour une journée déjà comptée) et gardez ceux de chacun dans « Jours du conducteur »'
+          : 'Corrigez leurs jours réels (0 pour une journée déjà comptée), ou groupez-les si c’est le même trajet';
+        warnings.push(`${truckById.get(truckId)?.code ?? 'Camion'}, ${when(e)} : ${what}. ${advice}`);
+      }
+    }
+    const driverExcess = [...calendars.driver].flatMap(([driverId, calendar]) => excess(calendar).filter((e) => several(e.trips, 'trucks')).map((e) => ({ driverId, ...e })));
+    const names = new Map((await this.prisma.driver.findMany({
+      where: { id: { in: driverExcess.map((e) => e.driverId) } }, select: { id: true, user: { select: { firstName: true, lastName: true } } },
+    })).map((d) => [d.id, `${d.user.firstName} ${d.user.lastName}`]));
+    for (const e of driverExcess) {
+      const trips = e.trips.map((t) => `${t.reference} avec ${[...crew.get(t.reference)!.trucks].map((id) => truckById.get(id)?.code).join(' et ')}`).join(', ');
+      warnings.push(`${names.get(e.driverId)}, ${when(e)} : ${e.days > 1 ? `${e.days} jours de conducteur comptés` : '1 jour de conducteur compté'} en trop, sur plusieurs camions (${trips}). Corrigez « Jours du conducteur » (0 pour une journée déjà comptée)`);
     }
     rowFor(null).revenueCents += unlinkedCents;
     for (const [key, adjustment] of maintenanceAdjustment) {

@@ -72,7 +72,11 @@ export class MissionTransportDto {
   @IsOptional() @IsInt() @Min(0) @Max(20_000) returnLoadedKm?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(20_000) actualKm?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(60) actualDays?: number | null;
+  /** Jours du conducteur, seulement s'ils diffèrent de ceux du camion (`null` : les mêmes). */
+  @IsOptional() @IsInt() @Min(0) @Max(60) actualDriverDays?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000) actualTollsCents?: number | null;
+  /** Mètres de plancher : corrigeables même après la livraison (partage du coût d'un chargement groupé). */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(99.99) loadingMeters?: number | null;
   @IsOptional() @IsUUID() truckId?: string | null;
   @IsOptional() @IsUUID() trailerId?: string | null;
 }

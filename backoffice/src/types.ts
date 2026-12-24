@@ -201,6 +201,8 @@ export interface Mission {
   returnLoadedKm?: number | null;
   actualKm?: number | null;
   actualDays?: number | null;
+  /** Jours du conducteur, seulement s'ils diffèrent de ceux du camion. */
+  actualDriverDays?: number | null;
   actualTollsCents?: number | null;
   actualsFrozenAt?: string | null;
   /** GPS coupé en route : km relevés, trop faibles ; le prévu est compté tant que le réel n'est pas saisi. */
@@ -899,6 +901,8 @@ export interface ProfitMissionRow extends ProfitFigures {
   returnRatePpm: number | null;
   totalKm: number;
   days: number;
+  /** Jours du conducteur : les mêmes, sauf relais ou changement de camion dans la journée. */
+  driverDays: number;
   tollsCents: number;
   transport: ProfitTransport;
   /** Chargement groupé : part de cette mission dans le coût du trajet. */
@@ -912,7 +916,9 @@ export interface ProfitTransport {
   plannedTollsCents: number | null;
   actualKm: number | null;
   actualDays: number | null;
+  actualDriverDays: number | null;
   actualTollsCents: number | null;
+  loadingMeters: number | null;
   costCalculationId: string | null;
   returnMode: ReturnMode;
   returnLoadedKm: number | null;
@@ -991,6 +997,8 @@ export interface ExpenseCategoryOption {
   label: string;
   active: boolean;
   system: boolean;
+  /** Déjà dans le prix de revient estimé : jamais ajoutée au résultat de gestion. */
+  includedInEstimate: boolean;
   used: number;
 }
 

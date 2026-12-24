@@ -373,6 +373,7 @@ model Truck {
   nextMaintenanceKm Int?
   nextMaintenanceAt DateTime?     @db.Date
   status            VehicleStatus @default(AVAILABLE)
+  retiredOn         DateTime?     @db.Date // premier jour hors du parc : ses jours d'avant restent dans le résultat de gestion
   photoId           String?       @unique
   photo             FileAsset?    @relation(fields: [photoId], references: [id])
   createdAt         DateTime      @default(now())
@@ -702,6 +703,7 @@ model Mission {
   // Transport RÉEL, figé à la livraison (km depuis le GPS) et corrigeable au bureau. Le calcul prend le réel s'il existe.
   actualKm             Int?
   actualDays           Int?
+  actualDriverDays     Int? // jours du conducteur, seulement s'ils diffèrent de ceux du camion (relais, changement de camion dans la journée)
   actualTollsCents     Int?
   actualsFrozenAt      DateTime?
   // GPS coupé en route : km relevés, trop faibles pour servir de réel (`actualKm` reste vide, le prévu compte). Effacé dès que le bureau saisit les km réels.
@@ -1069,15 +1071,17 @@ model Expense {
 /// Catégories de frais proposées au conducteur. Les six d'origine (`system`) correspondent à l'énumération
 /// ExpenseCategory : on peut les renommer ou les désactiver, pas les supprimer. Les autres sont ajoutées dans les Paramètres.
 model ExpenseCategoryOption {
-  id        String    @id @default(uuid())
-  code      String    @unique
-  label     String
-  active    Boolean   @default(true)
-  system    Boolean   @default(false)
-  position  Int       @default(0)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  expenses  Expense[]
+  id                 String    @id @default(uuid())
+  code               String    @unique
+  label              String
+  active             Boolean   @default(true)
+  system             Boolean   @default(false)
+  // Déjà dans le prix de revient estimé (carburant, péages, déplacements) : jamais ajoutée une seconde fois au résultat de gestion
+  includedInEstimate Boolean   @default(false)
+  position           Int       @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  expenses           Expense[]
 }
 
 /// Unité de décompte des congés payés : 30 jours ouvrables (lundi au samedi) ou 25 jours ouvrés (lundi au vendredi) par an.

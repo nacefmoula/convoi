@@ -17,7 +17,7 @@ const FIELDS: Record<string, string> = {
   spentOn: 'La date', natureId: 'La nature', supplier: 'Le fournisseur', amountTtcCents: 'Le montant TTC', vatCents: 'La TVA', payment: 'Le moyen de paiement', paidBy: 'Le champ Payé par',
   amount: 'Le montant', vatAmount: 'La TVA', quantity: 'La quantité', unitPrice: 'Le prix unitaire', unitPriceHt: 'Le prix unitaire', designation: 'La désignation', vatRate: 'Le taux de TVA', lines: 'Les lignes',
   reason: 'Le motif', comment: 'Le commentaire', body: 'Le message', subject: 'L’objet', label: 'Le nom', description: 'La description', status: 'Le statut', type: 'Le type',
-  plannedKm: 'Les km prévus', plannedDays: 'Les jours prévus', plannedTollsCents: 'Les péages prévus', actualKm: 'Les km réels', actualDays: 'Les jours réels', actualTollsCents: 'Les péages réels',
+  plannedKm: 'Les km prévus', plannedDays: 'Les jours prévus', plannedTollsCents: 'Les péages prévus', actualKm: 'Les km réels', actualDays: 'Les jours réels', actualDriverDays: 'Les jours du conducteur', actualTollsCents: 'Les péages réels',
   // Coûts d'un véhicule et contrat de location
   holding: 'Le mode de détention', monthlyRentCents: 'Le loyer mensuel', rentMonths: 'La durée du contrat', rentStartDate: 'Le début du contrat', rentEndDate: 'La fin du contrat',
   purchasePriceCents: 'Le prix d’achat', amortizationYears: 'La durée d’amortissement', residualValueCents: 'La valeur résiduelle',

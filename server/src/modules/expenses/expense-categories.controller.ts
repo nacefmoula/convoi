@@ -12,6 +12,10 @@ export class CreateExpenseCategoryDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString() @IsNotEmpty() @MaxLength(40)
   label: string;
+
+  /** Déjà comprise dans le prix de revient estimé : jamais ajoutée au résultat de gestion. */
+  @Optional() @IsBoolean()
+  includedInEstimate?: boolean;
 }
 
 export class UpdateExpenseCategoryDto {
@@ -20,6 +24,9 @@ export class UpdateExpenseCategoryDto {
 
   @Optional() @IsBoolean()
   active?: boolean;
+
+  @Optional() @IsBoolean()
+  includedInEstimate?: boolean;
 }
 
 /** Catégories de frais : gérées par le SUPER_ADMIN, lues par l'application du conducteur. */
@@ -37,7 +44,7 @@ export class ExpenseCategoriesController {
 
   @Post('expense-categories')
   create(@Body() dto: CreateExpenseCategoryDto, @CurrentUser() actor: AuthUser) {
-    return this.categories.create(dto.label, actor);
+    return this.categories.create(dto, actor);
   }
 
   @Patch('expense-categories/:id')
