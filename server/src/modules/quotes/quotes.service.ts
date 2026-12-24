@@ -3,6 +3,7 @@ import { Prisma, QuoteStatus } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, formatDay, parisDay, toDate, today } from '../../common/dates';
 import { lockRows } from '../../common/lock';
+import { assertSeen, requestKey } from '../../common/resend';
 import { nextNumber } from '../../common/numbering';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -115,16 +116,20 @@ export class QuotesService {
     }
   }
 
-  async create({ lines, ...dto }: CreateQuoteDto, actor: AuthUser) {
+  async create({ lines, requestId, ...dto }: CreateQuoteDto, actor: AuthUser) {
     const issueDate = today();
     const validUntil = toDate(dto.validUntil) ?? addDays(issueDate, 30);
     this.checkValidity(issueDate, validUntil);
     await this.checkClient(dto.clientId);
     await this.checkCalculations(lines);
     const id = await this.prisma.$transaction(async (tx) => {
+      const key = await requestKey(tx, requestId, actor);
+      const known = key && (await tx.quote.findUnique({ where: { requestId: key }, select: { id: true } }));
+      if (known) return known.id; // déjà créé : seule la réponse s'était perdue
       const quote = await tx.quote.create({
         data: {
           ...dto,
+          requestId: key,
           number: await nextNumber(tx, 'D', issueDate),
           issueDate,
           validUntil,
@@ -139,12 +144,13 @@ export class QuotesService {
     return this.get(id);
   }
 
-  async update(id: string, { lines, ...dto }: UpdateQuoteDto, actor: AuthUser) {
+  async update(id: string, { lines, seenAt, ...dto }: UpdateQuoteDto, actor: AuthUser) {
     if (dto.clientId) await this.checkClient(dto.clientId);
     if (lines) await this.checkCalculations(lines);
     await this.prisma.$transaction(async (tx) => {
       const before = await this.lockToChange(tx, id);
       this.checkDraft(before.status);
+      assertSeen(seenAt, before.updatedAt);
       const validUntil = toDate(dto.validUntil) ?? undefined;
       this.checkValidity(before.issueDate, validUntil ?? before.validUntil);
       if (lines) await tx.quoteLine.deleteMany({ where: { quoteId: id } });
@@ -236,7 +242,8 @@ export class QuotesService {
     const subject = `Devis ${quote.number} - Convoi`;
     const text = dto.message ?? `Bonjour,\n\nVeuillez trouver ci-joint le devis ${quote.number}.\n\nCordialement,\nConvoi`;
     const prepare = async () => {
-      await this.prisma.$transaction((tx) => this.lock(tx, id)); // laisse finir une modification commencée juste avant
+      const { status, updatedAt } = await this.prisma.$transaction((tx) => this.lock(tx, id)); // laisse finir une modification commencée juste avant
+      if (status === 'DRAFT') assertSeen(dto.seenAt, updatedAt);
       return { to, subject, text, attachment: await this.pdf(id) };
     };
     await this.mail.sendOnce(id, prepare, (doubt) => this.prisma.$transaction(async (tx) => {

@@ -50,7 +50,14 @@ export class MissionsService {
     private readonly audit: AuditService,
   ) {}
 
-  async list({ page, pageSize, ...where }: ListMissionsDto) {
+  async list({ page, pageSize, from, to, q, ...filters }: ListMissionsDto) {
+    const contains = { contains: q, mode: 'insensitive' as const };
+    const where: Prisma.MissionWhereInput = {
+      ...filters,
+      deliveryAt: from ? { gte: new Date(from) } : undefined,
+      pickupAt: to ? { lt: new Date(to) } : undefined,
+      OR: q ? [{ reference: contains }, { pickupCity: contains }, { deliveryCity: contains }, { client: { name: contains } }] : undefined,
+    };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.mission.findMany({
         where,

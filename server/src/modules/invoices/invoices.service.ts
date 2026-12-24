@@ -4,6 +4,7 @@ import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, formatDay, toDate, today } from '../../common/dates';
 import { isProduction } from '../../common/env';
 import { lockKey, lockRows } from '../../common/lock';
+import { assertSeen, requestKey } from '../../common/resend';
 import { nextNumber } from '../../common/numbering';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -49,7 +50,9 @@ export class InvoicesService {
     private readonly mail: MailService,
   ) {}
 
-  async list({ page, pageSize, ...where }: ListInvoicesDto) {
+  async list({ page, pageSize, q, ...filters }: ListInvoicesDto) {
+    const contains = { contains: q, mode: 'insensitive' as const };
+    const where: Prisma.InvoiceWhereInput = { ...filters, OR: q ? [{ number: contains }, { client: { name: contains } }] : undefined };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.invoice.findMany({
         where,
@@ -83,10 +86,12 @@ export class InvoicesService {
   // ---------- brouillons ----------
 
   /** Facture directe. */
-  async create(dto: CreateInvoiceDto, actor: AuthUser) {
+  async create({ requestId, ...dto }: CreateInvoiceDto, actor: AuthUser) {
     const id = await this.prisma.$transaction(async (tx) => {
+      const { key, known } = await this.alreadySent(tx, requestId, actor);
+      if (known) return known;
       await this.checkContent(tx, dto);
-      return this.createDraft(tx, dto, actor);
+      return this.createDraft(tx, dto, actor, { requestId: key });
     });
     return this.get(id);
   }
@@ -119,9 +124,10 @@ export class InvoicesService {
     return this.create({ clientId, contractId: sameContract ? contractId : null, lines }, actor);
   }
 
-  async update(id: string, dto: UpdateInvoiceDto, actor: AuthUser) {
+  async update(id: string, { seenAt, ...dto }: UpdateInvoiceDto, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
       const before = await this.lockDraft(tx, id);
+      assertSeen(seenAt, before.updatedAt);
       const { lines, ...fields } = dto;
       if (before.type === 'CREDIT_NOTE') {
         if (dto.clientId || dto.contractId || lines?.some((l) => l.waybillId)) {
@@ -175,13 +181,16 @@ export class InvoicesService {
       loadingMeters: line.loadingMeters?.toNumber() ?? null,
     }));
     const { clientId, contractId, vatExemptionNote } = invoice;
-    const creditId = await this.prisma.$transaction((tx) =>
-      this.createDraft(tx, { clientId, contractId, vatExemptionNote, lines }, actor, {
+    const creditId = await this.prisma.$transaction(async (tx) => {
+      const { key, known } = await this.alreadySent(tx, dto.requestId, actor);
+      if (known) return known;
+      return this.createDraft(tx, { clientId, contractId, vatExemptionNote, lines }, actor, {
         type: 'CREDIT_NOTE',
         creditedInvoiceId: id,
         creditReason: dto.reason,
-      }),
-    );
+        requestId: key,
+      });
+    });
     return this.get(creditId);
   }
 
@@ -190,12 +199,14 @@ export class InvoicesService {
   /**
    * Numéro, date, PDF définitif et gel du client, en une seule transaction : si une étape échoue,
    * le numéro n'est pas consommé. `on` : toujours le jour même, sauf pour les données de démonstration.
+   * `seenAt` : version affichée à la personne qui émet ; modifiée depuis, l'émission est refusée.
    */
-  async issue(id: string, actor: AuthUser, on?: Date) {
+  async issue(id: string, actor: AuthUser, { on, seenAt }: { on?: Date; seenAt?: string } = {}) {
     // Lus avant la transaction : dedans, ils demanderaient une deuxième connexion à la base (test « transactions »)
     const [company, { invoiceFooter }] = await Promise.all([this.settings.company(), this.settings.templates()]);
     await this.files.transaction(actor, async (tx, files) => {
       const draft = await this.lockDraft(tx, id);
+      assertSeen(seenAt, draft.updatedAt);
       const { lines } = draft;
       const isCredit = draft.type === 'CREDIT_NOTE';
       if (isCredit) await this.lockIssued(tx, draft.creditedInvoiceId!); // d'autres avoirs ont pu être émis depuis le brouillon
@@ -274,11 +285,13 @@ export class InvoicesService {
    * Paiement reçu, ou remboursement d'un trop-perçu (`refund`), enregistré en négatif.
    * Un montant supérieur au reste dû est refusé (code `PAYMENT_ABOVE_DUE`), sauf confirmation : le client a vraiment trop payé.
    */
-  async addPayment(id: string, { refund, confirmOverpayment, ...dto }: CreatePaymentDto, actor: AuthUser) {
+  async addPayment(id: string, { refund, confirmOverpayment, requestId, ...dto }: CreatePaymentDto, actor: AuthUser) {
     const paidOn = toDate(dto.paidOn) as Date;
     if (paidOn > today()) throw new BadRequestException('La date de règlement est dans le futur');
     await this.prisma.$transaction(async (tx) => {
+      const key = await requestKey(tx, requestId, actor);
       const invoice = await this.lockIssued(tx, id);
+      if (key && (await tx.payment.count({ where: { requestId: key } }))) return; // déjà enregistré : seule la réponse s'était perdue
       const due = withBalance(invoice).balanceDue!;
       if (refund) {
         if (due.gte(0)) throw new ConflictException('Rien à rembourser : cette facture n’a pas de trop-perçu');
@@ -287,7 +300,7 @@ export class InvoicesService {
         const message = due.gt(0) ? `Montant supérieur au reste dû (${money(due)})` : 'Cette facture n’a plus rien à payer';
         throw new ConflictException({ statusCode: 409, code: 'PAYMENT_ABOVE_DUE', message });
       }
-      const payment = await tx.payment.create({ data: { ...dto, amount: refund ? -dto.amount : dto.amount, paidOn, invoiceId: id } });
+      const payment = await tx.payment.create({ data: { ...dto, amount: refund ? -dto.amount : dto.amount, paidOn, invoiceId: id, requestId: key } });
       await this.audit.log({ actor, action: 'CREATE', entity: 'Payment', entityId: payment.id, after: payment }, tx);
       await this.refreshPayment(tx, id, actor);
     });
@@ -308,6 +321,13 @@ export class InvoicesService {
   }
 
   // ---------- règles ----------
+
+  /** Même envoi que tout à l'heure (réponse perdue, double-clic) : la facture déjà créée. */
+  private async alreadySent(tx: Tx, requestId: string | undefined, actor: AuthUser) {
+    const key = await requestKey(tx, requestId, actor);
+    const known = key && (await tx.invoice.findUnique({ where: { requestId: key }, select: { id: true } }));
+    return { key, known: known ? known.id : undefined };
+  }
 
   private async createDraft(
     tx: Tx,

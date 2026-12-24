@@ -99,7 +99,8 @@ export class UsersService {
         const admins = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE "role" = 'SUPER_ADMIN' AND "isActive" = true ORDER BY "id" FOR UPDATE`;
         if (!admins.some((admin) => admin.id !== id)) throw new ConflictException('Il doit rester au moins un super administrateur actif');
       }
-      if (dto.isActive === false) await this.closeSessions(tx, id);
+      // Rôle changé : l'écran ouvert garderait l'ancien menu. Il se reconnecte, avec ses nouveaux droits
+      if (dto.isActive === false || roleChanges) await this.closeSessions(tx, id);
       const after = await tx.user.update({ where: { id }, data: dto, select: PUBLIC_FIELDS });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'User', entityId: id, before, after }, tx);
       return after;

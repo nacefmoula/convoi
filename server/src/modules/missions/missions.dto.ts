@@ -155,4 +155,15 @@ export class ListMissionsDto extends PaginationDto {
 
   @IsOptional() @IsUUID()
   clientId?: string;
+
+  /** Missions dont le trajet touche la période : livraison à partir de `from`, enlèvement avant `to`. */
+  @IsOptional() @IsInstant()
+  from?: string;
+
+  @IsOptional() @IsInstant()
+  to?: string;
+
+  /** Numéro, ville ou nom du client. */
+  @IsOptional() @IsString() @MaxLength(100)
+  q?: string;
 }

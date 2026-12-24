@@ -181,7 +181,7 @@ async function main() {
   const issuedIds: { id: string; client: number; issued: Date }[] = [];
   for (const { day, draft, client } of toIssue.sort((a, b) => a.day.getTime() - b.day.getTime())) {
     const { id } = await draft();
-    await invoices.issue(id, actor, day);
+    await invoices.issue(id, actor, { on: day });
     if (client) issuedIds.push({ id, client, issued: day });
   }
 
@@ -189,7 +189,7 @@ async function main() {
   const first = issuedIds.find((i) => i.client === 103) ?? issuedIds[0];
   if (first) {
     const credit = await invoices.createCreditNote(first.id, { reason: 'Remise commerciale accordée', lines: [{ designation: 'Remise commerciale', quantity: 1, unitPriceHt: 60, vatRate: 20 }] }, actor);
-    await invoices.issue(credit.id, actor, dated(addDays(first.issued, 3)));
+    await invoices.issue(credit.id, actor, { on: dated(addDays(first.issued, 3)) });
   }
   // La Brasserie Nord paie à 7 jours, et tard : sa première facture reste impayée, la deuxième l'est à moitié (page « Relances »)
   const late = issuedIds.filter((i) => i.client === 102).map((i) => i.id);

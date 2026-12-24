@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { SeenAtDto } from '../../common/resend';
 import { AlertsService } from '../alerts/alerts.service';
 import { pdfResponse } from '../billing/pdf-response';
 import { SendDocumentDto } from '../billing/send.dto';
@@ -73,8 +74,8 @@ export class InvoicesController {
 
   @Post(':id/issue')
   @HttpCode(200)
-  issue(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser) {
-    return this.settled(this.invoices.issue(id, actor));
+  issue(@Param('id', ParseUUIDPipe) id: string, @Body() { seenAt }: SeenAtDto, @CurrentUser() actor: AuthUser) {
+    return this.settled(this.invoices.issue(id, actor, { seenAt }));
   }
 
   @Post(':id/credit-notes')

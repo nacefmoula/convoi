@@ -1,10 +1,11 @@
-import { PartialType } from '@nestjs/swagger';
+import { IntersectionType, OmitType, PartialType } from '@nestjs/swagger';
 import { QuoteStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayNotEmpty, IsArray, IsEnum, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateNested,
 } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
+import { RequestIdDto, SeenAtDto } from '../../common/resend';
 import { IsDay, Optional } from '../../common/validation';
 import { LineDto } from '../billing/lines.dto';
 
@@ -14,7 +15,7 @@ export class QuoteLineDto extends LineDto {
   costCalculationId?: string | null;
 }
 
-export class CreateQuoteDto {
+export class CreateQuoteDto extends RequestIdDto {
   @IsUUID()
   clientId: string;
 
@@ -30,7 +31,7 @@ export class CreateQuoteDto {
 }
 
 /** Brouillon uniquement. `lines`, si présent, remplace toutes les lignes. */
-export class UpdateQuoteDto extends PartialType(CreateQuoteDto, { skipNullProperties: false }) {}
+export class UpdateQuoteDto extends IntersectionType(PartialType(OmitType(CreateQuoteDto, ['requestId'] as const), { skipNullProperties: false }), SeenAtDto) {}
 
 export class QuoteStatusDto {
   @IsIn(['SENT', 'ACCEPTED', 'REFUSED'])

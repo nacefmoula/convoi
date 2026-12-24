@@ -1,6 +1,8 @@
 import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
+import { SeenAtDto } from '../../common/resend';
 
-export class SendDocumentDto {
+/** `seenAt` : version du brouillon affichée à l'écran (devis). */
+export class SendDocumentDto extends SeenAtDto {
   /** Par défaut : l'adresse e-mail du client. */
   @IsOptional() @IsEmail()
   to?: string;

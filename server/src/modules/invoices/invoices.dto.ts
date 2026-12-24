@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/swagger';
+import { IntersectionType, OmitType, PartialType } from '@nestjs/swagger';
 import { InvoiceStatus, InvoiceType, PaymentStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
@@ -6,6 +6,7 @@ import {
   MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
+import { RequestIdDto, SeenAtDto } from '../../common/resend';
 import { IsDay, Optional } from '../../common/validation';
 import { LineDto } from '../billing/lines.dto';
 
@@ -15,7 +16,7 @@ export class InvoiceLineDto extends LineDto {
   waybillId?: string | null;
 }
 
-export class CreateInvoiceDto {
+export class CreateInvoiceDto extends RequestIdDto {
   @IsUUID()
   clientId: string;
 
@@ -31,7 +32,7 @@ export class CreateInvoiceDto {
 }
 
 /** Brouillon uniquement. `lines`, si présent, remplace toutes les lignes. */
-export class UpdateInvoiceDto extends PartialType(CreateInvoiceDto, { skipNullProperties: false }) {}
+export class UpdateInvoiceDto extends IntersectionType(PartialType(OmitType(CreateInvoiceDto, ['requestId'] as const), { skipNullProperties: false }), SeenAtDto) {}
 
 export class FromWaybillsDto {
   /** Lettres affectées au même client et non facturées. */
@@ -39,7 +40,7 @@ export class FromWaybillsDto {
   waybillIds: string[];
 }
 
-export class CreditNoteDto {
+export class CreditNoteDto extends RequestIdDto {
   /** Motif, imprimé sur l'avoir. */
   @IsString() @IsNotEmpty() @MaxLength(300)
   reason: string;
@@ -49,7 +50,7 @@ export class CreditNoteDto {
   lines?: LineDto[];
 }
 
-export class CreatePaymentDto {
+export class CreatePaymentDto extends RequestIdDto {
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9_999_999_999)
   amount: number;
 
@@ -84,4 +85,8 @@ export class ListInvoicesDto extends PaginationDto {
 
   @IsOptional() @IsUUID()
   clientId?: string;
+
+  /** Numéro ou nom du client. */
+  @IsOptional() @IsString() @MaxLength(100)
+  q?: string;
 }

@@ -821,6 +821,7 @@ model Quote {
   totalTtc   Decimal     @default(0) @db.Decimal(12, 2)
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
+  requestId  String?     @unique // même envoi après une réponse perdue : un seul devis
 
   lines   QuoteLine[]
   invoice Invoice?
@@ -878,6 +879,7 @@ model Invoice {
   pdf               FileAsset?    @relation(fields: [pdfId], references: [id])
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
+  requestId         String?       @unique // même envoi après une réponse perdue : un seul brouillon
 
   lines     InvoiceLine[]
   payments  Payment[]
@@ -898,6 +900,7 @@ model Payment {
   method    String? // virement, chèque...
   reference String?
   createdAt DateTime @default(now())
+  requestId String?  @unique // même envoi après une réponse perdue : un seul paiement
 
   @@index([invoiceId])
 }
