@@ -3,7 +3,8 @@ import { Charge, ChargeNature, ChargePayment, Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { csvCents, csvFile } from '../../common/csv';
 import { formatDay, toDate, today } from '../../common/dates';
-import { lockRows } from '../../common/lock';
+import { lockKey, lockRows } from '../../common/lock';
+import { textKey } from '../../common/text-key';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { FilesService } from '../files/files.service';
@@ -27,8 +28,7 @@ const INCLUDE = {
 type ChargeRow = Prisma.ChargeGetPayload<{ include: typeof INCLUDE }>;
 
 /** « Café de la Gare » et « CAFE DE LA GARE. » sont le même fournisseur. */
-export const supplierKey = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-const same = (a: string, b: string) => supplierKey(a) === supplierKey(b);
+const same = (a: string, b: string) => textKey(a) === textKey(b);
 
 /** Charges de la société : COMPTA et SUPER_ADMIN. Aucune suppression : une erreur s'annule avec un motif. */
 @Injectable()
@@ -230,13 +230,14 @@ export class ChargesService {
     if (nature.requiresComment && !comment) throw new BadRequestException(`Nature « ${nature.label} » : précisez la dépense dans le commentaire`);
     const vatCents = dto.vatCents ?? null;
     if (vatCents !== null && vatCents >= dto.amountTtcCents) throw new BadRequestException('La TVA doit être inférieure au montant TTC');
-    const key = supplierKey(dto.supplier);
+    const key = textKey(dto.supplier);
     if (!key) throw new BadRequestException('Indiquez le nom du fournisseur');
     return { spentOn, natureId: nature.id, supplier: dto.supplier, supplierKey: key, amountTtcCents: dto.amountTtcCents, vatCents, payment: dto.payment, paidBy: dto.paidBy, comment };
   }
 
   /** Même date, même montant, même fournisseur : on demande une confirmation. Confirmé, le groupe n'est plus signalé. */
   private async checkTwins(tx: Tx, data: { spentOn: Date; amountTtcCents: number; supplierKey: string }, confirmed?: boolean, id?: string): Promise<boolean> {
+    await lockKey(tx, `charge:${twinOf(data)}`); // des envois simultanés passent l'un après l'autre : chacun voit la charge du précédent
     const twins = await tx.charge.findMany({ where: { ...twinKey(data), cancelledAt: null, id: id && { not: id } }, select: { id: true, supplier: true } });
     if (!twins.length) return false;
     if (!confirmed) {
@@ -265,7 +266,7 @@ export class ChargesService {
     if (from && to && from > to) throw new BadRequestException('La date de début suit la date de fin');
     const contains = q?.trim() ? { contains: q.trim().replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } : undefined;
     const and: Prisma.ChargeWhereInput[] = [];
-    if (contains) and.push({ OR: [{ supplier: contains }, { comment: contains }, { paidBy: contains }, ...(supplierKey(q!) ? [{ supplierKey: { contains: supplierKey(q!) } }] : [])] });
+    if (contains) and.push({ OR: [{ supplier: contains }, { comment: contains }, { paidBy: contains }, ...(textKey(q!) ? [{ supplierKey: { contains: textKey(q!) } }] : [])] });
     if (check) {
       const duplicates = check === 'NO_RECEIPT' ? [] : [...(await this.duplicateIds())];
       and.push({ OR: [...(check === 'DUPLICATE' ? [] : [{ receiptId: null }]), ...(check === 'NO_RECEIPT' ? [] : [{ id: { in: duplicates } }])] });

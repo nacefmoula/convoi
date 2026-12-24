@@ -109,6 +109,7 @@ enum MissionStatus {
 enum WaybillStatus {
   TO_ASSIGN
   ASSIGNED
+  DISCARDED // écartée par le bureau (doublon, envoyée par erreur) : gardée, jamais facturée
 }
 
 enum WaybillPageKind {
@@ -223,6 +224,7 @@ model User {
   auditLogs           AuditLog[]
   messagesSent        Message[]
   waybillsAssigned    Waybill[]
+  waybillsDiscarded   Waybill[]             @relation("WaybillsDiscarded")
   reminders           InvoiceReminder[]
   chargesCreated      Charge[]              @relation("ChargeCreated")
   chargesCancelled    Charge[]              @relation("ChargeCancelled")
@@ -732,6 +734,7 @@ model LoadGroup {
 model Waybill {
   id            String        @id @default(uuid())
   number        String? // numéro CMR lu sur le document
+  numberKey     String? // le même sans majuscules, espaces ni tirets : « LV-1 » et « lv 1 » se reconnaissent
   driverId      String
   driver        Driver        @relation(fields: [driverId], references: [id])
   missionId     String?
@@ -750,11 +753,18 @@ model Waybill {
   assignedAt    DateTime?
   scannedAt     DateTime      @default(now())
   requestId     String?       @unique // choisi par l'application : un renvoi après coupure ne crée pas une seconde lettre
+  discardedAt   DateTime?
+  discardedById String?
+  discardedBy   User?         @relation("WaybillsDiscarded", fields: [discardedById], references: [id])
+  discardReason String?
+  distinctAt    DateTime? // le bureau a comparé les scans : ce n'est pas un doublon des lettres reçues avant cette date
 
   pages        WaybillPage[]
   invoiceLines InvoiceLine[] // « facturée » se déduit de ce lien
 
   @@index([status, scannedAt])
+  @@index([numberKey])
+  @@index([driverId, scannedAt])
 }
 
 model WaybillPage {

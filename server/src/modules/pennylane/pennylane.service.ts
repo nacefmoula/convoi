@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PennylaneItem, Prisma } from '@prisma/client';
+import { textKey } from '../../common/text-key';
 import { AuthUser } from '../../common/auth/auth-user';
 import { formatDay, toDate, today } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -9,7 +10,7 @@ import { scanToPdf } from '../billing/scans';
 import { FilesService } from '../files/files.service';
 import { SettingsService } from '../settings/settings.service';
 import { ListPennylaneDto, SendToPennylaneDto } from './pennylane.dto';
-import { chargeDigest, chargePayload, customerPayload, invoicePayload, nameKey, remoteCents, siren } from './pennylane-payload';
+import { chargeDigest, chargePayload, customerPayload, invoicePayload, remoteCents, siren } from './pennylane-payload';
 import { PENNYLANE_DEFAULTS, PennylaneSettings, PennylaneSettingsDto } from './pennylane-settings';
 import { PennylaneClient, PennylaneCompany, PennylaneError, RemoteContact, RemoteInvoice } from './pennylane.client';
 
@@ -452,12 +453,12 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
     const byNumber = async () => {
       if (!number) return undefined;
       const found = [...(await this.client.findCustomers('reg_no', number)), ...(await this.client.findCustomers('reg_no', client.siret!))].filter((c) => siren(c.reg_no) === number);
-      return found.find((c) => nameKey(c.name) === nameKey(client.name)) ?? found[0];
+      return found.find((c) => textKey(c.name) === textKey(client.name)) ?? found[0];
     };
-    const own = async () => (await this.client.findCustomers('external_reference', client.id)).find((c) => isOurs(c, client.id, nameKey(c.name) === nameKey(client.name)));
+    const own = async () => (await this.client.findCustomers('external_reference', client.id)).find((c) => isOurs(c, client.id, textKey(c.name) === textKey(client.name)));
     const search = async () => (await own()) ?? (await byNumber());
     const byName = async () =>
-      (await this.client.findCustomers('name', client.name)).find((c) => nameKey(c.name) === nameKey(client.name) && (!c.reg_no || !number || siren(c.reg_no) === number));
+      (await this.client.findCustomers('name', client.name)).find((c) => textKey(c.name) === textKey(client.name) && (!c.reg_no || !number || siren(c.reg_no) === number));
     return this.remember({ clientId: client.id }, (await search()) ?? (await byName()), () => this.client.createCustomer(customerPayload(client.id, client)), search);
   }
 
@@ -491,8 +492,8 @@ export class PennylaneService implements OnApplicationBootstrap, OnModuleDestroy
     const known = await this.prisma.pennylaneContact.findUnique({ where: { supplierKey } });
     if (known) return known.remoteId;
     const reference = `convoi-${supplierKey}`.slice(0, 200);
-    const search = async () => (await this.client.findSuppliers('external_reference', reference)).find((s) => isOurs(s, reference, nameKey(s.name) === nameKey(supplier)));
-    const byName = async () => (await this.client.findSuppliers('name', supplier)).find((s) => nameKey(s.name) === nameKey(supplier));
+    const search = async () => (await this.client.findSuppliers('external_reference', reference)).find((s) => isOurs(s, reference, textKey(s.name) === textKey(supplier)));
+    const byName = async () => (await this.client.findSuppliers('name', supplier)).find((s) => textKey(s.name) === textKey(supplier));
     return this.remember({ supplierKey }, (await search()) ?? (await byName()), () => this.client.createSupplier({ name: supplier, external_reference: reference }), search);
   }
 

@@ -13,8 +13,6 @@ const day = (date: Date) => date.toISOString().slice(0, 10);
 const VAT_CODES: Record<string, string> = { 20: 'FR_200', 10: 'FR_100', 5.5: 'FR_55', 2.1: 'FR_21', 0: 'exempt' };
 
 export const siren = (siret: string | null | undefined) => (siret && /^\d{9}/.test(siret) ? siret.slice(0, 9) : null);
-/** Noms comparés sans accents, majuscules, ponctuation ni forme de l'espace. */
-export const nameKey = (name: string | null | undefined) => (name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 /** Délais que Pennylane connaît ; un autre délai est laissé vide, l'échéance de chaque facture fait foi. */
 const CONDITIONS: Record<number, string> = { 0: 'upon_receipt', 7: '7_days', 15: '15_days', 30: '30_days' };

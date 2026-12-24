@@ -81,6 +81,7 @@ export const DUTY_STATUS: Labels = {
 export const WAYBILL_STATUS: Labels = {
   TO_ASSIGN: { text: 'À affecter', tone: 'gold', icon: Inbox },
   ASSIGNED: { text: 'Affectée', tone: 'green', icon: Check },
+  DISCARDED: { text: 'Écartée', tone: 'neutral', icon: X },
 };
 export const QUOTE_STATUS: Labels = {
   DRAFT: { text: 'Brouillon', tone: 'neutral', icon: File },

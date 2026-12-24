@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { csvCents, csvFile } from '../../common/csv';
 import { formatDay } from '../../common/dates';
+import { textKey } from '../../common/text-key';
 import { ZipEntry, zipStream } from '../../common/zip';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -10,7 +11,6 @@ import { BilledClient } from '../billing/document-pdf';
 import { vatRatesOf } from '../billing/totals';
 import { PAYMENT_LABELS } from '../charges/charges.service';
 import { FilesService } from '../files/files.service';
-import { nameKey } from './pennylane-payload';
 import { PennylaneService } from './pennylane.service';
 
 const RATES = [20, 10, 5.5, 2.1, 0];
@@ -72,7 +72,7 @@ export class AccountingExportService {
 
   private async *entries({ invoices, charges, payments }: Awaited<ReturnType<AccountingExportService['read']>>): AsyncGenerator<ZipEntry> {
     const csv = (name: string, lines: string[][]): ZipEntry => ({ name, content: Buffer.from(csvFile(lines), 'utf8') });
-    const receiptName = (c: (typeof charges)[number]) => (c.receipt ? `charges/${c.spentOn.toISOString().slice(0, 10)}-${nameKey(c.supplier).slice(0, 40)}-${c.id.slice(0, 8)}.pdf` : '');
+    const receiptName = (c: (typeof charges)[number]) => (c.receipt ? `charges/${c.spentOn.toISOString().slice(0, 10)}-${textKey(c.supplier).slice(0, 40)}-${c.id.slice(0, 8)}.pdf` : '');
 
     yield csv('factures-et-avoirs.csv', [
       ['Numéro', 'Type', 'Date', 'Échéance', 'Client', 'SIRET', 'N° TVA', ...RATES.map((r) => `HT à ${rateLabel(r)}`), ...RATES.filter((r) => r).map((r) => `TVA ${rateLabel(r)}`), 'Total HT', 'Total TVA', 'Total TTC', 'Facture d’origine', 'Fichier'],

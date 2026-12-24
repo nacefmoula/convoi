@@ -1,5 +1,10 @@
 import { Prisma } from '@prisma/client';
 
+/** Fait passer une par une, jusqu'à la fin de la transaction, les demandes qui portent la même clé (aucune ligne à verrouiller encore). */
+export async function lockKey(tx: Prisma.TransactionClient, key: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(2, hashtext(${key}))`; // 2 : espace à part de `lockAssignments`
+}
+
 /**
  * Verrouille des lignes jusqu'à la fin de la transaction, avant de vérifier puis d'écrire :
  * une demande simultanée attend son tour et relit l'état à jour.

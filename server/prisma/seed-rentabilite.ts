@@ -136,7 +136,7 @@ async function main() {
           },
         });
         const waybill = await tx.waybill.create({
-          data: { number: String(2000 + n), driverId: row.driverId!, missionId: row.id, clientId: row.clientId, status: 'ASSIGNED', assignedById: compta.id, assignedAt: at(end, 18), scannedAt: at(end, 17) },
+          data: { number: String(2000 + n), numberKey: String(2000 + n), driverId: row.driverId!, missionId: row.id, clientId: row.clientId, status: 'ASSIGNED', assignedById: compta.id, assignedAt: at(end, 18), scannedAt: at(end, 17) },
         });
         return { row, waybillId: waybill.id };
       });

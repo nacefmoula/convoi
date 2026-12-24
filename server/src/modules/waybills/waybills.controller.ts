@@ -5,7 +5,7 @@ import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
 import { PaginationDto } from '../../common/pagination.dto';
-import { AssignWaybillDto, CreateWaybillDto, ListWaybillsDto } from './waybills.dto';
+import { AssignWaybillDto, CreateWaybillDto, DiscardWaybillDto, ListWaybillsDto } from './waybills.dto';
 import { PAGE_FIELDS, WaybillFiles, WaybillsService } from './waybills.service';
 
 const FIELDS = Object.entries(PAGE_FIELDS).map(([name, { max }]) => ({ name, maxCount: max }));
@@ -57,5 +57,29 @@ export class WaybillsController {
   @HttpCode(200)
   assign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignWaybillDto, @CurrentUser() actor: AuthUser) {
     return this.waybills.assign(id, dto, actor);
+  }
+
+  /** Doublon ou envoi par erreur : la lettre est gardée, avec le motif, mais ne se facture plus. */
+  @Post('waybills/:id/discard')
+  @Roles(Role.EXPLOITATION)
+  @HttpCode(200)
+  discard(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DiscardWaybillDto, @CurrentUser() actor: AuthUser) {
+    return this.waybills.discard(id, dto.reason.trim(), actor);
+  }
+
+  /** Annule la mise à l'écart. */
+  @Post('waybills/:id/restore')
+  @Roles(Role.EXPLOITATION)
+  @HttpCode(200)
+  restore(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser) {
+    return this.waybills.restore(id, actor);
+  }
+
+  /** « Doublon possible » vérifié : ce sont bien des lettres différentes. */
+  @Post('waybills/:id/distinct')
+  @Roles(Role.EXPLOITATION)
+  @HttpCode(200)
+  distinct(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser) {
+    return this.waybills.distinct(id, actor);
   }
 }

@@ -404,7 +404,9 @@ export interface Waybill {
   clientHint: string | null;
   hasReserve: boolean;
   reserveReason: string | null;
-  status: 'TO_ASSIGN' | 'ASSIGNED';
+  status: 'TO_ASSIGN' | 'ASSIGNED' | 'DISCARDED';
+  discardedAt: string | null;
+  discardReason: string | null;
   scannedAt: string;
   driver: DriverRef;
   client: NameRef | null;
@@ -413,8 +415,8 @@ export interface Waybill {
   loadingMeters?: string | null;
   pages: { id: string; kind: 'DOCUMENT' | 'CARGO' | 'RESERVE'; position: number; fileId: string }[];
   invoiced: boolean;
-  /** Autres lettres de même numéro (même mission ou même conducteur) : doublon possible. */
-  twins: { id: string; scannedAt: string }[];
+  /** Autres lettres qui sont peut-être la même, scannée une deuxième fois. */
+  twins: { id: string; number: string | null; scannedAt: string }[];
 }
 
 export interface Line {
