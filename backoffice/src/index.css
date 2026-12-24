@@ -468,6 +468,9 @@ b {
 .ant-descriptions-bordered .ant-descriptions-item-label {
   width: 240px;
 }
+.ant-drawer .ant-descriptions-bordered .ant-descriptions-item-label {
+  width: 160px;
+}
 
 /* Supprimer, terminer, retirer : neutres (le rouge est réservé à l'urgence), toujours suivis d'une confirmation */
 .ant-btn-dangerous.ant-btn-variant-outlined:not(:disabled),
@@ -908,7 +911,7 @@ main p a:not(.ant-btn) {
   .map-page {
     margin-inline: -16px;
   }
-  .ant-descriptions-bordered .ant-descriptions-item-label {
+  .ant-descriptions-bordered.ant-descriptions .ant-descriptions-item-label {
     width: 44%;
     hyphens: auto;
   }
