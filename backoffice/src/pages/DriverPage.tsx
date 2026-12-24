@@ -1,6 +1,6 @@
 import { Alert, App, Button, Descriptions, Flex, Tabs } from 'antd';
-import { Ban, KeyRound, MessageSquare } from 'lucide-react';
-import { useState } from 'react';
+import { Ban, KeyRound, MessageSquare, UserX } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, emptyToNull, errorCode, useAction, useApi } from '../api';
 import { useCan } from '../auth';
@@ -33,6 +33,7 @@ export default function DriverPage() {
 function DriverDetail({ driver }: { driver: Driver }) {
   const exploitation = useCan('EXPLOITATION');
   const rh = useCan('RH');
+  const admin = useCan();
   const canSeeCosts = useCan('COMPTA'); // salaires : administrateur et comptabilité seulement
   const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
@@ -70,17 +71,41 @@ function DriverDetail({ driver }: { driver: Driver }) {
     return done && saved;
   };
 
+  /** Effacement sans retour : confirmé une première fois, puis une seconde si la durée de conservation n'est pas écoulée. */
+  const anonymize = async () => {
+    const ask = (title: string, content: ReactNode, okText: string) => modal.confirm({ width: 520, title, content, okText, okButtonProps: { danger: true }, cancelText: 'Annuler' });
+    const send = (early?: boolean) => api.post(`/drivers/${driver.id}/anonymize`, { early });
+    if (!(await ask(`Anonymiser ${driver.firstName} ${driver.lastName} ?`, <>
+      <p>Seront effacés : nom, coordonnées, photo, documents, notes RH, avertissements, rendez-vous, notations, messages, positions GPS et signatures.</p>
+      <p style={{ marginBottom: 0 }}>Restent, sans son nom : missions, lettres de voiture, factures, notes de frais et dates de congés. <strong>Cette action ne s’annule pas.</strong></p>
+    </>, 'Anonymiser'))) return;
+    let done = true;
+    await run(async () => {
+      try {
+        await send();
+      } catch (error) {
+        if (!(error instanceof Error) || errorCode(error) !== 'KEEP_LONGER') throw error;
+        done = await ask('Est-ce trop tôt ?', `${error.message}. Effacer quand même, sans retour possible ?`, 'Effacer quand même');
+        if (done) await send(true);
+      }
+    }).then((ok) => { if (ok && done) void message.success('Conducteur anonymisé'); });
+  };
+
   return (
     <>
       <PageHeader
         title={`${driver.firstName} ${driver.lastName}`}
         subtitle={[driver.employeeNo && `Matricule ${driver.employeeNo}`, driver.phone, driver.email].filter(Boolean).join(' · ')}
         tags={<><StatusTag labels={DRIVER_STATUS} value={driver.status} /><DriverDocumentsTag driver={driver} /></>}
-        menu={[{ key: 'code', label: "Nouveau code d'activation", icon: <KeyRound />, onClick: newCode }]}
+        menu={driver.anonymizedAt ? undefined : [
+          { key: 'code', label: "Nouveau code d'activation", icon: <KeyRound />, onClick: newCode },
+          ...(admin && driver.status === 'LEFT' ? [{ key: 'anonymize', label: 'Anonymiser…', icon: <UserX />, danger: true, onClick: () => void anonymize() }] : []),
+        ]}
       >
         {exploitation && driver.status === 'ACTIVE' && <Link to={`/messagerie?conducteur=${driver.id}`}><Button icon={<MessageSquare />}>Envoyer un message</Button></Link>}
-        <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>
+        {!driver.anonymizedAt && <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>}
       </PageHeader>
+      {driver.anonymizedAt && <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Conducteur anonymisé le ${day(driver.anonymizedAt)} : son identité, ses documents et ses données RH ont été effacés.`} />}
       {due.length > 0 && (
         <Alert showIcon style={{ marginBottom: 16 }} type={due[0].status === 'EXPIRED' ? 'error' : 'warning'}
           title={due.map(dueLabel).join(', ')}

@@ -69,6 +69,7 @@ export class DriversService {
 
   async update(id: string, dto: UpdateDriverDto, actor: AuthUser) {
     const before = await this.find(id);
+    if (before.anonymizedAt) throw new ConflictException('Ce conducteur a été anonymisé : sa fiche ne se modifie plus');
     const { email, firstName, lastName, phone, birthDate, hiredAt, leftOn, status, stopWork, ...rest } = dto;
     const statusChanges = status !== undefined && status !== before.status;
 

@@ -9,6 +9,7 @@ import { AuditService } from '../audit/audit.service';
 import { COMPANY_DEFAULTS, Company } from './company';
 import { REMINDER_DEFAULTS, ReminderSettings } from './reminders';
 import { TEMPLATE_DEFAULTS, Templates } from './templates';
+import { RETENTION_DEFAULTS, RetentionSettings } from '../privacy/retention';
 
 export type Checklists = Record<'truck' | 'trailer', { code: string; label: string }[]> & {
   /** Dernier numéro de code donné, par liste : un point retiré ne rend jamais son code. */
@@ -88,6 +89,12 @@ export class SettingsService {
   async leaveRules(): Promise<LeaveRules> {
     const value = (await this.prisma.appSetting.findUnique({ where: { key: 'leaveRules' } }))?.value;
     return { ...LEAVE_RULES_DEFAULTS, ...(value as Partial<LeaveRules> | undefined) };
+  }
+
+  /** Durées de conservation des données personnelles, en mois. */
+  async retention(): Promise<RetentionSettings> {
+    const value = (await this.prisma.appSetting.findUnique({ where: { key: 'retention' } }))?.value;
+    return { ...RETENTION_DEFAULTS, ...(value as Partial<RetentionSettings> | undefined) };
   }
 
   /** Modèles de documents : pied de page des factures et devis, message d'envoi de la facture. */

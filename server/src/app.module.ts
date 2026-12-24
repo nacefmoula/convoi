@@ -38,6 +38,7 @@ import { ProfitabilityModule } from './modules/profitability/profitability.modul
 import { RatingsModule } from './modules/ratings/ratings.module';
 import { RemindersModule } from './modules/reminders/reminders.module';
 import { PennylaneModule } from './modules/pennylane/pennylane.module';
+import { PrivacyModule } from './modules/privacy/privacy.module';
 
 @Module({
   imports: [
@@ -77,6 +78,7 @@ import { PennylaneModule } from './modules/pennylane/pennylane.module';
     ProfitabilityModule,
     RemindersModule,
     PennylaneModule,
+    PrivacyModule,
     DemoModule,
   ],
   controllers: [HealthController],

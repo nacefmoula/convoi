@@ -10,7 +10,7 @@ const EXCLUDED = new Set([...SECRET_KEYS, ...POSITION_KEYS]);
 
 export interface AuditEntry {
   actor: { id: string | null; ip: string | null };
-  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'LOGIN_BLOCKED' | 'ACTIVATE' | 'REVOKE' | 'SEND' | 'EXPORT';
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'LOGIN_BLOCKED' | 'ACTIVATE' | 'REVOKE' | 'SEND' | 'EXPORT' | 'ANONYMIZE';
   entity: string; // nom du modèle Prisma
   entityId?: string;
   before?: unknown;

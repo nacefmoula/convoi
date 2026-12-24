@@ -66,6 +66,8 @@ export interface Driver {
   status: 'ACTIVE' | 'SUSPENDED' | 'LEFT';
   /** Dernier jour travaillé, si la personne est sortie ou va partir. */
   leftOn: string | null;
+  /** Identité, documents et données RH effacés. */
+  anonymizedAt?: string | null;
   documentStatus: DocumentState | null;
   documents: DocumentItem[];
 }

@@ -36,11 +36,13 @@ export class DriverNotesService {
     });
   }
 
+  /** Supprimer efface aussi le texte recopié dans le journal : il n'y reste que qui, quand et sur quel conducteur. */
   async remove(id: string, actor: AuthUser) {
-    const before = await this.find(id);
+    const { driverId } = await this.find(id);
     await this.prisma.$transaction(async (tx) => {
       await tx.driverNote.delete({ where: { id } });
-      await this.audit.log({ actor, action: 'DELETE', entity: 'DriverNote', entityId: id, before: { driverId: before.driverId, body: before.body } }, tx);
+      await tx.auditLog.updateMany({ where: { entity: 'DriverNote', entityId: id }, data: { before: { driverId }, after: Prisma.DbNull } });
+      await this.audit.log({ actor, action: 'DELETE', entity: 'DriverNote', entityId: id, before: { driverId } }, tx);
     });
   }
 

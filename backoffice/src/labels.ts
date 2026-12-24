@@ -218,6 +218,7 @@ export const AUDIT_ACTION: Labels = {
   REVOKE: { text: 'Révocation', tone: 'gold', icon: X },
   SEND: { text: 'Envoi', tone: 'blueLight', icon: Send },
   EXPORT: { text: 'Export', tone: 'gold', icon: Download },
+  ANONYMIZE: { text: 'Anonymisation', tone: 'gold', icon: UserX },
 };
 /** Journal d'audit : nom du modèle de l'API vers un libellé lisible (les autres s'affichent tels quels). */
 export const AUDIT_ENTITY: Record<string, string> = {
@@ -226,7 +227,7 @@ export const AUDIT_ENTITY: Record<string, string> = {
   Assignment: 'Affectation', Inspection: 'État des lieux', Breakdown: 'Panne', MaintenanceRequest: 'Demande de maintenance',
   Mission: 'Mission', LoadGroup: 'Chargement groupé', Waybill: 'Lettre de voiture', Client: 'Client', Contract: 'Contrat', Quote: 'Devis', Invoice: 'Facture', Payment: 'Règlement', InvoiceReminder: 'Relance de facture',
   Expense: 'Note de frais', Charge: 'Charge de la société', ChargeNature: 'Nature de charge', PennylaneItem: 'Envoi vers Pennylane', AccountingExport: 'Export comptable', Leave: 'Congé', LeaveAdjustment: 'Ajustement de congés', Message: 'Message', MessageReceipt: 'Accusé de lecture', Alert: 'Alerte',
-  AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', AuditLog: "Journal d'audit",
+  AppSetting: 'Paramètre', FuelPrice: 'Prix du gazole', GpsPosition: 'Positions GPS (purge)', PersonalData: 'Données personnelles (purge)', AuditLog: "Journal d'audit",
 };
 
 /** LLD / LOA : état d'un contrat. « Échu » = date de fin dépassée alors que le contrat n'est pas clos : à régler. */

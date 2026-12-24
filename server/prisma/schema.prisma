@@ -259,6 +259,7 @@ model Driver {
   status           DriverStatus @default(ACTIVE)
   leaveBalance     Decimal      @default(0) @db.Decimal(5, 2) // ancien solde saisi à la main : plus lu ni écrit, repris en solde initial par la migration « compteur_conges »
   leftOn           DateTime?    @db.Date // dernier jour travaillé (sortie)
+  anonymizedAt     DateTime? // identité, documents et données RH effacés (sans retour)
   /// Reprise du bulletin de paie : jours restants à cette date. Le calcul repart de là ; vide : il part de la date d'entrée.
   leaveOpeningDays Decimal?     @db.Decimal(5, 2)
   leaveOpeningOn   DateTime?    @db.Date
