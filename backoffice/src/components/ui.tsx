@@ -416,7 +416,7 @@ export function useNotice() {
   const { modal } = App.useApp();
   return (kind: 'info' | 'success' | 'confirm', options: ModalFuncProps) => {
     const close = rememberFocus();
-    return modal[kind]({ width: 480, ...options, focusable: OWN_FOCUS, afterClose: () => void close() });
+    return modal[kind]({ width: 480, ...options, focusable: { ...OWN_FOCUS, ...options.focusable }, afterClose: () => void close() });
   };
 }
 

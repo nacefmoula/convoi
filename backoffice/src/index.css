@@ -884,6 +884,10 @@ main p a:not(.ant-btn) {
   background: var(--fill);
   color: var(--ink-2);
 }
+/* Avertissement sous un champ (SIRET douteux) : l'or de la charte est trop clair pour du texte */
+.ant-form-item .ant-form-item-explain .ant-form-item-explain-warning {
+  color: var(--gold-text);
+}
 /* Téléphone : un champ par ligne, sauf quand deux colonnes se lisent ensemble (prévu et réel) */
 @media (max-width: 600px) {
   .page-content {

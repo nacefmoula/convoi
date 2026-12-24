@@ -74,7 +74,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
 
   /** Effacement sans retour : confirmé une première fois, puis une seconde si la durée de conservation n'est pas écoulée. */
   const anonymize = async () => {
-    const ask = (title: string, content: ReactNode, okText: string) => notice('confirm', { width: 520, title, content, okText, okButtonProps: { danger: true }, cancelText: 'Annuler' });
+    const ask = (title: string, content: ReactNode, okText: string) => notice('confirm', { width: 520, title, content, okText, okButtonProps: { danger: true }, cancelText: 'Annuler', focusable: { autoFocusButton: 'cancel' } });
     const send = (early?: boolean) => api.post(`/drivers/${driver.id}/anonymize`, { early });
     if (!(await ask(`Anonymiser ${driver.firstName} ${driver.lastName} ?`, <>
       <p>Seront effacés : nom, coordonnées, photo, documents, notes RH, avertissements, rendez-vous, notations, messages, positions GPS et signatures.</p>
