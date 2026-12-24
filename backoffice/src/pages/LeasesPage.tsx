@@ -1,4 +1,4 @@
-import { Drawer, Flex } from 'antd';
+import { Flex } from 'antd';
 import { CalendarClock, Container, Euro, FileSignature, KeyRound, Truck } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useApi } from '../api';
@@ -8,7 +8,7 @@ import FigureTile from '../components/FigureTile';
 import LeasePanel from '../components/LeasePanel';
 import LeaseProgress from '../components/LeaseProgress';
 import { useFilters } from '../components/filters';
-import { Chips, DataTable, ObjectCell, PageHeader, rowLink, StatusTag } from '../components/ui';
+import { Chips, DataTable, ObjectCell, PageHeader, rowLink, SidePanel, StatusTag } from '../components/ui';
 import { eur } from '../cost/format';
 import { day } from '../format';
 import { LEASE_OUTCOME, LEASE_STATUS } from '../labels';
@@ -100,9 +100,9 @@ export default function LeasesPage() {
           },
         ]}
       />
-      <Drawer title={shown ? 'Contrat de location' : undefined} size={820} open={!!shown && !parc} onClose={() => setSearch({}, { replace: true })}>
+      <SidePanel title={shown ? 'Contrat de location' : undefined} size={820} open={!!shown && !parc} onClose={() => setSearch({}, { replace: true })}>
         {shown && !parc && <LeasePanel kind={shown.kind === 'truck' ? 'trucks' : 'trailers'} id={shown.id} canEdit={false} />}
-      </Drawer>
+      </SidePanel>
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { Alert, App, Button, Descriptions, Flex, Tabs } from 'antd';
+import { Alert, Button, Descriptions, Flex } from 'antd';
 import { Ban, KeyRound, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -18,7 +18,7 @@ import LeaveCounterPanel from '../components/LeaveCounterPanel';
 import LeaveTable, { LeaveDrawer } from '../components/LeaveTable';
 import PhotoCard from '../components/PhotoCard';
 import { DriverDocumentsTag, dueDocuments, dueLabel } from '../components/DriverCells';
-import { DataTable, FormModal, Loaded, PageHeader, RowActions, Section, StatusTag, useConfirm } from '../components/ui';
+import { DataTable, FormModal, Loaded, PageHeader, PageTabs, RowActions, Section, StatusTag, useConfirm, useNotice } from '../components/ui';
 import { dateTime, day, toDay } from '../format';
 import { DRIVER_DOCUMENTS, DRIVER_STATUS } from '../labels';
 import type { Activation, Device, Driver } from '../types';
@@ -27,7 +27,7 @@ import type { Activation, Device, Driver } from '../types';
 export default function DriverPage() {
   const { id } = useParams();
   const query = useApi<Driver>(`/drivers/${id}`);
-  return <Loaded query={query}>{(driver) => <DriverDetail key={driver.id} driver={driver} />}</Loaded>;
+  return <Loaded query={query} page>{(driver) => <DriverDetail key={driver.id} driver={driver} />}</Loaded>;
 }
 
 function DriverDetail({ driver }: { driver: Driver }) {
@@ -36,7 +36,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
   const canSeeCosts = useCan('COMPTA'); // salaires : administrateur et comptabilité seulement
   const [search, setSearch] = useSearchParams(); // l'onglet ouvert est dans l'adresse
   const [editing, setEditing] = useState(false);
-  const { modal } = App.useApp();
+  const notice = useNotice();
   const { run, pending } = useAction();
   const confirm = useConfirm();
 
@@ -47,7 +47,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
     "Il permet au conducteur de choisir un nouveau mot de passe. L'ancien code ne sera plus valable.",
     () => run(async () => {
       const activation = await api.post<Activation>(`/drivers/${driver.id}/activation-code`);
-      modal.info({ title: "Code d'activation", width: 480, content: <ActivationCode {...activation} /> });
+      notice('info', { title: "Code d'activation", content: <ActivationCode {...activation} /> });
     }),
   );
 
@@ -67,7 +67,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
           title={due.map(dueLabel).join(', ')}
           action={<Button size="small" onClick={() => setSearch({ onglet: 'documents' })}>{rh ? 'Renouveler' : 'Voir les documents'}</Button>} />
       )}
-      <Tabs
+      <PageTabs
         activeKey={search.get('onglet') ?? 'infos'}
         onChange={(onglet) => setSearch({ onglet }, { replace: true })}
         items={[
@@ -77,7 +77,7 @@ function DriverDetail({ driver }: { driver: Driver }) {
             children: (
               <Flex gap="middle" wrap align="start">
                 <PhotoCard photoId={driver.photoId} path={`/drivers/${driver.id}/photo`} canEdit alt={`Photo de ${driver.firstName} ${driver.lastName}`} />
-                <Descriptions bordered size="small" column={1} style={{ flex: 1, minWidth: 360 }}
+                <Descriptions bordered size="small" column={1} style={{ flex: 1, minWidth: 'min(360px, 100%)' }}
                   items={[
                     { label: 'Matricule', children: driver.employeeNo || '-' },
                     { label: 'E-mail (identifiant)', children: driver.email },
@@ -135,7 +135,7 @@ function Devices({ driverId }: { driverId: string }) {
       <DataTable<Device>
         query={query}
         items={query.data}
-        empty="Aucun appareil : le conducteur ne s'est pas encore connecté"
+        empty="Aucun appareil : le conducteur ne s'est pas encore connecté."
         columns={[
           { title: 'Appareil', dataIndex: 'name' },
           { title: 'Système', dataIndex: 'platform', render: (v: string) => (v === 'IOS' ? 'iOS' : 'Android') },

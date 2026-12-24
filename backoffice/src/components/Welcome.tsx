@@ -1,4 +1,4 @@
-import { Button, Modal } from 'antd';
+import { Button } from 'antd';
 import {
   Building2, CalendarClock, ClipboardCheck, Container, FileText, IdCard, Inbox, MapPin, Navigation, Paperclip, Settings, Siren, Users, Wrench, type LucideIcon,
 } from 'lucide-react';
@@ -8,7 +8,7 @@ import { ROLES } from '../labels';
 import { Logo } from '../theme';
 import { useOnboarding } from '../onboarding';
 import type { Role } from '../types';
-import { IconBadge } from './ui';
+import { Dialog, IconBadge } from './ui';
 
 /** Trois points par rôle. */
 const POINTS: Partial<Record<Role, [LucideIcon, string][]>> = {
@@ -25,7 +25,7 @@ export default function Welcome() {
   const navigate = useNavigate();
   const { welcomed, save } = useOnboarding(user.id);
   return (
-    <Modal open={!welcomed} onCancel={() => save({ welcomed: true })} centered width={480} title={null}
+    <Dialog open={!welcomed} onCancel={() => save({ welcomed: true })} centered width={480} title={null}
       footer={[
         <Button key="later" size="large" onClick={() => save({ welcomed: true })}>Plus tard</Button>,
         <Button key="start" size="large" type="primary" onClick={() => {
@@ -44,6 +44,6 @@ export default function Welcome() {
           ))}
         </ul>
       </div>
-    </Modal>
+    </Dialog>
   );
 }

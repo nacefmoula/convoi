@@ -13,7 +13,7 @@ import type { Client, Contract } from '../types';
 export default function ClientPage() {
   const { id } = useParams();
   const query = useApi<Client>(`/clients/${id}`);
-  return <Loaded query={query}>{(client) => <Detail key={client.id} client={client} />}</Loaded>;
+  return <Loaded query={query} page>{(client) => <Detail key={client.id} client={client} />}</Loaded>;
 }
 
 function Detail({ client }: { client: Client }) {
@@ -54,7 +54,7 @@ function Detail({ client }: { client: Client }) {
         <DataTable<Contract>
           query={contracts}
           items={contracts.data}
-          empty="Aucun contrat"
+          empty="Aucun contrat."
           columns={[
             { title: 'N°', dataIndex: 'number' },
             { title: 'Objet', dataIndex: 'label', render: (v: string | null) => v || '-' },

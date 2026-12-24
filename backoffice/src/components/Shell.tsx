@@ -1,4 +1,4 @@
-import { Avatar, Badge, Breadcrumb, Button, Drawer, Dropdown, Layout, Menu, type MenuProps } from 'antd';
+import { Avatar, Badge, Breadcrumb, Button, Layout, Menu, type MenuProps } from 'antd';
 import { Bell, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp, Clock, KeyRound, LogOut, Monitor, Moon, PanelLeft, Sun } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
@@ -19,6 +19,7 @@ import SosBanner from './SosBanner';
 import { useAlertCenter } from './useAlertCenter';
 import { useCounts } from './useCounts';
 import Welcome from './Welcome';
+import { ActionMenu, SidePanel } from './windows';
 
 const COLLAPSED = 'convoi.menu';
 /** Groupes du menu repliés par l'utilisateur. */
@@ -117,36 +118,34 @@ export default function Shell() {
           <GlobalSearch />
           <SoundButton />
           <AlertBell />
-          <Dropdown
-            trigger={['click']}
-            menu={{
-              items: [
-                { key: 'email', label: user.email, disabled: true },
-                { key: 'tools', label: 'Guide de mes outils', icon: <BookOpen />, onClick: () => void navigate({ hash: 'outils' }) },
-                { key: 'welcome', label: "Revoir l'accueil", icon: <CircleHelp />, onClick: () => save({ welcomed: false, folded: false }) },
-                { type: 'divider' },
-                {
-                  type: 'group', key: 'theme', label: 'Apparence',
-                  children: THEMES.map(({ key, label, icon }) => ({
-                    key, icon, onClick: () => choose(key),
-                    label: <span className="menu-label">{label}{choice === key && <Check aria-label="choisi" />}</span>,
-                  })),
-                },
-                { type: 'divider' },
-                { key: 'password', label: 'Changer mon mot de passe', icon: <KeyRound />, onClick: () => setPassword(true) },
-                { key: 'logout', label: 'Se déconnecter', icon: <LogOut />, onClick: () => void run(logout) },
-              ],
-            }}
+          <ActionMenu
+            items={[
+              { key: 'email', label: user.email, disabled: true },
+              { key: 'tools', label: 'Guide de mes outils', icon: <BookOpen />, onClick: () => void navigate({ hash: 'outils' }) },
+              { key: 'welcome', label: "Revoir l'accueil", icon: <CircleHelp />, onClick: () => save({ welcomed: false, folded: false }) },
+              { type: 'divider' },
+              {
+                type: 'group', key: 'theme', label: 'Apparence',
+                children: THEMES.map(({ key, label, icon }) => ({
+                  key, icon, onClick: () => choose(key),
+                  label: <span className="menu-label">{label}{choice === key && <Check aria-label="choisi" />}</span>,
+                })),
+              },
+              { type: 'divider' },
+              { key: 'password', label: 'Changer mon mot de passe', icon: <KeyRound />, onClick: () => setPassword(true) },
+              { key: 'logout', label: 'Se déconnecter', icon: <LogOut />, onClick: () => void run(logout) },
+            ]}
           >
-            <Button type="text" style={{ height: 48, paddingInline: 8 }} aria-label="Menu utilisateur">
-              <Avatar style={{ ...TONES.blue, fontWeight: 600 }}>{user.firstName[0]}{user.lastName[0]}</Avatar>
+            <Button type="text" className="user-button">
+              <Avatar aria-hidden style={{ ...TONES.blue, flex: 'none', fontWeight: 600 }}>{user.firstName[0]}{user.lastName[0]}</Avatar>
               <span className="user-text">
                 <span className="user-name">{user.firstName} {user.lastName}</span>
                 <span className="muted">{ROLES[user.role]}</span>
               </span>
-              <ChevronDown />
+              <span className="sr-only">Menu utilisateur</span>
+              <ChevronDown aria-hidden />
             </Button>
-          </Dropdown>
+          </ActionMenu>
         </Layout.Header>
         <PasswordModal open={password} onClose={() => setPassword(false)} />
         <ConnectionBanner />
@@ -154,7 +153,7 @@ export default function Shell() {
         <AlertSound />
         <Welcome />
         <ToolsGuide />
-        <Layout.Content style={{ overflow: 'auto', padding: '16px 24px 24px' }}>
+        <Layout.Content className="page-content">
           <Outlet />
         </Layout.Content>
       </Layout>
@@ -203,9 +202,9 @@ function AlertBell() {
       <Badge count={unreadCount} size="small" color="var(--blue)" offset={[-6, 6]}>
         <Button type="text" shape="circle" icon={<Bell />} aria-label={unreadCount ? `Notifications, ${unreadCount} non lues` : 'Notifications'} onClick={() => void navigate({ pathname, search, hash: 'alertes' })} />
       </Badge>
-      <Drawer title="Notifications" size={460} open={hash === '#alertes'} onClose={() => void navigate({ pathname, search }, { replace: true })}>
+      <SidePanel title="Notifications" size={460} open={hash === '#alertes'} onClose={() => void navigate({ pathname, search }, { replace: true })}>
         <AlertList />
-      </Drawer>
+      </SidePanel>
     </>
   );
 }

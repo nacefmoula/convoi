@@ -6,7 +6,7 @@ import { useApi } from '../api';
 import { GuideButton } from '../components/PageGuide';
 import SosDetail from '../components/SosDetail';
 import LiveMap, { dutyState } from '../components/LiveMap';
-import { Chips, EmptyState, Loaded, StatusTag } from '../components/ui';
+import { Chips, EmptyState, Loaded, StatusTag, usePageTitle } from '../components/ui';
 import { dateTime, fromNow, fullName, period } from '../format';
 import { DUTY_STATUS } from '../labels';
 import { TONES } from '../tokens';
@@ -20,6 +20,7 @@ interface Row {
 
 /** Carte live (W3) : la liste des conducteurs à côté de la carte. Vue, service et SOS choisis sont dans l'adresse. */
 export default function MapPage() {
+  usePageTitle('Carte live');
   const [search, setSearch] = useSearchParams();
   const view = (search.get('vue') ?? 'ALL') as View;
   const selected = search.get('service') ?? undefined;

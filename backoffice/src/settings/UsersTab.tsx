@@ -1,11 +1,11 @@
-import { App, Button, Form, Input, Select } from 'antd';
+import { Button, Form, Input, Select } from 'antd';
 import { KeyRound, Pencil, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { api, emptyToNull, useAction } from '../api';
 import ActivationCode from '../components/ActivationCode';
 import { SearchField, useFilters } from '../components/filters';
-import { FormModal, ObjectCell, PagedTable, required, RowActions, Section, StatusTag, useConfirm } from '../components/ui';
+import { FormModal, ObjectCell, PagedTable, required, RowActions, Section, StatusTag, useConfirm, useNotice } from '../components/ui';
 import { useUser } from '../auth';
 import { ROLES, USER_STATE } from '../labels';
 import type { Activation, AppUser, Role } from '../types';
@@ -17,14 +17,14 @@ const ROLE_OPTIONS = OFFICE_ROLES.map((role) => ({ value: role, label: ROLES[rol
 /** Utilisateurs et rôles : liste, création, rôle, désactivation, réinitialisation du mot de passe. */
 export default function UsersTab() {
   const me = useUser();
-  const { modal } = App.useApp();
+  const notice = useNotice();
   const { run, pending } = useAction();
   const confirm = useConfirm();
   const filters = useFilters<{ q?: string; role?: Role }>('utilisateurs', {});
   const [editing, setEditing] = useState<AppUser | 'new' | null>(null);
 
   const showCode = (title: string, activation: Activation) =>
-    modal.success({ title, width: 480, content: <ActivationCode {...activation} office /> });
+    notice('success', { title, content: <ActivationCode {...activation} office /> });
 
   const create = (values: object) =>
     run(async () => {
@@ -34,13 +34,15 @@ export default function UsersTab() {
   const update = (user: AppUser, values: object) => run(() => api.patch(`/users/${user.id}`, emptyToNull(values)), 'Utilisateur enregistré');
   const toggle = (user: AppUser) =>
     user.isActive
-      ? confirm(`Désactiver ${user.firstName} ${user.lastName} ?`, 'Ses sessions sont fermées et il ne peut plus se connecter. Rien n’est supprimé.', () => api.patch(`/users/${user.id}`, { isActive: false }).then(() => undefined), true)
+      ? confirm(`Désactiver ${user.firstName} ${user.lastName} ?`, 'Ses sessions sont fermées et il ne peut plus se connecter. Rien n’est supprimé.', () => run(() => api.patch(`/users/${user.id}`, { isActive: false }), 'Utilisateur désactivé'), true)
       : void run(() => api.patch(`/users/${user.id}`, { isActive: true }), 'Utilisateur réactivé');
   const reset = (user: AppUser) =>
     confirm(
       `Réinitialiser le mot de passe de ${user.firstName} ${user.lastName} ?`,
       'L’ancien mot de passe ne fonctionnera plus et ses sessions seront fermées. Un code d’activation lui permettra d’en choisir un nouveau.',
-      async () => showCode('Nouveau code d’activation', await api.post<Activation>(`/users/${user.id}/activation-code`)),
+      () => run(async () => {
+        showCode('Nouveau code d’activation', await api.post<Activation>(`/users/${user.id}/activation-code`));
+      }),
     );
 
   return (
@@ -55,7 +57,7 @@ export default function UsersTab() {
         toolbar={(
           <>
             <SearchField value={filters.values.q} onChange={(value) => filters.set({ q: value || undefined })} placeholder="Nom ou e-mail" />
-            <Select allowClear placeholder="Tous les rôles" style={{ minWidth: 200 }} value={filters.values.role} options={[...ROLE_OPTIONS, { value: 'CONDUCTEUR', label: ROLES.CONDUCTEUR }]}
+            <Select allowClear aria-label="Rôle" placeholder="Tous les rôles" style={{ minWidth: 200 }} value={filters.values.role} options={[...ROLE_OPTIONS, { value: 'CONDUCTEUR', label: ROLES.CONDUCTEUR }]}
               onChange={(role?: Role) => filters.set({ role })} />
           </>
         )}

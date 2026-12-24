@@ -1,11 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Button, Drawer, Form, Input, Segmented, Skeleton, Tooltip } from 'antd';
+import { Button, Form, Input, Segmented, Skeleton, Tooltip } from 'antd';
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Ban, Check, Circle, Container, ReceiptText, Save, Truck } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { api, useAction, useApi } from '../api';
+import { api, errorText, useAction, useApi } from '../api';
 import RouteKm from '../components/RouteKm';
-import { FormModal, Loaded, StatusTag } from '../components/ui';
+import { FormModal, Loaded, SidePanel, StatusTag } from '../components/ui';
 import { CHART } from '../tokens';
 import { SegmentedBar, Swatch } from './charts';
 import { DISCLAIMER, NoSettings } from './Disclaimer';
@@ -223,7 +223,7 @@ function Calculator({ overview }: { overview: Overview }) {
             : payload && compute.isError ? (
               <div className="ticket-empty">
                 <h3>Le calcul n’a pas abouti</h3>
-                <p>{compute.error.message}</p>
+                <p>{errorText(compute.error)}</p>
                 <Button onClick={() => void compute.refetch()}>Réessayer</Button>
               </div>
             ) : payload ? <Skeleton active paragraph={{ rows: 8 }} /> : (
@@ -241,7 +241,7 @@ function Calculator({ overview }: { overview: Overview }) {
         </section>
       </div>
 
-      <Drawer title="Détail du calcul" size="min(760px, 95vw)" open={detail && !!data} onClose={() => setDetail(false)}>{data && <TripDetail data={data} />}</Drawer>
+      <SidePanel title="Détail du calcul" size="min(760px, 95vw)" open={detail && !!data} onClose={() => setDetail(false)}>{data && <TripDetail data={data} />}</SidePanel>
       <FormModal title="Enregistrer ce calcul" open={saving} onClose={() => setSaving(false)} pending={pending} okText="Enregistrer"
         onSubmit={(v: { label?: string }) => run(() => api.post('/cost/calculations', { ...payload, ...(values?.outKmSource ? { outKmSource: values.outKmSource } : {}), label: v.label || undefined }), 'Calcul enregistré')}>
         <p className="muted">Le calcul est figé avec les taux {data?.settingsYear} et le prix du gazole d’aujourd’hui : il ne changera plus.</p>

@@ -1,4 +1,4 @@
-import { Button, Descriptions, Drawer, Flex, Select } from 'antd';
+import { Button, Descriptions, Flex, Select } from 'antd';
 import { Map } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -9,7 +9,7 @@ import CloseAlertModal from '../components/CloseAlertModal';
 import { FileView } from '../components/files';
 import { useFilters } from '../components/filters';
 import { DriverSelect } from '../components/selects';
-import { Chips, IconBadge, Loaded, ObjectCell, PagedTable, PageHeader, RowActions, rowLink, StatusTag } from '../components/ui';
+import { Chips, IconBadge, Loaded, ObjectCell, PagedTable, PageHeader, RowActions, rowLink, SidePanel, StatusTag } from '../components/ui';
 import { useCounts } from '../components/useCounts';
 import { count, dateTime, driverName, fullName } from '../format';
 import { ALERT_STATUS, ALERT_TYPE, options } from '../labels';
@@ -45,7 +45,7 @@ export default function AlertsPage() {
           <>
             <Chips<State> value={state} onChange={(value) => filters.set({ state: value })}
               options={[{ value: 'OPENED', label: 'En cours' }, { value: 'OPEN', label: 'À prendre en charge' }, { value: 'CLOSED', label: 'Clôturées' }]} />
-            <Select allowClear placeholder="SOS et GPS coupés" value={type} onChange={(value: string) => filters.set({ type: value })} style={{ width: 210 }}
+            <Select allowClear aria-label="Type d'alerte" placeholder="SOS et GPS coupés" value={type} onChange={(value: string) => filters.set({ type: value })} style={{ width: 210 }}
               options={[{ value: 'ALL', label: 'Tous les types' }, ...options(ALERT_TYPE)]} />
             <DriverSelect value={driverId} onChange={(value: string) => filters.set({ driverId: value })} style={{ width: 200 }} />
           </>
@@ -79,9 +79,9 @@ export default function AlertsPage() {
           },
         ]}
       />
-      <Drawer title="Alerte" size={480} open={!!search.get('alerte')} onClose={() => open(null)} destroyOnHidden>
+      <SidePanel title="Alerte" size={480} open={!!search.get('alerte')} onClose={() => open(null)} destroyOnHidden>
         {search.get('alerte') && <Detail id={search.get('alerte')!} pending={pending} onTake={take} onCloseAlert={setClosing} />}
-      </Drawer>
+      </SidePanel>
       <CloseAlertModal alert={closing} onClose={() => setClosing(null)} />
     </>
   );

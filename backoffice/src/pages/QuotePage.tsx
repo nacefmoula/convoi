@@ -7,7 +7,7 @@ import { LinesEditor, LinesTable, NEW_LINE, toApiLines, toFormLines, TotalsBlock
 import { CostSummary, LineCost, QuoteProfitability } from '../cost/QuoteCost';
 import { ClientSelect } from '../components/selects';
 import SendButton from '../components/SendButton';
-import { DayPicker, Loaded, PageHeader, required, Section, StatusTag, useConfirm } from '../components/ui';
+import { DayPicker, Loaded, PageHeader, required, Section, StatusTag, useConfirm, validated } from '../components/ui';
 import { day, meters, toDay, todayIso } from '../format';
 import { QUOTE_STATUS } from '../labels';
 import type { Invoice, Line, Quote } from '../types';
@@ -18,7 +18,7 @@ export default function QuotePage() {
   const query = useApi<Quote>(`/quotes/${id}`, { enabled: !isNew });
   if (isNew) return <Editor key="new" />;
   return (
-    <Loaded query={query}>
+    <Loaded query={query} page>
       {(quote) => (quote.status === 'DRAFT' ? <Editor key={quote.id} quote={quote} /> : <Sent key={quote.id} quote={quote} />)}
     </Loaded>
   );
@@ -39,7 +39,7 @@ function Editor({ quote }: { quote?: Quote }) {
 
   /** Enregistre le formulaire ; renvoie `false` s'il est incomplet ou refusé. */
   const save = async (success?: string) => {
-    const values = await form.validateFields().catch(() => null);
+    const values = await validated(form);
     if (!values) return false;
     const body = {
       clientId: values.clientId, notes: values.notes || null,

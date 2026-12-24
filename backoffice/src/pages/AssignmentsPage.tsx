@@ -1,11 +1,11 @@
-import { Alert, App, Button, Col, Form, Input, Modal, Row } from 'antd';
+import { Alert, App, Button, Col, Form, Input, Row } from 'antd';
 import { useState } from 'react';
 import { api, ApiError, useAction } from '../api';
 import { useCan } from '../auth';
 import { AssignmentTable } from '../components/AssignmentTable';
 import { statusChips, useFilters } from '../components/filters';
 import { DriverSelect, VehicleSelect } from '../components/selects';
-import { Chips, DayPicker, PageHeader, required } from '../components/ui';
+import { Chips, DayPicker, Dialog, PageHeader, required } from '../components/ui';
 import { day, driverName, todayIso } from '../format';
 import { ASSIGNMENT_STATUS, equipmentWarningText } from '../labels';
 import type { Assignment } from '../types';
@@ -77,7 +77,7 @@ function AssignmentModal({ assignment, onClose }: { assignment?: Assignment; onC
   };
 
   return (
-    <Modal
+    <Dialog
       open
       title={assignment ? `Modifier l'affectation de ${driverName(assignment.driver)}` : 'Nouvelle affectation'}
       onCancel={onClose}
@@ -123,6 +123,6 @@ function AssignmentModal({ assignment, onClose }: { assignment?: Assignment; onC
           </>
         )}
       </Form>
-    </Modal>
+    </Dialog>
   );
 }

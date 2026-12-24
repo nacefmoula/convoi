@@ -1,4 +1,4 @@
-import { Button, Form, Input, Tabs } from 'antd';
+import { Button, Form, Input } from 'antd';
 import dayjs from 'dayjs';
 import { Container, Truck } from 'lucide-react';
 import { useState } from 'react';
@@ -8,7 +8,7 @@ import { useCan } from '../auth';
 import { statusChips, useFilters } from '../components/filters';
 import { BreakdownTable, RepairDrawers, RequestTable } from '../components/Repairs';
 import { VehicleSelect } from '../components/selects';
-import { Chips, DataTable, dueText, FormModal, ObjectCell, PageHeader, required, rowLink, StatusTag } from '../components/ui';
+import { Chips, DataTable, dueText, FormModal, ObjectCell, PageHeader, PageTabs, required, rowLink, StatusTag } from '../components/ui';
 import { useCounts } from '../components/useCounts';
 import { count, day, integer } from '../format';
 import { REPAIR_STATUS, VEHICLE_STATUS } from '../labels';
@@ -26,7 +26,7 @@ export default function MaintenancePage() {
       <PageHeader title="Maintenance et pannes" subtitle={waiting === undefined ? 'Signalées par les conducteurs, traitées par le parc.' : waiting ? `${count(waiting, 'signalement')} à traiter.` : 'Aucun signalement à traiter. Tout est à jour.'}>
         {parc && <Button type="primary" onClick={() => setCreating(true)}>Nouvelle demande de maintenance</Button>}
       </PageHeader>
-      <Tabs
+      <PageTabs
         activeKey={tab}
         onChange={(onglet) => setSearch({ onglet }, { replace: true })}
         destroyOnHidden
@@ -80,8 +80,8 @@ function Due() {
     .sort((a, b) => urgency(a) - urgency(b));
   return (
     <DataTable
-      query={trailers.isPending ? trailers : trucks}
-      items={rows}
+      query={trucks.isSuccess ? trailers : trucks}
+      items={trucks.data && trailers.data && rows}
       empty="Aucun entretien prévu. Renseignez la prochaine maintenance sur la fiche des véhicules."
       onRow={rowLink(({ id, kind }) => void navigate(`/${kind === 'truck' ? 'camions' : 'remorques'}/${id}`))}
       columns={[

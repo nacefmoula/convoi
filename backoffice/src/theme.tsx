@@ -96,13 +96,17 @@ const config = (mode: Mode, motion: boolean): ThemeConfig => {
 const CONFIG = { light: config('light', true), dark: config('dark', true) };
 const STILL = { light: config('light', false), dark: config('dark', false) };
 
-/** Thème d'Ant Design et langue, pour toute l'application. */
+/** Formulaire incomplet : on va au premier champ à corriger, et il reçoit le focus. */
+export const FIRST_ERROR = { block: 'center', focus: true } as const;
+const FORM = { scrollToFirstError: FIRST_ERROR };
+
+/** Thème d'Ant Design, langue et formulaires, pour toute l'application. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const mode = useSyncExternalStore(subscribe, readMode);
   const calm = useSyncExternalStore(subscribe, () => still.matches);
   useLayoutEffect(() => paint(mode), [mode]);
   return (
-    <ConfigProvider locale={frFR} theme={(calm ? STILL : CONFIG)[mode]}>
+    <ConfigProvider locale={frFR} theme={(calm ? STILL : CONFIG)[mode]} form={FORM}>
       <AntApp>{children}</AntApp>
     </ConfigProvider>
   );

@@ -8,7 +8,7 @@ import { LinesEditor, LinesTable, NEW_LINE, toApiLines, toFormLines, TotalsBlock
 import { ClientSelect, ContractSelect } from '../components/selects';
 import InvoiceRemindersSection from '../components/InvoiceReminders';
 import SendButton from '../components/SendButton';
-import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, RowActions, Section, StatusTag, useConfirm } from '../components/ui';
+import { DataTable, DayPicker, FormModal, Loaded, PageHeader, required, RowActions, Section, StatusTag, useConfirm, validated } from '../components/ui';
 import { day, euros, todayIso } from '../format';
 import { INVOICE_STATUS, INVOICE_TYPE } from '../labels';
 import { lateDays } from '../invoices';
@@ -22,7 +22,7 @@ export default function InvoicePage() {
   const query = useApi<Invoice>(`/invoices/${id}`, { enabled: !isNew });
   if (isNew) return <Editor key="new" />;
   return (
-    <Loaded query={query}>
+    <Loaded query={query} page>
       {(invoice) => (invoice.status === 'DRAFT' ? <Editor key={invoice.id} invoice={invoice} /> : <Issued key={invoice.id} invoice={invoice} />)}
     </Loaded>
   );
@@ -48,7 +48,7 @@ function Editor({ invoice }: { invoice?: Invoice }) {
   const exempt = lines?.some((l) => Number(l?.vatRate) === 0);
 
   const save = async (success?: string) => {
-    const values = await form.validateFields().catch(() => null);
+    const values = await validated(form);
     if (!values) return false;
     const common = { vatExemptionNote: values.vatExemptionNote || null, lines: toApiLines(values.lines, !isCredit) };
     // Le client d'un avoir est celui de la facture d'origine
@@ -181,7 +181,7 @@ function Issued({ invoice }: { invoice: Invoice }) {
         <Section title="Paiements">
           <DataTable<Invoice['payments'][number]>
             items={invoice.payments}
-            empty="Aucun paiement"
+            empty="Aucun paiement."
             columns={[
               { title: 'Date', dataIndex: 'paidOn', render: day },
               { title: 'Montant', dataIndex: 'amount', align: 'right', render: euros },

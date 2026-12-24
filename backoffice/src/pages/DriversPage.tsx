@@ -1,4 +1,4 @@
-import { App, Button, Typography } from 'antd';
+import { Button, Typography } from 'antd';
 import { Users } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -7,14 +7,14 @@ import ActivationCode from '../components/ActivationCode';
 import DriverFields from '../components/DriverFields';
 import { DriverDocumentsTag, PersonCell } from '../components/DriverCells';
 import { SearchField, statusChips, useFilters } from '../components/filters';
-import { Chips, FormModal, PagedTable, PageHeader, rowLink, StatusTag } from '../components/ui';
+import { Chips, FormModal, PagedTable, PageHeader, rowLink, StatusTag, useNotice } from '../components/ui';
 import { count } from '../format';
 import { DRIVER_STATUS } from '../labels';
 import type { Activation, Driver, ExpiringDocument } from '../types';
 
 export default function DriversPage() {
   const navigate = useNavigate();
-  const { modal } = App.useApp();
+  const notice = useNotice();
   const filters = useFilters('conducteurs', { q: '', status: '' });
   const { values, set } = filters;
   const [creating, setCreating] = useState(false);
@@ -25,9 +25,8 @@ export default function DriversPage() {
   const create = (values: object) =>
     run(async () => {
       const { driver, ...activation } = await api.post<Activation & { driver: Driver }>('/drivers', emptyToNull(values));
-      modal.success({
+      notice('success', {
         title: `${driver.firstName} ${driver.lastName} est enregistré`,
-        width: 480,
         content: <ActivationCode {...activation} />,
         okText: 'Ouvrir la fiche',
         onOk: () => void navigate(`/conducteurs/${driver.id}`),

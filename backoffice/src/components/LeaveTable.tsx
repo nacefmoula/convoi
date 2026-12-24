@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Drawer, Flex, Form, Input, Switch } from 'antd';
+import { Alert, Button, Descriptions, Flex, Form, Input, Switch } from 'antd';
 import { Palmtree } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
@@ -8,7 +8,7 @@ import { LEAVE_STATUS, LEAVE_TYPE, LEAVE_UNIT } from '../labels';
 import type { Leave } from '../types';
 import { PersonCell } from './DriverCells';
 import type { Filters } from './filters';
-import { FormModal, Loaded, PagedTable, required, RowActions, rowLink, StatusTag } from './ui';
+import { FormModal, Loaded, PagedTable, required, RowActions, rowLink, SidePanel, StatusTag } from './ui';
 
 type Refusal = { id: string; step: 'reject' | 'cancel' };
 
@@ -56,9 +56,9 @@ export function LeaveDrawer() {
   const reject = refusing?.step === 'reject';
   return (
     <>
-      <Drawer title="Demande de congé" size={480} open={!!opened} onClose={() => open(null)} destroyOnHidden>
+      <SidePanel title="Demande de congé" size={480} open={!!opened} onClose={() => open(null)} destroyOnHidden>
         {opened && <Detail id={opened} onRefuse={setRefusing} />}
-      </Drawer>
+      </SidePanel>
       <FormModal<{ note: string }>
         title={reject ? 'Refuser la demande' : 'Annuler ce congé validé'} open={!!refusing} onClose={() => setRefusing(null)} pending={pending} okText={reject ? 'Refuser' : 'Annuler le congé'}
         onSubmit={({ note }) => run(() => api.post(`/leaves/${refusing!.id}/${refusing!.step}`, { note }), reject ? 'Demande refusée' : 'Congé annulé, jours rendus au conducteur')}

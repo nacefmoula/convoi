@@ -1,11 +1,10 @@
-import { Tabs } from 'antd';
 import { useSearchParams } from 'react-router';
 import { statusChips, useFilters } from '../components/filters';
 import LeaveCalendar from '../components/LeaveCalendar';
 import LeaveCounters, { LeaveRulesForm } from '../components/LeaveCounters';
 import LeaveTable, { LeaveDrawer } from '../components/LeaveTable';
 import { DriverSelect } from '../components/selects';
-import { Chips, PageHeader } from '../components/ui';
+import { Chips, PageHeader, PageTabs } from '../components/ui';
 import { useCounts } from '../components/useCounts';
 import { count } from '../format';
 import { LEAVE_STATUS } from '../labels';
@@ -20,7 +19,7 @@ export default function LeavesPage() {
   return (
     <>
       <PageHeader title="Congés" subtitle={waiting === undefined ? undefined : waiting ? `${count(waiting, 'demande')} à traiter.` : 'Aucune demande à traiter. Tout est à jour.'} />
-      <Tabs
+      <PageTabs
         activeKey={tab}
         onChange={(onglet) => setSearch({ onglet }, { replace: true })}
         destroyOnHidden

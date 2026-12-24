@@ -1,7 +1,7 @@
-import { Alert, Button, Checkbox, Flex, Select, Switch, Table } from 'antd';
+import { Alert, Button, Checkbox, Flex, Select, Switch } from 'antd';
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
-import { Loaded, Section } from '../components/ui';
+import { Loaded, ScrollTable, Section } from '../components/ui';
 import type { DocumentSettings, DocumentTypeSetting } from '../types';
 
 const DAYS = [120, 90, 60, 45, 30, 15, 7, 3, 1, 0];
@@ -46,7 +46,7 @@ function DocumentsForm({ settings }: { settings: DocumentSettings }) {
         <Select mode="multiple" aria-labelledby="seuils-defaut" style={{ maxWidth: 520 }} options={dayOptions} value={defaults}
           onChange={(value: number[]) => setDefaults(sortDays(value))} />
       </Flex>
-      <Table<Row>
+      <ScrollTable<Row>
         rowKey="type"
         size="middle"
         pagination={false}

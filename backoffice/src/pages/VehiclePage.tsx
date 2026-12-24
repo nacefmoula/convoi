@@ -1,4 +1,4 @@
-import { Button, Descriptions, Flex, Tabs } from 'antd';
+import { Button, Descriptions, Flex } from 'antd';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -12,7 +12,7 @@ import LeasePanel from '../components/LeasePanel';
 import { InspectionTable } from '../components/InspectionTable';
 import PhotoCard from '../components/PhotoCard';
 import { BreakdownTable, RepairDrawers, RequestTable } from '../components/Repairs';
-import { DocumentTag, FormModal, Loaded, PageHeader, StatusTag, useConfirm } from '../components/ui';
+import { DocumentTag, FormModal, Loaded, PageHeader, PageTabs, StatusTag, useConfirm } from '../components/ui';
 import VehicleFields, { VEHICLE_TEXT, type VehicleKind } from '../components/VehicleFields';
 import { day, driverName, integer, meters, toDay } from '../format';
 import { VEHICLE_DOCUMENTS, VEHICLE_STATUS } from '../labels';
@@ -22,7 +22,7 @@ import type { VehicleDetail } from '../types';
 export default function VehiclePage({ kind }: { kind: VehicleKind }) {
   const { id } = useParams();
   const query = useApi<VehicleDetail>(`/${kind}/${id}`);
-  return <Loaded query={query}>{(vehicle) => <Detail key={vehicle.id} kind={kind} vehicle={vehicle} />}</Loaded>;
+  return <Loaded query={query} page>{(vehicle) => <Detail key={vehicle.id} kind={kind} vehicle={vehicle} />}</Loaded>;
 }
 
 function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }) {
@@ -60,7 +60,7 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
       >
         {canEdit && <Button type="primary" onClick={() => setEditing(true)}>Modifier</Button>}
       </PageHeader>
-      <Tabs
+      <PageTabs
         activeKey={search.get('onglet') ?? 'infos'}
         onChange={(onglet) => setSearch({ onglet }, { replace: true })}
         items={[
@@ -70,7 +70,7 @@ function Detail({ kind, vehicle }: { kind: VehicleKind; vehicle: VehicleDetail }
             children: (
               <Flex gap="middle" wrap align="start">
                 <PhotoCard photoId={vehicle.photoId} path={`/${kind}/${vehicle.id}/photo`} canEdit={canEdit} alt={`Photo de ${vehicle.code}`} />
-                <Descriptions bordered size="small" column={1} style={{ flex: 1, minWidth: 360 }}
+                <Descriptions bordered size="small" column={1} style={{ flex: 1, minWidth: 'min(360px, 100%)' }}
                   items={[
                     { label: truck ? 'Marque / modèle' : 'Type / marque', children: [vehicle.kind, vehicle.brand, vehicle.model].filter(Boolean).join(' ') },
                     { label: 'Immatriculation', children: vehicle.plate },

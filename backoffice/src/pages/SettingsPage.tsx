@@ -1,8 +1,8 @@
-import { Alert, Button, Col, Flex, Form, Input, InputNumber, Row, Tabs } from 'antd';
+import { Alert, Button, Col, Flex, Form, Input, InputNumber, Row } from 'antd';
 import { useSearchParams } from 'react-router';
 import { api, emptyToNull, useAction, useApi } from '../api';
 import { useCan } from '../auth';
-import { Loaded, PageHeader, Section } from '../components/ui';
+import { Loaded, PageHeader, PageTabs, Section } from '../components/ui';
 import { RATING_CRITERIA, RATING_CRITERION } from '../labels';
 import type { RatingCoefficients } from '../types';
 import SettingsPanel from '../cost/SettingsPanel';
@@ -45,7 +45,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Paramètres" />
-      <Tabs
+      <PageTabs
         activeKey={admin ? (search.get('onglet') ?? 'societe') : 'prix-de-revient'}
         onChange={(onglet) => setSearch({ onglet }, { replace: true })}
         items={[

@@ -1,4 +1,4 @@
-import { Button, Drawer, Flex, Form, Input } from 'antd';
+import { Button, Flex, Form, Input } from 'antd';
 import { Check, Clock, MessageSquare, Send, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -6,7 +6,7 @@ import { api, useAction, useApi } from '../api';
 import { PersonCell } from '../components/DriverCells';
 import { useFilters } from '../components/filters';
 import { DriverSelect } from '../components/selects';
-import { Chips, DataTable, Loaded, ObjectCell, PagedTable, PageHeader, required, rowLink, Section, StatusTag } from '../components/ui';
+import { Chips, DataTable, Loaded, ObjectCell, PagedTable, PageHeader, required, rowLink, Section, SidePanel, StatusTag } from '../components/ui';
 import { count, dateTime, driverName, fullName, time } from '../format';
 import type { Message } from '../types';
 
@@ -42,9 +42,9 @@ export default function MessagesPage() {
           { title: 'Lu et compris', render: (_, m) => <ReadTag message={m} /> },
         ]}
       />
-      <Drawer title="Message" size={520} open={!!opened} onClose={() => show(null)} destroyOnHidden>
+      <SidePanel title="Message" size={520} open={!!opened} onClose={() => show(null)} destroyOnHidden>
         {opened && <Detail id={opened} />}
-      </Drawer>
+      </SidePanel>
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { Alert, Button, DatePicker, Descriptions, Drawer, Flex, Form, Image, Input, InputNumber, Select, Switch, Table, Tabs } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Flex, Form, Image, Input, InputNumber, Select, Switch, Table } from 'antd';
 import dayjs from 'dayjs';
 import { Download, HandCoins, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -8,7 +8,7 @@ import ChargeForm from '../components/ChargeForm';
 import FigureTile from '../components/FigureTile';
 import { FileView, useDownload } from '../components/files';
 import { SearchField, useFilters } from '../components/filters';
-import { Chips, DataTable, EmptyState, FormModal, Loaded, ObjectCell, PagedTable, PageHeader, required, RowActions, rowLink, Section, StatusTag, useConfirm } from '../components/ui';
+import { Chips, DataTable, EmptyState, FormModal, Loaded, ObjectCell, PagedTable, PageHeader, PageTabs, required, RowActions, rowLink, ScrollTable, Section, SidePanel, StatusTag, useConfirm } from '../components/ui';
 import { eur } from '../cost/format';
 import { count, dateTime, day, fullName } from '../format';
 import { CHARGE_PAYMENT } from '../labels';
@@ -31,7 +31,7 @@ export default function ChargesPage() {
   const [adding, setAdding] = useState(false);
   const checks = useApi<ChargeChecks>('/charges/checks', { every: 60 });
   const go = (change: Record<string, string | null>) => setSearch((current) => {
-    for (const [key, value] of Object.entries(change)) value ? current.set(key, value) : current.delete(key);
+    for (const [key, value] of Object.entries(change)) if (value) current.set(key, value); else current.delete(key);
     return current;
   }, { replace: true });
   return (
@@ -39,7 +39,7 @@ export default function ChargesPage() {
       <PageHeader title="Charges" subtitle={checks.data && (checks.data.total ? `${count(checks.data.total, 'charge')} à vérifier : justificatif manquant ou doublon probable.` : 'Dépenses payées par la société. Rien à vérifier.')}>
         <Button type="primary" icon={<Plus />} onClick={() => setAdding(true)}>Ajouter une charge</Button>
       </PageHeader>
-      <Tabs
+      <PageTabs
         activeKey={search.get('onglet') ?? 'liste'}
         onChange={(key) => go({ onglet: key === 'liste' ? null : key })}
         destroyOnHidden
@@ -50,9 +50,9 @@ export default function ChargesPage() {
         ]}
       />
       {adding && <ChargeForm onClose={() => setAdding(false)} />}
-      <Drawer title="Charge" size={560} open={!!search.get('charge')} onClose={() => go({ charge: null })} destroyOnHidden>
+      <SidePanel title="Charge" size={560} open={!!search.get('charge')} onClose={() => go({ charge: null })} destroyOnHidden>
         {search.get('charge') && <Detail id={search.get('charge')!} open={(charge) => go({ charge })} />}
-      </Drawer>
+      </SidePanel>
     </>
   );
 }
@@ -194,7 +194,7 @@ function Totals() {
               <FigureTile icon={<HandCoins />} tone="neutral" title="Dont TVA saisie" value={eur(totals.vatCents)} note="Seulement sur les charges où elle est renseignée" />
             </div>
             <Section title="Par nature et par mois (TTC)">
-              <Table size="small" rowKey="id" pagination={false} scroll={{ x: 'max-content' }} dataSource={totals.natures}
+              <ScrollTable size="small" rowKey="id" pagination={false} scroll={{ x: 'max-content' }} dataSource={totals.natures}
                 locale={{ emptyText: <EmptyState icon={HandCoins} text={`Aucune charge en ${totals.year}.`} /> }}
                 columns={[
                   { title: 'Nature', fixed: 'left', render: (_, n) => <strong>{n.label}</strong> },

@@ -1,7 +1,7 @@
 import { Alert, Button, Form, Input } from 'antd';
 import { useState } from 'react';
-import { activate, ApiError, login } from '../api';
-import { required } from '../components/ui';
+import { activate, ApiError, errorText, login } from '../api';
+import { required, usePageTitle } from '../components/ui';
 import { PASSWORD_HINT, passwordRule, sameAs } from '../password';
 import { Logo } from '../theme';
 
@@ -18,6 +18,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const [form] = Form.useForm<Values>();
+  usePageTitle(first ? 'Première connexion' : 'Connexion');
 
   const show = (next: boolean) => {
     setFirst(next);
@@ -38,7 +39,7 @@ export default function LoginPage() {
     } catch (e) {
       // Mot de passe correct, mais un compte conducteur ne s'utilise que sur l'application mobile
       const isDriver = e instanceof ApiError && e.status === 400 && e.message.includes('conducteur');
-      const message = isDriver ? "Ce compte conducteur s'utilise dans l'application mobile" : (e as Error).message;
+      const message = isDriver ? "Ce compte conducteur s'utilise dans l'application mobile" : errorText(e);
       if (activated) show(false); // le code ne sert qu'une fois : la suite se fait avec le mot de passe choisi
       setError(activated ? `Votre mot de passe est enregistré. ${message}` : message);
       setPending(false);

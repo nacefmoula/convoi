@@ -1,4 +1,4 @@
-import { Button, Descriptions, Drawer } from 'antd';
+import { Button, Descriptions } from 'antd';
 import { Ban, Navigation, Pencil } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
@@ -13,7 +13,7 @@ import MissionForm from './MissionForm';
 import { LoadPanel, LoadTags } from './MissionLoad';
 import { KM_SOURCE_LABEL } from './RouteKm';
 import { RETURN_MODES, TransportModal } from './Transport';
-import { Loaded, ObjectCell, PagedTable, RowActions, rowLink, StatusTag, useConfirm } from './ui';
+import { Loaded, ObjectCell, PagedTable, RowActions, rowLink, SidePanel, StatusTag, useConfirm } from './ui';
 
 const contact = (name: string | null, phone: string | null, label: string) =>
   name || phone ? <div key={label}>{label} : {[name, phone].filter(Boolean).join(', ')}</div> : null;
@@ -80,9 +80,9 @@ export function MissionTable({ params, filters, toolbar, emptyAction }: { params
           { title: '', align: 'right', render: (_, m) => actions(m) },
         ]}
       />
-      <Drawer title="Mission" size={460} open={!!opened} onClose={() => open(null)}>
+      <SidePanel title="Mission" size={460} open={!!opened} onClose={() => open(null)}>
         {opened && <MissionDetail id={opened} actions={actions} onOpen={open} />}
-      </Drawer>
+      </SidePanel>
       {editing && <MissionForm mission={editing} onClose={() => setEditing(null)} />}
       <AssignMissionModal mission={assigning} onClose={() => setAssigning(null)} />
     </>
