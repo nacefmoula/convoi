@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -34,6 +35,7 @@ class SosScreen extends ConsumerStatefulWidget {
 }
 
 class _SosScreenState extends ConsumerState<SosScreen> {
+  static const _route = '/sos';
   SosNature? _sending;
   String? _error;
   Timer? _retry;
@@ -44,18 +46,28 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   bool _addingPhoto = false;
 
   late final WaitingState _queued;
+  late final SosOpen _open;
 
   @override
   void initState() {
     super.initState();
     _queued = ref.read(waitingProvider.notifier);
+    _open = ref.read(sosOpenProvider.notifier);
+    Future.microtask(() => _open.set(true));
+    // Photo prise juste avant qu'Android ne ferme l'application : elle part au bureau, sans rien demander
+    if (ref.read(draftsProvider).claim(_route) case Draft(:final taken?, :final fields)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _sendPhoto(fields['sos'] as String, taken) : null);
+    }
   }
 
   @override
   void dispose() {
     _retry?.cancel();
     // Plus de renvoi automatique : l'appel n'attend plus « en ligne »
-    Future.microtask(() => _queued.sos(false));
+    Future.microtask(() {
+      _queued.sos(false);
+      _open.set(false);
+    });
     super.dispose();
   }
 
@@ -98,10 +110,13 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   }
 
   Future<void> _addPhoto(Sos sos) async {
-    final photo = await takePhoto(context, ref);
-    if (photo == null || !mounted) return;
+    final photo = await takePhoto(context, ref, draft: () => Draft(route: _route, slot: 'photos', fields: {'sos': sos.id}, photos: const {}));
+    if (photo != null && mounted) await _sendPhoto(sos.id, photo);
+  }
+
+  Future<void> _sendPhoto(String id, Uint8List photo) async {
     setState(() => _addingPhoto = true);
-    final ok = await attempt(context, () => ref.read(sosProvider.notifier).addPhoto(sos.id, photo));
+    final ok = await attempt(context, () => ref.read(sosProvider.notifier).addPhoto(id, photo));
     if (!mounted) return;
     setState(() => _addingPhoto = false);
     if (ok) say(context, 'Photo envoyée au bureau');

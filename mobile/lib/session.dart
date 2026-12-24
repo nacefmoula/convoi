@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api.dart';
 import 'biometrics.dart';
+import 'photos.dart';
 
 class User {
   const User({required this.id, required this.firstName, required this.email});
@@ -142,6 +143,9 @@ class SessionController extends AsyncNotifier<Session> {
     for (final key in ['accessToken', 'refreshToken', 'user']) {
       await _store.delete(key);
     }
+    // Aucune photo ne reste sur le téléphone pour le conducteur suivant
+    ref.read(draftsProvider).clear().ignore();
+    ref.read(cameraProvider).clean().ignore();
     state = const AsyncData(Session());
   }
 

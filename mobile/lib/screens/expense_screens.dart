@@ -66,12 +66,30 @@ class AddExpenseScreen extends ConsumerStatefulWidget {
 }
 
 class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
-  final _requestId = newRequestId();
+  static const _route = '/note-de-frais';
+  final _sendId = SendId();
   final _amount = TextEditingController(), _comment = TextEditingController();
   Uint8List? _receipt;
   String? _category;
   DateTime _day = DateUtils.dateOnly(DateTime.now());
   bool _pending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(draftsProvider).claim(_route) case final draft?) {
+      _amount.text = draft.fields['amount'] as String;
+      _comment.text = draft.fields['comment'] as String;
+      _category = draft.fields['category'] as String?;
+      _day = DateTime.parse(draft.fields['day'] as String);
+      _receipt = draft.taken ?? draft.photos['file']!.firstOrNull;
+    }
+  }
+
+  Draft _draft() => Draft(
+        route: _route, slot: 'file', photos: {'file': [?_receipt]},
+        fields: {'amount': _amount.text, 'comment': _comment.text, 'category': _category, 'day': isoDay(_day)},
+      );
 
   @override
   void dispose() {
@@ -83,19 +101,20 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   double get _value => double.tryParse(_amount.text.trim().replaceAll(',', '.')) ?? 0;
 
   Future<void> _photo() async {
-    final photo = await takePhoto(context, ref);
+    final photo = await takePhoto(context, ref, draft: _draft);
     if (photo != null && mounted) setState(() => _receipt = photo);
   }
 
   Future<void> _send() async {
     FocusScope.of(context).unfocus();
     setState(() => _pending = true);
+    final requestId = _sendId.forContent([_category, _value, _day, _comment.text, identityHashCode(_receipt)]);
     final ok = await attempt(context, () => ref.read(apiProvider).upload('/me/expenses', {
           'category': _category!,
           'amountTtc': _value.toStringAsFixed(2),
           'spentAt': isoDay(_day),
           'comment': _comment.text.trim(),
-          'requestId': _requestId,
+          'requestId': requestId,
         }, [Upload('file', _receipt!)]));
     if (!mounted) return;
     setState(() => _pending = false);
@@ -111,7 +130,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     final today = DateUtils.dateOnly(DateTime.now());
     final ready = _receipt != null && _category != null && _value > 0 && _value <= 5000;
     return KeepWork(
-      dirty: _receipt != null,
+      dirty: _receipt != null || _category != null || _amount.text.isNotEmpty || _comment.text.isNotEmpty,
+      sending: _pending,
       onStepBack: null,
       child: StepPage(
         title: 'Note de frais',
@@ -137,7 +157,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
           const SizedBox(height: 12),
           DayField(label: 'Date', value: _day, first: DateUtils.addDaysToDate(today, -365), last: today, onChanged: (day) => setState(() => _day = day)),
           const SizedBox(height: 12),
-          TextField(controller: _comment, maxLength: 500, minLines: 1, maxLines: 3, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Commentaire (facultatif)')),
+          TextField(controller: _comment, onChanged: (_) => setState(() {}), maxLength: 500, minLines: 1, maxLines: 3, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Commentaire (facultatif)')),
         ],
       ),
     );

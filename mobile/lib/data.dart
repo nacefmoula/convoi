@@ -188,12 +188,26 @@ class SosController extends AsyncNotifier<Sos?> {
   }
 }
 
-/// L'écran SOS passe devant l'écran réduit de conduite.
+/// L'écran SOS est affiché : il passe devant l'écran réduit de conduite et les messages. C'est l'écran lui-même qui le dit
+/// (`SosScreen`) : s'il disparaît, même par une déconnexion, le bouton SOS remarche toujours.
 final sosOpenProvider = NotifierProvider<SosOpen, bool>(SosOpen.new);
 
 class SosOpen extends Notifier<bool> {
+  Timer? _opening;
+
   @override
-  bool build() => false;
+  bool build() {
+    ref.onDispose(() => _opening?.cancel());
+    return false;
+  }
+
+  /// Vrai si l'écran peut s'ouvrir : pas déjà affiché, ni demandé à l'instant.
+  bool opening() {
+    if (state || (_opening?.isActive ?? false)) return false;
+    _opening = Timer(const Duration(milliseconds: 500), () {});
+    return true;
+  }
+
   void set(bool open) => ref.mounted ? state = open : null;
 }
 

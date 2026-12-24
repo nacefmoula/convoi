@@ -55,10 +55,35 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   final _number = TextEditingController(), _client = TextEditingController(), _reason = TextEditingController();
   bool? _hasReserve;
   bool _pending = false;
-  // Le même identifiant pour réessayer après une coupure : le bureau ne crée pas une seconde lettre.
-  // Si le conducteur change quelque chose entre deux essais, c'est une autre lettre : sa correction ne doit pas être ignorée.
-  String _requestId = newRequestId();
-  int? _tried;
+  final _sendId = SendId();
+
+  String get _route => widget.missionId == null ? '/lettre' : '/lettre?mission=${widget.missionId}';
+
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(draftsProvider).claim(_route) case final draft?) _restore(draft);
+  }
+
+  Map<String, List<Uint8List>> get _allPhotos => {'pages': _pages, 'cargo': _cargo, 'reserve': _reserve};
+
+  Draft _draft(String slot) => Draft(
+        route: _route, slot: slot, photos: _allPhotos,
+        fields: {'step': _index, 'number': _number.text, 'client': _client.text, 'reason': _reason.text, 'hasReserve': _hasReserve},
+      );
+
+  void _restore(Draft draft) {
+    final fields = draft.fields;
+    _index = fields['step'] as int;
+    _number.text = fields['number'] as String;
+    _client.text = fields['client'] as String;
+    _reason.text = fields['reason'] as String;
+    _hasReserve = fields['hasReserve'] as bool?;
+    for (final MapEntry(:key, :value) in draft.photos.entries) {
+      _allPhotos[key]!.addAll(value);
+    }
+    if (draft.taken case final photo?) _allPhotos[draft.slot]!.add(photo);
+  }
 
   @override
   void dispose() {
@@ -68,15 +93,18 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     super.dispose();
   }
 
-  Widget _photos(List<Uint8List> photos, int max, String first, String more) => PhotoStrip(
-        photos: photos, addLabel: photos.isEmpty ? first : more,
-        onAdd: () async {
-          if (photos.length >= max) return say(context, '$max photos au maximum.', error: true);
-          final photo = await takePhoto(context, ref);
-          if (photo != null && mounted) setState(() => photos.add(photo));
-        },
-        onRemove: (i) => setState(() => photos.removeAt(i)),
-      );
+  Widget _photos(String slot, int max, String first, String more) {
+    final photos = _allPhotos[slot]!;
+    return PhotoStrip(
+      photos: photos, addLabel: photos.isEmpty ? first : more,
+      onAdd: () async {
+        if (photos.length >= max) return say(context, '$max photos au maximum.', error: true);
+        final photo = await takePhoto(context, ref, draft: () => _draft(slot));
+        if (photo != null && mounted) setState(() => photos.add(photo));
+      },
+      onRemove: (i) => setState(() => photos.removeAt(i)),
+    );
+  }
 
   void _next() {
     FocusScope.of(context).unfocus();
@@ -86,16 +114,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Future<void> _send() async {
     setState(() => _pending = true);
     final reserve = _hasReserve!;
-    final content = Object.hashAll([_number.text, _client.text, reserve, _reason.text, for (final list in [_pages, _cargo, _reserve]) ...[list.length, ...list.map(identityHashCode)]]);
-    if (_tried != null && _tried != content) _requestId = newRequestId();
-    _tried = content;
+    final requestId = _sendId.forContent([_number.text, _client.text, reserve, _reason.text, for (final list in _allPhotos.values) ...[list.length, ...list.map(identityHashCode)]]);
     final ok = await attempt(context, () => ref.read(apiProvider).upload('/me/waybills', {
           'missionId': widget.missionId,
           'number': _number.text.trim(),
           'clientHint': _client.text.trim(),
           'hasReserve': reserve,
           if (reserve) 'reserveReason': _reason.text.trim(),
-          'requestId': _requestId,
+          'requestId': requestId,
         }, [
           for (final photo in _pages) Upload('pages', photo),
           for (final photo in _cargo) Upload('cargo', photo),
@@ -122,13 +148,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           [
             Text(mission == null ? 'Photographiez chaque page, bien à plat.' : '${mission.client} · ${mission.route}\nPhotographiez chaque page, bien à plat.'),
             const SizedBox(height: 16),
-            _photos(_pages, 20, 'Photographier la lettre', '+ Page'),
+            _photos('pages', 20, 'Photographier la lettre', '+ Page'),
             const SizedBox(height: 24),
             if (widget.missionId == null) ...[
               TextField(controller: _client, onChanged: changed, maxLength: 200, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nom du client')),
               const SizedBox(height: 12),
             ],
-            TextField(controller: _number, maxLength: 60, decoration: const InputDecoration(labelText: 'Numéro de la lettre (facultatif)')),
+            TextField(controller: _number, onChanged: changed, maxLength: 60, decoration: const InputDecoration(labelText: 'Numéro de la lettre (facultatif)')),
           ],
           [FilledButton(onPressed: _pages.isEmpty || (widget.missionId == null && _client.text.trim().isEmpty) ? null : _next, child: const Text('Continuer'))],
         ),
@@ -138,7 +164,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             const SizedBox(height: 8),
             const Text('Facultatif : montrez la marchandise à la livraison.'),
             const SizedBox(height: 16),
-            _photos(_cargo, 10, 'Photographier le chargement', '+ Photo'),
+            _photos('cargo', 10, 'Photographier le chargement', '+ Photo'),
           ],
           [FilledButton(onPressed: _next, child: Text(_cargo.isEmpty ? 'Passer' : 'Continuer'))],
         ),
@@ -156,7 +182,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                 decoration: const InputDecoration(labelText: 'Motif de la réserve', hintText: 'Ex. : 2 palettes abîmées', alignLabelWithHint: true),
               ),
               const SizedBox(height: 12),
-              _photos(_reserve, 10, 'Photographier le dégât', '+ Photo'),
+              _photos('reserve', 10, 'Photographier le dégât', '+ Photo'),
             ],
           ],
           [
@@ -170,8 +196,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     };
 
     return KeepWork(
-      dirty: _pages.isNotEmpty,
-      onStepBack: _index == 0 ? null : () => _pending ? null : setState(() => _index--),
+      dirty: _pages.isNotEmpty || _number.text.isNotEmpty || _client.text.isNotEmpty,
+      sending: _pending,
+      onStepBack: _index == 0 ? null : () => setState(() => _index--),
       child: StepPage(title: 'Lettre de voiture', step: '${_index + 1} / 3', actions: actions, children: children),
     );
   }

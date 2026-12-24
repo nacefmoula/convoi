@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -10,13 +12,8 @@ import 'theme.dart';
 import 'widgets.dart';
 
 /// Ouvre l'écran SOS, une seule fois, même par-dessus l'écran réduit de conduite.
-Future<void> openSos(BuildContext context, WidgetRef ref) async {
-  final open = ref.read(sosOpenProvider.notifier);
-  final router = ref.read(routerProvider);
-  if (ref.read(sosOpenProvider)) return;
-  open.set(true);
-  await router.push('/sos');
-  open.set(false);
+void openSos(WidgetRef ref) {
+  if (ref.read(sosOpenProvider.notifier).opening()) unawaited(ref.read(routerProvider).push('/sos'));
 }
 
 /// Bouton SOS rouge et rond : appui long d'une seconde (un anneau se remplit), puis vibration.
@@ -41,7 +38,7 @@ class _SosButtonState extends ConsumerState<SosButton> with SingleTickerProvider
   void _fire() {
     _progress.reset();
     Feel.sos();
-    openSos(context, ref);
+    openSos(ref);
   }
 
   void _tooShort() {

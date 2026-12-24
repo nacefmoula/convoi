@@ -39,6 +39,7 @@ void main() {
         clockProvider.overrideWithValue(() => now),
         accessServiceProvider.overrideWithValue(access),
         cameraProvider.overrideWithValue(FakeCamera()),
+        draftsProvider.overrideWithValue(FakeDrafts()),
         locationProvider.overrideWithValue(FakeLocation(gps.stream)),
         ringerProvider.overrideWithValue(FakeRinger()),
         awakeProvider.overrideWithValue(FakeAwake()),

@@ -9,6 +9,7 @@ import '../format.dart';
 import '../models.dart';
 import '../messages.dart';
 import '../offline.dart';
+import '../photos.dart';
 import '../sos_button.dart';
 import '../theme.dart';
 import '../tracking.dart';
@@ -16,10 +17,15 @@ import '../widgets.dart';
 
 /// Onglets en bas en Compact, rail à gauche en Medium et Expanded (`AdaptiveScaffold`).
 /// L'état du service reste visible en haut.
-class Shell extends StatelessWidget {
+class Shell extends ConsumerStatefulWidget {
   const Shell(this.tabs, {super.key});
   final StatefulNavigationShell tabs;
 
+  @override
+  ConsumerState<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends ConsumerState<Shell> {
   static const _items = [
     (LucideIcons.house, 'Accueil'),
     (LucideIcons.route, 'Missions'),
@@ -28,13 +34,19 @@ class Shell extends StatelessWidget {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? recoverPhoto(context, ref) : null);
+  }
+
+  @override
   Widget build(BuildContext context) => AdaptiveScaffold(
         destinations: _items,
-        selectedIndex: tabs.currentIndex,
-        onSelected: (index) => tabs.goBranch(index, initialLocation: index == tabs.currentIndex),
+        selectedIndex: widget.tabs.currentIndex,
+        onSelected: (index) => widget.tabs.goBranch(index, initialLocation: index == widget.tabs.currentIndex),
         action: (size) => SosButton(size: size),
         // Chaque onglet limite lui-même sa largeur (ContentMaxWidth)
-        body: Column(children: [const _ServiceBar(), const OfflineBanner(), const NoticeBanner(), const _SosNotice(), Expanded(child: tabs)]),
+        body: Column(children: [const _ServiceBar(), const OfflineBanner(), const NoticeBanner(), const _SosNotice(), Expanded(child: widget.tabs)]),
       );
 }
 
@@ -100,7 +112,7 @@ class _SosNotice extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
       child: Notice(
         sos.taken ? 'SOS ${sos.nature.label} : pris en charge par le bureau' : 'SOS ${sos.nature.label} envoyé à ${hour(sos.sentAt)}',
-        tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(context, ref),
+        tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(ref),
       ),
     );
   }

@@ -88,6 +88,7 @@ class FakeApi implements Api {
 
   /// Affectation fixée par le bureau : le conducteur ne peut pas en changer.
   bool byOffice = false;
+  String assignment = 'a1';
   final inspected = <String>{};
   String mission = 'PLANNED';
 
@@ -192,7 +193,7 @@ class FakeApi implements Api {
     return jsonDecode(jsonEncode(switch (path) {
       '/me/duty/current' => _duty,
       '/me/duty/checks' => {
-          'assignment': {'id': 'a1', 'from': '2026-12-16', 'to': '2026-12-20', 'byOffice': byOffice, 'truck': {..._truck, 'mileageKm': mileage}, 'trailer': _trailer},
+          'assignment': {'id': assignment, 'from': '2026-12-16', 'to': '2026-12-20', 'byOffice': byOffice, 'truck': {..._truck, 'mileageKm': mileage}, 'trailer': _trailer},
           'documents': [{'label': 'FIMO / FCO', 'status': 'EXPIRED'}],
           'inspections': {for (final target in ['truck', 'trailer']) target: {'required': true, 'done': inspected.contains(target)}},
           'checklists': emptyChecklists ? {'truck': [], 'trailer': []} : {'truck': items, 'trailer': items},
@@ -286,14 +287,18 @@ class FakeApi implements Api {
     return _duty;
   }
 
+  /// Tant qu'il n'est pas terminé, l'envoi des photos est en cours.
+  Completer<void>? sending;
+
   @override
   Future<dynamic> upload(String path, Map<String, Object?> fields, List<Upload> files) async {
+    await sending?.future;
     uploads.add((path, fields, [for (final file in files) file.field]));
     if (path == '/me/sos/s1/photos') return sos = {...sos!, 'photos': [...sos!['photos'] as List, {'id': 'p'}]};
     if (path == '/me/expenses') {
       if (offline) throw ApiException('Pas de connexion avec le bureau.');
       final label = expenseCategories?.where((c) => c['code'] == fields['category']).map((c) => c['label']).firstOrNull;
-      expenses.insert(0, {...fields, if (label != null) 'categoryLabel': label, 'status': 'PENDING', 'rejectionReason': null});
+      expenses.insert(0, {...fields, 'categoryLabel': ?label, 'status': 'PENDING', 'rejectionReason': null});
     }
     if (path == '/me/breakdowns') breakdowns.insert(0, _repair(fields));
     if (path == '/me/inspections') inspected.add(fields['target']! as String);
@@ -322,8 +327,41 @@ class FakeRinger implements Ringer {
 class FakeCamera implements Camera {
   /// Plus petit PNG valide : 1 pixel.
   static final pixel = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+  /// Tant qu'il n'est pas terminé, l'appareil photo reste ouvert.
+  Completer<Uint8List?>? shooting;
+
+  /// Photo que le téléphone rendra à la prochaine ouverture de l'application.
+  Uint8List? pending;
+
+  /// L'appareil photo ne s'ouvre pas.
+  bool broken = false;
+  int cleaned = 0;
+
   @override
-  Future<Uint8List?> take() async => pixel;
+  Future<Uint8List?> take() async => broken ? throw Exception('no_available_camera') : shooting == null ? pixel : await shooting!.future;
+  @override
+  Future<Uint8List?> lost() async => pending;
+  @override
+  Future<void> clean() async => cleaned++;
+}
+
+/// Brouillon en mémoire : comme sur le téléphone, il survit à la fermeture de l'application.
+class FakeDrafts extends Drafts {
+  FakeDrafts() : super(folder: () => throw UnimplementedError());
+  (Draft, String, DateTime)? kept;
+
+  @override
+  Future<void> keep(Draft draft, String user, DateTime now) async => kept = (draft, user, now);
+  @override
+  Future<Draft?> recover(String user, DateTime now, Future<Uint8List?> Function() lost) async {
+    final saved = kept;
+    kept = null;
+    if (saved == null || saved.$2 != user) return null;
+    return Draft(route: saved.$1.route, slot: saved.$1.slot, fields: jsonDecode(jsonEncode(saved.$1.fields)) as Map<String, dynamic>, photos: saved.$1.photos, taken: await lost());
+  }
+
+  @override
+  Future<void> clear() async => kept = null;
 }
 
 class FakeLocation implements LocationSource {

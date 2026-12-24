@@ -65,6 +65,20 @@ String newRequestId() {
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
+/// Identifiant d'envoi d'un formulaire : le même pour réessayer après une coupure, le bureau n'enregistre qu'une fois.
+/// Si le conducteur change quelque chose entre deux essais, c'est un autre envoi : sa correction ne doit pas être ignorée.
+class SendId {
+  String _id = newRequestId();
+  int? _tried;
+
+  String forContent(Iterable<Object?> content) {
+    final now = Object.hashAll(content);
+    if (_tried != null && _tried != now) _id = newRequestId();
+    _tried = now;
+    return _id;
+  }
+}
+
 /// Message d'erreur affichable tel quel au conducteur.
 class ApiException implements Exception {
   ApiException(this.message, {this.status, this.code, this.unreachable = false, this.retryAfter});

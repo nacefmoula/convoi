@@ -22,7 +22,7 @@ class Phone {
   }
 
   final api = FakeApi(), store = FakeStore(), bio = FakeBiometrics(), ringer = FakeRinger();
-  Camera camera = FakeCamera();
+  final camera = FakeCamera(), drafts = FakeDrafts();
 
   /// Nombre de fois où le suivi GPS a démarré.
   int listened = 0;
@@ -59,6 +59,7 @@ class Phone {
         clockProvider.overrideWithValue(() => now),
         accessServiceProvider.overrideWithValue(access),
         cameraProvider.overrideWithValue(camera),
+        draftsProvider.overrideWithValue(drafts),
         locationProvider.overrideWithValue(FakeLocation(gps.stream)),
         ringerProvider.overrideWithValue(ringer),
         awakeProvider.overrideWithValue(FakeAwake()),
@@ -72,12 +73,15 @@ class Phone {
 
   /// L'application est balayée ou arrêtée par le téléphone : la mémoire est perdue, seul le stockage reste, tel quel.
   Future<void> kill(WidgetTester tester) async {
-    final kept = Map.of(store.data);
+    final kept = Map.of(store.data), form = drafts.kept;
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
     store.data
       ..clear()
       ..addAll(kept);
+    drafts
+      ..kept = form
+      ..restored = null;
   }
 
   Future<void> place(WidgetTester tester, {double speed = 0}) async {
