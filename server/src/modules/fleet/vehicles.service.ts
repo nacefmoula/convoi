@@ -6,6 +6,7 @@ import { toDate } from '../../common/dates';
 import { requireNoImmobilizingBreakdown } from '../../common/breakdown-check';
 import { canReadLeaseDocuments, isLeaseDocument } from '../../common/lease';
 import { lockRows } from '../../common/lock';
+import { lockAssignments } from '../../common/overlap';
 import { expiryStatus, worstStatus } from '../../common/expiry';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
@@ -14,7 +15,7 @@ import { FilesService } from '../files/files.service';
 import { UploadedFileData } from '../files/upload';
 import { SettingsService } from '../settings/settings.service';
 import { ListVehiclesDto } from './fleet.dto';
-import { retirement } from './retirement';
+import { assertNotAssigned, retirement } from './retirement';
 
 export type VehicleKind = 'truck' | 'trailer';
 
@@ -93,21 +94,23 @@ export class VehiclesService {
   }
 
   async update(kind: VehicleKind, id: string, dto: VehicleInput, actor: AuthUser) {
-    const before = await this.find(kind, id);
-    await this.prisma.$transaction(async (tx) => {
-      if (dto.status === 'AVAILABLE' && before.status !== 'AVAILABLE') {
-        await lockRows(tx, VEHICLE[kind].entity, [id]);
-        await requireNoImmobilizingBreakdown(tx, { [VEHICLE[kind].key]: id });
-      }
+    const link = { [VEHICLE[kind].key]: id } as { truckId: string } | { trailerId: string };
+    const statusChanges = await this.prisma.$transaction(async (tx) => {
+      if (dto.status === 'RETIRED') await lockAssignments(tx); // aucune affectation ne peut se créer pendant ce temps
+      await lockRows(tx, VEHICLE[kind].entity, [id]);
+      const before = await this.find(kind, id, tx);
+      if (dto.status === 'AVAILABLE' && before.status !== 'AVAILABLE') await requireNoImmobilizingBreakdown(tx, link);
+      if (dto.status === 'RETIRED' && before.status !== 'RETIRED') await assertNotAssigned(tx, link);
       const after = await this.model(kind, tx).update({ where: { id }, data: { ...toData(dto), ...(kind === 'truck' ? retirement(before.status, dto.status) : {}) } });
       await this.audit.log({ actor, action: 'UPDATE', entity: VEHICLE[kind].entity, entityId: id, before, after }, tx);
       // Véhicule retiré : ses matériels sont détachés (affectations closes, écrites dans le journal)
-      if (after.status === 'RETIRED' && before.status !== 'RETIRED') await detachEquipment(tx, this.audit, { [VEHICLE[kind].key]: id } as { truckId: string } | { trailerId: string }, actor);
+      if (after.status === 'RETIRED' && before.status !== 'RETIRED') await detachEquipment(tx, this.audit, link, actor);
       if (kind === 'truck' && after.mileageKm !== before.mileageKm) {
         await this.alerts.closeMileage(tx, id, `Kilométrage corrigé : ${before.mileageKm} → ${after.mileageKm} km`, actor);
       }
+      return after.status !== before.status;
     });
-    if (dto.status && dto.status !== before.status) await this.alerts.syncExpiry();
+    if (statusChanges) await this.alerts.syncExpiry();
     return this.get(kind, id);
   }
 
@@ -136,8 +139,9 @@ export class VehiclesService {
   }
 
   async setPhoto(kind: VehicleKind, id: string, file: UploadedFileData, actor: AuthUser) {
-    const before = await this.find(kind, id);
     await this.files.transaction(actor, async (tx, files) => {
+      await lockRows(tx, VEHICLE[kind].entity, [id]);
+      const before = await this.find(kind, id, tx);
       const photoId = await files.add(file, { imageOnly: true });
       const after = await this.model(kind, tx).update({ where: { id }, data: { photoId } });
       await files.remove(before.photoId);
@@ -160,8 +164,8 @@ export class VehiclesService {
       .map((doc) => ({ ...doc, ...expiryStatus(doc.expiresAt, thresholds) }));
   }
 
-  async find(kind: VehicleKind, id: string) {
-    const vehicle = await this.model(kind).findUnique({ where: { id } });
+  async find(kind: VehicleKind, id: string, db: Prisma.TransactionClient = this.prisma) {
+    const vehicle = await this.model(kind, db).findUnique({ where: { id } });
     if (!vehicle) throw new NotFoundException(`${VEHICLE[kind].label} introuvable`);
     return vehicle;
   }

@@ -4,10 +4,11 @@ import { Prisma, VehicleStatus } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, daysBetween, toDate, today } from '../../common/dates';
 import { LEASE_THRESHOLDS, addMonths, leaseEnd, wholeMonths } from '../../common/lease';
+import { lockAssignments } from '../../common/overlap';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { AuditService } from '../audit/audit.service';
-import { retirement } from '../fleet/retirement';
+import { assertNotAssigned, retirement } from '../fleet/retirement';
 import { EndLeaseDto, ListLeasesDto, UpdateLeaseDto } from './lease.dto';
 
 export type LeaseKind = 'truck' | 'trailer';
@@ -172,8 +173,8 @@ export class LeaseService {
 
   /** Passe le véhicule en « Retiré » (comme sur sa fiche) au lendemain de la restitution, sauf s'il est encore affecté à un conducteur. */
   private async retire(tx: Prisma.TransactionClient, kind: LeaseKind, id: string, from: VehicleStatus, returnedOn: Date, actor: AuthUser) {
-    const assigned = await tx.assignment.count({ where: { [kind === 'truck' ? 'truckId' : 'trailerId']: id, status: { in: ['PLANNED', 'ACTIVE'] }, endAt: { gte: new Date() } } });
-    if (assigned) throw new ConflictException('Ce véhicule est affecté à un conducteur : terminez son affectation, ou décochez « Passer le véhicule en Retiré »');
+    await lockAssignments(tx);
+    await assertNotAssigned(tx, kind === 'truck' ? { truckId: id } : { trailerId: id }, ', ou décochez « Passer le véhicule en Retiré »');
     const data = { status: 'RETIRED' } as const;
     if (kind === 'truck') await tx.truck.update({ where: { id }, data: { ...data, ...retirement(from, 'RETIRED', addDays(returnedOn, 1)) } });
     else await tx.trailer.update({ where: { id }, data });

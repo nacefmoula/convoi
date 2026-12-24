@@ -41,6 +41,10 @@ export class InspectionsService {
   /** Seulement pour le camion ou la remorque de sa propre affectation. */
   async create(dto: CreateInspectionDto, uploads: InspectionFiles, user: AuthUser) {
     const driverId = user.driverId!;
+    const key = dto.requestId && `${driverId}:${dto.requestId}`;
+    const known = () => this.prisma.inspection.findUnique({ where: { requestId: key }, select: { id: true } });
+    const sent = key && (await known());
+    if (sent) return this.get(sent.id);
     const assignment = await this.prisma.assignment.findFirst({
       // Un état des lieux de retour reste possible le lendemain de la fin
       where: {
@@ -69,18 +73,18 @@ export class InspectionsService {
     }
     if (isTruck && dto.mileageKm === undefined) throw new BadRequestException('Le kilométrage est obligatoire');
 
-    const id = await this.files.transaction(user, async (tx, files) => {
+    const save = this.files.transaction(user, async (tx, files) => {
       // Relu sous verrou : le parc a pu corriger le compteur entre-temps
       if (isTruck) await lockRows(tx, 'Truck', [assignment.truckId]);
       const before = await tx.truck.findUniqueOrThrow({ where: { id: assignment.truckId } });
       const unusual = isTruck && checkMileage(before.mileageKm, dto.mileageKm!, dto.mileageConfirmed);
 
-      const save = (upload: UploadedFileData) => files.add(upload, { ownerDriverId: driverId, imageOnly: true });
-      const signatureId = await save(signature);
+      const keep = (upload: UploadedFileData) => files.add(upload, { ownerDriverId: driverId, imageOnly: true });
+      const signatureId = await keep(signature);
       const photos: { position: PhotoPosition; fileId: string }[] = [];
       for (const [field, { position }] of Object.entries(PHOTO_FIELDS)) {
         for (const upload of uploads[field as keyof typeof PHOTO_FIELDS] ?? []) {
-          photos.push({ position, fileId: await save(upload) });
+          photos.push({ position, fileId: await keep(upload) });
         }
       }
 
@@ -97,6 +101,7 @@ export class InspectionsService {
           checklist,
           hasDamage: dto.hasDamage ?? false,
           comment: dto.comment,
+          requestId: key,
           signatureId,
           signedAt: new Date(),
           photos: { create: photos },
@@ -113,6 +118,10 @@ export class InspectionsService {
         tx,
       );
       return inspection.id;
+    });
+    const id = await save.catch(async (error: unknown) => {
+      if (key && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return (await known())!.id; // deux envois en même temps
+      throw error;
     });
     return this.get(id);
   }
@@ -138,7 +147,7 @@ export class InspectionsService {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.inspection.findMany({
         where,
-        include: INCLUDE,
+        include: INCLUDE, omit: { requestId: true },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -149,7 +158,7 @@ export class InspectionsService {
   }
 
   async get(id: string) {
-    const inspection = await this.prisma.inspection.findUnique({ where: { id }, include: INCLUDE });
+    const inspection = await this.prisma.inspection.findUnique({ where: { id }, include: INCLUDE, omit: { requestId: true } });
     if (!inspection) throw new NotFoundException('État des lieux introuvable');
     return inspection;
   }

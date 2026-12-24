@@ -6,12 +6,12 @@ import type { Response } from 'express';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { csvFile } from '../../common/csv';
-import { addDays, parisMidnight, toDate } from '../../common/dates';
+import { addDays, parisDay, parisMidnight, toDate } from '../../common/dates';
 import { PaginationDto } from '../../common/pagination.dto';
+import { IsDay } from '../../common/validation';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService, forDisplay } from './audit.service';
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Au-delà, l'export est refusé : mieux vaut réduire la période que livrer un fichier tronqué sans le dire. */
 const EXPORT_LIMIT = 20_000;
 
@@ -33,11 +33,11 @@ export class AuditFiltersDto {
   action?: string;
 
   /** Premier jour inclus, AAAA-MM-JJ (jour de Paris). */
-  @IsOptional() @Matches(DAY, { message: 'from : date au format AAAA-MM-JJ' })
+  @IsOptional() @IsDay()
   from?: string;
 
   /** Dernier jour inclus, AAAA-MM-JJ (jour de Paris). */
-  @IsOptional() @Matches(DAY, { message: 'to : date au format AAAA-MM-JJ' })
+  @IsOptional() @IsDay()
   to?: string;
 }
 
@@ -116,7 +116,7 @@ export class AuditController {
     }
     const rows = await this.prisma.auditLog.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], include: INCLUDE_USER });
     await this.audit.log({ actor: { id: actor.id, ip: actor.ip ?? null }, action: 'EXPORT', entity: 'AuditLog', after: { lignes: rows.length, filtres: query } });
-    response.setHeader('Content-Disposition', `attachment; filename="journal-audit-${new Date().toISOString().slice(0, 10)}.csv"`);
+    response.setHeader('Content-Disposition', `attachment; filename="journal-audit-${parisDay(new Date())}.csv"`);
     const lines = [
       ['Date et heure', 'Utilisateur', 'E-mail', 'Opération', 'Objet', 'Identifiant', 'Adresse IP', 'Avant', 'Après'],
       ...rows.map((row) => [

@@ -48,6 +48,10 @@ export class CreateInspectionDto {
   @IsOptional() @IsString() @MaxLength(1000)
   comment?: string;
 
+  /** Le même pour un renvoi après une coupure : un seul état des lieux. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
+
   @Allow() @ApiProperty(file) signature?: unknown;
   @Allow() @ApiProperty(file) front?: unknown;
   @Allow() @ApiProperty(file) rear?: unknown;

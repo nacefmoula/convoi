@@ -3,7 +3,7 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly } from '../../common/auth/decorators';
-import { UploadedFileData } from '../files/upload';
+import { UPLOAD, UploadedFileData } from '../files/upload';
 import { CreateSosDto, SosPhotosDto } from './alerts.dto';
 import { MAX_SOS_PHOTOS, SosService } from './sos.service';
 
@@ -29,7 +29,7 @@ export class SosController {
 
   @Post(':id/photos')
   @HttpCode(200)
-  @UseInterceptors(FilesInterceptor('photos', MAX_SOS_PHOTOS, { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FilesInterceptor('photos', MAX_SOS_PHOTOS, UPLOAD))
   @ApiConsumes('multipart/form-data')
   addPhotos(
     @Param('id', ParseUUIDPipe) id: string,

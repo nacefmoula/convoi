@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { parisMidnight, parisDay, addDays, toDate } from '../../common/dates';
+import { assertDriverFileOpen } from '../../common/driver-file';
+import { lockRows } from '../../common/lock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { MessagesService } from '../messages/messages.service';
@@ -61,8 +63,7 @@ export class AppointmentsService {
   /** Un rendez-vous par conducteur ; avec `send`, le message part dans la même opération (tout ou rien). */
   async create(dto: CreateAppointmentDto, actor: AuthUser) {
     const scheduledAt = new Date(dto.scheduledAt);
-    const drivers = await this.prisma.driver.findMany({ where: { id: { in: dto.driverIds } }, select: { id: true } });
-    if (drivers.length !== dto.driverIds.length) throw new NotFoundException('Conducteur introuvable');
+    await assertDriverFileOpen(this.prisma, dto.driverIds);
     if (dto.send) this.assertFuture(scheduledAt);
     const ids = await this.prisma.$transaction(async (tx) => {
       const created: string[] = [];
@@ -83,8 +84,6 @@ export class AppointmentsService {
 
   /** Modifiable tant qu'il est à venir. Un rendez-vous déjà envoyé et modifié se renvoie (`changedSinceSent`). */
   async update(id: string, dto: UpdateAppointmentDto, actor: AuthUser) {
-    const before = await this.find(id);
-    this.assertPlanned(before);
     const data: Prisma.AppointmentUpdateInput = {
       kind: dto.kind,
       subject: dto.subject,
@@ -93,6 +92,7 @@ export class AppointmentsService {
       notes: dto.notes,
     };
     return this.prisma.$transaction(async (tx) => {
+      const before = await this.planned(tx, id);
       const after = await tx.appointment.update({ where: { id }, data, include: INCLUDE });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Appointment', entityId: id, before: plain(before), after: plain(after) }, tx);
       return view(after);
@@ -101,10 +101,9 @@ export class AppointmentsService {
 
   /** Envoie (ou renvoie) le rendez-vous au conducteur : un message qu'il acquitte par « lu et compris ». */
   async send(id: string, actor: AuthUser) {
-    const before = await this.find(id);
-    this.assertPlanned(before);
-    this.assertFuture(before.scheduledAt);
     return this.prisma.$transaction(async (tx) => {
+      const before = await this.planned(tx, id);
+      this.assertFuture(before.scheduledAt);
       await this.deliver(tx, before, actor);
       return view(await tx.appointment.findUniqueOrThrow({ where: { id }, include: INCLUDE }));
     });
@@ -115,19 +114,18 @@ export class AppointmentsService {
    * sinon le document FCO / FIMO-CQC le plus récent déposé depuis la planification.
    */
   async complete(id: string, { documentId }: CompleteAppointmentDto, actor: AuthUser) {
-    const before = await this.find(id);
-    this.assertPlanned(before);
-    // « Effectué » ne se dit pas à l'avance : à partir du jour du rendez-vous seulement (jour de Paris)
-    if (!dayReached(before.scheduledAt)) throw new ConflictException('Ce rendez-vous n\'a pas encore eu lieu : il ne peut être marqué effectué qu\'à partir du jour prévu');
-    let linked: string | null = null;
-    if (documentId) {
-      const doc = await this.prisma.driverDocument.findFirst({ where: { id: documentId, driverId: before.driverId, archivedAt: null } });
-      if (!doc) throw new BadRequestException('Ce document n\'est pas un document en cours de ce conducteur');
-      linked = doc.id;
-    } else if (before.kind === 'FCO') {
-      linked = (await renewedDocument(this.prisma, before.driverId, before.createdAt, before.scheduledAt))?.id ?? null;
-    }
     return this.prisma.$transaction(async (tx) => {
+      const before = await this.planned(tx, id);
+      // « Effectué » ne se dit pas à l'avance : à partir du jour du rendez-vous seulement (jour de Paris)
+      if (!dayReached(before.scheduledAt)) throw new ConflictException('Ce rendez-vous n\'a pas encore eu lieu : il ne peut être marqué effectué qu\'à partir du jour prévu');
+      let linked: string | null = null;
+      if (documentId) {
+        const doc = await tx.driverDocument.findFirst({ where: { id: documentId, driverId: before.driverId, archivedAt: null } });
+        if (!doc) throw new BadRequestException('Ce document n\'est pas un document en cours de ce conducteur');
+        linked = doc.id;
+      } else if (before.kind === 'FCO') {
+        linked = (await renewedDocument(tx, before.driverId, before.createdAt, before.scheduledAt))?.id ?? null;
+      }
       const after = await tx.appointment.update({ where: { id }, data: { status: 'DONE', doneAt: new Date(), documentId: linked }, include: INCLUDE });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Appointment', entityId: id, before: plain(before), after: plain(after) }, tx);
       return view(after);
@@ -136,10 +134,9 @@ export class AppointmentsService {
 
   /** Rendez-vous échu où le conducteur ne s'est pas présenté. Avant la date, ce serait une annulation ou un report. */
   async absent(id: string, { note }: AbsentAppointmentDto, actor: AuthUser) {
-    const before = await this.find(id);
-    this.assertPlanned(before);
-    if (before.scheduledAt.getTime() > Date.now()) throw new ConflictException('Ce rendez-vous n\'a pas encore eu lieu : annulez-le ou reportez-le');
     return this.prisma.$transaction(async (tx) => {
+      const before = await this.planned(tx, id);
+      if (before.scheduledAt.getTime() > Date.now()) throw new ConflictException('Ce rendez-vous n\'a pas encore eu lieu : annulez-le ou reportez-le');
       const after = await tx.appointment.update({ where: { id }, data: { status: 'ABSENT', closedAt: new Date(), closeNote: note ?? null }, include: INCLUDE });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Appointment', entityId: id, before: plain(before), after: plain(after) }, tx);
       return view(after);
@@ -151,11 +148,10 @@ export class AppointmentsService {
    * Le nouveau garde la date de planification d'origine (`createdAt`) : un document FCO déposé entre-temps reste reconnu comme renouvelé.
    */
   async postpone(id: string, dto: PostponeAppointmentDto, actor: AuthUser) {
-    const before = await this.find(id);
-    this.assertPlanned(before);
     const scheduledAt = new Date(dto.scheduledAt);
     this.assertFuture(scheduledAt);
     return this.prisma.$transaction(async (tx) => {
+      const before = await this.planned(tx, id);
       const closed = await tx.appointment.update({ where: { id }, data: { status: 'POSTPONED', closedAt: new Date(), closeNote: dto.reason ?? null }, include: INCLUDE });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Appointment', entityId: id, before: plain(before), after: plain(closed) }, tx);
       const created = await tx.appointment.create({
@@ -179,9 +175,8 @@ export class AppointmentsService {
   }
 
   async cancel(id: string, { reason }: CancelAppointmentDto, actor: AuthUser) {
-    const before = await this.find(id);
-    this.assertPlanned(before);
     return this.prisma.$transaction(async (tx) => {
+      const before = await this.planned(tx, id);
       const after = await tx.appointment.update({ where: { id }, data: { status: 'CANCELLED', cancelReason: reason ?? null }, include: INCLUDE });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Appointment', entityId: id, before: plain(before), after: plain(after) }, tx);
       return view(after);
@@ -206,14 +201,18 @@ export class AppointmentsService {
     return after;
   }
 
-  private async find(id: string) {
-    const appointment = await this.prisma.appointment.findUnique({ where: { id }, include: INCLUDE });
-    if (!appointment) throw new NotFoundException('Rendez-vous introuvable');
+  /** Rendez-vous encore à venir, verrouillé puis relu : reporté et annulé au même instant, il ne garde qu'une seule issue. */
+  private async planned(tx: Prisma.TransactionClient, id: string) {
+    await lockRows(tx, 'Appointment', [id]);
+    const appointment = await this.find(id, tx);
+    if (appointment.status !== 'PLANNED') throw new ConflictException('Ce rendez-vous est déjà clos (effectué, annulé, absent ou reporté)');
     return appointment;
   }
 
-  private assertPlanned({ status }: { status: string }) {
-    if (status !== 'PLANNED') throw new ConflictException('Ce rendez-vous est déjà clos (effectué, annulé, absent ou reporté)');
+  private async find(id: string, db: Prisma.TransactionClient = this.prisma) {
+    const appointment = await db.appointment.findUnique({ where: { id }, include: INCLUDE });
+    if (!appointment) throw new NotFoundException('Rendez-vous introuvable');
+    return appointment;
   }
 
   private assertFuture(scheduledAt: Date) {
@@ -222,7 +221,7 @@ export class AppointmentsService {
 }
 
 /** Document FCO / FIMO-CQC en cours déposé depuis une date (le renouvellement archive l'ancien et crée le nouveau). */
-export const renewedDocument = (prisma: PrismaService, driverId: string, since: Date, scheduledAt: Date) =>
+export const renewedDocument = (prisma: Prisma.TransactionClient, driverId: string, since: Date, scheduledAt: Date) =>
   prisma.driverDocument.findFirst({
     // Déposé depuis la planification, et qui expire après la session (sinon ce n'est pas un renouvellement)
     where: { driverId, type: { in: [...FCO_DOCUMENTS] }, archivedAt: null, createdAt: { gt: since }, expiresAt: { gt: scheduledAt } },

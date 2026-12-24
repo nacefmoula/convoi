@@ -38,11 +38,14 @@ interface Slot {
 }
 
 /** Ajoute les jours lisibles (le dernier jour est inclus). */
-export const presentAssignment = <T extends Assignment>(assignment: T) => ({
+export const presentAssignment = <T extends Pick<Assignment, 'startAt' | 'endAt'>>(assignment: T) => ({
   ...assignment,
   from: parisDay(assignment.startAt),
   to: parisDay(new Date(assignment.endAt.getTime() - 1)),
 });
+
+/** Ce que voit le conducteur : pas le motif d'un forçage, écrit par le bureau pour le bureau. */
+export const assignmentForDriver = ({ forceReason: _reason, ...assignment }: AssignmentFull) => presentAssignment(assignment);
 
 @Injectable()
 export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -143,7 +146,7 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
         orderBy: { startAt: 'asc' },
       }),
     ]);
-    return { current: current && presentAssignment(current), upcoming: upcoming.map(presentAssignment) };
+    return { current: current && assignmentForDriver(current), upcoming: upcoming.map(assignmentForDriver) };
   }
 
   /** Camion et remorque du dernier service : sert à savoir si l'état des lieux est obligatoire. */
@@ -195,7 +198,6 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
       trailerId: dto.trailerId ?? null,
       ...this.period(dto, MAX_DAYS_FOR_DRIVER),
     };
-    await this.checkVehicles(slot, { onlyAvailable: true });
     return this.save(slot, actor);
   }
 
@@ -207,8 +209,6 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
       trailerId: dto.trailerId ?? null,
       ...this.period(dto),
     };
-    await this.checkDriver(slot.driverId);
-    await this.checkVehicles(slot);
     return this.save(slot, actor, reason);
   }
 
@@ -226,7 +226,6 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
     if (slot.endAt <= slot.startAt || slot.endAt <= new Date()) throw new BadRequestException('Période invalide');
 
     const vehiclesChange = slot.truckId !== before.truckId || slot.trailerId !== before.trailerId;
-    if (vehiclesChange) await this.checkVehicles(slot);
 
     await this.prisma
       .$transaction(async (tx) => {
@@ -234,6 +233,7 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
         if (!(await tx.assignment.count({ where: { id, status: { in: LIVE } } }))) {
           throw new ConflictException('Cette affectation est terminée');
         }
+        if (vehiclesChange) await this.checkVehicles(tx, slot);
         // L'historique des services doit garder le véhicule réellement conduit
         if (vehiclesChange && (await tx.dutySession.count({ where: { assignmentId: id } }))) {
           throw new ConflictException('Cette affectation a déjà servi : terminez-la et créez-en une nouvelle');
@@ -292,6 +292,9 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
     const id = await this.prisma
       .$transaction(async (tx) => {
         await lockAssignments(tx);
+        // Vérifiés sous verrou : ni suspendu ni retiré au même instant. Un conducteur ne choisit qu'un véhicule disponible
+        await this.checkDriver(tx, slot.driverId);
+        await this.checkVehicles(tx, slot, { onlyAvailable: actor.role === 'CONDUCTEUR' });
         const others = await this.conflicts(tx, slot);
         if (others.length && !reason) this.refuse(others, actor);
         for (const other of others) {
@@ -352,7 +355,7 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
     for (const previous of own) {
       if (previous.startAt > new Date()) {
         throw new ConflictException(
-          `Une affectation est déjà prévue à partir du ${formatDay(previous.startAt)} : annulez-la ou raccourcissez la période`,
+          `Une affectation est déjà prévue à partir du ${formatDay(previous.startAt)} : ${actor.role === 'CONDUCTEUR' ? 'choisissez une période qui se termine avant' : 'annulez-la ou raccourcissez la période'}`,
         );
       }
       if (await tx.dutySession.count({ where: { driverId: slot.driverId, ...OPEN_SESSION } })) {
@@ -394,17 +397,15 @@ export class AssignmentsService implements OnApplicationBootstrap, OnModuleDestr
     );
   }
 
-  private async checkDriver(id: string) {
-    const driver = await this.prisma.driver.findUnique({ where: { id }, select: { status: true } });
+  private async checkDriver(tx: Prisma.TransactionClient, id: string) {
+    const driver = await tx.driver.findUnique({ where: { id }, select: { status: true } });
     if (!driver) throw new NotFoundException('Conducteur introuvable');
     if (driver.status !== 'ACTIVE') throw new ConflictException('Ce conducteur est suspendu ou sorti');
   }
 
-  private async checkVehicles(slot: Slot, { onlyAvailable = false } = {}) {
-    const [truck, trailer] = await Promise.all([
-      this.prisma.truck.findUnique({ where: { id: slot.truckId } }),
-      slot.trailerId ? this.prisma.trailer.findUnique({ where: { id: slot.trailerId } }) : null,
-    ]);
+  private async checkVehicles(tx: Prisma.TransactionClient, slot: Slot, { onlyAvailable = false } = {}) {
+    const truck = await tx.truck.findUnique({ where: { id: slot.truckId } });
+    const trailer = slot.trailerId ? await tx.trailer.findUnique({ where: { id: slot.trailerId } }) : null;
     if (!truck) throw new NotFoundException('Camion introuvable');
     if (slot.trailerId && !trailer) throw new NotFoundException('Remorque introuvable');
     for (const vehicle of [truck, trailer]) {

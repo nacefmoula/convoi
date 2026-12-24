@@ -5,6 +5,7 @@ import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
 import { PaginationDto } from '../../common/pagination.dto';
+import { UPLOAD } from '../files/upload';
 import { AssignWaybillDto, CreateWaybillDto, DiscardWaybillDto, ListWaybillsDto } from './waybills.dto';
 import { PAGE_FIELDS, WaybillFiles, WaybillsService } from './waybills.service';
 
@@ -18,7 +19,7 @@ export class WaybillsController {
 
   @Post('me/waybills')
   @DriverOnly()
-  @UseInterceptors(FileFieldsInterceptor(FIELDS, { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FileFieldsInterceptor(FIELDS, UPLOAD))
   @ApiConsumes('multipart/form-data')
   create(
     @Body() dto: CreateWaybillDto,

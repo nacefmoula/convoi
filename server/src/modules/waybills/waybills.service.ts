@@ -234,6 +234,9 @@ export class WaybillsService {
   /** Rattache (ou corrige le rattachement) tant que la lettre n'est pas facturée. */
   async assign(id: string, dto: AssignWaybillDto, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
+      // La mission d'abord, puis la lettre : le même ordre que pour changer le client d'une mission
+      const linked = dto.missionId ?? (await tx.waybill.findUnique({ where: { id }, select: { missionId: true } }))?.missionId;
+      if (linked) await lockRows(tx, 'Mission', [linked]);
       const before = await this.lockOpen(tx, id);
       if (before.status === 'DISCARDED') throw new ConflictException('Cette lettre de voiture est écartée : remettez-la d’abord dans la liste');
 

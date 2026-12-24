@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { newActivationCode } from '../../common/activation-code';
+import { assertDriverFileOpen } from '../../common/driver-file';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateUserDto, ListUsersDto, UpdateUserDto } from './users.dto';
@@ -19,6 +20,8 @@ const PUBLIC_FIELDS = {
   createdAt: true,
   driver: { select: { id: true, status: true } },
 } satisfies Prisma.UserSelect;
+
+const DRIVER_LEFT = 'Ce conducteur est suspendu ou sorti : remettez-le « Actif » sur sa fiche pour rouvrir son compte';
 
 @Injectable()
 export class UsersService {
@@ -79,8 +82,11 @@ export class UsersService {
       throw new BadRequestException('Un compte conducteur ne peut pas changer de rôle');
     }
     // Le statut du conducteur commande son compte : le rouvrir ici lui rendrait l'accès alors que sa fiche le dit suspendu ou sorti
-    if (dto.isActive && before.driver && before.driver.status !== 'ACTIVE') {
-      throw new ConflictException('Ce conducteur est suspendu ou sorti : remettez-le « Actif » sur sa fiche pour rouvrir son compte');
+    if (before.driver) await assertDriverFileOpen(this.prisma, before.driver.id);
+    if (dto.isActive && before.driver && before.driver.status !== 'ACTIVE') throw new ConflictException(DRIVER_LEFT);
+    // Dans l'autre sens aussi : fermer son compte ici laisserait son service ouvert et son camion bloqué
+    if (dto.isActive === false && before.driver?.status === 'ACTIVE') {
+      throw new ConflictException('Pour fermer l’accès d’un conducteur, passez-le « Suspendu » ou « Sorti » sur sa fiche : son service et son affectation s’arrêtent alors avec');
     }
     if (id === actor.id && (roleChanges || dto.isActive === false)) {
       throw new BadRequestException('Vous ne pouvez pas retirer vos propres droits');
@@ -103,7 +109,8 @@ export class UsersService {
   /** Nouveau code : l'ancien mot de passe ne fonctionne plus et les sessions sont fermées. */
   async resetActivation(id: string, actor: AuthUser) {
     if (id === actor.id) throw new BadRequestException('Vous ne pouvez pas réinitialiser votre propre compte');
-    await this.get(id);
+    const { driver } = await this.get(id);
+    if (driver && driver.status !== 'ACTIVE') throw new ConflictException(DRIVER_LEFT);
     const activation = await newActivationCode();
     await this.prisma.$transaction(async (tx) => {
       await this.closeSessions(tx, id);

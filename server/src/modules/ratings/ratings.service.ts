@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { today } from '../../common/dates';
+import { assertDriverFileOpen } from '../../common/driver-file';
 import { CRITERIA, addMonthsTo, globalScore, monthKey, monthOf, parseMonth } from '../../common/rating';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -92,7 +93,7 @@ export class RatingsService {
     if (new Set(criteria).size !== CRITERIA.length || !CRITERIA.every((c) => criteria.includes(c))) {
       throw new BadRequestException('Les six critères doivent être notés, chacun une seule fois');
     }
-    if (!(await this.prisma.driver.findUnique({ where: { id: driverId }, select: { id: true } }))) throw new NotFoundException('Conducteur introuvable');
+    await assertDriverFileOpen(this.prisma, driverId);
 
     const current = await this.coefficients();
 

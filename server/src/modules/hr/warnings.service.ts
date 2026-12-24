@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { today, toDate } from '../../common/dates';
+import { assertDriverFileOpen } from '../../common/driver-file';
+import { lockRows } from '../../common/lock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { MessagesService } from '../messages/messages.service';
@@ -42,7 +44,7 @@ export class WarningsService {
   async create(dto: CreateWarningDto, actor: AuthUser) {
     const occurredAt = toDate(dto.occurredAt) as Date;
     if (occurredAt > today()) throw new BadRequestException('La date des faits ne peut pas être dans le futur');
-    if (!(await this.prisma.driver.findUnique({ where: { id: dto.driverId }, select: { id: true } }))) throw new NotFoundException('Conducteur introuvable');
+    await assertDriverFileOpen(this.prisma, dto.driverId);
     const handed = toDate(dto.documentHandedOn) ?? null;
     return this.prisma.$transaction(async (tx) => {
       let warning = await tx.warning.create({
@@ -57,11 +59,11 @@ export class WarningsService {
 
   /** Seulement avant l'envoi : un avertissement envoyé est figé (409 `WARNING_LOCKED`). */
   async update(id: string, dto: UpdateWarningDto, actor: AuthUser) {
-    const before = await this.find(id);
-    this.assertOpen(before);
     const occurredAt = dto.occurredAt ? (toDate(dto.occurredAt) as Date) : undefined;
     if (occurredAt && occurredAt > today()) throw new BadRequestException('La date des faits ne peut pas être dans le futur');
     return this.prisma.$transaction(async (tx) => {
+      const before = await this.locked(tx, id);
+      this.assertOpen(before);
       const after = await tx.warning.update({
         where: { id },
         data: { reason: dto.reason, description: dto.description, occurredAt, documentHandedOn: dto.documentHandedOn === undefined ? undefined : toDate(dto.documentHandedOn) },
@@ -74,16 +76,18 @@ export class WarningsService {
 
   /** Envoie l'avertissement au conducteur (une seule fois) : il le fige. */
   async send(id: string, actor: AuthUser) {
-    const before = await this.find(id);
-    this.assertOpen(before);
-    return this.prisma.$transaction(async (tx) => view(await this.deliver(tx, before, actor)));
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.locked(tx, id);
+      this.assertOpen(before);
+      return view(await this.deliver(tx, before, actor));
+    });
   }
 
   /** Archive : l'avertissement reste lisible, mais sort de la liste courante. Pas de retour en arrière. */
   async archive(id: string, actor: AuthUser) {
-    const before = await this.find(id);
-    if (before.archivedAt) throw new ConflictException('Cet avertissement est déjà archivé');
     return this.prisma.$transaction(async (tx) => {
+      const before = await this.locked(tx, id);
+      if (before.archivedAt) throw new ConflictException('Cet avertissement est déjà archivé');
       const after = await tx.warning.update({ where: { id }, data: { archivedAt: new Date(), archivedById: actor.id }, include: INCLUDE });
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Warning', entityId: id, before: plain(before), after: plain(after) }, tx);
       return view(after);
@@ -107,8 +111,14 @@ export class WarningsService {
     return after;
   }
 
-  private async find(id: string) {
-    const warning = await this.prisma.warning.findUnique({ where: { id }, include: INCLUDE });
+  /** Verrouillé puis relu : envoyé deux fois au même instant, il ne part qu'une fois. */
+  private async locked(tx: Prisma.TransactionClient, id: string) {
+    await lockRows(tx, 'Warning', [id]);
+    return this.find(id, tx);
+  }
+
+  private async find(id: string, db: Prisma.TransactionClient = this.prisma) {
+    const warning = await db.warning.findUnique({ where: { id }, include: INCLUDE });
     if (!warning) throw new NotFoundException('Avertissement introuvable');
     return warning;
   }

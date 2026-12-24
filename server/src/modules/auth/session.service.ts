@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 import { Session } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
+import { lockKey } from '../../common/lock';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 
@@ -46,10 +47,11 @@ export class SessionService {
     const id = randomUUID();
     const refreshToken = await this.sign('refresh', { sub: user.id, sid: id, tv: user.tokenVersion });
     const data = { id, userId: user.id, deviceId, tokenHash: sha256(refreshToken), expiresAt: this.expiry(refreshToken) };
-    await this.prisma.$transaction([
-      this.prisma.session.deleteMany({ where: { OR: [{ userId: user.id, expiresAt: { lt: new Date() } }, ...(deviceId ? [{ deviceId }] : [])] } }),
-      this.prisma.session.create({ data }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      if (deviceId) await lockKey(tx, `session:${deviceId}`); // deux connexions en même temps : la dernière remplace l'autre
+      await tx.session.deleteMany({ where: { OR: [{ userId: user.id, expiresAt: { lt: new Date() } }, ...(deviceId ? [{ deviceId }] : [])] } });
+      await tx.session.create({ data });
+    });
     return { accessToken: await this.sign('access', { sub: user.id, sid: id, tv: user.tokenVersion, n: 0 }), refreshToken };
   }
 

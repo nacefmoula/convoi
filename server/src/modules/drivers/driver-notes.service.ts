@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
+import { assertDriverFileOpen } from '../../common/driver-file';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 
@@ -19,7 +20,7 @@ export class DriverNotesService {
   }
 
   async create(driverId: string, body: string, actor: AuthUser) {
-    await this.driver(driverId);
+    await assertDriverFileOpen(this.prisma, driverId);
     return this.prisma.$transaction(async (tx) => {
       const note = await tx.driverNote.create({ data: { driverId, authorId: actor.id, body }, include: INCLUDE });
       await this.audit.log({ actor, action: 'CREATE', entity: 'DriverNote', entityId: note.id, after: { driverId, body } }, tx);

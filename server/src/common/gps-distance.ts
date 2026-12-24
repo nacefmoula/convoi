@@ -6,6 +6,17 @@ export interface GpsPoint {
   recordedAt: Date;
 }
 
+/**
+ * Zone plausible pour un poids lourd Convoi : la France métropolitaine, avec une marge large sur l'Europe (de l'Islande à la Turquie, de la
+ * Méditerranée au cap Nord). Un point hors de ce cadre, dont le (0, 0) d'un GPS qui n'a pas encore de signal, est ignoré.
+ * Ni la précision ni les sauts ne sont filtrés ici : le calcul des km s'en charge (`pathKm`).
+ */
+const EUROPE = { minLat: 34, maxLat: 72, minLon: -25, maxLon: 45 };
+export function isPlausible({ latitude, longitude }: Pick<GpsPoint, 'latitude' | 'longitude'>): boolean {
+  if (latitude === 0 && longitude === 0) return false;
+  return latitude >= EUROPE.minLat && latitude <= EUROPE.maxLat && longitude >= EUROPE.minLon && longitude <= EUROPE.maxLon;
+}
+
 const EARTH_RADIUS_KM = 6371;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 

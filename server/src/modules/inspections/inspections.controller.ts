@@ -4,6 +4,7 @@ import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, DriverOnly, Roles } from '../../common/auth/decorators';
+import { UPLOAD } from '../files/upload';
 import { CreateInspectionDto, ListInspectionsDto } from './inspections.dto';
 import { InspectionFiles, InspectionsService, PHOTO_FIELDS } from './inspections.service';
 
@@ -21,7 +22,7 @@ export class InspectionsController {
 
   @Post('me/inspections')
   @DriverOnly()
-  @UseInterceptors(FileFieldsInterceptor(FIELDS, { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FileFieldsInterceptor(FIELDS, UPLOAD))
   @ApiConsumes('multipart/form-data')
   create(
     @Body() dto: CreateInspectionDto,

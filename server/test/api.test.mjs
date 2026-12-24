@@ -112,7 +112,9 @@ describe('comptes, activation et audit', () => {
     for (const action of ['CREATE', 'ACTIVATE', 'LOGIN']) assert.ok(actions.includes(action), action);
     assert.doesNotMatch(JSON.stringify(audit.body), /passwordHash|activationCodeHash|scrypt:/);
 
-    const off = await api('PATCH', `/users/${user.id}`, { token: admin, body: { isActive: false } });
+    // Conducteur : l'accès se ferme depuis sa fiche, qui arrête aussi son service et son affectation
+    assert.equal((await api('PATCH', `/users/${user.id}`, { token: admin, body: { isActive: false } })).status, 409);
+    const off = await api('PATCH', `/drivers/${user.driver.id}`, { token: admin, body: { status: 'SUSPENDED' } });
     assert.equal(off.status, 200);
     assert.equal((await api('GET', '/auth/me', { token: session.accessToken })).status, 401);
   });
