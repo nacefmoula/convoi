@@ -29,7 +29,10 @@ export function securityHeaders({ https }: { https: boolean }) {
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
       'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Resource-Policy': 'same-origin',
     });
+    // Données du personnel et des clients : le navigateur n'en garde rien sur le disque d'un poste partagé
+    if (request.path.startsWith('/api')) response.set('Cache-Control', 'no-store');
     if (https) response.set('Strict-Transport-Security', 'max-age=31536000');
     if (!request.path.startsWith('/docs')) response.set('Content-Security-Policy', POLICY); // Swagger (développement) a ses propres scripts
     next();

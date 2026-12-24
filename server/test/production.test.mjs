@@ -170,6 +170,9 @@ describe('API de production sur une base vierge', () => {
       assert.equal(response.headers.get('x-frame-options'), 'DENY');
       assert.equal(response.headers.get('x-powered-by'), null);
     }
+    for (const path of ['/health', '/users']) {
+      assert.equal((await fetch(BASE + path)).headers.get('cache-control'), 'no-store', 'rien de l’API ne reste sur le disque du poste');
+    }
   });
 
   test('fichiers du site : gardés par le navigateur ; page relue à chaque visite, y compris par un service de surveillance', async () => {

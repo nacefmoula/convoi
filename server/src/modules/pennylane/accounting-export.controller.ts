@@ -1,8 +1,7 @@
-import { Controller, Get, Query, Res, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Query, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Matches } from 'class-validator';
-import type { Response } from 'express';
 import { Readable } from 'node:stream';
 import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
@@ -28,9 +27,8 @@ export class AccountingExportController {
   }
 
   @Get()
-  async download(@Query() { month }: MonthDto, @CurrentUser() actor: AuthUser, @Res({ passthrough: true }) response: Response) {
+  async download(@Query() { month }: MonthDto, @CurrentUser() actor: AuthUser) {
     const stream = Readable.from(await this.exports.archive(month, actor), { objectMode: false });
-    response.setHeader('Cache-Control', 'no-store');
     return new StreamableFile(stream, { type: 'application/zip', disposition: `attachment; filename="comptabilite-${month}.zip"` });
   }
 }
