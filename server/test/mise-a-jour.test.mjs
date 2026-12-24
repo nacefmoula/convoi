@@ -22,7 +22,9 @@ note() { echo "$*" >> "$FAUX/appels"; }
 panne() { [ "$(cat "$FAUX/panne" 2>/dev/null)" = "$1" ]; }
 ancienne="$(cat "$FAUX/ancienne")"; en_place="$(cat "$FAUX/image")"
 repond() { # la version en place démarre-t-elle ?
+  [ -f "$FAUX/lance" ] || [ -f "$FAUX/arrete" ] || return 0 # le site marchait avant la mise à jour
   [ -f "$FAUX/base_restauree" ] && return 0
+  [ -f "$FAUX/arrete" ] && return 1
   panne base && return 1
   if panne migration; then [ "$en_place" = "$ancienne" ] && [ -f "$FAUX/debloquee" ]; return; fi
   if panne demarrage; then [ "$en_place" = "$ancienne" ]; return; fi
@@ -40,12 +42,12 @@ case "$*" in
   build*) panne construction && exit 1; note "construire $CONVOI_VERSION"; echo "$CONVOI_VERSION" >> "$FAUX/images" ;;
   "exec -T api node -e fetch"*) repond; exit ;;
   "up -d postgres") ;;
-  "up -d"*) note "lancer $CONVOI_VERSION"; echo "$CONVOI_VERSION" > "$FAUX/image" ;;
+  "up -d"*) note "lancer $CONVOI_VERSION"; echo "$CONVOI_VERSION" > "$FAUX/image"; touch "$FAUX/lance"; rm -f "$FAUX/arrete" ;;
   "stop api") note "arreter" ;;
   *"migration_name"*) if panne migration && [ "$en_place" != "$ancienne" ] && [ ! -f "$FAUX/debloquee" ]; then echo 20990101000000_fausse; fi ;;
   *"migrate resolve --rolled-back 20990101000000_fausse") note "debloquer $CONVOI_VERSION"; touch "$FAUX/debloquee" ;;
   *"/outils/sauvegarder.sh avant-mise-a-jour") panne sauvegarde && exit 1; note "sauvegarder" ;;
-  *"--tag avant-mise-a-jour"*) echo '[{"time":"2026-12-23","id":"ab12cd34ef","short_id":"ab12cd34"}]' ;;
+  *"--tag avant-mise-a-jour"*) echo '[{"time":"2026-12-23T21:47:05.123+01:00","id":"ab12cd34ef","short_id":"ab12cd34"}]' ;;
   *"/outils/restaurer.sh remise "*) note "restaurer \${*: -1} avec $CONVOI_VERSION"; touch "$FAUX/base_restauree" ;;
 esac
 exit 0
@@ -75,10 +77,13 @@ function serveur(panne = '') {
     return { code: r.status, texte: r.stdout + r.stderr };
   };
   return {
-    ancienne, nouvelle, lancer,
+    ancienne, nouvelle, lancer, publier,
+    /** Comme si la connexion au serveur s'était coupée en pleine installation : la nouvelle version n'a pas été notée comme installée. */
+    couper: () => writeFileSync(join(site, 'deploiement/etat/version'), ancienne),
     appels: () => readFileSync(join(faux, 'appels'), 'utf8').trim().split('\n').filter(Boolean),
     image: () => readFileSync(join(faux, 'image'), 'utf8').trim(),
     code: () => git(site, 'rev-parse', '--short=10', 'HEAD'),
+    arreter: () => writeFileSync(join(faux, 'arrete'), ''),
     panne: (nom) => writeFileSync(join(faux, 'panne'), nom),
     precedente: () => { const f = join(site, 'deploiement/etat/precedente'); return existsSync(f) ? readFileSync(f, 'utf8').trim() : ''; },
   };
@@ -129,6 +134,14 @@ describe('./production.sh mettre-a-jour', () => {
     assert.equal(retour.code, 1);
     assert.match(retour.texte, /le site ne répond pas\. .*\.\/production\.sh restaurer ab12cd34/);
     assert.doesNotMatch(retour.texte, /déjà en place/);
+    // Relancer la mise à jour ne sauvegarde pas la base abîmée par-dessus la bonne, même en répondant OUI
+    const relance = sans.lancer(['mettre-a-jour'], { CONVOI_OUI: '1' });
+    assert.equal(relance.code, 1);
+    assert.match(relance.texte, /\.\/production\.sh restaurer ab12cd34/);
+    assert.equal(sans.appels().filter((a) => a === 'sauvegarder').length, 1);
+    assert.match(refus.texte, /23\/12\/2026 à 21:47/, 'la date de la sauvegarde est écrite avant de remplacer les données');
+    assert.equal(sans.lancer(['restaurer', 'ab12cd34'], { CONVOI_OUI: '1' }).code, 0);
+    assert.doesNotMatch(sans.lancer(['retour-arriere'], { CONVOI_OUI: '1' }).texte, /restaurer/, 'une fois remise, elle n’est plus proposée');
 
     const avec = serveur('base');
     const r = avec.lancer(['mettre-a-jour'], { CONVOI_OUI: '1' });
@@ -153,6 +166,7 @@ describe('./production.sh mettre-a-jour', () => {
     const s = serveur();
     s.lancer(['mettre-a-jour']);
     assert.deepEqual([s.lancer(['mettre-a-jour']).code, /Déjà à jour/.test(s.lancer(['mettre-a-jour']).texte)], [0, true]);
+    s.couper();
     s.panne('migration'); // comme si le script s'était arrêté juste après la bascule, la modification de la base ayant échoué
     const encore = s.lancer(['mettre-a-jour']);
     assert.equal(encore.code, 1, 'relancer la mise à jour ne dit pas « Déjà à jour » quand le site est arrêté');
@@ -162,6 +176,33 @@ describe('./production.sh mettre-a-jour', () => {
     assert.equal(r.code, 0, r.texte);
     assert.deepEqual(s.appels().slice(-3), ['arreter', `debloquer ${s.nouvelle}`, `lancer ${s.ancienne}`]);
     assert.equal(s.image(), s.ancienne);
+  });
+
+  test('site arrêté pour une autre raison, après une mise à jour réussie : « demarrer » est conseillé, jamais une sauvegarde', () => {
+    const s = serveur();
+    assert.equal(s.lancer(['mettre-a-jour']).code, 0);
+    s.arreter();
+    const encore = s.lancer(['mettre-a-jour'], { CONVOI_OUI: '1' });
+    assert.equal(encore.code, 1);
+    assert.match(encore.texte, /\.\/production\.sh demarrer/);
+    assert.doesNotMatch(encore.texte, /restaurer|retour-arriere/);
+    // Une nouvelle version est publiée pendant la panne : rien ne s'installe sans accord, et la sauvegarde d'avant n'est pas remplacée
+    s.publier('suivante');
+    const suivante = s.lancer(['mettre-a-jour']);
+    assert.equal(suivante.code, 1);
+    assert.match(suivante.texte, /remettez-le en marche avant.*demarrer[\s\S]*Abandon/);
+    assert.equal(s.appels().filter((a) => a === 'sauvegarder').length, 1);
+  });
+
+  test('mise à jour coupée et base abîmée : la sauvegarde est remise avec le logiciel d’avant, pas avec celui qui l’a abîmée', () => {
+    const s = serveur();
+    s.lancer(['mettre-a-jour']);
+    s.couper();
+    s.panne('base');
+    const r = s.lancer(['retour-arriere'], { CONVOI_OUI: '1' });
+    assert.equal(r.code, 0, r.texte);
+    assert.ok(s.appels().includes(`restaurer ab12cd34 avec ${s.ancienne}`), s.appels().join('\n'));
+    assert.deepEqual([s.image(), s.code()], [s.ancienne, s.ancienne]);
   });
 
   test('retour arrière avec les données : la sauvegarde est remise avec le logiciel d’avant', () => {

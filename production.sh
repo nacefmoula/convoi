@@ -52,8 +52,8 @@ exiger_reglages() {
 
 confirmer() {
   [ "${CONVOI_OUI:-}" = 1 ] && return 0
-  read -r -p "$1 Tapez OUI pour continuer : " reponse
-  [ "$reponse" = OUI ] || erreur "Abandon, rien n'a été modifié."
+  local reponse; read -r -p "$1 Tapez OUI pour continuer : " reponse || true
+  [ "$reponse" = OUI ] || erreur "Abandon : cette action n'a pas été faite."
 }
 
 preparer() {
@@ -103,9 +103,7 @@ demarrer() {
   export CONVOI_VERSION="$(version_du_code)"
   construire
   verifier
-  noter version "$CONVOI_VERSION"
-  compose up -d --remove-orphans
-  attendre || erreur "L'API ne démarre pas (messages ci-dessus)."
+  lancer_version || erreur "L'API ne démarre pas (messages ci-dessus)."
   dire "Le site est démarré : $(valeur PUBLIC_URL)"
   local admins
   admins="$(compose exec -T postgres psql -U convoi -d convoi -Atc "SELECT count(*) FROM \"User\" WHERE role = 'SUPER_ADMIN'")"
@@ -132,6 +130,7 @@ restaurer() {
   compose up -d
   attendre || erreur "L'API ne redémarre pas (messages ci-dessus)."
   [ "$resultat" = 0 ] || erreur "La restauration a échoué : les données d'avant sont toujours en place."
+  rm -f "$ETAT/a_restaurer"
   echo "Restauration terminée. Chacun doit se reconnecter si son mot de passe a changé depuis cette sauvegarde."
 }
 
@@ -143,7 +142,7 @@ preparer_version() {
   { docker image inspect "Convoi-api:$CONVOI_VERSION" "Convoi-sauvegarde:$CONVOI_VERSION" > /dev/null 2>&1 || construire; } && (verifier)
 }
 
-lancer_version() { compose up -d --remove-orphans && attendre && noter version "$CONVOI_VERSION"; }
+lancer_version() { compose up -d --remove-orphans && attendre && noter version "$CONVOI_VERSION" && rm -f "$ETAT/a_restaurer"; }
 
 # Une modification de la base qui échoue est annulée en entier par PostgreSQL, mais Prisma en garde la trace et refuse ensuite tout
 # démarrage (erreur P3009), même celui de l'ancienne version. On note qu'elle est annulée : aucune donnée n'est touchée.
@@ -160,24 +159,33 @@ debloquer_base() {
   done
 }
 
+# Numéro et date de la dernière sauvegarde « avant-mise-a-jour » (la date se montre toujours avant de remplacer des données)
 sauvegarde_avant_mise_a_jour() {
-  compose exec -T sauvegarde sh -c 'restic -r /sauvegardes/depot snapshots --host convoi --tag avant-mise-a-jour --latest 1 --json' | sed -n 's/.*"short_id":"\([0-9a-f]*\)".*/\1/p'
+  compose exec -T sauvegarde sh -c 'restic -r /sauvegardes/depot snapshots --host convoi --tag avant-mise-a-jour --latest 1 --json' |
+    sed -n 's/.*"time":"\([0-9]*\)-\([0-9]*\)-\([0-9]*\)T\([0-9]*:[0-9]*\).*"short_id":"\([0-9a-f]*\)".*/\5 \3\/\2\/\1 à \4/p'
 }
 
-# Remet la version d'avant ; en dernier recours, propose la sauvegarde faite juste avant la mise à jour
+# L'ancienne version ne démarre plus à cause d'une mise à jour : propose la sauvegarde faite juste avant (la version d'avant est déjà choisie)
+dernier_recours() {
+  local numero date; read -r numero date <<< "$(sauvegarde_avant_mise_a_jour || true)"
+  [ -n "$numero" ] || erreur "L'ancienne version ne redémarre pas non plus : voir docs/DEPLOIEMENT.md, « En cas de panne »."
+  dire "L'ancienne version ne redémarre pas non plus : la base a été abîmée par la mise à jour"
+  noter a_restaurer "$numero" # retenu : une nouvelle tentative de mise à jour sauvegarderait la base abîmée
+  echo "La sauvegarde du $date, faite juste avant la mise à jour, remet le site en marche. Pour le faire plus tard : ./production.sh restaurer $numero"
+  confirmer "Remettre la sauvegarde du $date maintenant ? Tout ce qui a été saisi depuis cette date sera perdu."
+  CONVOI_OUI=1 restaurer "$numero"
+  noter version "$CONVOI_VERSION"
+}
+
+# Remet la version indiquée. Second argument « sain » : le site marchait avant l'installation, une base illisible vient donc de la mise à jour
 reprendre() {
   dire "La version $CONVOI_VERSION ne démarre pas : retour à $1"
   debloquer_base || true
   git checkout --quiet --detach "$1"
   export CONVOI_VERSION="$1"
   if lancer_version; then return 0; fi
-  local numero; numero="$(sauvegarde_avant_mise_a_jour || true)"
-  [ -n "$numero" ] || erreur "L'ancienne version ne redémarre pas non plus : voir docs/DEPLOIEMENT.md, « En cas de panne »."
-  dire "L'ancienne version ne redémarre pas non plus : la base a été abîmée par la mise à jour"
-  echo "La sauvegarde faite juste avant remet le site en marche. Pour le faire plus tard : ./production.sh restaurer $numero"
-  confirmer "Remettre cette sauvegarde maintenant ? Ce qui a été saisi pendant la mise à jour sera perdu."
-  CONVOI_OUI=1 restaurer "$numero"
-  noter version "$CONVOI_VERSION"
+  [ "${2:-}" = sain ] || erreur "La version $1 ne redémarre pas non plus : voir docs/DEPLOIEMENT.md, « En cas de panne »."
+  dernier_recours
 }
 
 mettre_a_jour() {
@@ -188,8 +196,16 @@ mettre_a_jour() {
   local branche cible avant="$CONVOI_VERSION"
   branche="$(sed -n 's/^CONVOI_BRANCHE=//p' "$REGLAGES")"
   cible="$(git rev-parse --verify --quiet "${1:-origin/${branche:-main}}^{commit}")" || erreur "Version introuvable : ${1:-origin/${branche:-main}}"
-  if [ "$(git rev-parse --short=10 "$cible")" = "$avant" ]; then
-    repond || erreur "La version $avant est déjà la dernière, mais le site ne répond pas.$(conseil)"
+  local pareil=; [ "$(git rev-parse --short=10 "$cible")" != "$avant" ] || pareil=1
+  local sain=sain
+  if ! repond; then
+    sain=
+    [ -z "$pareil" ] || erreur "La version $avant est déjà la dernière, mais le site ne répond pas. $(conseil)"
+    [ -z "$(lire a_restaurer)" ] || erreur "Le site ne répond pas. $(conseil)"
+    # La sauvegarde faite avant l'installation doit être celle d'un site qui marche
+    echo "Le site ne répond pas : remettez-le en marche avant de le mettre à jour. $(conseil)"
+    confirmer "Installer quand même la nouvelle version ?"
+  elif [ -n "$pareil" ]; then
     echo "Déjà à jour ($avant)."
     return 0
   fi
@@ -201,7 +217,7 @@ mettre_a_jour() {
   noter precedente "$avant" # avant l'installation : le retour arrière reste possible si la connexion au serveur est coupée
   dire "Installation de la version $CONVOI_VERSION"
   if ! lancer_version; then
-    reprendre "$avant"
+    reprendre "$avant" "$sain"
     noter precedente "$plus_ancienne"
     erreur "La mise à jour a échoué ; la version $avant est de nouveau en place et le site répond. Transmettez les messages ci-dessus à la personne qui suit le logiciel."
   fi
@@ -209,30 +225,32 @@ mettre_a_jour() {
   dire "Mise à jour terminée : $avant remplacée par $CONVOI_VERSION"
 }
 
-# Que faire quand le site ne répond pas : la version d'avant si on la connaît, sinon la sauvegarde faite avant la mise à jour
+# Que faire quand le site ne répond pas. Une sauvegarde n'est conseillée que si une mise à jour ratée a abîmé la base : la remettre efface
+# tout ce qui a été saisi depuis. La version n'est notée qu'une fois le site debout : si elle diffère, la mise à jour a été coupée.
 conseil() {
-  local precedente numero; precedente="$(lire precedente)"
-  if [ -n "$precedente" ] && [ "$precedente" != "$CONVOI_VERSION" ]; then
-    echo " Si une mise à jour vient d'être interrompue, revenez à la version d'avant : ./production.sh retour-arriere"
-    return
+  local precedente numero; precedente="$(lire precedente)"; numero="$(lire a_restaurer)"
+  if [ -n "$numero" ]; then
+    echo "La dernière mise à jour a abîmé la base : remettez la sauvegarde faite juste avant, ./production.sh restaurer $numero"
+  elif [ -n "$precedente" ] && [ "$precedente" != "$CONVOI_VERSION" ] && [ "$(lire version)" != "$CONVOI_VERSION" ]; then
+    echo "La mise à jour a été interrompue : revenez à la version d'avant, ./production.sh retour-arriere"
+  else
+    echo "Commencez par ./production.sh demarrer (aucune donnée n'est effacée). S'il ne répond toujours pas : docs/DEPLOIEMENT.md, « En cas de panne »."
   fi
-  numero="$(sauvegarde_avant_mise_a_jour 2> /dev/null || true)"
-  [ -z "$numero" ] || echo " Si cela vient d'une mise à jour, remettez la sauvegarde faite juste avant : ./production.sh restaurer $numero"
-  [ -n "$numero" ] || echo " Voir docs/DEPLOIEMENT.md, « En cas de panne »."
 }
 
 retour_arriere() {
   local precedente actuelle="$CONVOI_VERSION"; precedente="$(lire precedente)"
   if [ -z "$precedente" ] || [ "$precedente" = "$actuelle" ]; then
-    repond || erreur "Aucune version précédente connue sur ce serveur, et le site ne répond pas.$(conseil)"
+    repond || erreur "Aucune version précédente connue sur ce serveur, et le site ne répond pas. $(conseil)"
     erreur "Aucune version précédente connue sur ce serveur. Si la dernière mise à jour a échoué, la version d'avant ($actuelle) est déjà en place."
   fi
   [ -z "$(git status --porcelain --untracked-files=no)" ] || erreur "Des fichiers du projet ont été modifiés sur ce serveur (git status)."
-  local numero=
+  local numero= date= coupee=
+  [ "$(lire version)" = "$actuelle" ] || coupee=1 # la version n'est notée qu'une fois le site debout
   if [ "${1:-}" = --avec-base ]; then
-    confirmer "Retour à la version $precedente ET aux données d'avant la mise à jour : tout ce qui a été saisi depuis sera perdu."
-    numero="$(sauvegarde_avant_mise_a_jour)"
+    read -r numero date <<< "$(sauvegarde_avant_mise_a_jour || true)"
     [ -n "$numero" ] || erreur "La sauvegarde d'avant la mise à jour n'existe plus (gardée quelques jours) : utilisez « ./production.sh sauvegardes »."
+    confirmer "Retour à la version $precedente ET aux données du $date, avant la mise à jour : tout ce qui a été saisi depuis sera perdu."
   else
     confirmer "Retour à la version $precedente (les données ne changent pas)."
   fi
@@ -242,8 +260,12 @@ retour_arriere() {
     CONVOI_OUI=1 restaurer "$numero" # la base d'abord : l'ancienne version peut ne pas démarrer sur celle d'aujourd'hui
     noter version "$CONVOI_VERSION"
   elif ! lancer_version; then
-    reprendre "$actuelle"
-    erreur "Le retour arrière a échoué ; la version $actuelle est de nouveau en place."
+    if [ -n "$coupee" ]; then
+      dernier_recours
+    else
+      reprendre "$actuelle"
+      erreur "Le retour arrière a échoué ; la version $actuelle est de nouveau en place."
+    fi
   fi
   rm -f "$ETAT/precedente"
   dire "Version $CONVOI_VERSION en place. Une nouvelle mise à jour réinstallera la dernière version."
