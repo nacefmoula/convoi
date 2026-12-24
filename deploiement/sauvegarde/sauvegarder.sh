@@ -94,3 +94,5 @@ fi
 
 [ -z "$ECHECS" ] || { dire "Sauvegarde faite sur le serveur, mais avec des échecs : $ECHECS."; exit 1; }
 dire "Sauvegarde réussie ($ETIQUETTE)."
+# Facultatif : un service de surveillance attend ce signal chaque nuit, et prévient par e-mail s'il ne vient pas
+[ -z "${BACKUP_PING_URL:-}" ] || wget -q -T 20 -O /dev/null "$BACKUP_PING_URL" || dire "Signal de réussite non envoyé (BACKUP_PING_URL)."

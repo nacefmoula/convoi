@@ -95,6 +95,7 @@ verifier() {
     jours="$(sed -n "s/^$reglage=[\"']\{0,1\}\([^\"' ]*\).*/\1/p" "$REGLAGES" | tail -1)"
     [[ "${jours:-1}" =~ ^[1-9][0-9]{0,3}$ ]] || erreur "$reglage : un nombre de jours est attendu (1 au moins)."
   done
+  grep -Eq "^BACKUP_REMOTE=[\"']?[^\"' ]" "$REGLAGES" || echo "ATTENTION : BACKUP_REMOTE est vide, les sauvegardes ne quittent pas ce serveur. S'il est perdu, tout est perdu."
   images_presentes || construire
   compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile > /dev/null 2>&1 || erreur "Réglage du serveur web refusé (deploiement/Caddyfile, DOMAINE, ACME_EMAIL) : ./production.sh journaux caddy"
   compose run --rm --no-deps -T api node -e "try { require('./dist/common/env.js').validateEnv(process.env); console.log('Réglages corrects.') } catch (error) { console.error(error.message); process.exit(1) }"
@@ -167,7 +168,13 @@ etat() {
 }
 
 restaurer() {
-  confirmer "Les données actuelles seront remplacées par celles de la sauvegarde."
+  if [ "${CONVOI_OUI:-}" != 1 ]; then
+    local choix=--derniere argument; for argument in "$@"; do case "$argument" in --*) ;; *) choix= ;; esac; done
+    dire "Sauvegarde qui sera remise en place"
+    compose up -d postgres
+    compose --profile outils run --rm -T restauration /outils/liste.sh ${choix:+"$choix"} "$@" || erreur "Cette sauvegarde n'a pas pu être lue : ./production.sh sauvegardes"
+  fi
+  confirmer "Les données actuelles seront remplacées par celles de cette sauvegarde : tout ce qui a été saisi depuis sera retiré du site."
   dire "Arrêt de l'API"
   compose up -d postgres
   compose stop api
@@ -244,7 +251,7 @@ mettre_a_jour() {
   git fetch --quiet --tags origin
   local branche cible avant="$CONVOI_VERSION"
   branche="$(sed -n 's/^CONVOI_BRANCHE=//p' "$REGLAGES")"
-  cible="$(git rev-parse --verify --quiet "${1:-origin/${branche:-main}}^{commit}")" || erreur "Version introuvable : ${1:-origin/${branche:-main}}"
+  cible="$(git rev-parse --verify --quiet "${1:-origin/${branche:-main}}^{commit}")" || erreur "Version introuvable : ${1:-origin/${branche:-main}}. La branche « valide » n'existe qu'après des contrôles réussis sur GitHub (onglet Actions)."
   local pareil=; [ "$(git rev-parse --short=10 "$cible")" != "$avant" ] || pareil=1
   local sain=sain
   if ! repond; then

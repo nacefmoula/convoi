@@ -26,6 +26,11 @@ nettoyer() { rm -rf "$DOSSIER"; sql -c "DROP DATABASE IF EXISTS \"$ESSAI\" WITH 
 trap nettoyer EXIT
 nettoyer
 
+# Tout est relu à part avant de remplacer quoi que ce soit : il faut la place d'une copie de plus
+taille=$(restic -q --no-lock -r "$SOURCE" stats "$NUMERO" --host convoi --mode restore-size --json | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p')
+libre=$(df -Pk "$TRAVAIL" | awk 'NR == 2 { print $4 }')
+[ $((${taille:-0} * 12 / 10240 + 1000000)) -lt "$libre" ] || { echo "Place insuffisante : la sauvegarde fait $((${taille:-0} / 1000000)) Mo, il en faut 20 % de plus et 1 Go de marge ; $((libre / 1000)) Mo sont libres. Rien n'a été modifié."; exit 1; }
+
 dire "Lecture de la sauvegarde ($NUMERO)..."
 restic -q --no-lock -r "$SOURCE" restore "$NUMERO" --host convoi --target "$DOSSIER"
 restic --no-lock -r "$SOURCE" snapshots "$NUMERO" --compact | sed -n '3p'
