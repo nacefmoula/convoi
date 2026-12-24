@@ -58,7 +58,10 @@ function Editor({ quote }: { quote?: Quote }) {
     if (shown && !success && !draft.touched()) return true;
     const body = toBody(values);
     return run(async () => {
-      if (shown) return draft.saved(await api.patch<Quote>(`/quotes/${shown.id}`, { ...body, seenAt: shown.updatedAt }));
+      if (shown) {
+        draft.sending(body);
+        return draft.saved(await api.patch<Quote>(`/quotes/${shown.id}`, { ...body, seenAt: shown.updatedAt }));
+      }
       const created = await api.post<Quote>('/quotes', { ...body, requestId: ids.of(body) });
       draft.leave();
       void navigate(`/devis/${created.id}`, { replace: true });

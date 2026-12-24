@@ -1,9 +1,10 @@
 import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, ValidateIf } from 'class-validator';
+import { RequestIdDto } from '../../common/resend';
 import { Trim } from '../../common/validation';
 import { PaginationDto } from '../../common/pagination.dto';
 
 
-export class CreateMessageDto {
+export class CreateMessageDto extends RequestIdDto {
   /** true : tous les conducteurs actifs, à cet instant. Sinon `driverIds`. */
   @IsOptional() @IsBoolean()
   all?: boolean;

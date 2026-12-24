@@ -33,7 +33,7 @@ export default function VehicleCostPanel({ kind, id }: { kind: 'trucks' | 'trail
 }
 
 function toBody(values: VehicleSheet): Record<string, unknown> {
-  const body: Record<string, unknown> = { holding: values.holding, note: values.note || null, rentEndDate: values.rentEndDate ?? null };
+  const body: Record<string, unknown> = { holding: values.holding, rentEndDate: values.rentEndDate ?? null };
   for (const key of AMOUNTS) body[key] = values[key] ?? 0;
   for (const key of NULLABLE) body[key] = values[key] ?? null;
   return body;

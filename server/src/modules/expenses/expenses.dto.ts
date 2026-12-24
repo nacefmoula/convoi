@@ -52,11 +52,11 @@ export class ListExpensesDto extends PaginationDto {
   q?: string;
 }
 
-/** Corps facultatif de la validation : la comptabilité peut compléter la TVA lue sur le justificatif. */
+/** Corps facultatif de la validation : la comptabilité peut compléter la TVA lue sur le justificatif, ou l'effacer (`null`). */
 export class ApproveExpenseDto {
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2, allowNaN: false }, { message: 'TVA invalide : deux décimales au plus' })
   @Min(0) @Max(5000)
-  vatAmount?: number;
+  vatAmount?: number | null;
 }
 
 export class RejectExpenseDto {

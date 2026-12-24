@@ -2,6 +2,7 @@ import { Col, Form, Input, InputNumber, Row } from 'antd';
 import { api, emptyToNull, useAction } from '../api';
 import type { Mission } from '../types';
 import { ClientSelect, DriverSelect } from './selects';
+import { useSendIds } from '../sending';
 import { missionChanges, transportBody, transportForm } from '../transport';
 import { PlannedFields } from './Transport';
 import { FormModal, InstantPicker, required } from './ui';
@@ -9,9 +10,12 @@ import { FormModal, InstantPicker, required } from './ui';
 /** Création ou modification d'une mission. */
 export default function MissionForm({ mission, onClose }: { mission?: Mission; onClose: () => void }) {
   const { run, pending } = useAction();
-  const save = (values: object, opened: object) => (mission
-    ? run(() => api.patch(`/missions/${mission.id}`, missionChanges(opened, values)), 'Mission modifiée')
-    : run(() => api.post('/missions', emptyToNull(transportBody(values))), 'Mission créée'));
+  const ids = useSendIds();
+  const save = (values: object, opened: object) => {
+    if (mission) return run(() => api.patch(`/missions/${mission.id}`, missionChanges(opened, values)), 'Mission modifiée');
+    const body = emptyToNull(transportBody(values));
+    return run(() => api.post('/missions', { ...body, requestId: ids.of(body) }), 'Mission créée');
+  };
   return (
     <FormModal title={mission ? `Modifier ${mission.reference}` : 'Nouvelle mission'} open onClose={onClose} pending={pending} width={720} initialValues={mission && { ...mission, ...transportForm(mission) }} onSubmit={save}>
       <Row gutter={16}>

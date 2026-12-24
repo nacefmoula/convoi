@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { PaginationDto } from '../../common/pagination.dto';
+import { requestKey } from '../../common/resend';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateMessageDto, ListMessagesDto } from './messages.dto';
@@ -35,7 +36,7 @@ export class MessagesService {
 
   // ---------- bureau ----------
 
-  async send({ all, driverIds = [], subject, body }: CreateMessageDto, actor: AuthUser) {
+  async send({ all, driverIds = [], subject, body, requestId }: CreateMessageDto, actor: AuthUser) {
     if (all && driverIds.length) throw new BadRequestException('Choisissez « tous » ou une liste de conducteurs, pas les deux');
     const drivers = await this.prisma.driver.findMany({
       where: { status: 'ACTIVE', id: all ? undefined : { in: driverIds } },
@@ -46,8 +47,12 @@ export class MessagesService {
       throw new ConflictException('Un des conducteurs choisis est suspendu, sorti ou introuvable');
     }
     return this.prisma.$transaction(async (tx) => {
+      const key = await requestKey(tx, requestId, actor);
+      const known = key && (await tx.message.findUnique({ where: { requestId: key }, include: INCLUDE }));
+      if (known) return view(known);
       const message = await tx.message.create({
         data: {
+          requestId: key,
           senderId: actor.id,
           subject: subject || null,
           body,

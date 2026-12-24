@@ -8,6 +8,7 @@ import ClientFields, { clientBody } from '../components/ClientFields';
 import { SearchField, useFilters } from '../components/filters';
 import { Chips, DataTable, FormModal, ObjectCell, PageHeader, rowLink, StatusTag } from '../components/ui';
 import { count } from '../format';
+import { useSendIds } from '../sending';
 import type { Client } from '../types';
 
 export default function ClientsPage() {
@@ -19,9 +20,11 @@ export default function ClientsPage() {
   const query = useApi<Client[]>('/clients', { params: { search: values.search, includeInactive: values.inactive || undefined } });
   const { run, pending } = useAction();
 
+  const ids = useSendIds();
   const create = (values: Partial<Client>) =>
     run(async () => {
-      const client = await api.post<Client>('/clients', clientBody(values));
+      const body = clientBody(values);
+      const client = await api.post<Client>('/clients', { ...body, requestId: ids.of(body) });
       void navigate(`/clients/${client.id}`);
     }, 'Client créé');
 

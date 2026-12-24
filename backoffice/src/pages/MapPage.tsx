@@ -1,5 +1,4 @@
 import { Avatar, Button, Descriptions, Input, Skeleton } from 'antd';
-import dayjs from 'dayjs';
 import { MapPinOff, MessageSquare, Phone, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -32,7 +31,6 @@ export default function MapPage() {
   const live = useApi<LiveSession[]>('/gps/live', { every: 10 });
   const drivers = useApi<Page<Driver>>('/drivers', { params: { status: 'ACTIVE', pageSize: 200 } });
   const missions = useApi<Page<Mission>>('/missions', { params: { status: 'IN_PROGRESS', pageSize: 200 }, every: 30 });
-  const planned = useApi<Page<Mission>>('/missions', { params: { status: 'PLANNED', from: dayjs().startOf('day').toISOString(), order: 'asc', pageSize: 200 }, every: 30 });
   const alerts = useApi<Page<Alert>>('/alerts', { params: { pageSize: 200 }, every: 10 });
   const track = useApi<{ positions: { latitude: number; longitude: number }[] }>(`/duty-sessions/${selected}/track`, { enabled: !!selected, every: 10 });
 
@@ -50,9 +48,9 @@ export default function MapPage() {
     && [fullName(row.driver), row.session?.truck.code, row.session?.truck.plate].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
 
   const missionOf = (driverId: string) => missions.data?.items.find((m) => m.driverId === driverId);
-  /** Sa prochaine mission prévue : la plus proche dans le temps. */
-  const nextOf = (driverId: string) => planned.data?.items.find((m) => m.driverId === driverId);
   const current = sessions.find((s) => s.sessionId === selected);
+  /** Sa prochaine mission prévue : la plus ancienne pas encore commencée, même en retard. */
+  const next = useApi<Page<Mission>>('/missions', { params: { driverId: current?.driver.id, status: 'PLANNED', order: 'asc', pageSize: 1 }, enabled: !!current, every: 30 });
   const sos = alerts.data?.items.filter((a) => a.type === 'SOS') ?? [];
   const openedSos = sos.find((a) => a.id === sosId);
   const wantedSos = openedSos?.latitude != null ? openedSos : undefined;
@@ -125,7 +123,7 @@ export default function MapPage() {
         />
         {openedSos && <SosDetail sos={openedSos} phone={phoneOf(openedSos.driverId)} onClose={() => select()} />}
         {current && (
-          <Detail session={current} mission={missionOf(current.driver.id)} next={nextOf(current.driver.id)} phone={phoneOf(current.driver.id)} onClose={() => select()} />
+          <Detail session={current} mission={missionOf(current.driver.id)} next={next.data?.items[0]} phone={phoneOf(current.driver.id)} onClose={() => select()} />
         )}
       </div>
     </div>

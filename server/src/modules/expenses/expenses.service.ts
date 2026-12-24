@@ -99,8 +99,8 @@ export class ExpensesService {
     return (await this.categories.decorate([expense]))[0];
   }
 
-  async approve(id: string, actor: AuthUser, vatAmount?: number) {
-    if (vatAmount !== undefined) {
+  async approve(id: string, actor: AuthUser, vatAmount?: number | null) {
+    if (vatAmount != null) {
       const { amountTtc } = await this.get(id);
       if (new Prisma.Decimal(vatAmount).gt(amountTtc)) throw new BadRequestException('La TVA dépasse le montant TTC de la note');
     }

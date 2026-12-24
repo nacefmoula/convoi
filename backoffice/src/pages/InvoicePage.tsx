@@ -70,6 +70,7 @@ function Editor({ invoice }: { invoice?: Invoice }) {
     let saved: Invoice | undefined;
     await run(async () => {
       if (draft.shown) {
+        draft.sending(body);
         saved = await api.patch<Invoice>(`/invoices/${draft.shown.id}`, { ...body, seenAt: draft.shown.updatedAt });
         return draft.saved(saved);
       }

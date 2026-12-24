@@ -448,7 +448,7 @@ Ajoutez des documents (carte grise, assurance, contrôle technique, tachygraphe)
 **Vous devez voir** : le **reste dû** = total − avoirs − règlements (négatif = trop-perçu à rembourser) ; le cumul des avoirs ne dépasse jamais la facture. Après un avoir total, la facture porte l'étiquette « **Annulée par avoir** » et la lettre de voiture redevient facturable. Une facture en retard apparaît dans « À traiter » de la compta.
 **Avoir avec un mauvais taux de TVA** : faites un avoir partiel avec un taux absent de la facture : il est refusé. Trois avoirs partiels successifs peuvent solder une facture au centime près.
 **Paiement trop élevé** : saisissez plus que le reste dû. Le logiciel demande confirmation, garde le montant exact et affiche « **Trop-perçu à rembourser au client** ». Le bouton devient **Enregistrer un remboursement** ; on ne peut pas rembourser plus que le trop-perçu.
-**Connexion coupée** : coupez le Wi-Fi, puis enregistrez un paiement : le logiciel dit que **rien n'a été envoyé**. Si la coupure arrive pendant l'envoi, il dit que c'est **peut-être enregistré** ; cliquer de nouveau n'enregistre pas un second paiement.
+**Connexion coupée** : coupez le Wi-Fi, puis enregistrez un paiement : le logiciel dit que **rien n'a été envoyé**. Si la coupure arrive pendant l'envoi, il dit que c'est **peut-être enregistré** ; cliquer de nouveau n'enregistre pas un second paiement. Même chose pour une facture, un devis, une charge, une mission, un client, un message ou un ajustement de congés.
 
 ### F5 bis. Relances des factures
 **Pourquoi** : réclamer les factures en retard au bon moment, sans relancer un client qui a payé ou qui conteste.

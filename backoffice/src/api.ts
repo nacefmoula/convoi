@@ -3,6 +3,7 @@ import { App } from 'antd';
 import { useRef } from 'react';
 import { ApiError, errorCode, errorText, lostWrite, NOT_SENT, reach, readBlob, readJson } from './answer';
 import { humanMessage } from './errors';
+import { lastCommand } from './focus';
 import { lightenForm } from './photos';
 import type { SessionUser } from './types';
 
@@ -187,7 +188,7 @@ export const useApi = <T>(path: string, { params, enabled, every }: QueryOptions
     refetchInterval: every ? every * 1000 : false,
   });
 
-/** Un double-clic : le second clic, donné avant ce délai, ne relance pas l'action en cours. */
+/** Un double-clic : le second clic, donné avant ce délai sur la même commande, ne relance pas l'action en cours. */
 const DOUBLE_CLICK = 500;
 /** Refus après lesquels l'écran montrait une situation dépassée. `MAIL_UNCONFIRMED` : l'e-mail est peut-être parti, l'API l'a noté. */
 const outdated = (error: unknown) => (error instanceof ApiError && (error.status === 0 || error.status === 409)) || errorCode(error) === 'MAIL_UNCONFIRMED';
@@ -196,7 +197,7 @@ const outdated = (error: unknown) => (error instanceof ApiError && (error.status
 export function useAction() {
   const client = useQueryClient();
   const { message } = App.useApp();
-  const started = useRef(0); // début de l'action en cours ; 0 = aucune
+  const current = useRef<{ at: number; by?: Element }>(undefined); // action en cours, et la commande qui l'a lancée
   const mutation = useMutation({
     mutationFn: ({ work }: { work: () => Promise<unknown>; success?: string }) => work(),
     onSuccess: (_result, { success }) => {
@@ -210,15 +211,16 @@ export function useAction() {
   });
   /** Renvoie `true` si l'action a réussi. */
   const run = async (work: () => Promise<unknown>, success?: string): Promise<boolean> => {
-    if (Date.now() - started.current < DOUBLE_CLICK) return false;
-    started.current = Date.now();
+    const mine = { at: Date.now(), by: lastCommand() };
+    if (current.current && current.current.by === mine.by && mine.at - current.current.at < DOUBLE_CLICK) return false;
+    current.current = mine;
     try {
       await mutation.mutateAsync({ work, success });
       return true;
     } catch {
       return false; // le message est déjà affiché
     } finally {
-      started.current = 0;
+      if (current.current === mine) current.current = undefined;
     }
   };
   return { run, pending: mutation.isPending };

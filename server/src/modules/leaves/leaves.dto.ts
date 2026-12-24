@@ -2,6 +2,7 @@ import { LeaveStatus, LeaveType, LeaveUnit } from '@prisma/client';
 import { IsBoolean, IsEnum, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { LeaveRules } from '../../common/leave-rights';
 import { PaginationDto } from '../../common/pagination.dto';
+import { RequestIdDto } from '../../common/resend';
 import { IsDay, Optional, Trim } from '../../common/validation';
 
 export class LeavePeriodDto {
@@ -75,7 +76,7 @@ export class LeaveOpeningDto {
   on: string | null;
 }
 
-export class LeaveAdjustmentDto {
+export class LeaveAdjustmentDto extends RequestIdDto {
   /** Positif : jours ajoutés ; négatif : jours retirés. */
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(-99) @Max(99)
   days: number;

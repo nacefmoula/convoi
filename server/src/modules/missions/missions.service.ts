@@ -4,6 +4,7 @@ import { AuthUser } from '../../common/auth/auth-user';
 import { addDays, formatInstant, parisDay } from '../../common/dates';
 import { missionPath } from '../../common/gps-distance';
 import { lockRows } from '../../common/lock';
+import { requestKey } from '../../common/resend';
 import { TripPart, freeDays, shiftsBetween, tripOf } from '../../common/truck-calendar';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -33,7 +34,7 @@ const FOR_DRIVER = { client: { select: { name: true } } } satisfies Prisma.Missi
 /** Km, jours, péages, camion : données de gestion du bureau, jamais montrées au conducteur. */
 const DRIVER_HIDDEN = {
   plannedKm: true, plannedKmSource: true, plannedDays: true, plannedTollsCents: true, costCalculationId: true, returnMode: true, returnLoadedKm: true,
-  actualKm: true, actualDays: true, actualDriverDays: true, actualTollsCents: true, actualsFrozenAt: true, gpsPartialKm: true, relayedAt: true, truckId: true, trailerId: true, loadGroupId: true,
+  actualKm: true, actualDays: true, actualDriverDays: true, actualTollsCents: true, actualsFrozenAt: true, gpsPartialKm: true, relayedAt: true, truckId: true, trailerId: true, loadGroupId: true, requestId: true,
 } as const;
 
 /**
@@ -83,7 +84,7 @@ export class MissionsService {
     return mission;
   }
 
-  async create(dto: CreateMissionDto, actor: AuthUser) {
+  async create({ requestId, ...dto }: CreateMissionDto, actor: AuthUser) {
     const pickupAt = new Date(dto.pickupAt);
     const deliveryAt = new Date(dto.deliveryAt);
     this.checkDates(pickupAt, deliveryAt);
@@ -93,6 +94,9 @@ export class MissionsService {
     const { plannedKmSource: _source, ...fields } = dto;
 
     const id = await this.prisma.$transaction(async (tx) => {
+      const key = await requestKey(tx, requestId, actor);
+      const known = key && (await tx.mission.findUnique({ where: { requestId: key }, select: { id: true } }));
+      if (known) return known.id;
       const created = await tx.mission.create({
         data: {
           ...fields,
@@ -102,6 +106,7 @@ export class MissionsService {
           deliveryAt,
           reference: await nextMissionReference(tx),
           status: dto.driverId ? 'PLANNED' : 'DRAFT',
+          requestId: key,
         },
       });
       await this.audit.log({ actor, action: 'CREATE', entity: ENTITY, entityId: created.id, after: created }, tx);

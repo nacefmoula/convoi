@@ -6,7 +6,7 @@ import { fieldLabel, readable } from './errors.ts';
 
 /** Champs qui ne figurent dans aucun formulaire ; les autres reprennent leur nom de formulaire (`errors.ts`). */
 const LABELS: Record<string, string> = {
-  id: 'Identifiant', createdAt: 'Créé le', updatedAt: 'Modifié le', createdById: 'Créé par', title: 'Titre', active: 'Actif', isActive: 'Actif', archivedAt: 'Archivé le',
+  id: 'Identifiant', requestId: 'Numéro d’envoi', createdAt: 'Créé le', updatedAt: 'Modifié le', createdById: 'Créé par', title: 'Titre', active: 'Actif', isActive: 'Actif', archivedAt: 'Archivé le',
   toVerify: 'À vérifier', fileId: 'Fichier', photoId: 'Photo', messageId: 'Message', userId: 'Utilisateur', key: 'Paramètre', value: 'Valeur', lignes: 'Nombre de lignes', position: 'Position',
   // Alertes et suivi
   closedAt: 'Clôturé le', handledById: 'Suivi par', resolutionNote: 'Ce qui a été fait', deadline: 'Échéance', thresholdDays: 'Palier (jours)', sosNature: 'Nature du SOS',

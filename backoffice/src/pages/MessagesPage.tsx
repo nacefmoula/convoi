@@ -8,6 +8,7 @@ import { useFilters } from '../components/filters';
 import { DriverSelect } from '../components/selects';
 import { Chips, DataTable, Loaded, ObjectCell, PagedTable, PageHeader, required, rowLink, Section, SidePanel, StatusTag } from '../components/ui';
 import { count, dateTime, driverName, fullName, time } from '../format';
+import { useSendIds } from '../sending';
 import type { Message } from '../types';
 
 /** Messagerie (W26) : écrire à un, plusieurs ou tous les conducteurs, et suivre qui a lu. */
@@ -65,9 +66,12 @@ function Composer({ to }: { to: string | null }) {
   const [form] = Form.useForm<{ driverIds?: string[]; subject?: string; body: string }>();
   const [target, setTarget] = useState<Target>('SOME');
   const { run, pending } = useAction();
+  const ids = useSendIds();
   const submit = async ({ driverIds, subject, body }: { driverIds?: string[]; subject?: string; body: string }) => {
     const recipients = target === 'ALL' ? { all: true } : { driverIds };
-    if (await run(() => api.post('/messages', { ...recipients, subject: subject || undefined, body }), 'Message envoyé')) {
+    const message = { ...recipients, subject: subject || undefined, body };
+    if (await run(() => api.post('/messages', { ...message, requestId: ids.of(message) }), 'Message envoyé')) {
+      ids.reset(); // le même texte, plus tard, est un autre message
       form.resetFields();
       setTarget('SOME');
     }

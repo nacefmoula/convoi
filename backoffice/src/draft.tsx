@@ -20,19 +20,27 @@ interface Options<D, V> {
  */
 export function useDraft<D extends { updatedAt: string }, V extends object>({ form, live, toValues, toBody }: Options<D, V>) {
   const [shown, setShown] = useState(live);
+  const sent = useRef<string[]>([]); // envois faits depuis la version affichée : la réponse de l'un d'eux a pu se perdre
   const left = useRef(false); // créé ou supprimé : on quitte la page sans question
   const content = (values: object) => JSON.stringify(toBody(values as V));
   const touched = () => content(form.getFieldsValue()) !== content(toValues(shown));
   const newer = live && shown && live.updatedAt > shown.updatedAt ? live : undefined;
 
+  const adopt = (doc: D) => {
+    sent.current = [];
+    setShown(doc);
+  };
   const show = (doc: D) => {
     form.resetFields();
     form.setFieldsValue(toValues(doc));
-    setShown(doc);
+    adopt(doc);
   };
   useEffect(() => {
+    if (!newer) return;
+    // Notre propre enregistrement, dont la réponse s'était perdue : la saisie, peut-être poursuivie depuis, reste à l'écran
+    if (sent.current.includes(content(toValues(newer)))) adopt(newer);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- le formulaire et la version affichée changent ensemble
-    if (newer && !touched()) show(newer);
+    else if (!touched()) show(newer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seule l'arrivée d'une autre version compte
   }, [newer?.updatedAt]);
 
@@ -46,8 +54,10 @@ export function useDraft<D extends { updatedAt: string }, V extends object>({ fo
     /** Version affichée : son `updatedAt` accompagne chaque envoi (`seenAt`). */
     shown,
     touched,
+    /** À l'envoi du formulaire : si la réponse se perd, la version enregistrée sera reconnue comme la nôtre. */
+    sending: (body: unknown) => sent.current.push(JSON.stringify(body)),
     /** Après un enregistrement : la réponse de l'API devient la version affichée. */
-    saved: setShown,
+    saved: adopt,
     /** Avant de quitter la page volontairement (document créé ou supprimé). */
     leave: () => {
       left.current = true;

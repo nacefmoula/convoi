@@ -61,6 +61,9 @@ let held: Element | null = null;
 /** Fenêtres ouvertes, de la première à la dernière, avec ce qui a ouvert chacune. */
 const opened: Trail[] = [];
 
+/** Le bouton, le lien ou le champ utilisé en dernier. */
+export const lastCommand = (): Element | undefined => last[0]?.node;
+
 function note(target: EventTarget | null) {
   if (!(target instanceof Element) || target.closest(PASSING)) return;
   const command = target.closest(FOCUSABLE);

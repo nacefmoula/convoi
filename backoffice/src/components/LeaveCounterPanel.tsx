@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
 import { dateTime, day, days, fullName, toDay, todayIso } from '../format';
 import { LEAVE_UNIT } from '../labels';
+import { useSendIds } from '../sending';
 import type { LeaveCounter, LeaveCounterDetail } from '../types';
 import FigureTile from './FigureTile';
 import { DataTable, DayPicker, FormModal, Loaded, required, Section } from './ui';
@@ -101,10 +102,16 @@ export function OpeningForm({ driverId, detail, open, onClose }: { driverId: str
 
 function AdjustForm({ driverId, unit, open, onClose }: { driverId: string; unit: string; open: boolean; onClose: () => void }) {
   const { run, pending } = useAction();
+  const ids = useSendIds();
+  const save = async (values: object) => {
+    const done = await run(() => api.post(`/drivers/${driverId}/leave-adjustments`, { ...values, requestId: ids.of(values) }), 'Ajustement enregistré');
+    if (done) ids.reset(); // le même ajustement, plus tard, en est un autre
+    return done;
+  };
   return (
     <FormModal<{ days: number; on: string; reason: string }>
       title="Ajuster le compteur" open={open} onClose={onClose} pending={pending} initialValues={{ on: todayIso() }}
-      onSubmit={(values) => run(() => api.post(`/drivers/${driverId}/leave-adjustments`, values), 'Ajustement enregistré')}
+      onSubmit={save}
     >
       <Form.Item name="days" label={`Jours ${unit}`} extra="Positif pour ajouter des jours, négatif (−2) pour en retirer."
         rules={[...required, { validator: (_, value) => (value === 0 ? Promise.reject(new Error('Différent de zéro')) : Promise.resolve()) }]}>

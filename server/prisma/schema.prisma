@@ -649,6 +649,7 @@ model Client {
   phone            String?
   paymentTermsDays Int      @default(30)
   isActive         Boolean  @default(true)
+  requestId        String?  @unique // même envoi après une réponse perdue : un seul client
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -738,6 +739,7 @@ model Mission {
   truck                Truck?           @relation(fields: [truckId], references: [id])
   trailerId            String?
   trailer              Trailer?         @relation(fields: [trailerId], references: [id])
+  requestId            String?          @unique // même envoi après une réponse perdue : une seule mission
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
@@ -1130,6 +1132,7 @@ model LeaveAdjustment {
   reason      String
   createdById String
   createdBy   User      @relation("LeaveAdjustmentCreatedBy", fields: [createdById], references: [id])
+  requestId   String?   @unique // même envoi après une réponse perdue : un seul ajustement
   createdAt   DateTime  @default(now())
 
   @@index([driverId, effectiveOn])
@@ -1283,6 +1286,7 @@ model Message {
   body         String
   // Message du bureau RH (rendez-vous, avertissement) : absent de la messagerie de l'exploitation, lu par le conducteur seulement
   confidential Boolean  @default(false)
+  requestId    String?  @unique // même envoi après une réponse perdue : un seul message
   createdAt    DateTime @default(now())
 
   receipts    MessageReceipt[] // une ligne par destinataire

@@ -26,7 +26,7 @@ export default function DriverCostPanel({ id }: { id: string }) {
 
 type Values = DriverSheet & { direct: boolean };
 function toBody(values: Values): Record<string, unknown> {
-  const body: Record<string, unknown> = { atmpRatePpm: values.atmpRatePpm ?? 0, note: values.note || null };
+  const body: Record<string, unknown> = { atmpRatePpm: values.atmpRatePpm ?? 0 };
   for (const key of AMOUNTS) body[key] = values[key] ?? 0;
   for (const key of COUNTS) body[key] = values[key] ?? 0;
   // Saisie directe : remplace le calcul au barème. Décochée : on revient au barème.

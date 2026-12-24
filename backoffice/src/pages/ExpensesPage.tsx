@@ -130,7 +130,7 @@ function Detail({ id, onReject }: { id: string; onReject: (id: string) => void }
           ]} />
           {expense.status === 'PENDING' && (
             <Form layout="vertical" validateTrigger="onBlur" initialValues={{ vatAmount: expense.vatAmount === null ? undefined : Number(expense.vatAmount) }}
-              onFinish={({ vatAmount }: { vatAmount?: number | null }) => void run(() => api.post(`/expenses/${id}/approve`, { vatAmount: vatAmount ?? undefined }), 'Note validée')}>
+              onFinish={({ vatAmount }: { vatAmount?: number | null }) => void run(() => api.post(`/expenses/${id}/approve`, { vatAmount: vatAmount ?? null }), 'Note validée')}>
               <Form.Item name="vatAmount" label="Dont TVA (facultatif)" extra="Celle du justificatif. Vide : le montant hors taxes est estimé dans le résultat de gestion."
                 rules={[{ validator: (_, vat?: number | null) => (vat == null || vat < Number(expense.amountTtc) ? Promise.resolve() : Promise.reject(new Error('Inférieure au montant TTC'))) }]}>
                 <InputNumber min={0} max={5000} precision={2} decimalSeparator="," suffix="€" style={{ width: 200 }} />

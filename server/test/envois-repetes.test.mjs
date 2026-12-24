@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
-import { api, login, prisma, run, startApi, stopApi } from './helpers.mjs';
+import { api, device, login, prisma, run, startApi, stopApi } from './helpers.mjs';
 
 describe('envois répétés et travail à plusieurs', () => {
   let compta, admin, client;
@@ -55,6 +55,47 @@ describe('envois répétés et travail à plusieurs', () => {
     const quote = { clientId: client.id, lines: [line()], requestId: randomUUID() };
     const quotes = await Promise.all([1, 2].map(() => send('POST', '/quotes', quote)));
     assert.equal(ok(quotes[0]).number, ok(quotes[1]).number);
+  });
+
+  test('mission, client, message et ajustement de congés envoyés deux fois : enregistrés une fois', async () => {
+    const exploitation = (await login('exploitation@convoi.example')).accessToken;
+    const rh = (await login('rh@convoi.example')).accessToken;
+    const driver = await prisma.driver.findFirstOrThrow({ where: { user: { lastName: 'Petit' } } });
+    const twice = async (path, body, token) => {
+      const requestId = randomUUID();
+      const answers = await Promise.all([1, 2].map(() => send('POST', path, { ...body, requestId }, token)));
+      answers.push(await send('POST', path, { ...body, requestId }, token));
+      return answers.map((answer) => ok(answer));
+    };
+    const same = (answers) => assert.equal(new Set(answers.map((a) => a.id)).size, 1);
+
+    const own = ok(await send('POST', '/clients', { name: `Client missions ${run}`, address: '1 rue du Test', postalCode: '69000', city: 'Lyon' }));
+    const mission = { clientId: own.id, driverId: driver.id, pickupAddress: '1 rue A', pickupCity: 'Lyon', pickupAt: '2031-03-03T07:00:00Z', deliveryAddress: '2 rue B', deliveryCity: 'Dijon', deliveryAt: '2031-03-03T11:00:00Z' };
+    const missions = await twice('/missions', mission, exploitation);
+    same(missions);
+    // Un autre envoi du même contenu reste possible, et la modification n'accepte pas d'identifiant
+    assert.notEqual(ok(await send('POST', '/missions', { ...mission, requestId: randomUUID() }, exploitation)).id, missions[0].id);
+    assert.equal((await send('PATCH', `/missions/${missions[0].id}`, { requestId: randomUUID() }, exploitation)).status, 400);
+
+    same(await twice('/clients', { name: `Client double ${run}`, address: '1 rue du Test', postalCode: '69000', city: 'Lyon' }, compta));
+    same(await twice('/messages', { driverIds: [driver.id], body: `Une seule fois ${run}` }, exploitation));
+    const reason = `Une seule fois ${run}`;
+    await twice(`/drivers/${driver.id}/leave-adjustments`, { days: 1, reason }, rh);
+    assert.equal(await prisma.leaveAdjustment.count({ where: { driverId: driver.id, reason } }), 1);
+
+    // L'identifiant d'envoi reste au bureau
+    const { accessToken } = await login('l.petit@convoi.example', { device: device(`envois-${run}`) });
+    for (const path of ['/me/missions', `/me/missions/${missions[0].id}`, '/me/messages', '/me/leaves']) {
+      const answer = await send('GET', path, undefined, accessToken);
+      assert.equal(answer.status, 200, path);
+      assert.doesNotMatch(JSON.stringify(answer.body), /requestId/, path);
+    }
+  });
+
+  test('TVA d’une note de frais effacée à la validation', async () => {
+    const note = await prisma.expense.findFirstOrThrow({ where: { status: 'PENDING' } });
+    await prisma.expense.update({ where: { id: note.id }, data: { vatAmount: 1 } });
+    assert.equal(ok(await send('POST', `/expenses/${note.id}/approve`, { vatAmount: null }), 200).vatAmount, null);
   });
 
   test("l'identifiant d'une autre personne ne donne pas accès à sa facture", async () => {

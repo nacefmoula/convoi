@@ -1,4 +1,4 @@
-import { OmitType, PartialType } from '@nestjs/swagger';
+import { IntersectionType, OmitType, PartialType } from '@nestjs/swagger';
 import { CostReturnMode, KmSource, MissionStatus } from '@prisma/client';
 import {
   IsEnum,
@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 import { applyDecorators } from '@nestjs/common';
 import { PaginationDto } from '../../common/pagination.dto';
+import { RequestIdDto } from '../../common/resend';
 import { Optional } from '../../common/validation';
 
 /** Date et heure avec fuseau, pour éviter toute ambiguïté. */
@@ -81,7 +82,7 @@ export class MissionTransportDto {
   @IsOptional() @IsUUID() trailerId?: string | null;
 }
 
-export class CreateMissionDto extends PlannedTransportDto {
+export class CreateMissionDto extends IntersectionType(PlannedTransportDto, RequestIdDto) {
   @IsUUID()
   clientId: string;
 
@@ -129,7 +130,7 @@ export class CreateMissionDto extends PlannedTransportDto {
 }
 
 // Le conducteur se change par /assign
-export class UpdateMissionDto extends PartialType(OmitType(CreateMissionDto, ['driverId']), { skipNullProperties: false }) {
+export class UpdateMissionDto extends PartialType(OmitType(CreateMissionDto, ['driverId', 'requestId'] as const), { skipNullProperties: false }) {
   @Optional() @IsIn(['CANCELLED'])
   status?: 'CANCELLED';
 }

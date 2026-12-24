@@ -1,6 +1,6 @@
 import { Button } from 'antd';
-import type { ReactNode } from 'react';
-import { Link, Route, Routes } from 'react-router';
+import { Component, type ReactNode } from 'react';
+import { Link, Route, Routes, useLocation } from 'react-router';
 import { AuthProvider, allowed, useUser } from './auth';
 import Shell from './components/Shell';
 import { PageMessage } from './components/ui';
@@ -83,9 +83,10 @@ const PAGES: Record<string, ReactNode> = {
 /** Les droits d'une page sont ceux de sa rubrique dans le menu. */
 function Guard({ path, children }: { path: string; children: ReactNode }) {
   const user = useUser();
+  const { pathname } = useLocation();
   const root = `/${path.split('/')[1]}`;
   const entry = MENU.flatMap((group) => group.entries).find((item) => item.path === root);
-  return entry && allowed(user, entry.roles) ? children : <Message title="Cette page n'est pas accessible avec votre rôle." />;
+  return entry && allowed(user, entry.roles) ? <PageBoundary at={pathname}>{children}</PageBoundary> : <Message title="Cette page n'est pas accessible avec votre rôle." />;
 }
 
 const Message = ({ title }: { title: string }) => (
@@ -96,6 +97,23 @@ const Message = ({ title }: { title: string }) => (
 export const Broken = () => (
   <PageMessage status="warning" title="Cette page n’a pas pu s’afficher."><Button type="primary" onClick={() => location.assign('/')}>Revenir au tableau de bord</Button></PageMessage>
 );
+
+/** Une page en défaut n'emporte pas le reste : le menu, le bandeau et le son des SOS restent en service. Changer de page repart de zéro. */
+class PageBoundary extends Component<{ at: string; children: ReactNode }, { broken: boolean }> {
+  state = { broken: false };
+
+  static getDerivedStateFromError() {
+    return { broken: true };
+  }
+
+  componentDidUpdate(before: { at: string }) {
+    if (before.at !== this.props.at && this.state.broken) this.setState({ broken: false });
+  }
+
+  render() {
+    return this.state.broken ? <Broken /> : this.props.children;
+  }
+}
 
 export default function App() {
   return (

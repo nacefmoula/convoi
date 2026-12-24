@@ -1,6 +1,7 @@
 import { OmitType, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEmail, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { RequestIdDto } from '../../common/resend';
 import { EmptyAsNull, FromText, IsDay, Optional, ToBoolean } from '../../common/validation';
 import { WithFileDto } from '../files/upload';
 
@@ -12,7 +13,7 @@ const TOO_LONG = { message: `Le délai de paiement est de ${MAX_PAYMENT_DAYS} jo
 const Compact = () =>
   FromText((text) => text.replace(/\s/g, '').toUpperCase() || null);
 
-export class CreateClientDto {
+export class CreateClientDto extends RequestIdDto {
   @IsString() @IsNotEmpty() @MaxLength(200)
   name: string;
 
@@ -51,7 +52,7 @@ export class CreateClientDto {
   paymentTermsDays?: number;
 }
 
-export class UpdateClientDto extends PartialType(CreateClientDto, { skipNullProperties: false }) {
+export class UpdateClientDto extends PartialType(OmitType(CreateClientDto, ['requestId'] as const), { skipNullProperties: false }) {
   @Optional() @IsBoolean()
   isActive?: boolean;
 }

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthUser } from '../../common/auth/auth-user';
 import { toDate } from '../../common/dates';
+import { requestKey } from '../../common/resend';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { FilesService } from '../files/files.service';
@@ -35,9 +36,12 @@ export class ClientsService {
     return client;
   }
 
-  create(dto: CreateClientDto, actor: AuthUser) {
+  create({ requestId, ...dto }: CreateClientDto, actor: AuthUser) {
     return this.prisma.$transaction(async (tx) => {
-      const client = await tx.client.create({ data: dto });
+      const key = await requestKey(tx, requestId, actor);
+      const known = key && (await tx.client.findUnique({ where: { requestId: key } }));
+      if (known) return known;
+      const client = await tx.client.create({ data: { ...dto, requestId: key } });
       await this.audit.log({ actor, action: 'CREATE', entity: 'Client', entityId: client.id, after: client }, tx);
       return client;
     });

@@ -5,6 +5,7 @@ import { formatDay, toDate, today } from '../../common/dates';
 import { assertDriverFileOpen } from '../../common/driver-file';
 import { CounterInput, LEAVE_NOTE, LEAVE_ROUNDING, LeaveCounter, LeaveRules, leaveCounter, leaveDays } from '../../common/leave-rights';
 import { lockRows } from '../../common/lock';
+import { requestKey } from '../../common/resend';
 import { workingDays } from '../../common/working-days';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -109,7 +110,7 @@ export class LeaveCountersService {
       hiredAt: row.hiredAt,
       leftOn: row.leftOn,
       opening: row.leaveOpeningOn && { days: Number(row.leaveOpeningDays), on: row.leaveOpeningOn, unit: row.leaveOpeningUnit },
-      adjustments: row.leaveAdjustments.map(({ createdById: _by, driverId: _driver, ...a }) => ({ ...a, days: Number(a.days) })),
+      adjustments: row.leaveAdjustments.map(({ createdById: _by, driverId: _driver, requestId: _requestId, ...a }) => ({ ...a, days: Number(a.days) })),
     };
   }
 
@@ -131,16 +132,18 @@ export class LeaveCountersService {
   }
 
   /** Correction avec motif ; elle ne se modifie ni ne se supprime, une erreur se compense par un ajustement inverse. */
-  async adjust(driverId: string, { days, on, reason }: LeaveAdjustmentDto, actor: AuthUser) {
+  async adjust(driverId: string, { days, on, reason, requestId }: LeaveAdjustmentDto, actor: AuthUser) {
     if (!days) throw new BadRequestException('Indiquez un nombre de jours différent de zéro');
     const { unit } = await this.settings.leaveRules();
     await this.prisma.$transaction(async (tx) => {
       const driver = await this.lock(tx, driverId);
+      const key = await requestKey(tx, requestId, actor);
+      if (key && (await tx.leaveAdjustment.count({ where: { requestId: key } }))) return; // déjà enregistré : seule la réponse s'était perdue
       const effectiveOn = toDate(on) ?? today();
       if (effectiveOn > today()) throw new BadRequestException('La date de l’ajustement est dans le futur');
       const start = driver.leaveOpeningOn ?? driver.hiredAt;
       if (start && effectiveOn < start) throw new BadRequestException(`L’ajustement ne peut pas précéder le début du compteur (${formatDay(start)})`);
-      const created = await tx.leaveAdjustment.create({ data: { driverId, days, unit, reason, effectiveOn, createdById: actor.id } });
+      const created = await tx.leaveAdjustment.create({ data: { driverId, days, unit, reason, effectiveOn, requestId: key, createdById: actor.id } });
       await this.audit.log({ actor, action: 'CREATE', entity: 'LeaveAdjustment', entityId: created.id, after: created }, tx);
     });
     return this.detail(driverId);
