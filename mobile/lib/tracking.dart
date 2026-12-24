@@ -36,6 +36,8 @@ class GpsTracker extends Notifier<Gps> {
   static const _whenStopped = Duration(seconds: 60);
   static const _lostAfter = Duration(minutes: 3); // même seuil que le bureau
 
+  DateTime _now() => ref.read(clockProvider)();
+
   DateTime _kept = DateTime(0);
   DateTime _seen = DateTime(0);
 
@@ -54,7 +56,7 @@ class GpsTracker extends Notifier<Gps> {
     if (!on) return const Gps(GpsStatus.off);
 
     _kept = DateTime(0);
-    _seen = DateTime.now();
+    _seen = _now();
     final store = ref.read(storeProvider), duty = ref.read(dutyProvider).value!.id;
     unawaited(_checkGap(store, duty));
     StreamSubscription<Place>? positions;
@@ -67,7 +69,8 @@ class GpsTracker extends Notifier<Gps> {
     var ticks = 0;
     final watchdog = Timer.periodic(const Duration(seconds: 20), (_) {
       _beat(store, duty);
-      final silence = DateTime.now().difference(_seen);
+      if (_seen.isAfter(_now())) _seen = _now(); // heure du téléphone reculée
+      final silence = _now().difference(_seen);
       if (silence < const Duration(seconds: 50)) return;
       // GPS coupé puis rallumé : le flux du système ne revient pas toujours seul
       if (++ticks % 3 == 0) listen();
@@ -89,18 +92,18 @@ class GpsTracker extends Notifier<Gps> {
     final saved = await store.read(_pulse).catchError((_) => null);
     final from = switch (saved?.split(' ')) { [final id, final at] when id == duty => DateTime.tryParse(at), _ => null };
     if (!ref.mounted || state.status == GpsStatus.off) return;
-    _alive = from ?? ref.read(clockProvider)();
+    _alive = from ?? _now();
     _beat(store, duty, reason: "l'application était fermée", force: true);
   }
 
   void _beat(Store store, String duty, {String reason = 'le téléphone avait arrêté l\'application', bool force = false}) {
-    final before = _alive, now = ref.read(clockProvider)();
+    final before = _alive, now = _now();
     if (before == null) return; // le signe de vie précédent n'est pas encore lu
     final silence = now.difference(before);
     if (silence > _lostAfter) {
       ref.read(noticeProvider.notifier).show('Suivi coupé de ${hour(before)} à ${hour(now)} : $reason. Pendant le service, ne la fermez pas.');
     }
-    if (silence < _pulseEvery && !force) return;
+    if (!silence.isNegative && silence < _pulseEvery && !force) return;
     _alive = now;
     store.write(_pulse, '$duty ${now.toUtc().toIso8601String()}').ignore();
   }
@@ -108,12 +111,13 @@ class GpsTracker extends Notifier<Gps> {
   void _receive(Place place) {
     // Mesure demandée avant « Pause » ou « Terminer », arrivée après : elle ne compte plus
     if (!ref.mounted || state.status == GpsStatus.off) return;
-    _seen = DateTime.now();
+    _seen = _now();
     last = place;
     state = Gps(GpsStatus.active, place.speedKmh);
     final wait = place.speedKmh > _moving ? LocationSource.every : _whenStopped;
     // Une seconde de marge : le téléphone ne donne pas l'heure exacte
-    if (_seen.difference(_kept) < wait - const Duration(seconds: 1)) return;
+    final since = _seen.difference(_kept);
+    if (!since.isNegative && since < wait - const Duration(seconds: 1)) return; // négatif : heure du téléphone reculée
     _kept = _seen;
     ref.read(outboxProvider)?.addPlace(place);
   }

@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:convoi_conducteur/main.dart';
 import 'package:convoi_conducteur/photos.dart';
-import 'package:convoi_conducteur/sos_button.dart';
 
 import 'support/app.dart';
 import 'support/fakes.dart';
@@ -190,9 +189,7 @@ void main() {
     testWidgets('SOS : la photo retrouvée part toute seule', (tester) async {
       phone.api.sos = {'id': 's1', 'sosNature': 'ACCIDENT', 'status': 'OPEN', 'createdAt': DateTime.now().toIso8601String(), 'photos': <dynamic>[]};
       await phone.open(tester);
-      final press = await tester.startGesture(tester.getCenter(find.byType(SosButton).last));
-      await tester.pump(const Duration(milliseconds: 1100));
-      await press.up();
+      await tester.tap(find.textContaining('SOS Accident envoyé'));
       await tester.pumpAndSettle();
       await interrupted(tester, 'Ajouter une photo');
       expect(phone.api.uploads.single.$1, '/me/sos/s1/photos');

@@ -7,6 +7,7 @@ import '../api.dart';
 import '../data.dart';
 import '../format.dart';
 import '../models.dart';
+import '../sos_button.dart';
 import '../widgets.dart';
 
 /// Mes congés (M13) : solde, suivi des demandes. Consultable hors service.
@@ -174,7 +175,7 @@ class _AskLeaveScreenState extends ConsumerState<AskLeaveScreen> {
     setState(() => _pending = false);
     if (!ok) return;
     say(context, 'Demande envoyée au bureau');
-    context.pop();
+    whenSosClosed(context, ref, context.pop);
   }
 
   @override

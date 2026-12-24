@@ -75,7 +75,10 @@ class Outbox {
     unawaited(flush());
   }
 
-  static const _maxBatch = 500; // limite de l'API
+  static const _maxBatch = 300; // l'API en accepte 500, dans 100 Ko au plus
+
+  /// Sans réseau, positions gardées seulement en mémoire : perdues si le téléphone arrête l'application.
+  static const _maxUnsaved = 10;
   static const _wait = Duration(seconds: 20);
 
   /// Au-delà, un service connu seulement par le téléphone n'est plus cru sans réseau : le suivi ne doit pas repartir à tort.
@@ -147,6 +150,8 @@ class Outbox {
 
   void addPlace(Place place) {
     _items.add(_Position(place));
+    _unsaved++;
+    if (_retry != null) _saveOften();
     unawaited(flush());
   }
 
@@ -186,6 +191,7 @@ class Outbox {
       } on ApiException catch (error) {
         if (error.temporary) {
           _later(error.retryAfter, imposed: !error.offline);
+          _saveOften();
           break;
         }
         // Refus définitif (service clos par le bureau, autre appareil) : renvoyer ne servirait à rien
@@ -194,6 +200,7 @@ class Outbox {
       } catch (error) {
         debugPrint('Envoi en attente : $error');
         _later(null, imposed: true);
+        _saveOften();
         break;
       }
       _items.removeRange(0, batch.length);
@@ -236,6 +243,11 @@ class Outbox {
     });
   }
 
+  /// L'envoi échoue : écrire de temps en temps, pas à chaque position.
+  void _saveOften() {
+    if (_unsaved >= _maxUnsaved) unawaited(_save());
+  }
+
   void _publish() {
     if (_closed) return;
     _ref.read(waitingProvider.notifier).service(_items.whereType<_Position>().length, _steps.toList());
@@ -247,11 +259,13 @@ class Outbox {
 
   /// La file enregistrée sur le téléphone contient des envois : elle est à remettre à jour quand ils partent.
   bool _kept = false;
+  int _unsaved = 0;
   Future<void> _saving = Future.value();
 
   /// Écritures l'une après l'autre : la dernière enregistrée est toujours la plus récente.
   Future<void> _save() => _saving = _saving.then((_) async {
         _kept = _items.isNotEmpty;
+        _unsaved = 0;
         try {
           if (_session == null && _items.isEmpty) return await _store.delete(_key);
           await _store.write(_key, jsonEncode({

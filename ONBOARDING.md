@@ -40,7 +40,7 @@ indicateur de progression en points, bouton « Passer » en haut à droite.
    « Le bureau vous envoie vos missions. À la livraison, scannez la lettre de voiture
    signée et signalez une réserve si la marchandise est abîmée. »
 4. **En cas d'urgence**
-   « Le bouton rouge SOS est toujours visible. Appui long d'une seconde : votre
+   « Le bouton rouge SOS est en bas de l'écran, et en haut des formulaires. Appui long d'une seconde : votre
    position et l'alerte partent au bureau. Ajoutez des photos ensuite si vous pouvez. »
 5. **Votre vie privée**
    « Vous êtes localisé uniquement pendant votre service, jamais chez vous ni pendant

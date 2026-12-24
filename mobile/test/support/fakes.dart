@@ -194,7 +194,8 @@ class FakeApi implements Api {
   }
 
   @override
-  Future<void> activate(Map<String, dynamic> body) async {}
+  Future<void> activate(Map<String, dynamic> body) async => _refuse('/auth/activate');
+
   /// Nombre de déconnexions demandées au bureau.
   int logouts = 0;
   @override

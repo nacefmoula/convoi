@@ -9,6 +9,7 @@ import '../data.dart';
 import '../format.dart';
 import '../models.dart';
 import '../photos.dart';
+import '../sos_button.dart';
 import '../widgets.dart';
 
 /// Pannes et demandes envoyées, avec la réponse du parc.
@@ -132,7 +133,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       ..invalidate(repairsProvider)
       ..invalidate(checksProvider);
     say(context, widget.maintenance ? 'Demande envoyée au parc' : 'Panne envoyée au parc');
-    context.pop();
+    whenSosClosed(context, ref, context.pop);
   }
 
   @override

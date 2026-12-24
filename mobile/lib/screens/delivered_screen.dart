@@ -8,6 +8,7 @@ import '../data.dart';
 import '../format.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../sos_button.dart';
 import '../widgets.dart';
 
 /// Après la livraison : coche animée, résumé, heure. Revient seul à « Ma journée » au bout de 5 s ;
@@ -47,7 +48,7 @@ class _DeliveredScreenState extends ConsumerState<DeliveredScreen> {
 
   void _next() {
     _auto?.cancel();
-    if (mounted) context.go('/');
+    if (mounted) whenSosClosed(context, ref, () => context.go('/'));
   }
 
   /// Un toucher n'importe où : le conducteur lit, il reste.
@@ -69,6 +70,7 @@ class _DeliveredScreenState extends ConsumerState<DeliveredScreen> {
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _touched(),
       child: TaskPage(
+        sos: true,
         picture: const _Tick(),
         content: Column(
           children: [

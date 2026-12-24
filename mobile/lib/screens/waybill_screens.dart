@@ -9,6 +9,7 @@ import '../api.dart';
 import '../data.dart';
 import '../feel.dart';
 import '../photos.dart';
+import '../sos_button.dart';
 import '../widgets.dart';
 import 'mission_screens.dart';
 
@@ -133,7 +134,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     ref.invalidate(waybillsProvider);
     Feel.light();
     say(context, 'Lettre de voiture envoyée');
-    context.pop();
+    whenSosClosed(context, ref, context.pop);
   }
 
   @override

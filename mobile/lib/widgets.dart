@@ -32,10 +32,13 @@ class RoundIcon extends StatelessWidget {
 /// Écran à une tâche : illustration et texte au centre, actions toujours en bas.
 /// Medium et Expanded : illustration à gauche, texte et actions à droite.
 class TaskPage extends StatefulWidget {
-  const TaskPage({super.key, required this.picture, required this.content, required this.actions, this.top});
+  const TaskPage({super.key, required this.picture, required this.content, required this.actions, this.top, this.sos = false});
   final Widget picture, content;
   final List<Widget> actions;
   final Widget? top;
+
+  /// Bouton SOS en haut à droite.
+  final bool sos;
 
   @override
   State<TaskPage> createState() => _TaskPageState();
@@ -68,6 +71,7 @@ class _TaskPageState extends State<TaskPage> {
           final wide = !WindowSize.of(context).isCompact && box.maxWidth > box.maxHeight;
           return Column(children: [
             ?widget.top,
+            if (widget.sos) const Padding(padding: EdgeInsets.fromLTRB(24, 8, 16, 0), child: Align(alignment: Alignment.centerRight, child: SosButton())),
             Expanded(
               child: wide
                   ? Row(children: [Expanded(child: centered([picture])), Expanded(child: centered([content, const SizedBox(height: 32), buttons]))])

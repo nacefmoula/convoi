@@ -15,6 +15,7 @@ import '../format.dart';
 import '../models.dart';
 import '../photos.dart';
 import '../theme.dart';
+import '../sos_button.dart';
 import '../widgets.dart';
 
 enum _Step { photos, checklist, counters, damage, signature }
@@ -193,7 +194,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     });
     if (!ok) return;
     say(context, 'État des lieux envoyé');
-    context.pop();
+    whenSosClosed(context, ref, context.pop);
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -11,6 +13,7 @@ import '../feel.dart';
 import '../format.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../sos_button.dart';
 import '../widgets.dart';
 import 'home_screen.dart';
 
@@ -124,8 +127,7 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
       // La livraison a son propre écran de réussite ; les autres étapes se lisent dans « Avancement »
       if (step == MissionStep.deliver) {
         setState(() => _pending = false);
-        await context.push('/mission/${widget.id}/livree');
-        return;
+        return whenSosClosed(context, ref, () => unawaited(context.push('/mission/${widget.id}/livree')));
       }
       say(context, step.done);
     }

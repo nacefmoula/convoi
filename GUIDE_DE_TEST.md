@@ -196,7 +196,8 @@ Puis touchez **Livré** : un écran de réussite s'affiche, puis retour à l'acc
 **Pourquoi** : en cas d'accident ou de malaise, le bureau doit être prévenu tout de suite, avec la position.
 **Faites** : **appui long d'une seconde** sur le bouton **SOS** ; choisissez la nature (accident, agression, panne, malaise, autre).
 **Vous devez voir** : l'envoi est immédiat, sans photo obligatoire ; l'application invite à « ajouter des photos dès que possible » (10 au plus).
-Sans réseau, l'écran SOS réessaie seul toutes les 5 s et n'annonce « envoyé » qu'après la réponse du bureau.
+Sans réseau, l'appel repart seul toutes les 5 s et n'est annoncé « envoyé » qu'après la réponse du bureau. **Fermer l'écran ne l'arrête pas** : un bandeau rouge le rappelle sur l'accueil.
+Application arrêtée avant l'envoi : rouverte dans la demi-heure, l'appel repart seul ; plus tard, elle demande « Toujours besoin d'aide ? ». Un ancien SOS pas encore clos n'empêche pas d'en lancer un autre.
 **Dans le back-office** : un **bandeau rouge** apparaît tout en haut de toutes les pages, avec le son répété toutes les 15 s tant que personne ne le prend en charge
 (voir C4).
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -12,6 +14,7 @@ import '../format.dart';
 import '../location.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../sos_button.dart';
 import '../widgets.dart';
 
 /// « Démarrer mon service » : véhicule, état des lieux si nécessaire, puis départ.
@@ -51,9 +54,9 @@ class _StartDutyScreenState extends ConsumerState<StartDutyScreen> {
       if (!mounted) return;
       Feel.light();
       say(context, 'Bonne route !');
-      context.go('/');
+      whenSosClosed(context, ref, () => context.go('/'));
     } on NoLocation {
-      if (mounted) await context.push('/localisation');
+      if (mounted) whenSosClosed(context, ref, () => unawaited(context.push('/localisation')));
     } catch (error) {
       if (!mounted) return;
       ref.invalidate(checksProvider);
@@ -177,7 +180,7 @@ class _ChooseVehicleScreenState extends ConsumerState<ChooseVehicleScreen> {
     setState(() => _pending = true);
     final ok = await attempt(context, () => ref.read(apiProvider).post('/me/assignments', {..._period, 'truckId': _truck!.id, if (_trailer != null) 'trailerId': _trailer!.id}));
     if (!mounted) return;
-    if (ok) return context.pop();
+    if (ok) return whenSosClosed(context, ref, context.pop);
     setState(() => _pending = false);
   }
 
@@ -275,6 +278,7 @@ class LocationRequiredScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = Convoi.of(context);
     return TaskPage(
+      sos: true,
       picture: RoundIcon(LucideIcons.locateOff, size: 160, color: c.goldText, background: c.goldSoft),
       content: Column(children: [
         Text('Localisation requise', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),

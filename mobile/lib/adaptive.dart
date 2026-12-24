@@ -99,23 +99,31 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
       body: SafeArea(
         child: Row(children: [
           // Défile si la fenêtre est basse ou le texte agrandi : aucune destination n'est coupée
-          LayoutBuilder(
-            builder: (context, box) => SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: box.maxHeight),
-                child: IntrinsicHeight(
-                  child: NavigationRail(
-                    backgroundColor: c.card, labelType: NavigationRailLabelType.all, indicatorColor: c.blueSoft, minWidth: 96,
-                    selectedIndex: widget.selectedIndex, onDestinationSelected: widget.onSelected,
-                    trailing: Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: widget.action(72)),
-                    destinations: [
-                      for (final (icon, label) in widget.destinations)
-                        NavigationRailDestination(icon: Icon(icon), label: Text(label), padding: const EdgeInsets.symmetric(vertical: 8)),
-                    ],
+          ColoredBox(
+            color: c.card,
+            child: Column(children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: IntrinsicHeight(
+                        child: NavigationRail(
+                          backgroundColor: c.card, labelType: NavigationRailLabelType.all, indicatorColor: c.blueSoft, minWidth: 96,
+                          selectedIndex: widget.selectedIndex, onDestinationSelected: widget.onSelected,
+                          destinations: [
+                            for (final (icon, label) in widget.destinations)
+                              NavigationRailDestination(icon: Icon(icon), label: Text(label), padding: const EdgeInsets.symmetric(vertical: 8)),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
+              // Hors de la partie qui défile : jamais sous le bas de l'écran d'un téléphone couché
+              Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: widget.action(72)),
+            ]),
           ),
           Expanded(child: body),
         ]),

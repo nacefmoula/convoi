@@ -53,6 +53,20 @@ void main() {
     });
   });
 
+  test('compte gardé sans ses jetons (déconnexion coupée au milieu) : session finie, pas des erreurs sans fin', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      request.response.statusCode = 401;
+      unawaited(request.response.close());
+    });
+    final api = Api(FakeStore()..data['server'] = 'http://127.0.0.1:${server.port}/api');
+    var ended = 0;
+    api.onExpired = () => ended++;
+    await expectLater(api.get('/me/missions'), throwsA(isA<ApiException>()));
+    expect(ended, 1);
+  });
+
   group('échecs du serveur', () {
     late HttpServer server;
     late FakeStore store;

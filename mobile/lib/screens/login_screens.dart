@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../app_name.dart';
 import '../errors.dart';
+import '../format.dart';
 import '../session.dart';
+import '../sos.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -88,6 +90,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       style: text.bodySmall,
                     ),
                     const SizedBox(height: 24),
+                    if (ref.watch(sosCallProvider) case final call?) ...[
+                      Notice("Votre SOS de ${hour(call.at)} n'est pas parti. Appelez le 112 ou le bureau. Il repartira si vous vous reconnectez.", tone: NoticeTone.red, icon: LucideIcons.siren, onClose: ref.read(sosCallProvider.notifier).cancel),
+                      const SizedBox(height: 16),
+                    ],
                     if (_error != null) ...[Notice(_error!, tone: NoticeTone.red), const SizedBox(height: 16)],
                     if (_unreachable) ...[
                       if (!production) OutlinedButton.icon(onPressed: () => context.push('/serveur'), icon: const Icon(LucideIcons.server), label: const Text("Vérifier l'adresse du serveur", textAlign: TextAlign.center)),

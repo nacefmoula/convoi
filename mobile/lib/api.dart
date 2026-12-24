@@ -215,7 +215,11 @@ class Api {
     String? refreshToken;
     try {
       refreshToken = await _store.read('refreshToken');
-      if (refreshToken == null) return (false, null);
+      if (refreshToken == null) {
+        // Compte gardé sans ses jetons : session finie, retour à la connexion
+        if (account == _account) onExpired?.call();
+        return (false, null);
+      }
       final answer = (await _plain.post<Map<String, dynamic>>('/auth/refresh', data: {'refreshToken': refreshToken})).data!;
       final access = answer['accessToken'] as String;
       // Déconnexion, ou autre conducteur, pendant l'attente : ne rien écrire par-dessus

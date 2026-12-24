@@ -8,7 +8,7 @@ import 'session.dart';
 import 'widgets.dart';
 
 /// Ce qui attend le retour du réseau. Les positions et les gestes du service repartent seuls (`outbox.dart`) ;
-/// le SOS se renvoie seul tant que son écran est ouvert.
+/// le SOS aussi, tant que l'application est ouverte (`sos.dart`).
 class Waiting {
   const Waiting({this.positions = 0, this.steps = const [], this.sos = false});
   final int positions;

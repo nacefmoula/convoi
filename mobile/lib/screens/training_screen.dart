@@ -75,7 +75,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       (
         big(LucideIcons.siren, color: Colors.white, background: c.red),
         words("En cas d'urgence",
-            "Le bouton rouge SOS est toujours visible. Appui long d'une seconde : votre position et l'alerte partent au bureau. Ajoutez des photos ensuite si vous pouvez."),
+            "Le bouton rouge SOS est en bas de l'écran, et en haut des formulaires. Appui long d'une seconde : votre position et l'alerte partent au bureau. Ajoutez des photos ensuite si vous pouvez."),
       ),
       (
         big(LucideIcons.shieldCheck, color: c.success, background: c.successSoft),

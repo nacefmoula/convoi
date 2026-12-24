@@ -30,6 +30,7 @@ import 'screens/sos_screen.dart';
 import 'screens/training_screen.dart';
 import 'screens/waybill_screens.dart';
 import 'session.dart';
+import 'sos.dart';
 import 'theme.dart';
 import 'tracking.dart';
 
@@ -67,6 +68,8 @@ String? guard(AsyncValue<Session> session, String path) {
   final now = session.value;
   if (now == null) return path == '/attente' ? null : '/attente';
   if (now.user == null) return path == '/connexion' || path == '/activation' || path == '/serveur' ? null : '/connexion';
+  // L'appel d'abord, même pendant « Revoir la formation »
+  if (path == '/sos' || path.startsWith('/autorisation/')) return null;
   final wanted = !now.trained ? '/formation' : !now.accessDone ? '/autorisations' : null;
   if (wanted != null) return path == wanted ? null : wanted;
   return steps.contains(path) ? '/' : null;
@@ -104,7 +107,7 @@ final routerProvider = Provider((ref) {
         ],
       ),
       // Sans transition : ouvert depuis l'écran verrouillé, l'application apparaîtrait dessous pendant l'animation
-      GoRoute(path: '/sos', pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: const SosScreen())),
+      GoRoute(path: '/sos', pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: SosScreen(follow: state.uri.queryParameters.containsKey('suivi')))),
       GoRoute(path: '/service', builder: (_, _) => const StartDutyScreen()),
       GoRoute(path: '/camion', builder: (_, _) => const ChooseVehicleScreen()),
       GoRoute(path: '/localisation', builder: (_, _) => const LocationRequiredScreen()),
@@ -172,6 +175,7 @@ class ConvoiApp extends ConsumerWidget {
     final locked = ref.watch(sessionProvider.select((s) => s.value?.locked ?? false));
     ref.watch(keepAwakeProvider);
     ref.watch(bellProvider);
+    ref.watch(sosCallProvider);
     final message = ref.watch(messageToShowProvider);
     final Widget? cover;
     if (locked && !sosOpen) {

@@ -10,9 +10,21 @@ import 'main.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Ouvre l'écran SOS, une seule fois, même par-dessus l'écran réduit de conduite.
-void openSos(WidgetRef ref) {
-  if (!ref.read(sosOpenProvider)) unawaited(ref.read(routerProvider).push('/sos'));
+/// Ouvre l'écran SOS, une seule fois, même par-dessus l'écran réduit de conduite. [follow] : pour suivre celui déjà envoyé.
+void openSos(WidgetRef ref, {bool follow = false}) {
+  if (!ref.read(sosOpenProvider)) unawaited(ref.read(routerProvider).push(follow ? '/sos?suivi=oui' : '/sos'));
+}
+
+/// Quitte un écran dont l'envoi est fini. Si le conducteur a ouvert le SOS pendant l'attente, seulement quand il l'a refermé :
+/// changer d'écran fermerait le SOS à la place.
+void whenSosClosed(BuildContext context, WidgetRef ref, VoidCallback leave) {
+  if (!ref.read(sosOpenProvider)) return leave();
+  late final ProviderSubscription<bool> waiting;
+  waiting = ref.listenManual(sosOpenProvider, (_, open) {
+    if (open) return;
+    waiting.close();
+    WidgetsBinding.instance.addPostFrameCallback((_) => context.mounted ? leave() : null);
+  });
 }
 
 /// Bouton SOS rouge et rond : appui long d'une seconde (un anneau se remplit), puis vibration.

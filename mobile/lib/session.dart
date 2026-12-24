@@ -86,8 +86,22 @@ class SessionController extends AsyncNotifier<Session> {
     state = AsyncData(await _load(user));
   }
 
+  /// Un essai d'activation est resté sans réponse, ou la connexion qui suit a échoué : le code a peut-être déjà servi.
+  bool _maybeActivated = false;
+
   Future<void> activate(String email, String code, String password) async {
-    await _api.activate({'email': email.trim(), 'code': code.trim(), 'password': password});
+    try {
+      await _api.activate({'email': email.trim(), 'code': code.trim(), 'password': password});
+    } on ApiException catch (error) {
+      if (error.temporary) _maybeActivated = true;
+      if (error.temporary || !_maybeActivated) rethrow;
+      try {
+        return await login(email, password);
+      } on ApiException {
+        throw error; // le compte n'était pas activé : le vrai motif est le premier refus
+      }
+    }
+    _maybeActivated = true;
     await login(email, password);
   }
 
@@ -145,8 +159,8 @@ class SessionController extends AsyncNotifier<Session> {
   /// Appareil révoqué par le bureau (`api.onExpired`) ou déconnexion : l'option est coupée avec la session.
   Future<void> _forget() async {
     final user = state.value?.user;
-    if (user != null) await _store.delete('biometric.${user.id}');
-    for (final key in ['accessToken', 'refreshToken', 'user']) {
+    // Le compte d'abord : interrompu au milieu, le téléphone rouvre sur la connexion, pas sur une session sans jeton
+    for (final key in ['user', 'accessToken', 'refreshToken', if (user != null) 'biometric.${user.id}']) {
       await _store.delete(key);
     }
     // Aucune photo ne reste sur le téléphone pour le conducteur suivant

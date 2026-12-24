@@ -101,6 +101,38 @@ void main() {
     expect(phone.ringer.ringing, isFalse);
   });
 
+  testWidgets('heure du téléphone reculée pendant le service : le suivi continue', (tester) async {
+    phone.inService();
+    await phone.open(tester);
+    await phone.place(tester, speed: 50);
+    final sent = phone.api.positions.length;
+    expect(sent, greaterThan(0));
+    phone.ahead = const Duration(minutes: -30);
+    await phone.place(tester, speed: 50);
+    expect(phone.api.positions, hasLength(sent + 1));
+  });
+
+  testWidgets("activation restée sans réponse : le second essai ouvre la session, le code ayant déjà servi", (tester) async {
+    phone.store.data.clear();
+    phone.api.onDuty = false;
+    await phone.open(tester);
+    await phone.tap(tester, 'Première connexion ? Activer mon compte');
+    for (final (i, text) in ['m.martin@convoi.example', 'ABCD', 'Demo1234!'].indexed) {
+      await tester.enterText(find.byType(TextFormField).at(i), text);
+    }
+    const refused = "Code d'activation invalide ou expiré";
+    phone.api.refusals['/auth/activate'] = [ApiException(refused, status: 400), ApiException('Pas de connexion avec le bureau.', unreachable: true), ApiException(refused, status: 400)];
+    // Vrai mauvais code : le refus, sans essai de connexion
+    await phone.tap(tester, 'Activer mon compte');
+    expect(find.text(refused), findsOneWidget);
+    expect(phone.api.logins, isEmpty);
+    await phone.tap(tester, 'Activer mon compte');
+    expect(find.textContaining('Pas de connexion'), findsOneWidget);
+    await phone.tap(tester, 'Activer mon compte');
+    expect(phone.api.logins, hasLength(1));
+    expect(find.text('Activer mon compte'), findsNothing);
+  });
+
   group('stockage du téléphone', () {
     testWidgets('occupé un instant : la session est retrouvée', (tester) async {
       phone.store.failures = 1;
@@ -110,7 +142,7 @@ void main() {
     });
 
     testWidgets('illisible ou abîmé : la connexion, pas un écran de lancement sans fin', (tester) async {
-      phone.store.failures = 3;
+      phone.store.failures = 6; // trois essais pour la session, trois pour un SOS resté en attente
       await phone.open(tester);
       await phone.wait(tester, const Duration(seconds: 1));
       expect(find.text('Me connecter'), findsOneWidget);

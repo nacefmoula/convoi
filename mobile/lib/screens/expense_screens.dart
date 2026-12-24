@@ -9,6 +9,7 @@ import '../data.dart';
 import '../format.dart';
 import '../models.dart';
 import '../photos.dart';
+import '../sos_button.dart';
 import '../widgets.dart';
 
 /// Mes notes de frais (M12) : ce qui est en attente, refusé ou remboursé.
@@ -121,7 +122,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     if (!ok) return;
     ref.invalidate(expensesProvider);
     say(context, 'Note de frais envoyée');
-    context.pop();
+    whenSosClosed(context, ref, context.pop);
   }
 
   @override

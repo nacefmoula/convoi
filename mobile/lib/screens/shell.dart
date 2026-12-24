@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -11,6 +13,7 @@ import '../models.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../photos.dart';
+import '../sos.dart';
 import '../sos_button.dart';
 import '../theme.dart';
 import '../tracking.dart';
@@ -38,6 +41,13 @@ class _ShellState extends ConsumerState<Shell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? recoverPhoto(context, ref) : null);
+    unawaited(_resumeSos());
+  }
+
+  /// SOS resté en attente quand l'application a été fermée, ou la session perdue : le conducteur le voit d'abord.
+  Future<void> _resumeSos() async {
+    await ref.read(sosCallProvider.notifier).ready;
+    if (mounted && ref.read(sosCallProvider) != null) openSos(ref);
   }
 
   @override
@@ -108,12 +118,19 @@ class _SosNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sos = ref.watch(sosProvider).value;
+    final call = ref.watch(sosCallProvider);
+    if (call != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+        child: Notice('SOS ${call.nature.label} pas encore envoyé. Danger immédiat : appelez le 112.', tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(ref)),
+      );
+    }
     if (sos == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
       child: Notice(
         sos.taken ? 'SOS ${sos.nature.label} : pris en charge par le bureau' : 'SOS ${sos.nature.label} envoyé à ${hour(sos.sentAt)}',
-        tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(ref),
+        tone: NoticeTone.red, icon: LucideIcons.siren, onTap: () => openSos(ref, follow: true),
       ),
     );
   }
