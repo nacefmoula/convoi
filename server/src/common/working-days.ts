@@ -17,7 +17,7 @@ function easter(year: number): Date {
 export function publicHolidays(year: number): string[] {
   const sunday = easter(year);
   const fixed = ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'].map((day) => `${year}-${day}`);
-  return [...fixed, ...[1, 39, 50].map((days) => iso(addDays(sunday, days)))].sort();
+  return [...fixed, ...[1, 39, 50].map((days) => iso(addDays(sunday, days)))].sort((a, b) => a.localeCompare(b));
 }
 
 /** Samedis, dimanches et jours fériés de la période, bornes incluses. */

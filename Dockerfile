@@ -34,4 +34,6 @@ RUN mkdir -p /donnees/fichiers /donnees/etat && chown -R node:node /donnees
 ENV UPLOAD_DIR=/donnees/fichiers BACKUP_STATUS_FILE=/donnees/etat/sauvegarde.json BACKOFFICE_DIST=/app/site PORT=3001
 USER node
 EXPOSE 3001
+HEALTHCHECK --interval=15s --timeout=5s --retries=5 --start-period=60s \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3001/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["sh", "demarrage.sh"]

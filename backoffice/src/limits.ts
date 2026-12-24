@@ -12,8 +12,8 @@ const LIMITS: Record<string, { max: number; hint?: string }> = {
   contractKm: { max: 5_000_000 }, contractKmPerYear: { max: 1_000_000 }, contractStartKm: { max: 5_000_000 },
 };
 
-/** « 38, 69 » ou « fr » : espaces et minuscules acceptés à la saisie, retirés à l'envoi. */
-export const cleanZone = (value?: string | null) => (value ?? '').replace(/\s+/g, '').replace(/;/g, ',').replace(/,+$/, '').toUpperCase();
+/** « 38, 69 » ou « fr » : espaces, minuscules et virgules en trop acceptés à la saisie, retirés à l'envoi. */
+export const cleanZone = (value?: string | null) => (value ?? '').replace(/\s/g, '').toUpperCase().split(/[;,]/).filter(Boolean).join(',');
 export const zoneRule = (national: boolean): FormRule => ({
   validator: (_, value?: string) => {
     const zone = cleanZone(value);

@@ -162,7 +162,7 @@ async function main() {
   const { first: firstDate, base } = await reopenSeedInvoice(files, actor);
   const dated = (day: Date) => new Date(Math.min(today().getTime(), Math.max(day.getTime(), firstDate?.getTime() ?? 0)));
   const toIssue: { day: Date; draft: () => Promise<{ id: string }>; client?: number }[] = [...groups.values()].map((group) => ({
-    day: dated(addDays(group.reduce((a, b) => (a.day > b.day ? a : b)).day, 1)),
+    day: dated(addDays(group.reduce((last, m) => (m.day > last.day ? m : last), group[0]).day, 1)),
     client: group[0].client,
     draft: async () => {
       const draft = await invoices.createFromWaybills(group.map((g) => g.waybillId), actor);

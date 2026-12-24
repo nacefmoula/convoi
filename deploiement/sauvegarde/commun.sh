@@ -11,6 +11,7 @@ dire() { echo "$(date '+%d/%m/%Y %H:%M:%S') $*"; }
 distant() { [ -n "${BACKUP_REMOTE:-}" ]; }
 
 mkdir -p "$TRAVAIL"
+export TMPDIR="$TRAVAIL" # sur le disque, pas en mémoire
 [ -z "${LECTURE_SEULE:-}" ] || return 0
 # Une seule opération à la fois : la nuit, à la main ou avant une mise à jour
 exec 9> /sauvegardes/verrou

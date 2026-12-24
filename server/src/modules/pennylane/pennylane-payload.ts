@@ -130,6 +130,6 @@ export const chargeDigest = (c: Pick<Charge, 'spentOn' | 'amountTtcCents' | 'vat
 
 /** Montant TTC d'une pièce Pennylane en centimes, ou null s'il n'est pas lisible. */
 export function remoteCents(value: string | null | undefined): number | null {
-  const number = value === null || value === undefined || value === '' ? NaN : Number(value);
+  const number = value === null || value === undefined || value === '' ? Number.NaN : Number(value);
   return Number.isFinite(number) ? Math.round(number * 100) : null;
 }

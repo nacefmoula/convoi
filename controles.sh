@@ -20,7 +20,10 @@ bilan() {
 }
 # Un outil dans Docker, avec le projet en lecture seule. Le second dossier : l'historique Git, qui peut être ailleurs (git worktree).
 GIT=$(git rev-parse --path-format=absolute --git-common-dir)
-outil() { docker run --rm --security-opt label=disable -v "$PWD:/projet:ro" -v "$GIT:$GIT:ro" -w /projet "$@"; }
+outil() {
+  docker run --rm --security-opt label=disable -v "$PWD:/projet:ro" -v "$GIT:$GIT:ro" -w /projet \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' "$@" # Git refuse sinon un dossier qui a un autre propriétaire
+}
 dans() { (cd "$1" && shift && "$@"); }
 
 code() {
@@ -37,14 +40,14 @@ code() {
 }
 
 SCRIPTS=(production.sh demarrer.sh controles.sh outils/*.sh mobile/construire-apk.sh deploiement/api-demarrage.sh deploiement/sauvegarde/*.sh)
-TRIVY=(aquasec/trivy:latest --quiet --cache-dir /cache)
+SEMGREP=(typescript javascript react nodejs expressjs jwt owasp-top-ten security-audit sql-injection command-injection xss secrets dockerfile docker-compose github-actions)
+TRIVY=(aquasec/trivy:latest --quiet --timeout 60m --cache-dir /cache)
 cache() { docker volume create convoi-trivy > /dev/null; }
 
 securite() {
   cache
   etape "Secrets, dans tout l'historique (Gitleaks)" outil ghcr.io/gitleaks/gitleaks:latest git /projet --redact --no-banner --config /projet/.gitleaks.toml
-  etape 'Failles du code (Semgrep)' outil semgrep/semgrep:latest semgrep scan --metrics=off --error --quiet \
-    --config p/typescript --config p/javascript --config p/react --config p/nodejs --config p/jwt --config p/owasp-top-ten --config p/secrets --config p/dockerfile --config p/docker-compose --config p/github-actions
+  etape 'Failles du code (Semgrep)' outil semgrep/semgrep:latest semgrep scan --metrics=off --error --quiet "${SEMGREP[@]/#/--config=p/}" .
   etape 'Failles des bibliothèques et réglages (Trivy)' outil -v convoi-trivy:/cache "${TRIVY[@]}" fs --scanners vuln,misconfig,secret --include-dev-deps --exit-code 1 --ignorefile .trivyignore.yaml --skip-dirs '**/node_modules' .
   etape 'Failles des bibliothèques (OSV)' outil ghcr.io/google/osv-scanner:latest scan source \
     --lockfile /projet/server/package-lock.json --lockfile /projet/backoffice/package-lock.json --lockfile /projet/mobile/pubspec.lock

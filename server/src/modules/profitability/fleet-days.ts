@@ -14,6 +14,7 @@ export interface FleetWindow {
 }
 
 const utcDay = (date: Date) => date.toISOString().slice(0, 10);
+const earliest = (days: string[]) => days.reduce<string | undefined>((first, day) => (first === undefined || day < first ? day : first), undefined);
 
 /** En dehors de ces jours, un camion sans activité n'est pas « à l'arrêt » : il n'est pas là. */
 export async function fleetWindows(prisma: PrismaService): Promise<Map<string, FleetWindow>> {
@@ -36,7 +37,7 @@ export async function fleetWindows(prisma: PrismaService): Promise<Map<string, F
       retiredOn && utcDay(addDays(new Date(`${retiredOn}T00:00:00Z`), -1)),
       t.costSheet && !t.costSheet.active && t.costSheet.leaseEndedOn && utcDay(t.costSheet.leaseEndedOn),
     ].flatMap((d) => (d ? [d] : []));
-    return [t.id, { id: t.id, createdOn, from: days.sort()[0], to: ends.sort()[0] ?? null, retiredOn }];
+    return [t.id, { id: t.id, createdOn, from: earliest(days)!, to: earliest(ends) ?? null, retiredOn }];
   }));
 }
 
@@ -46,7 +47,7 @@ export async function fleetWindows(prisma: PrismaService): Promise<Map<string, F
  */
 export function trucksSharingStructure(fleet: Iterable<FleetWindow>, day: string): number {
   const all = [...fleet];
-  const start = all.map((t) => t.createdOn).sort()[0];
+  const start = earliest(all.map((t) => t.createdOn));
   const on = start && day < start ? start : day;
   return all.filter((t) => t.from <= on && (!t.retiredOn || on < t.retiredOn)).length;
 }
