@@ -80,7 +80,7 @@ export class UpdateCompanyDto implements Partial<Record<keyof Company, string | 
   @Code() @IsOptional() @Matches(/^[A-Z]{2}[A-Z0-9]{2,13}$/, { message: 'Numéro de TVA invalide' })
   vatNumber?: string | null;
 
-  @Code() @IsOptional() @IsIBAN({ message: 'IBAN invalide' })
+  @Code() @IsOptional() @IsIBAN(undefined, { message: 'IBAN invalide' })
   iban?: string | null;
 
   @Code() @IsOptional() @IsBIC({ message: 'BIC invalide' })

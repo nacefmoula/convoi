@@ -22,6 +22,7 @@ updates:
     cooldown: { default-days: 7 }
     ignore:
       - { dependency-name: postgres, update-types: ['version-update:semver-major'] } # changer de version majeure demande de convertir la base
+      - { dependency-name: node, update-types: ['version-update:semver-major'] } # Node 22 est maintenu longtemps ; la version suivante se choisit à la main, jamais une version à durée de vie courte
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

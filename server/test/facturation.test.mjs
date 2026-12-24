@@ -208,6 +208,7 @@ describe('facturation', () => {
       assert.equal((await api('GET', '/settings/company', { token })).status, 403);
     }
     for (const body of [{ siret: '123' }, { iban: 'FR7612345' }, { inconnu: 'x' }]) assert.equal((await patch(body)).status, 400);
+    assert.match(String((await patch({ iban: 'FR7612345' })).body.message), /IBAN invalide/);
 
     const changed = ok(await patch({ capital: '10 000 €', iban: 'FR14 2004 1010 0505 0001 3M02 606' }), 200);
     assert.deepEqual([changed.capital, changed.iban], ['10 000 €', 'FR1420041010050500013M02606']);
