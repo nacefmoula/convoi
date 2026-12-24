@@ -1,6 +1,7 @@
 #!/bin/sh
 # Liste des sauvegardes : numéro, date, étiquette.   liste.sh [--distant]
-LECTURE_SEULE=1
+export LECTURE_SEULE=1
+# shellcheck source=deploiement/sauvegarde/commun.sh
 . /outils/commun.sh
 SOURCE="$DEPOT"
 if [ "${1:-}" = --distant ]; then

@@ -1,0 +1,4 @@
+# Contrôle des Dockerfile (hadolint)
+ignored:
+  - DL3018 # versions des paquets Alpine non figées : Alpine retire les anciennes, la construction casserait ; les mises à jour de sécurité entrent ainsi
+  - DL3066 # « node » est l'utilisateur 1000 de l'image officielle

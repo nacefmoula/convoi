@@ -5,6 +5,7 @@
 # --forcer : continue même si des fichiers manquent dans la sauvegarde (ils sont listés).
 # Sans numéro : la sauvegarde la plus récente. L'ancienne base est gardée 30 jours sous le nom « <base>_avant_restauration »
 # (elle contient des données personnelles : la sauvegarde de nuit l'efface ensuite, voir sauvegarder.sh).
+# shellcheck source=deploiement/sauvegarde/commun.sh
 . /outils/commun.sh
 MODE="${1:-}"; shift || true
 case "$MODE" in essai|remise) ;; *) echo "Usage : restaurer.sh essai|remise [--distant] [numéro]"; exit 1 ;; esac

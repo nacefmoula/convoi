@@ -1,6 +1,7 @@
 #!/bin/sh
 # Une sauvegarde : base + fichiers, chiffrée sur le serveur, puis copiée hors du serveur.
 #   sauvegarder.sh [étiquette]
+# shellcheck source=deploiement/sauvegarde/commun.sh
 . /outils/commun.sh
 ETIQUETTE="${1:-quotidienne}"
 trap 'rm -rf "$TRAVAIL"/base.dump' EXIT
