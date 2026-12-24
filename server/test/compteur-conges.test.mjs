@@ -277,6 +277,15 @@ describe('dans l’API', () => {
     assert.equal((await detail()).counter.countedUntil, iso(today()));
     assert.equal(ok(await patch({ status: 'ACTIVE' })).leftOn, null);
     assert.equal(ok(await patch({ leftOn: iso(addDays(today(), 30)) })).leftOn.slice(0, 10), iso(addDays(today(), 30)), 'un départ prévu');
+    // Congés de fin de contrat : une date de sortie trop tôt les rendrait, la RH doit le savoir
+    const last = await prisma.leave.create({ data: { driverId: driver.id, type: 'CONGES_PAYES', status: 'APPROVED', startDate: addDays(today(), 21), endDate: addDays(today(), 28), days: 6 } });
+    const early = iso(addDays(today(), 20));
+    const asked = await patch({ leftOn: early });
+    assert.deepEqual([asked.status, asked.body.code], [409, 'LEAVES_AFTER_EXIT']);
+    ok(await patch({ leftOn: iso(addDays(today(), 28)) }));
+    assert.equal(ok(await patch({ leftOn: early, leavesChecked: true })).leftOn.slice(0, 10), early);
+    ok(await patch({ phone: '0100000000' }));
+    await prisma.leave.delete({ where: { id: last.id } });
   });
 
   test('un conducteur sans date d’entrée : compteur impossible, demande acceptée sans fausse alerte', async () => {

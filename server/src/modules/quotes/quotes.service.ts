@@ -143,7 +143,7 @@ export class QuotesService {
     if (dto.clientId) await this.checkClient(dto.clientId);
     if (lines) await this.checkCalculations(lines);
     await this.prisma.$transaction(async (tx) => {
-      const before = await this.lock(tx, id);
+      const before = await this.lockToChange(tx, id);
       this.checkDraft(before.status);
       const validUntil = toDate(dto.validUntil) ?? undefined;
       this.checkValidity(before.issueDate, validUntil ?? before.validUntil);
@@ -164,7 +164,7 @@ export class QuotesService {
 
   async remove(id: string, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
-      const before = await this.lock(tx, id);
+      const before = await this.lockToChange(tx, id);
       this.checkDraft(before.status);
       await tx.quote.delete({ where: { id } });
       await this.audit.log({ actor, action: 'DELETE', entity: ENTITY, entityId: id, before }, tx);
@@ -173,7 +173,7 @@ export class QuotesService {
 
   async setStatus(id: string, status: QuoteStatus, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
-      const before = await this.lock(tx, id);
+      const before = await this.lockToChange(tx, id);
       if (!NEXT[before.status].includes(status)) {
         throw new ConflictException(`Passage de ${before.status} à ${status} impossible`);
       }
@@ -185,7 +185,7 @@ export class QuotesService {
   /** Devis accepté => brouillon de facture, à relire puis émettre. */
   async convert(id: string, actor: AuthUser) {
     return this.prisma.$transaction(async (tx) => {
-      const quote = await this.lock(tx, id);
+      const quote = await this.lockToChange(tx, id);
       if (quote.status !== 'ACCEPTED') throw new ConflictException('Seul un devis accepté se convertit en facture');
       const invoice = await tx.invoice.create({
         data: {
@@ -235,12 +235,24 @@ export class QuotesService {
     if (!to) throw new BadRequestException('Ce client n’a pas d’adresse e-mail : indiquez un destinataire');
     const subject = `Devis ${quote.number} - Convoi`;
     const text = dto.message ?? `Bonjour,\n\nVeuillez trouver ci-joint le devis ${quote.number}.\n\nCordialement,\nConvoi`;
-    await this.mail.sendOnce(id, { to, subject, text, attachment: await this.pdf(id) }, async (doubt) => {
-      await this.audit.log({ actor, action: 'SEND', entity: ENTITY, entityId: id, after: { to, subject, ...doubt } });
+    const prepare = async () => {
+      await this.prisma.$transaction((tx) => this.lock(tx, id)); // laisse finir une modification commencée juste avant
+      return { to, subject, text, attachment: await this.pdf(id) };
+    };
+    await this.mail.sendOnce(id, prepare, (doubt) => this.prisma.$transaction(async (tx) => {
+      const sent = await this.lock(tx, id);
+      await this.audit.log({ actor, action: 'SEND', entity: ENTITY, entityId: id, after: { to, subject, ...doubt } }, tx);
       // Même sans confirmation : le client l'a peut-être, son contenu ne doit plus changer sous le même numéro
-      if (quote.status === 'DRAFT') await this.setStatus(id, 'SENT', actor);
-    });
+      if (sent.status === 'DRAFT') await this.changeStatus(tx, sent, 'SENT', actor);
+    }));
     return { sent: true, to };
+  }
+
+  /** Pour toute modification : refusée pendant que le devis part chez le client. */
+  private async lockToChange(tx: Prisma.TransactionClient, id: string) {
+    const quote = await this.lock(tx, id);
+    if (this.mail.isSending(id)) throw new ConflictException('Ce devis est en cours d’envoi : réessayez dans un instant');
+    return quote;
   }
 
   private async lock(tx: Prisma.TransactionClient, id: string) {

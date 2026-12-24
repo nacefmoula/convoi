@@ -1,5 +1,6 @@
 // Conducteur d'essai prêt à travailler : compte activé, camion affecté, état des lieux fait, service démarré si demandé.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { addDays, today } from '../dist/common/dates.js';
 import { PASSWORD, api, device, login, prisma, run } from './helpers.mjs';
 
@@ -9,11 +10,15 @@ export const ok = (response, ...statuses) => {
   return response.body;
 };
 export const day = (n) => addDays(today(), n).toISOString().slice(0, 10);
-/** Formulaire avec fichiers : [champ, nom du fichier]. */
+const JPEG = readFileSync(new URL('../prisma/demo/cmr-1050-1.jpg', import.meta.url));
+/** Formulaire avec fichiers : [champ, nom du fichier] ; une image JPEG si le nom finit par .jpg, PNG sinon. */
 export const form = (fields, files = []) => {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.append(key, value);
-  for (const [key, name] of files) data.append(key, new Blob([PNG], { type: 'image/png' }), name);
+  for (const [key, name] of files) {
+    const isJpeg = name.endsWith('.jpg');
+    data.append(key, new Blob([isJpeg ? JPEG : PNG], { type: isJpeg ? 'image/jpeg' : 'image/png' }), name);
+  }
   return data;
 };
 export const LYON = { latitude: 45.764, longitude: 4.835 };

@@ -65,13 +65,12 @@ export class WaybillsService {
     }
     for (const page of pages) await checkScan(page.buffer);
 
-    // Seul l'identifiant du client est repris ; le bureau confirme ensuite le rattachement
-    const mission = dto.missionId
-      ? await this.prisma.mission.findFirst({ where: { id: dto.missionId, driverId, status: { not: 'CANCELLED' } } })
-      : null;
-    if (dto.missionId && !mission) throw new NotFoundException('Mission introuvable');
-
     const save = this.files.transaction(user, async (tx, files) => {
+      // Mission verrouillée puis relue : le bureau peut changer son client au même instant. Avant le conducteur (fichiers), comme partout.
+      if (dto.missionId) await lockRows(tx, 'Mission', [dto.missionId]);
+      const mission = dto.missionId ? await tx.mission.findFirst({ where: { id: dto.missionId, driverId, status: { not: 'CANCELLED' } } }) : null;
+      if (dto.missionId && !mission) throw new NotFoundException('Mission introuvable');
+
       const saved: { kind: WaybillPageKind; position: number; fileId: string }[] = [];
       for (const [field, { kind }] of Object.entries(PAGE_FIELDS)) {
         for (const [i, upload] of (uploads[field as PageField] ?? []).entries()) {
@@ -83,7 +82,7 @@ export class WaybillsService {
         data: {
           driverId,
           missionId: mission?.id,
-          clientId: mission?.clientId,
+          clientId: mission?.clientId, // seul l'identifiant est repris ; le bureau confirme ensuite le rattachement
           loadingMeters: mission?.loadingMeters,
           ...numbered(dto.number),
           clientHint: dto.clientHint,
@@ -248,10 +247,11 @@ export class WaybillsService {
       if (contractId && !(await tx.contract.count({ where: { id: contractId, clientId } }))) {
         throw new BadRequestException("Ce contrat n'est pas celui du client choisi");
       }
-      const mission = missionId ? await tx.mission.findFirst({ where: { id: missionId, clientId }, select: { loadingMeters: true } }) : null;
+      const mission = missionId ? await tx.mission.findFirst({ where: { id: missionId, clientId }, select: { loadingMeters: true, status: true } }) : null;
       if (missionId && !mission) {
         throw new BadRequestException("La mission n'est pas celle du client choisi : changez-la ou détachez-la");
       }
+      if (mission?.status === 'CANCELLED') throw new BadRequestException('Cette mission est annulée : choisissez-en une autre ou détachez-la');
       // Sans précision, les mètres de plancher suivent la mission choisie
       const loadingMeters = dto.loadingMeters !== undefined ? dto.loadingMeters : missionId !== before.missionId ? (mission?.loadingMeters ?? null) : undefined;
 

@@ -64,7 +64,7 @@ export interface Driver {
   address: string | null;
   photoId: string | null;
   status: 'ACTIVE' | 'SUSPENDED' | 'LEFT';
-  /** Dernier jour travaillé, si la personne est sortie ou va partir. */
+  /** Dernier jour du contrat, congés compris, si la personne est sortie ou va partir. */
   leftOn: string | null;
   /** Identité, documents et données RH effacés. */
   anonymizedAt?: string | null;
@@ -207,7 +207,7 @@ export interface Mission {
   actualDriverDays?: number | null;
   actualTollsCents?: number | null;
   actualsFrozenAt?: string | null;
-  /** GPS coupé en route : km relevés, trop faibles ; le prévu est compté tant que le réel n'est pas saisi. */
+  /** Relevé GPS incomplet : km vus, trop faibles ; le prévu est compté tant que le réel n'est pas saisi. */
   gpsPartialKm?: number | null;
   client: NameRef;
   driver: DriverRef | null;
@@ -302,7 +302,7 @@ export interface Leave {
   decidedAt: string | null;
   createdAt: string;
   driverId: string;
-  driver: DriverRef;
+  driver: DriverRef & { leftOn?: string | null };
   decidedBy: { firstName: string; lastName: string } | null;
   /** Congés payés : unité choisie ; autres absences : jours ouvrés. */
   unit?: LeaveUnit;
@@ -924,7 +924,7 @@ export interface ProfitTransport {
   costCalculationId: string | null;
   returnMode: ReturnMode;
   returnLoadedKm: number | null;
-  /** GPS coupé en route : km relevés, trop faibles pour servir de réel. */
+  /** Relevé GPS incomplet : km vus, trop faibles pour servir de réel. */
   gpsPartialKm: number | null;
 }
 export interface ProfitTrend {

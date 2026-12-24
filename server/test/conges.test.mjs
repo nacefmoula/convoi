@@ -151,6 +151,13 @@ describe('congés', () => {
     assert.equal((await shorten(addDays(today(), 10))).status, 400);
     assert.equal((await shorten(addDays(start, -1))).status, 400);
     assert.equal((await shorten(addDays(today(), -1), rh, '')).status, 400, 'motif obligatoire');
+    // Il ne resterait qu'un dimanche : refus clair
+    const sunday = addDays(today(), 60 - addDays(today(), 60).getUTCDay());
+    const other = await prisma.leave.create({ data: { driverId: bruno.id, type: 'CONGES_PAYES', startDate: sunday, endDate: addDays(sunday, 5), days: 5, status: 'APPROVED' } });
+    const empty = await api('POST', `/leaves/${other.id}/shorten`, { token: rh, body: { endDate: iso(sunday), note: 'Arrêt' } });
+    assert.equal(empty.status, 400);
+    assert.match(empty.body.message, /annulez plutôt/);
+    await prisma.leave.delete({ where: { id: other.id } });
     const kept = ok(await shorten(addDays(today(), -1)));
     assert.deepEqual([kept.status, kept.endDate.slice(0, 10), kept.startDate.slice(0, 10)], ['APPROVED', iso(addDays(today(), -1)), iso(start)]);
     ok(await sick(), 201);

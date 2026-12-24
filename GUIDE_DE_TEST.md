@@ -321,7 +321,8 @@ Vous pouvez **lire** (pas modifier) les clients pour rattacher les lettres de vo
 ### D4. Congés
 **Faites** : **Congés** → ouvrez la demande « à valider » (ou celle de B8) → **Valider** ou **Refuser** (motif obligatoire pour refuser/annuler). Essayez le calendrier des congés.
 **Vous devez voir** : un congé validé passe dans les jours **pris** ; annulé, il est rendu au conducteur ; les demandes en attente sont déjà déduites du **restant**. Une demande qui dépasse le solde porte l'étiquette « Dépasse le solde » ; elle peut être validée quand même.
-**Retour plus tôt que prévu** : sur un congé validé, **Écourter…** : nouveau dernier jour et motif ; les jours non pris reviennent dans le compteur.
+**Retour plus tôt que prévu** : sur un congé validé, **Écourter…** : nouveau dernier jour et motif ; les jours non pris reviennent dans le compteur. S'il ne reste que des jours non travaillés, le logiciel propose d'annuler.
+**Départ d'un conducteur** : la date de sortie est le **dernier jour du contrat, congés compris**. Si un congé va plus loin, le logiciel le dit avant d'enregistrer.
 
 ### D4 bis. Compteur de congés
 **Pourquoi** : savoir combien de jours il reste à chacun, sans attendre le bulletin de paie. C'est une **estimation** : le bulletin de paie fait foi.
@@ -522,7 +523,7 @@ Avec un jeton (posé dans le fichier `.env` du serveur, voir `server/.env.exampl
 - trois graphiques : répartition des coûts, résultat par camion (barre à droite = gain, à gauche = perte, valeur écrite), tendance sur les six dernières semaines (survolez la courbe), sans semaine antérieure à la première activité ; l'écran s'ouvre sur le mois en cours.
 **Pour tester le prévu** (compte `exploitation@`) : **Missions → Nouvelle mission** : en bas du formulaire, « Transport prévu » (kilomètres de l'aller, jours, péages et frais de tout le trajet, et le mode de **retour** : à vide par défaut, chargé ou taux moyen ; le retour est ajouté au calcul à partir des km d'aller et s'affiche sur sa propre ligne dans « Résultat de gestion »). Avec `compta@` ou `admin@`, un menu permet aussi de reprendre un **calcul de trajet** enregistré dans « Prix de revient » : ses valeurs complètent les champs laissés vides.
 **Pour tester le réel** : une mission livrée par un conducteur garde les km du GPS, ses jours, son camion et sa remorque. Ouvrez la mission (volet de droite) : tableau **Transport prévu / réel** et bouton **Corriger le transport** (exploitation) ; la compta le fait depuis l'onglet « Par mission » ou l'encart « Livré mais pas encore facturé » (bouton **Transport**). Effacer la valeur réelle revient au prévu.
-**GPS coupé en route** : la mission porte l'étiquette « **Km à vérifier** » : les km prévus sont comptés en attendant, et l'écran montre ceux que le GPS a vus. Corrigez le transport pour l'enlever.
+**Relevé GPS incomplet** (coupure en route, mission reprise par un autre, livrée au bureau sans relevé) : la mission porte l'étiquette « **Km à vérifier** » : les km prévus sont comptés en attendant, et l'écran montre ceux que le GPS a vus. Corrigez le transport pour l'enlever.
 **Deux conducteurs, ou deux camions, dans la même journée** : les jours du conducteur se saisissent à part de ceux du camion (**Corriger le transport → Jours du conducteur**). Vide, ce sont les mêmes.
 **Chargement groupé étalé** : une mission du lundi au mercredi groupée avec une autre du mardi au jeudi compte 4 jours, du premier départ à la dernière livraison.
 **Camion retiré** : passez un camion en « Retiré ». Ses coûts des mois précédents restent dans le résultat.

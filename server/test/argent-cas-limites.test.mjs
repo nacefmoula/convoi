@@ -12,6 +12,7 @@ import { api, prisma, run, startApi, stopApi } from './helpers.mjs';
 let token;
 let clientId;
 let answer; // ce que fait le serveur d'e-mails une fois le message reçu
+let recipient = '250 ok'; // sa réponse à l'adresse du destinataire
 let received = 0;
 const smtp = createServer((socket) => {
   let content = null;
@@ -28,6 +29,7 @@ const smtp = createServer((socket) => {
       else socket.destroy();
     } else if (/^EHLO/i.test(text)) socket.write('250 essai\r\n');
     else if (/^DATA/i.test(text)) { content = ''; socket.write('354 envoyez\r\n'); }
+    else if (/^RCPT/i.test(text)) socket.write(`${recipient}\r\n`);
     else if (/^QUIT/i.test(text)) socket.end('221 fin\r\n');
     else socket.write('250 ok\r\n');
   });
@@ -88,6 +90,8 @@ test('montants démesurés : refus clair', async () => {
   const refused = await pay();
   assert.equal(refused.status, 400);
   assert.match(refused.body.message, /trop élevé/);
+  const year = await api('GET', '/cost/settings/1960305343499243006', { token });
+  assert.deepEqual([year.status, year.body.message], [400, 'Nombre trop grand : vérifiez la valeur saisie']);
 });
 
 test('e-mail refusé : l’écran dit pourquoi ; un PDF trop lourd ne passera pas en réessayant', async () => {
@@ -100,6 +104,10 @@ test('e-mail refusé : l’écran dit pourquoi ; un PDF trop lourd ne passera pa
     assert.match(body.message, expected);
   }
   assert.equal(await prisma.auditLog.count({ where: { entityId: invoice.id, action: 'SEND' } }), 0);
+
+  recipient = '552 5.2.2 Mailbox full';
+  assert.match((await send()).body.message, /boîte du destinataire est pleine/);
+  recipient = '250 ok';
 
   answer = '250 ok';
   received = 0;
@@ -118,4 +126,21 @@ test('réponse du serveur d’e-mails perdue : l’envoi est noté « sans confi
     assert.equal(trace.confirmed, false);
   }
   assert.equal(ok(await api('GET', `/quotes/${quote.id}`, { token })).status, 'SENT');
+});
+
+test('devis pendant son envoi : rien ne change entre ce que le client reçoit et ce que le logiciel garde', async () => {
+  answer = '250 ok';
+  const { id } = ok(await api('POST', '/quotes', { token, body: { clientId, validUntil: day(30), lines: [line(100, 20)] } }));
+  const sending = api('POST', `/quotes/${id}/send`, { token, body: {} });
+  const count = received;
+  while (received === count) await new Promise((resolve) => setTimeout(resolve, 10)); // le serveur d'e-mails a tout reçu, il répond 300 ms après
+  const [edited, status] = await Promise.all([
+    api('PATCH', `/quotes/${id}`, { token, body: { lines: [line(999, 20)] } }),
+    api('POST', `/quotes/${id}/status`, { token, body: { status: 'SENT' } }),
+  ]);
+  assert.deepEqual([edited.status, status.status], [409, 409]);
+  assert.match(edited.body.message, /en cours d’envoi/);
+  ok(await sending);
+  const kept = ok(await api('GET', `/quotes/${id}`, { token }));
+  assert.deepEqual([kept.status, Number(kept.totalHt)], ['SENT', 100]);
 });

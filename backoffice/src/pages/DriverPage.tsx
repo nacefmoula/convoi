@@ -30,6 +30,11 @@ export default function DriverPage() {
   return <Loaded query={query} page>{(driver) => <DriverDetail key={driver.id} driver={driver} />}</Loaded>;
 }
 
+const CONFIRMATIONS: Record<string, { field: string; title: string; okText: string }> = {
+  DRIVER_WORKING: { field: 'stopWork', title: 'Ce conducteur travaille en ce moment', okText: 'Arrêter et enregistrer' },
+  LEAVES_AFTER_EXIT: { field: 'leavesChecked', title: 'Des congés après la date de sortie', okText: 'Garder cette date' },
+};
+
 function DriverDetail({ driver }: { driver: Driver }) {
   const exploitation = useCan('EXPLOITATION');
   const rh = useCan('RH');
@@ -55,19 +60,21 @@ function DriverDetail({ driver }: { driver: Driver }) {
     }),
   );
 
-  /** Suspendre ou sortir quelqu'un qui conduit arrête son service et libère son camion : le bureau confirme d'abord. */
+  /** L'API demande une confirmation quand l'enregistrement a des suites (`CONFIRMATIONS`) : une à la fois, puis on renvoie. */
   const save = async (values: Partial<Driver>) => {
-    const send = (stopWork?: boolean) => api.patch(`/drivers/${driver.id}`, { ...changed(opened.current, values), stopWork });
+    const confirmed: Record<string, boolean> = {};
     let saved = false;
     const done = await run(async () => {
-      try {
-        await send();
-        saved = true;
-      } catch (error) {
-        if (!(error instanceof Error) || errorCode(error) !== 'DRIVER_WORKING') throw error;
-        if (!(await notice('confirm', { title: 'Ce conducteur travaille en ce moment', content: `${error.message}. Continuer ?`, okText: 'Arrêter et enregistrer', okButtonProps: { danger: true }, cancelText: 'Revenir au formulaire' }))) return;
-        await send(true);
-        saved = true;
+      while (!saved) {
+        try {
+          await api.patch(`/drivers/${driver.id}`, { ...changed(opened.current, values), ...confirmed });
+          saved = true;
+        } catch (error) {
+          const ask = error instanceof Error ? CONFIRMATIONS[errorCode(error) ?? ''] : undefined;
+          if (!ask || confirmed[ask.field]) throw error;
+          if (!(await notice('confirm', { title: ask.title, content: `${(error as Error).message}. Continuer ?`, okText: ask.okText, okButtonProps: { danger: true }, cancelText: 'Revenir au formulaire' }))) return;
+          confirmed[ask.field] = true;
+        }
       }
     });
     if (done && saved) void message.success('Conducteur modifié');

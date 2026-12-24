@@ -166,8 +166,8 @@ export class MissionsService {
     await this.prisma.$transaction(async (tx) => {
       const mission = await this.lock(tx, id);
       this.checkOpen(mission);
-      if (driverId) await this.checkDriver(tx, driverId);
       if (driverId === mission.driverId) return;
+      if (driverId) await this.checkDriver(tx, driverId);
       const members = mission.loadGroupId ? await tx.mission.findMany({ where: { loadGroupId: mission.loadGroupId, status: { not: 'CANCELLED' } } }) : [mission];
       const delivered = members.find((m) => m.status === 'DELIVERED');
       if (delivered) throw new ConflictException(`La mission ${delivered.reference} du même chargement est déjà livrée : dégroupez d’abord`);
@@ -196,7 +196,7 @@ export class MissionsService {
       const since = before.loadedAt ?? before.arrivedAt ?? before.enRouteAt ?? before.startedAt;
       if (at > new Date()) throw new BadRequestException('La livraison ne peut pas être dans le futur');
       if (at < since) throw new BadRequestException(`La dernière étape du conducteur est plus récente (${formatInstant(since)})`);
-      return { status: 'DELIVERED', deliveredAt: at, ...(await this.freezeActuals(tx, before, before.driverId, at)) };
+      return { status: 'DELIVERED', deliveredAt: at, ...(await this.freezeActuals(tx, before, before.driverId, at, { byOffice: true })) };
     });
     return this.get(id);
   }
@@ -273,9 +273,10 @@ export class MissionsService {
    * Fige à la livraison ce qui a vraiment été fait : km d'après le GPS du conducteur pendant la mission, jours (`daysAtDelivery`),
    * camion et remorque du service. Rien de ce qui manque n'est inventé : sans position GPS, ou si le GPS a été coupé en route
    * (`gpsPartialKm`, « km à vérifier »), `actualKm` reste vide et le calcul garde le prévu. Le bureau peut corriger ensuite.
-   * Mission reprise en cours de route : seuls les km du deuxième conducteur sont relevés, il manque ceux du premier.
+   * Mission reprise en cours de route : seuls les km du deuxième conducteur sont relevés, il manque ceux du premier : toujours à vérifier.
+   * Livraison déclarée par le bureau : sans aucun km relevé, à vérifier aussi (les positions restées dans le téléphone arriveront trop tard).
    */
-  private async freezeActuals(tx: Prisma.TransactionClient, mission: Mission, driverId: string, now: Date): Promise<Prisma.MissionUncheckedUpdateInput> {
+  private async freezeActuals(tx: Prisma.TransactionClient, mission: Mission, driverId: string, now: Date, { byOffice = false } = {}): Promise<Prisma.MissionUncheckedUpdateInput> {
     const from = mission.startedAt ?? now;
     const seenFrom = mission.relayedAt ?? from;
     const positions = await tx.gpsPosition.findMany({
@@ -293,7 +294,7 @@ export class MissionsService {
     });
     const path = missionPath(positions, seenFrom, now, mission.plannedKm, pauses);
     const km = path.km;
-    const partial = path.partial || (mission.relayedAt !== null && positions.length > 0);
+    const partial = path.partial || mission.relayedAt !== null || (byOffice && km === 0);
     const truckId = duty?.assignment.truckId ?? null;
     return {
       actualKm: km > 0 && !partial ? km : null,

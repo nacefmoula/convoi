@@ -126,3 +126,27 @@ test('dates qui n’existent pas : refusées clairement', async () => {
     assert.equal((await api('GET', path, { token: tokens.admin })).status, 400, path);
   }
 });
+
+test('positions de deux services dans le même envoi : chacune rejoint le sien, même quand un nouveau service est ouvert', async () => {
+  const yann = await newDriver(tokens, 'yanis', { working: true });
+  const at = (minutes) => new Date(Date.now() - minutes * 60_000);
+  const send = (token, ...times) => api('POST', '/me/positions', { token, body: { positions: times.map((m) => ({ ...LYON, recordedAt: at(m).toISOString() })) } });
+  const first = await prisma.dutySession.findFirstOrThrow({ where: { driverId: yann.id } });
+  ok(await api('POST', '/me/duty/end', { token: yann.token }));
+  await prisma.dutySession.update({ where: { id: first.id }, data: { startedAt: at(300), endedAt: at(200) } });
+  ok(await api('POST', '/me/duty/start', { token: yann.token, body: LYON }));
+  const second = await prisma.dutySession.findFirstOrThrow({ where: { driverId: yann.id, status: 'ACTIVE' } });
+  await prisma.dutySession.update({ where: { id: second.id }, data: { startedAt: at(100) } });
+
+  const { saved, ignored } = ok(await send(yann.token, 250, 240, 150, 50)); // 150 : entre les deux services
+  assert.deepEqual([saved, ignored], [3, 1]);
+  const count = (dutySessionId) => prisma.gpsPosition.count({ where: { dutySessionId, recordedAt: { lt: at(20) } } });
+  assert.deepEqual([await count(first.id), await count(second.id)], [2, 1]);
+
+  // Un autre appareil n'envoie toujours rien
+  const { accessToken: other } = await login(yann.email, { device: device(`yanis-2-${run}`) });
+  assert.equal((await send(other, 45)).status, 403);
+  // Deux services clos : ceux du premier sont encore reçus
+  ok(await api('POST', '/me/duty/end', { token: yann.token }));
+  assert.equal(ok(await send(yann.token, 230)).saved, 1);
+});

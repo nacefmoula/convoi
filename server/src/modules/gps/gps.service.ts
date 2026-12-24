@@ -60,36 +60,35 @@ export class GpsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /**
-   * Positions relevées pendant le service, depuis l'appareil qui l'a démarré. Envoyées en retard (zone sans réseau, service clos entre-temps
-   * par le bureau), celles d'avant la fin comptent encore ; jamais celles d'après.
+   * Positions relevées pendant un service, depuis l'appareil qui l'a démarré. Envoyées en retard (zone sans réseau, service clos entre-temps,
+   * nouveau service déjà ouvert), celles d'avant la fin comptent encore 24 h ; jamais celles d'après.
    */
   async receive(positions: PositionDto[], user: AuthUser) {
     const driverId = user.driverId!;
-    const session =
-      (await this.prisma.dutySession.findFirst({ where: { driverId, status: { not: 'ENDED' } }, include: { pauses: true } })) ??
-      (await this.prisma.dutySession.findFirst({
-        where: { driverId, deviceId: user.deviceId!, endedAt: { gte: new Date(Date.now() - LATE_MS) } },
-        include: { pauses: true },
-        orderBy: { startedAt: 'desc' },
-      }));
-    const none = () => new ConflictException("Aucun service en cours : aucune position n'est enregistrée");
-    if (!session) throw none();
-    if (session.deviceId !== user.deviceId) {
+    const sessions = await this.prisma.dutySession.findMany({
+      where: { driverId, OR: [{ status: { not: 'ENDED' } }, { deviceId: user.deviceId!, endedAt: { gte: new Date(Date.now() - LATE_MS) } }] },
+      include: { pauses: true },
+      orderBy: { startedAt: 'desc' },
+    });
+    const own = sessions.filter((session) => session.deviceId === user.deviceId);
+    // Un point refusé est ignoré, le reste du lot est enregistré ; chacun rejoint le service pendant lequel il a été pris
+    const kept = positions.flatMap((position) => {
+      const recordedAt = new Date(position.recordedAt);
+      const session = isPlausible(position) && own.find((s) => duringService(s, recordedAt));
+      return session ? [{ ...position, recordedAt, driverId, dutySessionId: session.id }] : [];
+    });
+    const open = sessions.find((session) => session.status !== 'ENDED');
+    if (!kept.length && !open) throw new ConflictException("Aucun service en cours : aucune position n'est enregistrée");
+    if (!kept.length && open?.deviceId !== user.deviceId) {
       throw new ForbiddenException('Le service a été démarré sur un autre appareil : lui seul envoie la position');
     }
-
-    const kept = positions
-      .map((p) => ({ ...p, recordedAt: new Date(p.recordedAt) }))
-      // Un point refusé est ignoré, le reste du lot est enregistré
-      .filter((p) => isPlausible(p) && duringService(session, p.recordedAt));
-    if (session.endedAt && !kept.length) throw none();
     const { count } = await this.prisma.gpsPosition.createMany({
-      data: kept.map((p) => ({ ...p, dutySessionId: session.id, driverId: session.driverId })),
+      data: kept,
       skipDuplicates: true, // un lot renvoyé après une coupure réseau
     });
     // Signal revenu : fermer tout de suite l'alerte « GPS coupé », sans attendre le contrôle périodique
-    const open = { driverId: session.driverId, type: 'GPS_LOST' as const, status: { not: 'CLOSED' as const } };
-    if (count && (await this.prisma.alert.count({ where: open }))) await this.checkLostSignals();
+    const lost = { driverId, type: 'GPS_LOST' as const, status: { not: 'CLOSED' as const } };
+    if (count && (await this.prisma.alert.count({ where: lost }))) await this.checkLostSignals();
     return { received: positions.length, saved: count, ignored: positions.length - kept.length };
   }
 

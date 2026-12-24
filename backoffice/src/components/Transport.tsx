@@ -132,7 +132,7 @@ export function TransportModal({ mission, onClose }: { mission: { id: string; re
         {calculations && mission.costCalculationId && ' Cette mission est reliée à un calcul de trajet.'}
       </p>
       {mission.gpsPartialKm != null && (
-        <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`Le GPS a été coupé en route : ${mission.gpsPartialKm} km relevés seulement`}
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`Relevé GPS incomplet : ${mission.gpsPartialKm} km vus seulement`}
           description={mission.plannedKm == null ? 'Saisissez les kilomètres réels : sans eux, la mission n’est pas chiffrée.' : 'Les kilomètres prévus sont comptés à la place. Saisissez les kilomètres réels de l’aller pour confirmer.'} />
       )}
       <Row gutter={16} className="side-by-side">

@@ -17,7 +17,7 @@ export default function DriverFields({ withStatus }: { withStatus?: boolean }) {
       <Col span={12}><Form.Item name="hiredAt" label="Date d'entrée"><DayPicker /></Form.Item></Col>
       <Col span={24}><Form.Item name="address" label="Adresse"><Input maxLength={300} /></Form.Item></Col>
       {withStatus && (
-        <Col span={12}><Form.Item name="leftOn" label="Date de sortie" extra="Dernier jour travaillé. Les droits à congés s’arrêtent ce jour-là."><DayPicker /></Form.Item></Col>
+        <Col span={12}><Form.Item name="leftOn" label="Date de sortie" extra="Dernier jour du contrat, congés compris. Les droits à congés s’arrêtent ce jour-là."><DayPicker /></Form.Item></Col>
       )}
       {withStatus && (
         <Col span={12}>

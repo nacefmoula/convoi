@@ -262,7 +262,7 @@ export class InvoicesService {
     const text =
       dto.message ??
       fillTemplate((await this.settings.templates()).invoiceEmail, { document: label, numero: invoice.number ?? '', client: invoice.client.name });
-    await this.mail.sendOnce(id, { to, subject, text, attachment: await this.pdf(id) }, (doubt) =>
+    await this.mail.sendOnce(id, async () => ({ to, subject, text, attachment: await this.pdf(id) }), (doubt) =>
       this.audit.log({ actor, action: 'SEND', entity: 'Invoice', entityId: id, after: { to, subject, ...doubt } }),
     );
     return { sent: true, to };

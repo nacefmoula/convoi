@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
-import { toDate, today } from '../../common/dates';
+import { formatDay, toDate, today } from '../../common/dates';
 import { assertDriverFileOpen } from '../../common/driver-file';
 import { Thresholds, expiryStatus, worstStatus } from '../../common/expiry';
 import { lockRows } from '../../common/lock';
@@ -72,7 +72,7 @@ export class DriversService {
   async update(id: string, dto: UpdateDriverDto, actor: AuthUser) {
     const before = await this.find(id);
     if (before.anonymizedAt) throw new ConflictException('Ce conducteur a été anonymisé : sa fiche ne se modifie plus');
-    const { email, firstName, lastName, phone, birthDate, hiredAt, leftOn, status, stopWork, ...rest } = dto;
+    const { email, firstName, lastName, phone, birthDate, hiredAt, leftOn, status, stopWork, leavesChecked, ...rest } = dto;
     const statusChanges = status !== undefined && status !== before.status;
 
     // Sorti sans date : le dernier jour est aujourd'hui. De retour : l'ancienne date de sortie s'efface.
@@ -83,6 +83,7 @@ export class DriversService {
     const [entry, exit] = [hiredAt === undefined ? before.hiredAt : toDate(hiredAt), lastDay === undefined ? before.leftOn : lastDay];
     if (entry && exit && exit < entry) throw new BadRequestException('La date de sortie précède la date d’entrée');
 
+    if (exit && exit.getTime() !== before.leftOn?.getTime() && !leavesChecked) await this.warnLeavesAfter(id, exit);
     const stops = statusChanges && status !== 'ACTIVE';
     if (stops && !stopWork) await this.warnIfWorking(id, before.user);
 
@@ -132,6 +133,20 @@ export class DriversService {
       await this.audit.log({ actor, action: 'UPDATE', entity: 'Driver', entityId: id, before, after }, tx);
     });
     return this.get(id);
+  }
+
+  /** Les jours d'après la sortie ne sont pas décomptés : une date trop tôt rendrait à tort des congés pris en fin de contrat. */
+  private async warnLeavesAfter(driverId: string, exit: Date) {
+    const leaves = await this.prisma.leave.findMany({
+      where: { driverId, status: { in: ['PENDING', 'APPROVED'] }, endDate: { gt: exit } },
+      orderBy: { endDate: 'desc' },
+      select: { startDate: true, endDate: true },
+    });
+    if (!leaves.length) return;
+    const [{ startDate, endDate }] = leaves;
+    const found = leaves.length > 1 ? `${leaves.length} absences validées ou demandées vont` : 'Une absence validée ou demandée va';
+    const message = `${found} au-delà du ${formatDay(exit)} (jusqu'au ${formatDay(endDate)}, depuis le ${formatDay(startDate)}). Si le contrat va jusque-là, la date de sortie est le dernier jour de congé ; sinon, ces jours ne seront pas décomptés`;
+    throw new ConflictException({ statusCode: 409, code: 'LEAVES_AFTER_EXIT', message });
   }
 
   /** Suspendre ou sortir quelqu'un qui conduit : le bureau doit le savoir et le confirmer (`stopWork`). */

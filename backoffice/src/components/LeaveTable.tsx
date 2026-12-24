@@ -91,7 +91,7 @@ function Detail({ id, onRefuse, onShorten }: { id: string; onRefuse: (refusal: R
     <Loaded query={query}>
       {(leave) => {
         const waiting = leave.status === 'PENDING';
-        const { counter, excess } = leave;
+        const { counter, excess, driver: { leftOn } } = leave;
         const { absent = 0, missions = 0 } = leave.impact ?? {};
         return (
           <Flex vertical gap="middle">
@@ -108,6 +108,9 @@ function Detail({ id, onRefuse, onShorten }: { id: string; onRefuse: (refusal: R
             {excess && (
               <Alert type="warning" showIcon title={`Dépasse le solde de ${days(excess.days)}`}
                 description={`Solde avant cette demande : ${days(excess.available)}. Prévu au ${day(leave.startDate)} : ${days(excess.projected)}, avec les droits acquis d’ici là. Vous pouvez valider quand même.`} />
+            )}
+            {leftOn && leave.endDate > leftOn && (waiting || leave.status === 'APPROVED') && (
+              <Alert type="warning" showIcon title={`Au-delà de la date de sortie (${day(leftOn)})`} description="Les jours d’après ne sont pas décomptés. Corrigez la date de sortie si le contrat va plus loin, sinon écourtez ou annulez ce congé." />
             )}
             {counter?.toVerify && <Alert type="info" showIcon title="Compteur à vérifier" description={counter.from ? 'Aucun solde initial : les congés pris avant le logiciel ne sont pas connus. Saisissez le solde du bulletin de paie.' : 'Renseignez la date d’entrée dans la fiche du conducteur.'} />}
             {missions > 0 && <Alert type="warning" showIcon title={`${count(missions, 'mission')} déjà ${missions > 1 ? 'données' : 'donnée'} à ce conducteur sur la période`} description="Prévenez l'exploitation avant de valider." />}

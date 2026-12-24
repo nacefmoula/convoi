@@ -121,7 +121,7 @@ function Transport({ mission }: { mission: Mission }) {
         <thead><tr><th /><th style={{ textAlign: 'right', padding: '0 12px', fontWeight: 500 }}>Prévu</th><th style={{ textAlign: 'right', padding: '0 12px', fontWeight: 500 }}>Réel</th></tr></thead>
         <tbody>{rows.map(([label, planned, actual]) => <tr key={label}><td className="muted">{label}</td><td style={{ textAlign: 'right', padding: '0 12px' }}>{planned}</td><td style={{ textAlign: 'right', padding: '0 12px' }}>{actual}</td></tr>)}</tbody>
       </table>
-      {mission.actualKm == null && mission.gpsPartialKm != null && <div style={{ marginTop: 4 }}><StatusTag tone="gold">GPS coupé en route : {mission.gpsPartialKm} km relevés, le prévu est compté</StatusTag></div>}
+      {mission.actualKm == null && mission.gpsPartialKm != null && <div style={{ marginTop: 4 }}><StatusTag tone="gold">Relevé GPS incomplet : {mission.gpsPartialKm} km vus, le prévu est compté</StatusTag></div>}
       <div style={{ marginTop: 4 }}><span className="muted">Retour :</span> {RETURN_MODES[mission.returnMode ?? 'VIDE'].label}{mission.returnMode === 'CHARGE' && mission.returnLoadedKm != null ? ` (${mission.returnLoadedKm} km au retour)` : ''}</div>
       <div className="muted" style={{ marginTop: 4 }}>{mission.actualsFrozenAt ? `Réel relevé à la livraison (${dateTime(mission.actualsFrozenAt)}).` : 'Le réel est relevé au GPS à la livraison.'} Le résultat de gestion prend le réel, sinon le prévu.</div>
       {can && <Button size="small" style={{ marginTop: 8 }} onClick={() => setEditing(true)}>Corriger le transport</Button>}

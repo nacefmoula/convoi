@@ -61,7 +61,7 @@ export class UpdateDriverDto {
   @IsOptional() @IsString() @MaxLength(300)
   address?: string;
 
-  /** Dernier jour travaillé. */
+  /** Dernier jour du contrat, congés compris. */
   @IsOptional() @IsDay()
   leftOn?: string | null;
 
@@ -72,6 +72,10 @@ export class UpdateDriverDto {
   /** Suspendu ou sorti alors qu'il est en service ou affecté : confirme que son service et ses affectations s'arrêtent maintenant. */
   @Optional() @IsBoolean()
   stopWork?: boolean;
+
+  /** Des absences vont au-delà de la date de sortie : confirme qu'elles ne seront pas décomptées. */
+  @Optional() @IsBoolean()
+  leavesChecked?: boolean;
 }
 
 export class ListDriversDto extends PaginationDto {

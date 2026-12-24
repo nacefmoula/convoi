@@ -175,7 +175,11 @@ export function useAction() {
       if (success) void message.success(success);
       void client.invalidateQueries();
     },
-    onError: (error) => void message.error(errorText(error), 6),
+    onError: (error) => {
+      void message.error(errorText(error), 6);
+      // E-mail peut-être parti : l'API l'a noté, l'écran doit le montrer
+      if (errorCode(error) === 'MAIL_UNCONFIRMED') void client.invalidateQueries();
+    },
   });
   /** Renvoie `true` si l'action a réussi. */
   const run = (work: () => Promise<unknown>, success?: string): Promise<boolean> =>

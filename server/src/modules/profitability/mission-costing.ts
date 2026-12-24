@@ -28,7 +28,7 @@ export interface MissionCost {
   status: 'OK' | 'MISSING';
   /** Pourquoi elle n'est pas chiffrée, ou ce qui a été supposé (jours estimés à 1, km prévus faute d'un GPS complet). */
   reason: string | null;
-  /** GPS coupé en route : les km prévus sont comptés à la place, à vérifier par le bureau. */
+  /** Relevé GPS incomplet (coupure, mission reprise, livrée au bureau sans relevé) : les km prévus sont comptés à la place, à vérifier par le bureau. */
   kmToCheck: boolean;
   /** `REEL` : km figés à la livraison ou corrigés ; `PREVU` : km prévus. */
   basis: 'REEL' | 'PREVU';
@@ -190,7 +190,7 @@ export class CostingRun {
     const year = Number(day.slice(0, 4));
     const actual = mission.actualKm !== null;
     const km = mission.actualKm ?? mission.plannedKm;
-    const partial = mission.actualKm === null && mission.gpsPartialKm !== null ? `GPS coupé en route, ${mission.gpsPartialKm} km relevés` : null;
+    const partial = mission.actualKm === null && mission.gpsPartialKm !== null ? `relevé GPS incomplet, ${mission.gpsPartialKm} km vus` : null;
     if (km === null) return missing(partial ? `km à saisir (${partial})` : 'km non renseignés', truckId, trailerId);
     if (!truckId) return missing('camion inconnu (aucune affectation du conducteur ce jour-là)', null, trailerId);
     if (!mission.driverId) return missing('aucun conducteur', truckId, trailerId);

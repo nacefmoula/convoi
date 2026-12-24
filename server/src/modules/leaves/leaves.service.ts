@@ -18,7 +18,7 @@ const SICK_LEAVE_BACK = 30;
 const HELD: LeaveStatus[] = ['PENDING', 'APPROVED'];
 
 const INCLUDE = {
-  driver: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
+  driver: { select: { id: true, leftOn: true, user: { select: { firstName: true, lastName: true } } } },
   decidedBy: { select: { firstName: true, lastName: true } },
 } satisfies Prisma.LeaveInclude;
 
@@ -169,7 +169,9 @@ export class LeavesService {
       if (leave.status !== 'APPROVED') throw new ConflictException('Seul un congé validé peut être écourté');
       if (endDate >= leave.endDate) throw new BadRequestException(`Le nouveau dernier jour doit précéder le ${formatDay(leave.endDate)}`);
       if (endDate < leave.startDate) throw new BadRequestException('Aucun jour ne resterait : annulez plutôt ce congé');
-      return { endDate, days: this.counters.daysOf({ ...leave, endDate }, rules), decisionNote: note };
+      const days = this.counters.daysOf({ ...leave, endDate }, rules);
+      if (!days) throw new BadRequestException('Il ne resterait que des jours non travaillés : annulez plutôt ce congé');
+      return { endDate, days, decisionNote: note };
     });
     return this.get(id);
   }

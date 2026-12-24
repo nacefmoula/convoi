@@ -36,10 +36,10 @@ export class CreateTruckDto extends CreateVehicleDto {
   @IsString() @IsNotEmpty() @MaxLength(60)
   model: string;
 
-  @IsOptional() @IsInt() @Min(0)
+  @IsOptional() @IsInt() @Min(0) @Max(9_999_999)
   mileageKm?: number;
 
-  @IsOptional() @IsInt() @Min(0)
+  @IsOptional() @IsInt() @Min(0) @Max(9_999_999)
   nextMaintenanceKm?: number;
 }
 

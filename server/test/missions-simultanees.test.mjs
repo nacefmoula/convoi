@@ -1,7 +1,7 @@
 // Missions : deux gestes au même instant, reprise d'une mission commencée, changement de client avec des lettres de voiture.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { newDriver as createDriver, officeTokens, ok } from './conducteur.mjs';
+import { form, newDriver as createDriver, officeTokens, ok } from './conducteur.mjs';
 import { api, prisma, startApi, stopApi } from './helpers.mjs';
 
 let tokens;
@@ -144,4 +144,57 @@ test('mission faite mais jamais déclarée livrée : le bureau la clôt à l’h
   const done = ok(await close(when), 200);
   assert.deepEqual([done.status, done.deliveredAt, done.truckId, done.actualKm], ['DELIVERED', when, tom.truck.id, null]);
   assert.equal((await close(when)).status, 409, 'une seule fois');
+});
+
+test('lettre envoyée pendant que le bureau touche à sa mission : aucun blocage, et toujours le client de la mission', async () => {
+  const [lina, hugo] = [await newDriver('lina', { working: false }), await newDriver('hugo', { working: false })];
+  const deadlocks = async () => (await prisma.$queryRaw`SELECT deadlocks::int AS n FROM pg_stat_database WHERE datname = current_database()`)[0].n;
+  const gestures = [
+    (m) => assign(m, lina.id), // le même conducteur, déjà choisi dans la fenêtre
+    (m) => assign(m, hugo.id),
+    (m) => api('PATCH', `/missions/${m.id}`, { token: tokens.exploitation, body: { clientId: clients[1].id } }),
+  ];
+  const before = await deadlocks();
+  for (let i = 0; i < 45; i++) {
+    const mission = await newMission(lina.id);
+    const [sent, moved] = await Promise.all([
+      api('POST', '/me/waybills', { token: lina.token, form: form({ missionId: mission.id }, [['pages', 'page.jpg']]) }),
+      new Promise((resolve) => setTimeout(resolve, (i % 5) * 3)).then(() => gestures[i % 3](mission)),
+    ]);
+    ok(moved, 200);
+    ok(sent, ...(i % 3 === 1 ? [201, 404] : [201])); // confiée à un autre juste avant : elle n'est plus à Lina
+    const { clientId } = await stored(mission);
+    for (const waybill of await prisma.waybill.findMany({ where: { missionId: mission.id } })) assert.equal(waybill.clientId, clientId, `tour ${i}`);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1200)); // PostgreSQL publie ses compteurs une fois par seconde
+  assert.equal(await deadlocks(), before);
+});
+
+test('lettre d’une mission annulée : à détacher, jamais rattachée à elle', async () => {
+  const rose = await newDriver('rose', { working: false });
+  const mission = await newMission(rose.id);
+  const { id } = await prisma.waybill.create({ data: { driverId: rose.id, missionId: mission.id, clientId: clients[0].id } });
+  ok(await api('PATCH', `/missions/${mission.id}`, { token: tokens.exploitation, body: { status: 'CANCELLED' } }));
+  const link = (missionId) => api('POST', `/waybills/${id}/assign`, { token: tokens.exploitation, body: { clientId: clients[0].id, missionId } });
+  const refused = await link(mission.id);
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.message, /annulée/);
+  ok(await link(null), 200, 201);
+});
+
+test('livraison déclarée au bureau sans km relevés, ou avant la reprise : « km à vérifier », jamais un silence', async () => {
+  const [iris, marc] = [await newDriver('iris'), await newDriver('marco')];
+  const at = (minutes) => new Date(Date.now() - minutes * 60_000);
+  const close = (mission, minutes) => api('POST', `/missions/${mission.id}/delivered`, { token: tokens.exploitation, body: { deliveredAt: at(minutes).toISOString() } });
+  const [alone, relayed] = [await newMission(iris.id, { plannedKm: 100 }), await newMission(iris.id, { plannedKm: 100 })];
+  for (const mission of [alone, relayed]) {
+    ok(await step(iris, mission, 'start'));
+    await prisma.mission.update({ where: { id: mission.id }, data: { startedAt: at(180) } });
+  }
+  ok(await close(alone, 60));
+  assert.deepEqual([(await stored(alone)).actualKm, (await stored(alone)).gpsPartialKm], [null, 0]);
+  ok(await api('POST', '/me/duty/end', { token: iris.token }));
+  ok(await assign(relayed, marc.id));
+  ok(await close(relayed, 60));
+  assert.deepEqual([(await stored(relayed)).actualKm, (await stored(relayed)).gpsPartialKm], [null, 0]);
 });

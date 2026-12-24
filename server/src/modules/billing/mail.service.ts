@@ -39,15 +39,20 @@ export class MailService {
 
   constructor(private readonly config: ConfigService) {}
 
+  isSending(documentId: string) {
+    return this.sending.has(documentId);
+  }
+
   /**
    * Envoi d'un document à la demande d'une personne. `record` écrit la trace, y compris quand la réponse s'est perdue (`doubt`) : le message est
-   * peut-être parti, il faut que cela se voie. Deux clics en même temps ne font qu'un e-mail.
+   * peut-être parti, il faut que cela se voie. Deux clics en même temps ne font qu'un e-mail. `prepare` lit le document une fois l'envoi annoncé
+   * (`isSending`) : ce que le client reçoit est ce que le logiciel garde.
    */
-  async sendOnce(documentId: string, mail: Mail, record: (doubt?: { confirmed: false }) => Promise<unknown>) {
+  async sendOnce(documentId: string, prepare: () => Promise<Mail>, record: (doubt?: { confirmed: false }) => Promise<unknown>) {
     if (this.sending.has(documentId)) throw new ConflictException('Ce document est déjà en cours d’envoi');
     this.sending.add(documentId);
     try {
-      await this.send(mail);
+      await this.send(await prepare());
       await record();
     } catch (error) {
       if (error instanceof MailUnconfirmed) await record({ confirmed: false });
@@ -85,17 +90,19 @@ export class MailService {
       });
     } catch (error) {
       // Code et réponse du serveur seulement : jamais l'adresse du client, le contenu ni le mot de passe
-      const { code, responseCode, message } = error as { code?: string; responseCode?: number; message?: string };
+      const { code, responseCode, message, command } = error as { code?: string; responseCode?: number; message?: string; command?: string };
       this.logger.error(`E-mail non envoyé : ${code ?? 'erreur'}${responseCode ? ` (réponse ${responseCode})` : ''}`);
       // Une réponse du serveur est un refus certain ; sans réponse après l'envoi du contenu, on ne sait pas
       if (handedOver && !responseCode) throw new MailUnconfirmed();
-      throw new ServiceUnavailableException(`L'e-mail n'est pas parti : ${reasonOf(code, responseCode, message)}`);
+      throw new ServiceUnavailableException(`L'e-mail n'est pas parti : ${reasonOf(code, responseCode, message, command)}`);
     }
   }
 }
 
 /** Ce qui a bloqué, et quoi faire. Un refus définitif (réponse 5xx) ne se règle pas en réessayant : il faut le dire. */
-function reasonOf(code?: string, responseCode = 0, message = ''): string {
+function reasonOf(code?: string, responseCode = 0, message = '', command = ''): string {
+  // D'abord le destinataire : sa boîte pleine répond aussi 552, sans rapport avec le poids du PDF
+  if (responseCode === 552 && command === 'RCPT TO') return 'la boîte du destinataire est pleine. Prévenez-le ou utilisez une autre adresse.';
   if (responseCode === 552 || (code === 'EMESSAGE' && /size/i.test(message))) {
     return 'le PDF est trop lourd pour le service d’envoi. Téléchargez-le et transmettez-le autrement (lien, clé, courrier).';
   }

@@ -601,7 +601,7 @@ describe('figement à la livraison', () => {
       const cut = await deliver({ plannedKm: 400, plannedDays: 1 }, 5);
       assert.deepEqual([cut.actualKm, cut.gpsPartialKm > 200 && cut.gpsPartialKm < 250], [null, true]);
       const doubt = await pending(cut.id);
-      assert.match(doubt.costNote, /km à vérifier : GPS coupé en route, 2\d\d km relevés, les 400 km prévus sont comptés/);
+      assert.match(doubt.costNote, /km à vérifier : relevé GPS incomplet, 2\d\d km vus, les 400 km prévus sont comptés/);
       assert.equal(doubt.transport.gpsPartialKm, cut.gpsPartialKm);
       assert.doesNotMatch(JSON.stringify((await api('GET', '/me/missions', { token })).body), /gpsPartialKm/);
       const blank = await deliver({ plannedKm: null, plannedDays: 1 }, 5);

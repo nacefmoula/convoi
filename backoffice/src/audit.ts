@@ -15,7 +15,7 @@ const LABELS: Record<string, string> = {
   // Missions, affectations, états des lieux
   startAt: 'Début', endAt: 'Fin', byOffice: 'Fixée par le bureau', forced: 'Forcée', forceReason: 'Motif du forçage', assignmentId: 'Affectation', loadGroupId: 'Chargement groupé',
   enRouteAt: 'En route le', arrivedAt: 'Arrivé au chargement le', loadedAt: 'Chargé le', startedAt: 'Démarré le', deliveredAt: 'Livré le', endedAt: 'Terminé le',
-  plannedKmSource: 'Origine des km prévus', costCalculationId: 'Calcul de trajet', actualsFrozenAt: 'Réel relevé le', gpsPartialKm: 'Km relevés avant la coupure du GPS',
+  plannedKmSource: 'Origine des km prévus', costCalculationId: 'Calcul de trajet', actualsFrozenAt: 'Réel relevé le', gpsPartialKm: 'Km vus par un relevé GPS incomplet',
   waybillId: 'Lettre de voiture', hasReserve: 'Avec réserve', scannedAt: 'Envoyée le', clientHint: 'Client indiqué par le conducteur', hasDamage: 'Dégât signalé', signedAt: 'Signé le', immobilized: 'Véhicule immobilisé',
   firstRegisteredAt: 'Mise en circulation', nextMaintenanceAt: 'Prochain entretien', mileage: 'Kilométrage',
   discardedAt: 'Écartée le', discardedById: 'Écartée par', discardReason: 'Motif de la mise à l’écart', distinctAt: 'Comparée le', comparees: 'Lettres comparées', doublon: 'Doublon', retiredOn: 'Hors du parc depuis le',
@@ -25,7 +25,7 @@ const LABELS: Record<string, string> = {
   // Devis, factures, règlements, frais
   issueDate: 'Date d’émission', totalHt: 'Total HT', totalVat: 'Total TVA', totalTtc: 'Total TTC', paidAmount: 'Déjà réglé', paidAt: 'Réglée le', paymentStatus: 'Paiement', creditedTtc: 'Avoirs TTC',
   creditReason: 'Motif de l’avoir', creditedInvoiceId: 'Facture d’origine', clientSnapshot: 'Client à l’émission', disputedAt: 'Litige depuis le', disputeReason: 'Motif du litige', quoteId: 'Devis', pdfId: 'PDF',
-  level: 'Niveau', toEmail: 'Destinataire', sentAt: 'Envoyé le', automatic: 'Automatique', amountDueCents: 'Reste dû', penaltyCents: 'Pénalités', feeCents: 'Indemnité', daysLate: 'Jours de retard',
+  level: 'Niveau', toEmail: 'Destinataire', sentAt: 'Envoyé le', confirmed: 'Réception par le service d’envoi confirmée', automatic: 'Automatique', amountDueCents: 'Reste dû', penaltyCents: 'Pénalités', feeCents: 'Indemnité', daysLate: 'Jours de retard',
   cancelledAt: 'Annulé le', cancelledById: 'Annulé par', cancelReason: 'Motif de l’annulation', receiptId: 'Justificatif', reimbursedAt: 'Remboursée le', rejectionReason: 'Motif du refus',
   includedInEstimate: 'Déjà dans le prix de revient estimé', vatRates: 'TVA par taux', uncertainAt: 'Réponse perdue le', settingsYear: 'Année des paramètres', totalCostCents: 'Prix de revient', marginCents: 'Marge', fuelPriceDay: 'Jour du prix du gazole', fuelPriceNetMc: 'Gazole net', fuelPriceTtcMc: 'Gazole TTC', fuelPriceSource: 'Origine du prix du gazole',
   // Personnel
