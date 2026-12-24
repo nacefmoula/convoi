@@ -32,7 +32,7 @@ function fakeServices() {
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
     };
     const later = () => new Promise((resolve) => setTimeout(resolve, state.delayMs));
-    if (url.pathname === '/search/') {
+    if (url.pathname === '/geocodage/search/') {
       state.calls.geocode++;
       await later();
       if (state.geocoder === 'down') return send(500, { error: 'panne' });
@@ -72,7 +72,7 @@ describe('kilomètres par itinéraire (OSRM)', () => {
   before(async () => {
     fake = await fakeServices();
     // Délai court pour que le test « trop lent » ne dure pas 5 secondes ; ORS_API_KEY vide : profil OSRM
-    await startApi({ GEOCODER_URL: fake.url, ROUTING_URL: fake.url, ORS_API_KEY: '', ROUTING_TIMEOUT_MS: '500' });
+    await startApi({ GEOCODER_URL: `${fake.url}/geocodage`, ROUTING_URL: fake.url, ORS_API_KEY: '', ROUTING_TIMEOUT_MS: '500' });
     [admin, exploitation, compta, rh, parc] = await Promise.all(['admin', 'exploitation', 'compta', 'rh', 'parc'].map(async (name) => (await login(`${name}@convoi.example`)).accessToken));
   });
   after(async () => {
@@ -239,7 +239,7 @@ describe('origine des km : « estimé par itinéraire » ou « saisi »', () => 
 describe('OpenRouteService (poids lourd, clé dans l’environnement)', () => {
   before(async () => {
     fake = await fakeServices();
-    await startApi({ GEOCODER_URL: fake.url, ORS_URL: fake.url, ORS_API_KEY: 'cle-de-test', ROUTING_URL: 'http://127.0.0.1:9' });
+    await startApi({ GEOCODER_URL: `${fake.url}/geocodage/`, ORS_URL: fake.url, ORS_API_KEY: 'cle-de-test', ROUTING_URL: 'http://127.0.0.1:9' });
     exploitation = (await login('exploitation@convoi.example')).accessToken;
   });
   after(async () => {
