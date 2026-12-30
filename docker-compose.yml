@@ -1,7 +1,7 @@
 # Services de développement : base PostgreSQL et boîte e-mail de démonstration.
 # Les ports ne sont ouverts que sur 127.0.0.1 : Docker contourne firewalld,
 # il ne faut donc pas les exposer sur le Wi-Fi.
-name: Convoi
+name: convoi
 
 services:
   postgres:
