@@ -13,7 +13,7 @@ x-commun: &commun
     options: { max-size: "10m", max-file: "5" }
 
 x-sauvegarde: &sauvegarde
-  image: Convoi-sauvegarde:${CONVOI_VERSION:-local}
+  image: convoi-sauvegarde:${CONVOI_VERSION:-local}
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
   read_only: true
@@ -63,7 +63,7 @@ services:
 
   api:
     <<: *commun
-    image: Convoi-api:${CONVOI_VERSION:-local}
+    image: convoi-api:${CONVOI_VERSION:-local}
     build: { context: . }
     init: true
     read_only: true

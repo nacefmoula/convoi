@@ -35,4 +35,4 @@ jeton=$(api -X POST "$adresse/api/user_tokens/generate" --data-urlencode "name=a
 
 docker run --rm --network host --security-opt label=disable --user "$(id -u):$(id -g)" -v "$PWD:/usr/src:ro" -e SONAR_HOST_URL="$adresse" -e SONAR_TOKEN="$jeton" \
   "$ANALYSEUR" -Dsonar.working.directory=/tmp/scannerwork -Dsonar.userHome=/tmp/sonar -Dsonar.scm.disabled=true -Dsonar.qualitygate.wait=true || { echo "Analyse refusée ou objectif de qualité manqué : voir $adresse"; exit 1; }
-echo "Résultat : $adresse/dashboard?id=Convoi (admin / admin)"
+echo "Résultat : $adresse/dashboard?id=convoi (admin / admin)"

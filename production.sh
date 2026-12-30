@@ -105,7 +105,7 @@ verifier() {
   compose run --rm --no-deps -T api node -e "try { require('./dist/common/env.js').validateEnv(process.env); console.log('Réglages corrects.') } catch (error) { console.error(error.message); process.exit(1) }"
 }
 
-images_presentes() { docker image inspect "Convoi-api:$CONVOI_VERSION" "Convoi-sauvegarde:$CONVOI_VERSION" > /dev/null 2>&1; }
+images_presentes() { docker image inspect "convoi-api:$CONVOI_VERSION" "convoi-sauvegarde:$CONVOI_VERSION" > /dev/null 2>&1; }
 
 construire() {
   dire "Construction de la version $CONVOI_VERSION (quelques minutes la première fois)"
@@ -347,7 +347,7 @@ retour_arriere() {
 # Garde l'image en place et la précédente ; efface les autres versions de l'application, rien d'autre
 menage() {
   local garder; garder=" $(lire version) $(lire precedente) "
-  for nom in Convoi-api Convoi-sauvegarde; do
+  for nom in convoi-api convoi-sauvegarde; do
     docker image ls "$nom" --format '{{.Tag}}' | while read -r etiquette; do
       case "$garder" in *" $etiquette "*) ;; *) docker image rm "$nom:$etiquette" > /dev/null 2>&1 || true ;; esac
     done

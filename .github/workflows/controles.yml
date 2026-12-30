@@ -73,11 +73,11 @@ jobs:
       - run: ./controles.sh securite
       - name: Image de production, avec ses paquets système
         run: |
-          docker build --tag Convoi-api:controle .
-          docker build --tag Convoi-sauvegarde:controle deploiement/sauvegarde
-          ./outils/tests-sauvegarde.sh Convoi-sauvegarde:controle
-          ./controles.sh image Convoi-api:controle
-          ./controles.sh image Convoi-sauvegarde:controle
+          docker build --tag convoi-api:controle .
+          docker build --tag convoi-sauvegarde:controle deploiement/sauvegarde
+          ./outils/tests-sauvegarde.sh convoi-sauvegarde:controle
+          ./controles.sh image convoi-api:controle
+          ./controles.sh image convoi-sauvegarde:controle
 
   # « valide » avance seulement quand tout ce qui précède a réussi sur main : c'est la version que le serveur installe
   valider:

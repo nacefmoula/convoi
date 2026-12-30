@@ -33,7 +33,7 @@ if [ "$1" != compose ]; then
   case "$1 $2" in
     "image inspect") shift 2; for image in "$@"; do grep -qx "\${image##*:}" "$FAUX/images" || exit 1; done ;;
     "inspect -f") case "$3" in
-      *Config.Image*) echo "Convoi-api:$en_place" ;;
+      *Config.Image*) echo "convoi-api:$en_place" ;;
       *RestartCount*) echo x >> "$FAUX/arrets"; if repond && ! panne muette; then echo 5; else wc -l < "$FAUX/arrets"; fi ;; # 5 : arrêts d'une panne passée
       *)
       # Démarrage lent de la nouvelle version : 100 contrôles sans réponse (« longue » : la base est en cours de modification ; « muette » : non)
