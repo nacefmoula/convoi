@@ -9,7 +9,6 @@ server/uploads/
 # Dossier docs/ : documents confidentiels (PDF) et captures d'écran, restent sur le poste
 docs/*
 !docs/DEPLOIEMENT.md
-!docs/AUDIT.md
 !docs/DECISIONS.md
 
 # Version en place sur un serveur (production.sh)
@@ -22,3 +21,4 @@ key.properties
 
 # Mémoire du contrôle des types, propre à chaque poste
 *.tsbuildinfo
+!docs/images/

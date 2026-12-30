@@ -96,7 +96,7 @@ describe("journal d'audit", () => {
     assert.ok(csv.startsWith('Date et heure;Utilisateur;E-mail;Opération;Objet;Identifiant;Adresse IP;Avant;Après\r\n'));
     const lines = csv.trimEnd().split('\r\n');
     assert.equal(lines.length, 2, 'un en-tête et une seule ligne (CREATE de ce type)');
-    assert.match(lines[1], /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2};Julie Moreau;rh@Convoi\.fr;CREATE;/);
+    assert.match(lines[1], /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2};Julie Moreau;rh@convoi\.example;CREATE;/);
 
     // Une cellule qui commence par « = » ne doit pas être prise pour une formule ; point-virgule et guillemets sont protégés
     const danger = (await api('GET', `/audit-logs/export?entity=${encodeURIComponent(`=CMD()${run}`)}`, { token: admin })).body;
